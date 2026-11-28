@@ -3479,7 +3479,7 @@ times under one page.
 | `POST /system/demo-state` | `--demo` only: switch the scripted machine the doctor sees (`doctor.DemoStates`) |
 | `GET /settings`, `PUT /settings/{name}` | Settings (3.2): every editable setting with value, default, source, `locked` and `apply`; a change is `{value}` or `{clear: true}`, `409` for a setting the app may not change or one a flag or variable sets, `400` with the loader's message |
 | `GET /onboarding`, `POST /onboarding/start`, `POST /onboarding/shell` | The first-run checklist (4.14.1): its state; finish it (`{engine?}`); a shell pane in the orchestrator's folder with an offered fix command typed in |
-| `GET /jobs?state=`, `POST /jobs`, `GET /jobs/{id}` | The board (archived jobs left out; `?q=` searches title, brief and result, `?archived=1` archived only, 4.19); create from the text box (`{brief, dir?, role?, done_when?, engine?, model?, isolate?}`; `budget?` with M12) → `201` and the queued job; detail with `timeline` and `questions` (6.8) |
+| `GET /jobs?state=`, `POST /jobs`, `GET /jobs/{id}` | The board (archived jobs left out; `?q=` searches title, brief and result, `?archived=1` archived only, 4.19); create from the text box (`{brief, dir?, role?, done_when?, engine?, model?, isolate?}`; `budget?` with M12) → `201` and the queued job; with an `Idempotency-Key` header (R11 Opus N-B4) a repeat of the same key, after the first answered or while it runs, gets the first one's job with `200` (in memory: the last 256 keys; a failed create forgets its key so a retry tries again); detail with `timeline` and `questions` (6.8) |
 | `POST /jobs/{id}/message`, `/cancel`, `/nudge`, `/resume`, `/budget` | Talk to the job's agent (`{text, force_over_draft}`, errors like a Chat send), stop it (Esc, then `cancelled`; the pane is kept), push it, get a stuck job moving (retry now, restart a gone agent, else nudge), raise a cap (M12) |
 | `GET /roles`, `GET /dirs` | Role names and remembered directories for the new-job form |
 | `GET /engines` | What each engine gives a job (20.1, `internal/engines`): `[{id, name, installed, summary, capabilities: [{id, label, available, partial?, note}], rescue: [{id, available, refusal?}], models: [{id, label}], without: [label]}]`, Claude then Codex |
@@ -5675,3 +5675,45 @@ From `reviews/R10-fable-ux.md` and `reviews/R10-opus-ux.md` (built on `wip/ux1a`
   "Job j_N given" has Open. Banners put their action under the text below `sm`.
 - **Transcription**: a response without its text is an `ApiError` (`BAD_RESPONSE`), so the recorder
   shows the failure instead of "Transcribing…" for good.
+
+### 23.7 R11 usability, lane B: giving work, the palette, the moments that pass without a word
+
+From `reviews/R11-fable-ux.md` and `reviews/R11-opus-ux.md` (built on `wip/ux2b`).
+
+- **The job form** (`NewJobForm`): the phone's "+" sheet has **For** first (a project or the
+  orchestrator), starting on the project the last job went to (`lib/giveJob.ts`, kept in
+  `localStorage`; Now's For starts there too). A submit says "Giving…", then after 5 s "Still
+  sending…", or "Not given: <why>" with Retry and the text kept; offline it sends nothing and says
+  so. Every submit carries one `Idempotency-Key`, the same for its retries and for the same text to
+  the same place within ten minutes, so a double tap, a retry or a give repeated after Esc makes one
+  job (server: `internal/httpd/job_once.go`). A job given ends on a line in the form ("Given to
+  Website's lead: …", Open j_N) that stays until you type again; the "+" sheet stays open on it.
+- **The palette** ranks strong matches before weak ones, and within each: a verb row, commands
+  (actions, views, Settings), live items (needs, jobs, projects); the manual after all of them, and
+  first only for a question-like query nothing in the app matches strongly. A query starting with
+  a verb (nudge, cancel or stop, reply, merge or land, snooze) lists the rows that offer it as rows
+  of their own ("Nudge j_3: …"; `<verb> j_N` picks that one). Give job and Send lead only when asked
+  (`>`, `give`, `@project`) or when nothing matches; from three words Give job follows the strong
+  matches. Every Needs-you row has Snooze 10 min.
+- **Moments that say so**: a snooze (row clock or palette) toasts "Snoozed for 10 min: … Undo", and
+  Now's "N snoozed" opens the Inbox's snoozed list; a message to a job's agent ends on "Sent: the
+  agent has it · “…”" under the box (kept when the box moves); a merge ends on the Landed card's
+  line: what landed (never "Merged: Merged into …"), files and lines, spend, time from the brief,
+  and "Next to land: … →"; success toasts for these are gone. Toasts are one line with the action
+  on it; a newer "Job given" replaces the last.
+- **A failed job** offers Give it again (the form, on its project, with its brief) and Dismiss
+  (out of Needs you; the job stays on the board). **A queued job** says whom it waits for ("Waits
+  for Mobile's lead: it takes the job when it is free"; `waitOf` names the project's lead or the
+  orchestrator).
+- **A multi-select question** is one list of checkboxes in the page, each with what the agent said
+  about it (no filler line); the bar keeps Submit with the count (`lib/picks.ts` shares the ticks).
+- **The keyboard**: j and k move through Now's rows too; after an answer from a Now row, focus goes
+  to the row now in its place; Esc closes the Inbox's open item on the desktop; a `g` jump lands
+  focus in a view that loads late. The decision bar shows each choice's number key with a fine
+  pointer (CSS counters, kept out of the buttons' names).
+- **The folder picker**: one tap goes into a folder; Select chooses the folder you are in; the
+  filter takes focus only with a fine pointer.
+- **Small ones**: Settings refetches the throttle after a save, and "0" for running jobs shows what
+  it comes to; Stop lead on the Projects list asks once; Since you left folds Asked into Answered
+  and leaves out answers given in this browser unless they did not arrive; the demo says so in
+  Now's first-run hint; the check card does not offer Run the check again while a fix job works.

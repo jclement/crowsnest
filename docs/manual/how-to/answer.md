@@ -29,7 +29,9 @@ On a phone every question, approval and dialog opens as one screen, top to botto
 2. **The ask** in a line, and what stays blocked ("The agent is waiting for this answer").
 3. **If you choose**: each choice with what it does ("It runs now in <dir>", "It does not run; the
    agent is told, with your note, and carries on"), shown only when a choice has something to say.
-   Otherwise the recommendation, when the agent made one.
+   Otherwise the recommendation, when the agent made one. A question where you may pick several
+   shows its options here as one list of checkboxes; the bar then holds only **Submit**, with how
+   many you chose.
 4. **The evidence**: what the agent wrote, the change (a file list first; long diffs folded), the
    call, the screen, and the agent's last message (its own words: crowsnest's protocol lines are
    left out).
