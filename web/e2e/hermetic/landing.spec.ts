@@ -52,7 +52,7 @@ test("the review tab shows what the job produced, and Merge lands it after a con
   await expect(confirm).toContainText("Merge job/91-retry-with-back-off into main with a merge commit");
   await shot(page, testInfo, "confirm");
   await confirm.getByRole("button", { name: "Yes, merge" }).click();
-  await expect(page.getByText("Merge: done").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/^Merged into main/).first()).toBeVisible({ timeout: 20_000 });
   // Said once: "Merged into main (…)", never "Merged: Merged into main" (R11 Fable polish).
   await expect(detail.getByText(/^Merged into main/)).toBeVisible();
   await expect(detail.getByText(/Merged: Merged/)).toHaveCount(0);

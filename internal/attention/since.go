@@ -94,23 +94,36 @@ func SinceEvents(src SinceSources, since time.Time) []SinceEvent {
 		if question.Kind == questions.KindNotice || !question.CreatedAt.After(since) || question.Status == questions.StatusOpen {
 			continue
 		}
+		if answeredInWindow(question, since) {
+			continue // one row for one question: its "answered" row below says both (R11 Opus polish, Fable F12)
+		}
 		events = append(events, SinceEvent{Kind: "asked", At: question.CreatedAt, Title: question.Title, JobID: question.JobID,
 			Ref: question.ID, Detail: string(question.Status), Project: refOf(src.Projects, jobProject[question.JobID])})
 	}
 	// Answers given in the window, with how far each got to its agent (DESIGN.md 6.19): an
 	// answer held at a dialog or uncertain is news, not a done deal.
 	for _, question := range src.Questions {
-		if question.Status != questions.StatusAnswered || question.SettledAt == nil || !question.SettledAt.After(since) || question.Receipt == "" {
+		if !answeredInWindow(question, since) {
 			continue
 		}
+		// What was answered, then how far it got: "“Postgres” · received by the agent".
+		detail := receiptWords(question.Receipt)
+		if labels := questions.AnswerLabelList(question); len(labels) > 0 {
+			detail = "“" + strings.Join(labels, "”, “") + "” · " + detail
+		}
 		events = append(events, SinceEvent{Kind: "answered", At: *question.SettledAt, Title: question.Title, JobID: question.JobID,
-			Ref: question.ID, Detail: receiptWords(question.Receipt), Project: refOf(src.Projects, jobProject[question.JobID])})
+			Ref: question.ID, Detail: detail, Project: refOf(src.Projects, jobProject[question.JobID])})
 	}
 	sort.SliceStable(events, func(i, j int) bool { return events[i].At.After(events[j].At) })
 	if len(events) > maxSinceEvents {
 		events = events[:maxSinceEvents]
 	}
 	return events
+}
+
+// answeredInWindow: an answer given after since, with a receipt to report.
+func answeredInWindow(question questions.Question, since time.Time) bool {
+	return question.Status == questions.StatusAnswered && question.SettledAt != nil && question.SettledAt.After(since) && question.Receipt != ""
 }
 
 // receiptWords is an answer's receipt for the "since you left" line.

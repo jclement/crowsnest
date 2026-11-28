@@ -54,3 +54,8 @@ export function displayPath(path: string | undefined, root?: string, max = 48): 
   const cut = `${head}/…/${tail}`;
   return cut.length < shown.length ? cut : `…${shown.slice(-(max - 1))}`;
 }
+
+/** Every absolute path inside a sentence (a server's refusal, say) shown as displayPath shows it. */
+export function shortPathsIn(text: string, root?: string): string {
+  return text.replace(/(?<![\w.])\/(?:[\w.@~+-]+\/)+[\w.@~+-]*/g, (path) => displayPath(path, root));
+}

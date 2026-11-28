@@ -88,3 +88,16 @@ func TestSinceLeavesOutQuestionsStillOpen(t *testing.T) {
 		t.Fatalf("events %+v, want only the settled q_2", events)
 	}
 }
+
+// R11 (Opus polish, Fable F12): a question asked and answered in the window is one row, the
+// answer's, saying what was chosen and how far it got; never an "Asked" row and an "Answered" row.
+func TestSinceFoldsAskedIntoAnswered(t *testing.T) {
+	settled := ago(5 * time.Minute)
+	question := questions.Question{ID: "q_4", Title: "Which database?", Kind: questions.KindChoice, Status: questions.StatusAnswered,
+		CreatedAt: ago(10 * time.Minute), SettledAt: &settled, Receipt: questions.ReceiptReceived, AnswerValue: "pg",
+		Options: []questions.Option{{Key: "pg", Label: "Postgres"}, {Key: "lite", Label: "SQLite"}}}
+	events := SinceEvents(SinceSources{Questions: []questions.Question{question}}, ago(30*time.Minute))
+	if len(events) != 1 || events[0].Kind != "answered" || events[0].Detail != "“Postgres” · received by the agent" {
+		t.Fatalf("events %+v, want one answered row", events)
+	}
+}

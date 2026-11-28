@@ -19,6 +19,7 @@ import { useLand, useLandOverride, useProjects, useReview, useTeardown } from ".
 import { useDiffSummary } from "../../lib/changes-queries";
 import { useComments } from "../../lib/comments-queries";
 import { withoutVerdict } from "../../lib/protocol";
+import { shortPathsIn } from "../../lib/format";
 import { SendForm } from "../changes/Comments";
 import { EmbeddedDiff } from "../changes/JobChanges";
 import { Markdown } from "../Markdown";
@@ -198,7 +199,8 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
         toast.show(
           result.teardown_error
             ? { tone: "warning", title: `${landLabels[action]}: done, teardown incomplete`, description: result.teardown_error }
-            : { tone: "success", title: `${landLabels[action]}: done`, description: result.detail },
+            : // One line: what happened ("Merged into main (…)"), not "Merge: done" over the same sentence (R11 Opus F-new 14).
+              { tone: "success", title: result.detail || `${landLabels[action]}: done` },
         );
       },
       onError: (error) => {
@@ -242,7 +244,7 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
       {refusal && (
         <div role="alert" className="mb-2 flex flex-col gap-1.5 rounded border border-danger/50 bg-danger/5 p-2.5 text-xs text-danger" data-testid="land-refused">
           <p>
-            <span className="font-semibold">{landLabels[refusal.action]} refused:</span> {refusal.message}
+            <span className="font-semibold">{landLabels[refusal.action]} refused:</span> <span title={refusal.message}>{shortPathsIn(refusal.message)}</span>
           </p>
           <span className="flex flex-wrap gap-2">
             {refusedForDirtyCheckout(refusal.message) && project && (

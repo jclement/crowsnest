@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { approvalAsk, editFiles, type Approval } from "./approvals";
 import { approvalLabel, kindLabel, type AttentionItem } from "./attention";
-import { displayPath } from "./format";
+import { displayPath, shortPathsIn } from "./format";
 import { agentLabel, waitOwnerText } from "./jobs";
 import { contextChips } from "./questions";
 
@@ -66,5 +66,14 @@ describe("one approval, one set of words", () => {
 
   it("names an edited file relative to the call's directory", () => {
     expect(editFiles({ ...approval, tool_name: "Edit" } as Approval)[0]?.filename).toBe("src/a.ts");
+  });
+});
+
+describe("shortPathsIn", () => {
+  it("shortens every absolute path in a sentence and leaves the words alone", () => {
+    expect(shortPathsIn("the main checkout (/Users/jsc/Work/website) has uncommitted changes (README.md); commit or stash them there first.")).toBe(
+      "the main checkout (~/Work/website) has uncommitted changes (README.md); commit or stash them there first.",
+    );
+    expect(shortPathsIn("nothing here, a/b relative")).toBe("nothing here, a/b relative");
   });
 });

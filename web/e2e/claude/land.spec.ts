@@ -125,7 +125,7 @@ test.describe.serial("a coding job from Now to landed", () => {
     await expect(confirm).toContainText(head.slice(0, 7));
     await expect(confirm).toContainText("into main");
     await confirm.getByRole("button", { name: "Yes, merge" }).click();
-    await expect(page.getByText("Merge: done").first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(/^Merged into main/).first()).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(3_000);
     await page.screenshot({ path: "screenshots/e2e-claude-landed-1440x900.png" });
     await expect(detail.getByText(/Merged: /), await detail.innerText()).toBeVisible({ timeout: 30_000 });
