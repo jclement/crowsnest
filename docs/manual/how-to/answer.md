@@ -26,7 +26,7 @@ On a phone every question, approval and dialog opens as one screen, top to botto
 1. **Where it belongs**: the label (Dangerous, Blocking…), the project, the job (a link), how long
    it has waited, its place in the queue ("3 of 9") and **Skip**, which moves on without answering
    or snoozing it.
-2. **The ask** in a line, and what stays blocked ("The agent is waiting for this answer").
+2. **The ask** in a line, and what stays blocked ("The agent is waiting on this answer").
 3. **If you choose**: each choice with what it does ("It runs now in <dir>", "It does not run; the
    agent is told, with your note, and carries on"), shown only when a choice has something to say.
    Otherwise the recommendation, when the agent made one.

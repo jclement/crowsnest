@@ -223,8 +223,10 @@ test("each stuck cause shows its reason and the one action that fits", async ({ 
   await openBoard(page, "?job=j_6");
   detail = detailRegion(page, testInfo, "Selected job");
   banner = detail.getByRole("alert");
-  await expect(banner).toContainText("Ended its turn 4 times in a row");
-  await expect(banner).toContainText("Nudged 3 times already");
+  // One count, said once (R11 Opus F-new 9): never "three times" beside "4 times".
+  await expect(banner).toContainText("Ended its turn 4 times in a row, 3 of them after a nudge");
+  await expect(banner).not.toContainText("three times");
+  await expect(banner).not.toContainText("without saying why");
   await banner.getByRole("button", { name: "Reply" }).click();
   await expect(detail.getByRole("form", { name: "Message the agent" }).getByRole("textbox")).toBeFocused();
 });

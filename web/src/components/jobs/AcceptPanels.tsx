@@ -34,8 +34,13 @@ export function EvidenceCard({ job }: { job: Detail }) {
   if (!job.accept_state) return null;
   const evidence = job.evidence;
   // Unverified means the project has no check command: there is nothing to run again (R10 Fable).
+  // Never offered while a fix job holds the branch: the server refuses it then (R11 Opus F-new 10).
   const canRecheck =
-    (job.state === "done" || (job.state === "needs_you" && job.cause === "check")) && job.accept_state !== "checking" && job.accept_state !== "unverified" && !job.torn_down_at;
+    (job.state === "done" || (job.state === "needs_you" && job.cause === "check")) &&
+    job.accept_state !== "checking" &&
+    job.accept_state !== "unverified" &&
+    !job.torn_down_at &&
+    job.changes_state !== "requested";
   return (
     <Card
       aria-label="crowsnest's check"
@@ -148,9 +153,18 @@ export function ChangesCard({ job }: { job: Job }) {
  */
 export function AcceptedMeans({ evidence }: { evidence?: Evidence | null }) {
   const changed = evidence?.definition_changed ?? [];
+  // Folded to one line (R11 Opus F-new 11, Fable F2: nine lines of caveat sat above the output on
+  // the phone's Overview); a branch that changed its own check is said outright, never folded.
   return (
-    <div className="mt-2 text-2xs text-muted" data-testid="accepted-means">
-      <p>
+    <div className="mt-2 text-2xs text-muted">
+      {changed.length > 0 && (
+        <p className="mb-1 font-medium text-warning" data-testid="check-definition-changed">
+          This branch changed its own check definition ({changed.join(", ")}): the pass is the branch's word about itself. Read those changes.
+        </p>
+      )}
+      <details data-testid="accepted-means">
+        <summary className="cursor-pointer">What a pass proves, and what it does not</summary>
+      <p className="mt-1">
         Accepted means the project's own check passed on this commit, in a clean tree. The branch can change that check, so it is not independent
         evidence: the reviewer and you are the independent part.
       </p>
@@ -166,11 +180,7 @@ export function AcceptedMeans({ evidence }: { evidence?: Evidence | null }) {
           project's "isolated check" rules that out.
         </p>
       )}
-      {changed.length > 0 && (
-        <p className="mt-1 font-medium text-warning" data-testid="check-definition-changed">
-          This branch changed its own check definition ({changed.join(", ")}): the pass is the branch's word about itself. Read those changes.
-        </p>
-      )}
+      </details>
     </div>
   );
 }

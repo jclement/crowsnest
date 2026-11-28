@@ -39,9 +39,9 @@ describe("JobDetail", () => {
   });
 
   it("says why a stuck job is stuck and offers the one action that fits", async () => {
-    const calls = renderDetail(makeDetail({ stuck: true, cause: "unresponsive", cause_text: "Stopped three times without saying why", cause_detail: "Ended its turn 4 times" }));
+    const calls = renderDetail(makeDetail({ stuck: true, cause: "unresponsive", cause_text: "Stopped without saying where it stands", cause_detail: "Ended its turn 4 times" }));
     const banner = await screen.findByRole("alert");
-    expect(banner).toHaveTextContent("Stopped three times without saying why");
+    expect(banner).toHaveTextContent("Stopped without saying where it stands");
     await userEvent.click(within(banner).getByRole("button", { name: "Nudge" }));
     await waitFor(() => expect(calls.some((call) => call.path === "/jobs/j_1/nudge" && call.method === "POST")).toBe(true));
   });
@@ -56,6 +56,9 @@ describe("JobDetail", () => {
 
   it("shows the result with what was verified and what was not", async () => {
     renderDetail(makeDetail({ state: "done", result_md: "Fixed the **race**.", verified: ["npm test: 50 runs"], not_verified: ["Safari"] }));
+    // A finished job waiting to be landed opens on Review, where its diff and Land are (R11 Fable F2).
+    expect(await screen.findByRole("tab", { name: /Review/, selected: true })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
     // The agent's own account is labelled as such: crowsnest's evidence is a separate card (6.15).
     const verified = await screen.findByRole("region", { name: "Verified (reported by the agent)" });
     expect(within(verified).getByText("npm test: 50 runs")).toBeInTheDocument();

@@ -31,7 +31,7 @@ Two more refusals, because they are the common ways an agent "stops" while seemi
 
 A nudge counts only when nothing happened since the previous one (no tool call, no progress
 line). After **three** nudges in a row with no progress, the stop is allowed, the job is marked
-**Stuck: Stopped three times without saying why**, and you are told. An agent that is working
+**Stuck: Stopped without saying where it stands**, and you are told. An agent that is working
 between nudges is never cut off. Claude Code has its own fence too (eight hook continuations in a
 row).
 
@@ -44,7 +44,7 @@ it. "What the agent last said" is shown beside it, so you see the agent's own wo
 
 | The card says | What happened | What crowsnest does | Your action |
 |---|---|---|---|
-| Stopped three times without saying why | Three turns ended with nothing declared and no work between them. | Stopped nudging; told you. | **Nudge** (one more), or read what it last said and message it. |
+| Stopped without saying where it stands | It ended its turn 4 times in a row, 3 of them after a nudge, with nothing declared and no work between them. | Stopped nudging; told you. | **Nudge** (one more), or read what it last said and message it. |
 | Idle with nothing declared | No activity for 10 minutes and the agent is not working (a hook may be missing). | Nothing more. | **Nudge**. |
 | Tool calls keep being denied | Claude's auto mode denied three calls in a row. | Shows the last denial. | **Nudge**, or change the brief or an [approval rule](../how-to/projects.md#approval-rules). |
 | Hit a usage or rate limit | Claude's usage limit or a rate limit. | Retries "continue" after 5, 15 and 30 minutes, then hourly; the card shows **Retry in N min**. A subscription limit holds the whole fleet (below). | Nothing, or **Retry now**. |

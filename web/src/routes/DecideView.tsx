@@ -180,7 +180,8 @@ function Packet({ itemId, item, brief, jobId, since, stale, paneId, bar, childre
           <p role="status" className="flex items-center gap-1.5 rounded border border-success/40 bg-success/10 px-2 py-1 text-xs text-heading" data-testid="answered-notice">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
             <span className="min-w-0 truncate">
-              {arrival.answered}. <span className="font-medium">Next up:</span>
+              {/* What was answered and how many are left, never a colon with nothing after it (R11 Fable polish). */}
+              {arrival.answered} · <span className="font-medium">{decisions.length} left</span>
             </span>
           </p>
         )}

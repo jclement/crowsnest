@@ -21,6 +21,9 @@ test("the review tab shows what the job produced, and Merge lands it after a con
   await openJob(page, "j_18");
   const detail = detailRegion(page, testInfo, "Selected job");
   await expect(detail.getByRole("heading", { name: "Retry widget fetches with back-off" })).toBeVisible();
+  // It opens on Review, where Land is (R11 Fable F2); Overview says it is finished and leads back.
+  await expect(detail.getByRole("tab", { name: /Review/, selected: true })).toBeVisible();
+  await detail.getByRole("tab", { name: "Overview" }).click();
   await expect(detail.getByText(/Finished in its worktree, review approved/)).toBeVisible();
   await detail.getByRole("button", { name: "Review and land" }).click();
 
@@ -50,7 +53,9 @@ test("the review tab shows what the job produced, and Merge lands it after a con
   await shot(page, testInfo, "confirm");
   await confirm.getByRole("button", { name: "Yes, merge" }).click();
   await expect(page.getByText("Merge: done").first()).toBeVisible({ timeout: 20_000 });
-  await expect(detail.getByText(/Merged: Merged into main/)).toBeVisible();
+  // Said once: "Merged into main (…)", never "Merged: Merged into main" (R11 Fable polish).
+  await expect(detail.getByText(/^Merged into main/)).toBeVisible();
+  await expect(detail.getByText(/Merged: Merged/)).toHaveCount(0);
   await detail.getByRole("tab", { name: "Overview" }).click();
   await expect(detail.getByRole("list", { name: "Timeline" })).toContainText("Teardown finished");
 });

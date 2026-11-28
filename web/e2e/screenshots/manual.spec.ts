@@ -108,6 +108,8 @@ test("the diff viewer at 1440", async ({ page }) => {
   const detail = page.getByRole("region", { name: "Selected job" });
   await detail.getByRole("tab", { name: "Review" }).click();
   const viewer = detail.getByRole("region", { name: /^Changes: / });
+  // One toolbar row: the view options are folded behind "View options" (R11 Fable F11).
+  await viewer.getByRole("button", { name: "View options" }).click();
   await expect(viewer.getByText("Hide viewed")).toBeVisible();
   const scopes = viewer.getByRole("radiogroup", { name: "Which changes" });
   for (const scope of ["All changes", "Commits on this branch", "Uncommitted", "Since you viewed"]) await expect(scopes.getByRole("radio", { name: new RegExp(`^${scope} \\d+$`) })).toBeVisible();
@@ -121,6 +123,7 @@ test("the diff viewer at 1440", async ({ page }) => {
   await expect(full.getByRole("checkbox", { name: "Viewed: web/src/cart.ts" }).first()).toBeVisible();
   await expect(full.getByRole("button", { name: "Leave full screen (Esc)" })).toBeVisible();
   await expect(full.getByText(/\d+ of \d+ viewed/).first()).toBeVisible();
+  await full.getByRole("button", { name: "View options" }).click();
   await expect(full.getByRole("button", { name: "Split view" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Views" })).toHaveCount(0);
   await shot(page, "diff-1440");

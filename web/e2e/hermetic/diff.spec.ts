@@ -85,6 +85,8 @@ test("a running job's diff: mark a file viewed, hide it, it changes, it comes ba
     await viewer.getByRole("checkbox", { name: "Viewed: web/src/cart.ts" }).first().check();
     await expect(viewer.getByText("1 of 10 viewed")).toBeVisible();
     await expect(cart.getByRole("table")).toHaveCount(0); // viewed collapses it
+    // One toolbar row at every width: the view options are folded (R11 Fable F11).
+    await viewer.getByRole("button", { name: "View options" }).click();
   }
   await viewer.getByRole("button", { name: "Hide viewed" }).click();
   if (!isPhone(testInfo)) await expect(viewer.getByRole("list", { name: "Files" })).not.toContainText("web/src/cart.ts");

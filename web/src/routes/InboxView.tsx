@@ -70,7 +70,7 @@ export function InboxView() {
         <section aria-label="Selected item" className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           {detail ?? (
             <EmptyState icon={Inbox} title="Pick something to answer">
-              Questions and dialogs open here. Answers go straight back to the agent that asked.
+              What you pick opens here. Answers go straight back to the agent that asked.
             </EmptyState>
           )}
         </section>
@@ -202,7 +202,8 @@ function AttentionRow({ item, selected, onOpen }: { item: AttentionItem; selecte
           {kindAfterLabel(item) && <Chip>{kindAfterLabel(item)}</Chip>}
           <span className="min-w-0 truncate text-xs text-body">{whereLine(item)}</span>
         </span>
-        {item.detail && <span className="block w-full truncate text-xs text-muted">{item.detail}</span>}
+        {/* Never the job title a second time: whereLine already names it (R11 Fable polish). */}
+        {item.detail && item.detail !== item.job_title && <span className="block w-full truncate text-xs text-muted">{item.detail}</span>}
       </button>
     </li>
   );

@@ -149,7 +149,7 @@ func (c Cause) Describe() string {
 	case CauseDialog:
 		return "A dialog in the terminal needs you"
 	case CauseUnresponsive:
-		return "Stopped three times without saying why"
+		return "Stopped without saying where it stands"
 	case CausePermissions:
 		return "Tool calls keep being denied"
 	case CauseLimit:
@@ -177,7 +177,7 @@ func (c Cause) Describe() string {
 	case CauseReview:
 		return "The review needs you"
 	case CauseCheck:
-		return "The check failed: crowsnest did not accept it"
+		return "Not accepted" // its detail says why: "The check still fails after 3 rounds: …" (R11 Fable polish: three colons, two "check failed")
 	case CauseBudget:
 		return "Reached its budget"
 	case CauseSpinning:

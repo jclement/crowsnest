@@ -24,7 +24,7 @@ A stuck job's Overview opens with the cause and **the one action that fits it**:
 When the agent said something, its words come next ("I'm not sure how to proceed without changing
 herdr's event shape"), with the message box right under them: often a sentence from you is the
 fix. Then the action is **Reply** rather than another nudge: after two nudges, or when its last
-message asks a question ("It asked something in its message"), the banner's button puts you in
+message asks a question ("Asked in its message"), the banner's button puts you in
 the message box.
 
 ## The Rescue panel
@@ -57,7 +57,7 @@ Chat with that agent instead.
 
 ## A typical rescue
 
-1. The card says **Stuck: Stopped three times without saying why**. Open it.
+1. The card says **Stuck: Stopped without saying where it stands**. Open it.
 2. Read **What the agent last said**: "Profiling shows the cache rebuilds on every event. I'm not
    sure how to proceed without changing herdr's event shape."
 3. It is not broken, it needs a decision. In **Message to job-6** write: "Do not change herdr. Debounce

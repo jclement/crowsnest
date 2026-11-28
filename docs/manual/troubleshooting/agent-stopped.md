@@ -28,7 +28,7 @@ Every line of work is waiting on you. The card and the Overview say which:
 - **A tool call is waiting for your approval**: **Allow once** or **Deny**.
 - **A dialog in the terminal needs you**: press the option on the card, or **Open terminal**.
 - **Reached its budget**: **Raise the budget**, **Let it finish this step**, or **Stop the job**.
-- **The check failed: crowsnest did not accept it**: read the end of the output; **Run the check
+- **Not accepted** (crowsnest's check failed): read the end of the output; **Run the check
   again** after a fix, or message the agent.
 - **The review needs you**: **Open the review**; land, discard, or send it back with a message.
 - **Claude needs a login or billing fix**: **Open terminal**, run `/login`.
@@ -41,7 +41,7 @@ A running job that is not moving. The cause tells you what happened and the Over
 one action that fits. The full table is in [the supervisor](../concepts/supervisor.md#stuck-causes).
 In short:
 
-- **Stopped three times without saying why** or **Idle with nothing declared**: read **What the
+- **Stopped without saying where it stands** or **Idle with nothing declared**: read **What the
   agent last said**. Usually it is unsure how to go on: send a message with the decision. Or
   **Nudge**.
 - **Hit a usage or rate limit**: it retries by itself (the card shows when); **Retry now** if you

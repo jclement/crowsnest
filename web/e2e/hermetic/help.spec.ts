@@ -75,10 +75,10 @@ test("the ? on a stuck job opens its section over the job", async ({ page }, tes
   await page.goto("/jobs?job=j_6");
   const job = isPhone(testInfo) ? page.getByRole("dialog") : page.getByRole("region", { name: "Selected job" });
   await expect(job.getByRole("heading", { name: "Profile the fleet cache" })).toBeVisible();
-  await job.getByRole("button", { name: /^Help: why: Stopped three times/ }).click();
+  await job.getByRole("button", { name: /^Help: why: Stopped without saying/ }).click();
   const help = page.getByRole("dialog", { name: "Stuck causes" });
   await expect(help).toBeVisible();
-  await expect(help.getByRole("table")).toContainText("Stopped three times without saying why");
+  await expect(help.getByRole("table")).toContainText("Stopped without saying where it stands");
   await expect(help.getByRole("link", { name: "Read the whole page" })).toBeVisible();
   await expect(page).toHaveURL(/\/jobs\?job=j_6/);
   await expectAccessible(page, testInfo, "help-sheet");

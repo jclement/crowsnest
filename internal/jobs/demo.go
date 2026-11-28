@@ -141,7 +141,7 @@ func demoStates(now time.Time, panes DemoPanes) []demoJob {
 
 	unresponsive := demoBase(now, panes, "Profile the fleet cache", "Profile the fleet cache under 200 panes.", "tester", crowsnest, string(StateRunning), demostory.CacheProfiler, 3*time.Hour)
 	unresponsive.Stuck, unresponsive.Cause, unresponsive.Nudges, unresponsive.NudgeStreak = true, string(CauseUnresponsive), 3, 3
-	unresponsive.CauseDetail, unresponsive.LastActivityAt = "Ended its turn 4 times in a row without declaring anything or doing any work.", ago(35*time.Minute)
+	unresponsive.CauseDetail, unresponsive.LastActivityAt = "Ended its turn 4 times in a row, 3 of them after a nudge, without declaring anything or doing any work.", ago(35*time.Minute)
 	unresponsive.LastMessage, unresponsive.LastMessageAt = "Profiling at 200 panes shows the cache rebuilds on every event. I'm not sure how to proceed without changing herdr's event shape.", ago(35*time.Minute)
 
 	blocked := demoBase(now, panes, "Upgrade the Postgres driver", "Upgrade the Postgres driver to v6.", "builder", crowsnest, string(StateBlocked), "", 5*time.Hour)
@@ -167,7 +167,7 @@ func demoStates(now time.Time, panes DemoPanes) []demoJob {
 		{record: limit, events: []demoEvent{{2 * time.Hour, EventCreated, "Job created"}, {16 * time.Minute, EventStuck, "API error: rate_limit"}, {11 * time.Minute, EventRetry, "Retry 1: typed \"continue\""}}},
 		{record: needsYou, events: []demoEvent{{90 * time.Minute, EventCreated, "Job created"}, {89 * time.Minute, EventLaunch, "Assigned to the orchestrator"}, {29 * time.Minute, EventProgress, "Declared: nothing left that the open questions do not block"}}},
 		{record: dialog, events: []demoEvent{{12 * time.Minute, EventCreated, "Job created"}, {2 * time.Minute, EventStuck, "Needs you: " + dialog.CauseDetail}}},
-		{record: unresponsive, events: []demoEvent{{3 * time.Hour, EventCreated, "Job created"}, {38 * time.Minute, EventNudge, "Nudged (1 of 3)"}, {37 * time.Minute, EventNudge, "Nudged (2 of 3)"}, {36 * time.Minute, EventNudge, "Nudged (3 of 3)"}, {35 * time.Minute, EventStuck, "Stuck: unresponsive after three nudges; the stop was allowed"}}},
+		{record: unresponsive, events: []demoEvent{{3 * time.Hour, EventCreated, "Job created"}, {38 * time.Minute, EventNudge, "Nudged (1 of 3)"}, {37 * time.Minute, EventNudge, "Nudged (2 of 3)"}, {36 * time.Minute, EventNudge, "Nudged (3 of 3)"}, {35 * time.Minute, EventStuck, "Stuck, unresponsive: ended its turn 4 times in a row, 3 of them after a nudge, without declaring anything or doing any work; the stop was allowed"}}},
 		{record: blocked, events: []demoEvent{{5 * time.Hour, EventCreated, "Job created"}, {time.Hour, EventProgress, "Blocked: Waiting for the staging database to come back"}}},
 		{record: done, events: []demoEvent{{4 * time.Hour, EventCreated, "Job created"}, {2 * time.Hour, EventDone, "Done: Fixed the race in sse.test.tsx"}}},
 		{record: failed, events: []demoEvent{{6 * time.Hour, EventCreated, "Job created"}, {5 * time.Hour, EventFail, "Failed: Bubble Tea v2 is not released yet"}}},

@@ -252,7 +252,7 @@ func JobNotice(id, title, state, cause string, stuck bool) (notice Notice, reaso
 
 // causeWords say a cause the way the job card does.
 var causeWords = map[string]string{
-	"unresponsive": "stopped three times without saying why",
+	"unresponsive": "stopped without saying where it stands",
 	"permissions":  "permission denials",
 	"limit":        "usage limit; retrying",
 	"server_error": "API errors",

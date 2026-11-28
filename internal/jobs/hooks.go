@@ -229,9 +229,11 @@ func (s *Service) applyDecisionLocked(r *store.JobRecord, c *change, decision De
 	r.NudgeStreak = decision.Streak
 	if decision.Escalate {
 		r.Stuck, r.Cause = true, string(CauseUnresponsive)
-		r.CauseDetail = fmt.Sprintf("Ended its turn %d times in a row without declaring anything or doing any work.", MaxNudges+1)
-		c.event(EventStuck, "Stuck: unresponsive after three nudges; the stop was allowed", map[string]any{"rule": decision.Rule})
-		c.notify = fmt.Sprintf("crowsnest: job %s is stuck (stopped three times without saying why): %s", FormatID(r.ID), oneLine(r.Title, 80))
+		// One count, said one way on the banner, the timeline and the notice (R11 Opus F-new 9).
+		stops := fmt.Sprintf("ended its turn %d times in a row, %d of them after a nudge, without declaring anything or doing any work", MaxNudges+1, MaxNudges)
+		r.CauseDetail = strings.ToUpper(stops[:1]) + stops[1:] + "."
+		c.event(EventStuck, "Stuck, unresponsive: "+stops+"; the stop was allowed", map[string]any{"rule": decision.Rule})
+		c.notify = fmt.Sprintf("crowsnest: job %s is stuck (it %s): %s", FormatID(r.ID), stops, oneLine(r.Title, 80))
 		return HookReply{}
 	}
 	if decision.Allow {

@@ -236,10 +236,13 @@ func seedDemoWorktreeJob(ctx context.Context, s *Service, repo string, work demo
 	if err != nil {
 		return 0, err
 	}
-	for _, event := range []store.JobEventRecord{
-		{Kind: EventLaunch, Summary: "Opened a worktree on " + work.branch, At: now.Add(-3 * 60 * 60e9)},
-		{Kind: EventReview, Summary: fmt.Sprintf("Review round %d: %s", record.ReviewRound, record.ReviewVerdict), At: now.Add(-25 * 60e9)},
-	} {
+	events := []store.JobEventRecord{{Kind: EventLaunch, Summary: "Opened a worktree on " + work.branch, At: now.Add(-3 * 60 * 60e9)}}
+	if record.ReviewRound > 0 && record.ReviewVerdict != "" {
+		// Only a review that happened: never "Review round 0:" with nothing after it (R11 Fable polish).
+		verdict := map[string]string{VerdictApprove: "approved", VerdictChanges: "changes requested"}[record.ReviewVerdict]
+		events = append(events, store.JobEventRecord{Kind: EventReview, Summary: fmt.Sprintf("Review round %d: %s", record.ReviewRound, verdict), At: now.Add(-25 * 60e9)})
+	}
+	for _, event := range events {
 		event.JobID = id
 		_, _ = s.opts.Store.InsertJobEvent(ctx, event)
 	}

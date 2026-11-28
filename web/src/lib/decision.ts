@@ -298,7 +298,7 @@ export function approvalBrief(approval: Approval): DecisionBrief {
       { key: "deny", label: "Deny", consequence: "It does not run; the agent is told, with your note, and carries on.", recommended: false, said: approval.risk !== "low" },
     ],
     recommendation: approval.risk === "low" ? `${riskLabels.low}: a routine call (${approval.risk_reasons.join("; ") || "nothing risky found"}).` : null,
-    blocking: "The agent is waiting for this answer.",
+    blocking: "The agent is waiting on this answer.",
   };
 }
 

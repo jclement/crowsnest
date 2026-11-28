@@ -137,8 +137,10 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
     return (
       <Card title="Landed">
         <p className="text-sm text-body">
-          <strong className="font-semibold">{landedWord(options.state)}</strong>
-          {options.detail && (
+          {/* "Merged into main (…)", never "Merged: Merged into main" (R11 Fable polish: stutters). */}
+          {!options.detail.toLowerCase().startsWith(landedWord(options.state).toLowerCase()) && <strong className="font-semibold">{landedWord(options.state)}</strong>}
+          {options.detail && options.detail.toLowerCase().startsWith(landedWord(options.state).toLowerCase()) && <strong className="font-semibold">{options.detail}</strong>}
+          {options.detail && !options.detail.toLowerCase().startsWith(landedWord(options.state).toLowerCase()) && (
             <>
               :{" "}
               {options.detail.startsWith("https://") ? (
@@ -262,11 +264,7 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
               <li key={line}>{line}</li>
             ))}
           </ul>
-          {confirming !== "discard" && unviewed > 0 && (
-            <p className="mt-1.5 text-xs text-warning">
-              {unviewed} of {committed.data?.total} committed files are not marked viewed.
-            </p>
-          )}
+          {/* The files not viewed are said once, in the facts line right above (R11 Fable: said twice). */}
           {confirming !== "discard" && unsent > 0 && (
             <p className="mt-1.5 text-xs text-warning">
               {unsent} comment{unsent === 1 ? " is" : "s are"} not sent to the agent yet:{" "}

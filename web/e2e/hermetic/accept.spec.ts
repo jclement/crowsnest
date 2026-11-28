@@ -58,6 +58,9 @@ test("a failed check shows crowsnest's evidence and runs it again", async ({ pag
 test("an accepted job's evidence is pinned to its commit, and Land offers no override", async ({ page }, testInfo) => {
   await page.goto("/jobs?job=j_18");
   const detail = detailRegion(page, testInfo, "Selected job");
+  // A job ready to land opens on Review (R11 Fable F2); its evidence is on Overview.
+  await expect(detail.getByRole("tab", { name: /Review/, selected: true })).toBeVisible();
+  await detail.getByRole("tab", { name: "Overview" }).click();
   const evidence = detail.getByRole("region", { name: "crowsnest's check" });
   await expect(evidence).toContainText("Accepted");
   await expect(evidence).toContainText(/passed · exit 0/);

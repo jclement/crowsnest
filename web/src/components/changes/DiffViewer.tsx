@@ -561,10 +561,10 @@ interface ToolbarProps {
 
 function Toolbar(props: ToolbarProps) {
   const { summary, scope, setScope, prefs, setPrefs, wide, phone, fullscreen } = props;
-  // On a phone the second row (view options, marks, refresh, help, new tab) is folded behind
-  // "View options", so the diff starts near the top (R10 Fable F1).
+  // The second row (view options, marks, refresh, help, new tab) is folded behind "View options" at
+  // every width, so the toolbar is one row and the diff starts near the top (R10 Fable F1 on a phone;
+  // R11 Fable F11: the desktop still took four rows).
   const [more, setMore] = useState(false);
-  const percent = summary.total === 0 ? 0 : Math.round((summary.viewed / summary.total) * 100);
   const newTab = () => {
     const search = new URLSearchParams({ ...whoSearch(props.who), scope });
     if (props.base) search.set("base", props.base);
@@ -594,7 +594,7 @@ function Toolbar(props: ToolbarProps) {
                 scope === info.name ? "border-accent bg-accent/10 font-medium text-heading" : "border-border text-body hover:bg-hover",
               )}
             >
-              {phone ? SCOPE_SHORT[info.name] : info.label} <span className="text-muted">{info.files}</span>
+              {phone || !wide ? SCOPE_SHORT[info.name] : info.label} <span className="text-muted">{info.files}</span>
             </button>
           ))}
         </div>
@@ -615,21 +615,15 @@ function Toolbar(props: ToolbarProps) {
             </select>
           </label>
         )}
+        {/* No progress bar beside "N of M viewed": the words say it, and the row stays one row. */}
         <div className={cn("ml-auto flex items-center gap-2", phone && "w-full justify-end")} aria-live="polite">
           <CommentsButton comments={props.comments} onClick={props.onOpenComments} phone={phone} />
           <span className="text-xs text-body">{viewedText(summary.viewed, summary.total)}</span>
-          {phone && (
-            <>
-              {props.canFullscreen && <IconButton icon={fullscreen ? Minimize2 : Maximize2} label={fullscreen ? "Leave full screen (Esc)" : "Full screen (f)"} onClick={props.onFullscreen} />}
-              <IconButton icon={more ? ChevronUp : SlidersHorizontal} label={more ? "Hide view options" : "View options"} aria-expanded={more} onClick={() => setMore(!more)} />
-            </>
-          )}
-          <div className={cn("h-1.5 w-20 overflow-hidden rounded bg-surface-sunken", phone && "hidden")} role="progressbar" aria-label="Files viewed" aria-valuemin={0} aria-valuemax={summary.total} aria-valuenow={summary.viewed}>
-            <div className="h-full bg-success" style={{ width: `${percent}%` }} />
-          </div>
+          {props.canFullscreen && <IconButton icon={fullscreen ? Minimize2 : Maximize2} label={fullscreen ? "Leave full screen (Esc)" : "Full screen (f)"} onClick={props.onFullscreen} />}
+          <IconButton icon={more ? ChevronUp : SlidersHorizontal} label={more ? "Hide view options" : "View options"} aria-expanded={more} onClick={() => setMore(!more)} />
         </div>
       </div>
-      {(!phone || more) && (
+      {more && (
       <div className="flex flex-wrap items-center gap-0.5">
         <Toggle on={prefs.hideViewed} icon={prefs.hideViewed ? EyeOff : Eye} label="Hide viewed" onClick={() => setPrefs({ hideViewed: !prefs.hideViewed })} />
         {wide && <Toggle on={prefs.split} icon={prefs.split ? Columns2 : Rows3} label={prefs.split ? "Split" : "Unified"} onClick={() => setPrefs({ split: !prefs.split })} pressedLabel="Split view" />}
@@ -655,7 +649,6 @@ function Toolbar(props: ToolbarProps) {
           <IconButton icon={RefreshCw} label="Refresh" onClick={props.onRefresh} className={cn(props.refreshing && "[&>svg]:animate-spin")} />
           <HelpButton topic="how-to/review-changes" what="the diff viewer and Viewed marks" inline={false} />
           {!fullscreen && <IconButton icon={ExternalLink} label="Open in a new tab" onClick={newTab} />}
-          {props.canFullscreen && !phone && <IconButton icon={fullscreen ? Minimize2 : Maximize2} label={fullscreen ? "Leave full screen (Esc)" : "Full screen (f)"} onClick={props.onFullscreen} />}
         </span>
       </div>
       )}

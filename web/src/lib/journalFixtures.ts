@@ -13,7 +13,7 @@ export function makeJournal(now = Date.now()): JournalEntry[] {
     { id: 10, at: at(6), kind: "answer", summary: "You answered q_7: Ship the migration tonight?" },
     { id: 9, at: at(9), kind: "send", summary: "You sent orchestrator: what is the reviewer doing?" },
     { id: 8, at: at(14), kind: "backstop", summary: "Nudged j_6 (job-6): it sat idle with nothing declared and no Stop hook ran" },
-    { id: 7, at: at(22), kind: "alert", summary: "crowsnest: job j_5 is stuck (stopped three times without saying why): Update the docs" },
+    { id: 7, at: at(22), kind: "alert", summary: "crowsnest: job j_5 is stuck (it ended its turn 4 times in a row, 3 of them after a nudge, without declaring anything or doing any work): Update the docs" },
     { id: 6, at: at(31), kind: "restart", summary: "Restarted the orchestrator automatically (Claude had exited)" },
     { id: 5, at: at(45), kind: "skip", summary: "Poke now: nothing is due" },
   ];

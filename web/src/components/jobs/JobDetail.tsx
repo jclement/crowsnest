@@ -39,7 +39,9 @@ type DetailTab = "overview" | "review" | "changes" | "conversation" | "terminal"
 
 export function JobDetail({ id }: { id: string }) {
   const query = useJob(id);
-  const [tab, setTab] = useState<DetailTab>("overview");
+  // Null until the person picks a tab: a job waiting to be landed opens on Review, where its diff and
+  // Land are (R11 Fable F2: a "Ready to land" row opened on Overview, under two paragraphs of caveats).
+  const [picked, setTab] = useState<DetailTab | null>(null);
   if (query.isPending) return <SkeletonRows rows={8} label="Loading the job" />;
   if (query.isError) {
     // No such job: Retry cannot help, the board can (R10, Fable polish).
@@ -60,6 +62,7 @@ export function JobDetail({ id }: { id: string }) {
     );
   }
   const job = query.data;
+  const tab = picked ?? (readyToLand(job) || job.changes_state === "made" ? "review" : "overview");
   return <JobView job={job} tab={tab} setTab={setTab} />;
 }
 
@@ -243,10 +246,11 @@ function Overview({ job, openTerminal, openReview }: { job: Detail; openTerminal
         </Banner>
       )}
       {job.state === "blocked" && <Banner tone="warning">Blocked: {job.blocked_reason}</Banner>}
+      {/* What the agent did comes before the evidence about it (R11 Fable F2). */}
+      {job.state === "done" && <Result job={job} />}
       <ChangesCard job={job} />
       <EvidenceCard job={job} />
       <BudgetCard job={job} />
-      {job.state === "done" && <Result job={job} />}
       {job.state === "needs_you" && job.cause === "review" && job.review_md && (
         <Card title={`Review findings (round ${job.review_round ?? 1})`} tone="danger">
           <Markdown className="text-sm">{withoutVerdict(job.review_md)}</Markdown>
@@ -349,14 +353,16 @@ function StuckBanner({ job, openTerminal, openReview }: { job: Detail; openTermi
     >
       {asked ? (
         <>
-          <strong className="font-semibold">It asked something in its message</strong>
-          <span>: answer it below ({job.cause_text.charAt(0).toLowerCase() + job.cause_text.slice(1)})</span>
+          {/* Its own words are under the banner: never "without saying why" above them (R11 Opus F-new 9). */}
+          <strong className="font-semibold">Asked in its message</strong>
+          <span>: answer it below</span>
         </>
       ) : (
         <>
           <strong className="font-semibold">{job.cause_text}</strong>
           {job.cause_detail && <span>: {job.cause_detail.replace(/\.\s*$/, "")}</span>}
-          {reply && <span>. Nudged {job.nudges} times already: say what it should do.</span>}
+          {/* The nudges are counted in the detail above; say only what to do (R11 Opus F-new 9: one count). */}
+          {reply && <span>. Say what it should do.</span>}
         </>
       )}
       <HelpButton topic={causeHelpTopic(job.cause)} what={`why: ${job.cause_text}`} className="ml-1 align-middle" />

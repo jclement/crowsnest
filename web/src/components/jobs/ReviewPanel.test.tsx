@@ -98,7 +98,9 @@ describe("ReviewPanel", () => {
     // Short lines first (R10 Fable F9); the server's exact sentence under "Exactly what happens".
     expect(dialog).toHaveTextContent("Merges job/1-retry into main.");
     expect(dialog).toHaveTextContent("Merge job/1-retry into main with a merge commit.");
-    expect(dialog).toHaveTextContent("1 of 2 committed files are not marked viewed.");
+    // The files not viewed are said once, in the facts line above the confirm, not again in it (R11 Fable).
+    expect(dialog).not.toHaveTextContent("not marked viewed");
+    expect(screen.getAllByText(/1 of 2 committed files not viewed/)).toHaveLength(1);
     expect(calls.some((call) => call.path === "/jobs/j_1/land")).toBe(false);
     await userEvent.click(within(dialog).getByRole("button", { name: "Yes, merge" }));
     await waitFor(() => expect(calls.find((call) => call.path === "/jobs/j_1/land")?.body).toEqual({ action: "merge", confirm: true }));

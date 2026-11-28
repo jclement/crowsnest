@@ -98,6 +98,7 @@ describe("DiffViewer", () => {
     wideScreen(true);
     setup([file("web/cart.ts")]);
     await screen.findByRole("table", { name: "Diff of web/cart.ts" });
+    await userEvent.click(screen.getByRole("button", { name: "View options" }));
     await userEvent.click(screen.getByRole("button", { name: "Split view" }));
     const table = await screen.findByRole("table", { name: "Diff of web/cart.ts" });
     expect(table.querySelector("colgroup")).toBeNull();
@@ -115,6 +116,7 @@ describe("DiffViewer", () => {
     await waitFor(() => expect(calls.find((call) => call.method === "PUT")?.body).toEqual({ scope: "all", files: [{ path: "web/cart.ts", hash: "web/cart.ts-1" }], all: false }));
     await waitFor(() => expect(within(section).queryByRole("table")).toBeNull());
     expect(await screen.findByText("1 of 2 viewed")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "View options" }));
     await userEvent.click(screen.getByRole("button", { name: "Hide viewed" }));
     const list = screen.getByRole("list", { name: "Files" });
     expect(within(list).queryByText("web/cart.ts")).toBeNull();
