@@ -14,8 +14,7 @@ import { cn } from "../../lib/cn";
 import { confirmLines, landActions, landLabels, refusedForDirtyCheckout, verdictText, type LandAction, type ReviewView } from "../../lib/landing";
 import { acceptChip } from "../../lib/accept";
 import { isFinished, landedLine, readyToLand, type JobDetail } from "../../lib/jobs";
-import { chipText } from "../../lib/spend";
-import { durationText } from "../../lib/accept";
+import { chipText, formatDuration } from "../../lib/spend";
 import { whereText } from "../../lib/comments";
 import { useJobs, useLand, useLandOverride, useProjects, useReview, useTeardown } from "../../lib/queries";
 import { useDiffSummary } from "../../lib/changes-queries";
@@ -140,7 +139,7 @@ function Landed({ job, state, detail }: { job: JobDetail; state: string; detail?
   const jobs = useJobs();
   const changes = landedChanges.get(job.id);
   const spend = chipText(job.spend)?.text;
-  const took = job.landed_at ? durationText(new Date(job.landed_at).getTime() - new Date(job.created_at).getTime()) : "";
+  const took = job.landed_at ? formatDuration((new Date(job.landed_at).getTime() - new Date(job.created_at).getTime()) / 1000) : "";
   const facts = [
     changes ? `${changes.files} ${changes.files === 1 ? "file" : "files"} +${changes.added} −${changes.deleted}` : "",
     spend ?? "",
