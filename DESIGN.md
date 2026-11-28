@@ -3762,7 +3762,9 @@ phone with 48 px rows, a modal from `md` with the places as a sidebar): a breadc
 filters the listing or, starting with `/` or `~`, takes a path to go to, Hidden and Files toggles,
 places (home, `~/Developer`, `~/Work`, `--browse-root`s, projects, projects' parents, remembered
 and workspace directories, and this browser's last eight choices in `localStorage`), repositories
-badged and floated first, and a bar that never scrolls away with the highlighted folder's facts
+badged and floated first, one tap on a folder to go in (R11 Fable F7; the filter takes focus only
+with a fine pointer, R11 Opus N-B7), and a bar that never scrolls away with the facts of the
+folder you are in, or the one highlighted with the keyboard,
 in a line ("git repo on GitHub, branch main, has a check task, AGENTS.md present"), what Land can
 do with its remote, the warnings (`lib/browse.ts`: not a repository, below a repository's top,
 inside or around a project, `$HOME` or `/`) and Select this folder, which stays off while a

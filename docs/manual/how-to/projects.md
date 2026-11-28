@@ -32,12 +32,13 @@ The palette's **New project in…** opens New project with the folder picker alr
    exist, your projects and their parents, the directories you gave jobs in, and this browser's
    **Recent** choices.
 2. The list shows the current folder's folders first. Git repositories are marked **git** and come
-   first. Click a folder to highlight it; double-click it, press its chevron, or press Enter or →
-   to open it. **Up one folder** (or Backspace in an empty box, or ←) goes back.
+   first. One tap or click opens a folder (or Enter or → on the highlighted one; ↑ and ↓ move the
+   highlight). **Up one folder** (or Backspace in an empty box, or ←) goes back.
 3. The box at the top (**Filter, or paste a path (/… or ~/…)**) filters the list as you type, or
    jumps to a path you paste. **Hidden** and **Files** show hidden entries and files (files are
    greyed: for orientation only, never opened).
-4. The bar at the bottom, always in view, shows the highlighted folder's facts in a line (git repo,
+4. The bar at the bottom, always in view, shows the facts of the folder you are in (or the
+   highlighted one) in a line (git repo,
    its host and branch, a check task, `AGENTS.md` or `CLAUDE.md`), what Land can do with its
    remote, and warnings: not a git repository (jobs there cannot get worktrees), inside a
    repository but not its top folder, inside or around an existing project, your home folder (too
