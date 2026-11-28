@@ -5,7 +5,7 @@
 // server once (?open=1), which starts a lead set to start "when I open the project".
 import { useNavigate } from "@tanstack/react-router";
 import { CalendarClock, FolderLock, ListTodo, Pencil, Play, Plus, RefreshCw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { endpoints, queryKeys } from "../../lib/api";
 import { leadSubject } from "../../lib/instructions";
@@ -225,12 +225,14 @@ function ProjectJobs({ project }: { project: ProjectView }) {
       title={
         <>
           Jobs
-          <span className="font-normal text-muted">
-            {[...countParts(project.counts, { zeros: true }).map((part) => part.text), `${project.counts.total} in all`].map((text, i) => (
-              <span key={text} className="whitespace-nowrap">
+          {/* Each count stays whole and the line breaks between them (R11 Opus polish: Phosphor broke
+              "8 in / all"); the breakable space is outside the unbreakable part. */}
+          <span className="min-w-0 font-normal text-muted">
+            {[...countParts(project.counts).map((part) => part.text), `${project.counts.total} in all`].map((text, i) => (
+              <Fragment key={text}>
                 {i > 0 && " · "}
-                {text}
-              </span>
+                <span className="whitespace-nowrap">{text}</span>
+              </Fragment>
             ))}
           </span>
         </>

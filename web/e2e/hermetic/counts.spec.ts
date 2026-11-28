@@ -98,7 +98,7 @@ test("every surface counts the fleet as the jobs list does, and queued is never 
   await expect(async () => {
     const t = await truth(request);
     const said = await textOf(page, jobsCard);
-    for (const part of countParts(t.of(crowsnest.id), { zeros: true })) expect(said).toContain(part.text);
+    for (const part of countParts(t.of(crowsnest.id))) expect(said).toContain(part.text);
   }).toPass({ timeout: 20_000 });
 
   // Now's rows: running and queued figures apart.
