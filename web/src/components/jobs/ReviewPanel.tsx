@@ -7,7 +7,7 @@
 // Line comments left in the viewer have their own card here: how many wait to be sent, when they
 // were last sent, and "Send N comments to the agent"; with Settings' "Require all files viewed
 // before Land" on, unsent ones are named in Land's confirmation (a warning, never a block).
-import { AlertTriangle, Eye, GitBranch, GitMerge, GitPullRequest, Trash2 } from "lucide-react";
+import { AlertTriangle, ChevronRight, Eye, GitBranch, GitMerge, GitPullRequest, Trash2 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "../../lib/cn";
@@ -35,6 +35,19 @@ import { HelpButton } from "../help/HelpButton";
 
 const actionIcons = { merge: GitMerge, pr: GitPullRequest, discard: Trash2 } as const;
 
+/** The walkthrough's first line of prose, as plain text, for its folded summary. */
+function walkthroughPreview(markdown: string): string {
+  const line = markdown
+    .split("\n")
+    .map((text) => text.trim())
+    .find((text) => text && !text.startsWith("#") && !text.startsWith("```"));
+  return (line ?? "")
+    .replace(/^[-*>\d.\s]+/, "")
+    .replace(/\]\([^)]*\)/g, "]")
+    .replace(/[*_`[\]]/g, "")
+    .slice(0, 160);
+}
+
 export function ReviewPanel({ job }: { job: JobDetail }) {
   const query = useReview(job.id);
   if (query.isPending) return <SkeletonRows rows={6} label="Reading the worktree" />;
@@ -47,8 +60,13 @@ export function ReviewPanel({ job }: { job: JobDetail }) {
       {/* The guide before the code: read the walkthrough, then the diff (R10 Fable Delight 6). */}
       {view.walkthrough_md && (
         // Folded to one line, so the diff stays near the top (F1); open it to read the guide first.
-        <details className="rounded-md border border-border bg-surface">
-          <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold text-heading md:min-h-9">Walkthrough</summary>
+        // R11 (Opus F-new 8): a chevron and its first line, so it reads as something that opens.
+        <details className="group rounded-md border border-border bg-surface">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-3 text-sm md:min-h-9 [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" aria-hidden />
+            <span className="shrink-0 font-semibold text-heading">Walkthrough</span>
+            <span className="min-w-0 truncate text-xs text-muted group-open:hidden">{walkthroughPreview(view.walkthrough_md)}</span>
+          </summary>
           <div className="border-t border-border px-3 py-2">
             <Markdown className="text-sm">{view.walkthrough_md}</Markdown>
           </div>
