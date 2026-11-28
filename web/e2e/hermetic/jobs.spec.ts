@@ -168,7 +168,7 @@ test("a running job: message its agent and watch the timeline", async ({ page },
   await box.fill("Use full jitter, not equal jitter");
   await detail.getByRole("button", { name: "Send" }).click();
   // job-1 is working, so Claude queues it.
-  await expect(page.getByText(/Queued for the agent|Sent to the agent/)).toBeVisible();
+  await expect(page.getByText(/Queued: the agent reads it at its next turn|Sent: the agent has it/)).toBeVisible(); // a line that stays (R11)
   await expect(box).toHaveValue("");
   await expect(detail.getByRole("list", { name: "Timeline" })).toContainText("Use full jitter", { timeout: 10_000 });
 });

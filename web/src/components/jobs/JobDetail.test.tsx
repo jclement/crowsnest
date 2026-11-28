@@ -48,6 +48,8 @@ describe("JobDetail", () => {
     await userEvent.type(screen.getByLabelText(/Message to job-1/), "use the v2 API");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(calls.find((call) => call.path === "/jobs/j_1/message")?.body).toEqual({ text: "use the v2 API", force_over_draft: false }));
+    // It ends on a line that stays, not a toast that vanishes (R11 Fable polish).
+    expect(await screen.findByText(/Sent: the agent has it/)).toBeInTheDocument();
   });
 
   it("says why a stuck job is stuck and offers the one action that fits", async () => {
