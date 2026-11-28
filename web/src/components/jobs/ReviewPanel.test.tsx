@@ -81,7 +81,8 @@ describe("ReviewPanel", () => {
     expect(await screen.findByText("2 commits ahead of main")).toBeInTheDocument();
     expect(screen.getByText("Fetch: retry")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Review rounds" })).toHaveTextContent("Approved");
-    expect(screen.getByText("The loop.")).toBeInTheDocument();
+    // The walkthrough folds to a chevron and its first line (R11 Opus F-new 8); the body says it too.
+    expect(screen.getAllByText("The loop.")).toHaveLength(2);
     expect(screen.getByRole("region", { name: "Not verified (reported by the agent)" })).toHaveTextContent("the real service");
   });
 

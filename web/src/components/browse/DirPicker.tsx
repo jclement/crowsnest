@@ -113,6 +113,7 @@ function PickerBody({ onClose, onSelect, initialPath, purpose = "project" }: Omi
       if (!(start && (await go(start)))) await go("~");
       // Not on a touch screen (R10 O-F20): the keyboard would cover half the list.
       const touch = typeof window.matchMedia === "function" && window.matchMedia(COARSE_POINTER_QUERY).matches;
+      // The attribute autoFocus focused it anyway (R11 Opus N-B7); focus is only ever given here.
       if (!touch && !rootRef.current?.contains(document.activeElement)) filterRef.current?.focus();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at opening
@@ -208,7 +209,6 @@ function PickerBody({ onClose, onSelect, initialPath, purpose = "project" }: Omi
               setFilter(event.target.value);
               setError(null);
             }}
-            autoFocus
             autoComplete="off"
             spellCheck={false}
             placeholder="Filter, or paste a path (/… or ~/…)"
@@ -414,8 +414,10 @@ function EntryRow({ entry, highlighted, onHighlight, onOpen }: { entry: BrowseEn
     <li data-path={entry.path} className={cn("flex items-stretch", highlighted && "bg-selected")}>
       <button
         type="button"
-        onClick={entry.dir ? onHighlight : undefined}
-        onDoubleClick={onOpen}
+        // One tap goes in (R11 Fable F7: the first tap only highlighted, and nothing said a second
+        // was needed); the folder you are in is what Select chooses. One that cannot be entered is
+        // highlighted, so the bar below says why.
+        onClick={entry.dir ? (enterable ? onOpen : onHighlight) : undefined}
         disabled={!entry.dir}
         aria-current={highlighted ? "true" : undefined}
         className={cn(
@@ -428,18 +430,9 @@ function EntryRow({ entry, highlighted, onHighlight, onOpen }: { entry: BrowseEn
         <span className="truncate">{entry.name}</span>
         <span className="flex min-w-0 items-center gap-1">{badges}</span>
         <span className="ml-auto hidden shrink-0 pl-2 font-mono text-2xs text-muted sm:inline">{entry.mtime && !entry.mtime.startsWith("0001") ? relativeTime(entry.mtime) : ""}</span>
+        {enterable && <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-muted sm:ml-0" aria-hidden />}
       </button>
-      {entry.dir && (
-        <button
-          type="button"
-          onClick={onOpen}
-          disabled={!enterable}
-          aria-label={`Open ${entry.name}`}
-          className="inline-flex min-h-12 w-11 shrink-0 items-center justify-center text-muted hover:bg-hover hover:text-heading disabled:opacity-30 md:min-h-8 md:w-8"
-        >
-          <ChevronRight className="h-4 w-4" aria-hidden />
-        </button>
-      )}
+
     </li>
   );
 }

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jclement/crowsnest/internal/herdr"
@@ -121,5 +123,56 @@ func TestJobRoutesWithoutAServiceAnswer503(t *testing.T) {
 	cookie := h.login()
 	if response := h.do(withCookie(request(http.MethodGet, "/api/v1/jobs", ""), cookie)); response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no service: %d", response.Code)
+	}
+}
+
+// R11 (Opus N-B4): a retried or double-tapped submit carries the same Idempotency-Key and never
+// makes a second job, whether the repeat comes after the first answered or while it is running.
+func TestJobCreateWithTheSameKeyMakesOneJob(t *testing.T) {
+	h, service, _, cookie := jobHarness(t)
+	create := func(key string) *httptest.ResponseRecorder {
+		r := withCookie(request(http.MethodPost, "/api/v1/jobs", `{"brief":"Tidy the changelog"}`), cookie)
+		if key != "" {
+			r.Header.Set("Idempotency-Key", key)
+		}
+		return h.do(r)
+	}
+	first := create("k-1")
+	if first.Code != http.StatusCreated {
+		t.Fatalf("first: %d %s", first.Code, first.Body)
+	}
+	again := create("k-1")
+	if again.Code != http.StatusOK || !strings.Contains(again.Body.String(), `"id":"j_1"`) {
+		t.Fatalf("retry: %d %s", again.Code, again.Body)
+	}
+	var wg sync.WaitGroup
+	codes := make([]int, 6)
+	for i := range codes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			codes[i] = create("k-2").Code
+		}()
+	}
+	wg.Wait()
+	createdCount := 0
+	for _, code := range codes {
+		if code == http.StatusCreated {
+			createdCount++
+		} else if code != http.StatusOK {
+			t.Fatalf("concurrent repeat: %d", code)
+		}
+	}
+	if createdCount != 1 {
+		t.Fatalf("concurrent repeats created %d jobs, want 1", createdCount)
+	}
+	if code := create("").Code; code != http.StatusCreated {
+		t.Fatalf("no key: %d", code)
+	}
+	if list, _ := service.List(context.Background(), nil); len(list) != 3 {
+		t.Fatalf("jobs: %d, want 3 (k-1, k-2, and one without a key)", len(list))
+	}
+	if code := create(strings.Repeat("k", maxCreateKeyLen+1)).Code; code != http.StatusBadRequest {
+		t.Fatalf("a too-long key: %d", code)
 	}
 }

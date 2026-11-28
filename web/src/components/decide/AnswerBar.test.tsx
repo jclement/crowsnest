@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeQuestion } from "../../lib/questionFixtures";
 import { renderWithClient, stubApi } from "../../test/render";
 import { AnswerBar } from "./AnswerBar";
+import { PickList } from "./PickList";
 
 // TanStack Router's Link needs a router; the bar's link is plain navigation, so stub it.
 vi.mock("@tanstack/react-router", () => ({
@@ -221,5 +222,36 @@ describe("AnswerBar", () => {
     await user.keyboard("2");
     await waitFor(() => expect(onAnswered).toHaveBeenCalled());
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({ answer_value: "no" });
+  });
+});
+
+describe("a multi-select (R11 Fable F3)", () => {
+  it("is one list of checkboxes in the page; the bar has only Submit, with the count", async () => {
+    const multi = makeQuestion({ id: "q_2", title: "Which findings?", kind: "choice", multi: true, options: [
+      { key: "race", label: "Data race in the hub", detail: "Publish reads subscribers without the lock" },
+      { key: "leak", label: "Goroutine leak on SSE close" },
+      { key: "name", label: "Rename handleX helpers", detail: "Cosmetic" },
+      { key: "doc", label: "Document the 150 ms window" },
+    ] });
+    const calls = stubApi((call) => {
+      if (call.method === "POST" && call.path === "/questions/q_2/answer") return { body: { data: { ...multi, status: "answered" } } };
+      if (call.path === "/questions/q_2") return { body: { data: multi } };
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderWithClient(
+      <>
+        <PickList question={multi} />
+        <AnswerBar itemId="question:q_2" target={{ kind: "question", question: multi }} onAnswered={() => {}} />
+      </>,
+    );
+    expect(screen.getAllByRole("checkbox")).toHaveLength(4);
+    expect(screen.getAllByText("Data race in the hub")).toHaveLength(1);
+    expect(screen.queryByText(/told you chose this/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Tick the ones you want/ })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: /Data race/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Goroutine leak/ }));
+    await user.click(screen.getByRole("button", { name: "Submit 2 chosen" }));
+    await waitFor(() => expect(calls.some((call) => call.path === "/questions/q_2/answer")).toBe(true));
   });
 });

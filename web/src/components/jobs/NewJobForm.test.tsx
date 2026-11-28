@@ -57,7 +57,7 @@ describe("NewJobForm", () => {
     renderWithClient(<NewJobForm />);
     await userEvent.type(screen.getByLabelText("What needs doing?"), "Do it");
     await userEvent.click(screen.getByRole("button", { name: "Give job" }));
-    expect(await screen.findByText("dir /nope does not exist")).toBeInTheDocument();
+    expect(await screen.findByText(/Not given: dir \/nope does not exist/)).toBeInTheDocument();
     expect(screen.getByLabelText("What needs doing?")).toHaveValue("Do it");
   });
 
@@ -70,6 +70,63 @@ describe("NewJobForm", () => {
     // A draft offered while the form is on screen lands too, once.
     act(() => offerJobDraft({ brief: "Second thought" }));
     expect(screen.getByLabelText("What needs doing?")).toHaveValue("Second thought");
+  });
+});
+
+describe("NewJobForm sending (R11)", () => {
+  it("retries with the same Idempotency-Key, keeps the text, and ends on a line that stays", async () => {
+    let fail = true;
+    const calls = stubApi((call) => {
+      if (call.path === "/jobs" && call.method === "POST") {
+        if (fail) return { status: 503, body: { error: { code: "UNAVAILABLE", message: "busy" } } };
+        return { status: 201, body: { data: makeJob({ id: "j_9", title: "Write the changelog" }) } };
+      }
+      return undefined;
+    });
+    renderWithClient(<NewJobForm />);
+    await userEvent.type(screen.getByLabelText("What needs doing?"), "Write the changelog");
+    await userEvent.click(screen.getByRole("button", { name: "Give job" }));
+    expect(await screen.findByText(/Not given: busy/)).toBeInTheDocument();
+    expect(screen.getByLabelText("What needs doing?")).toHaveValue("Write the changelog");
+    fail = false;
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Given to an agent in crowsnest: Write the changelog"));
+    expect(screen.getByRole("button", { name: "Open j_9" })).toBeInTheDocument();
+    const posts = calls.filter((call) => call.method === "POST");
+    expect(posts).toHaveLength(2);
+    expect(posts[0]?.headers?.["Idempotency-Key"]).toBeTruthy();
+    expect(posts[1]?.headers?.["Idempotency-Key"]).toBe(posts[0]?.headers?.["Idempotency-Key"]);
+  });
+
+  it("sends nothing offline and says so", async () => {
+    const calls = stubForm();
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    renderWithClient(<NewJobForm />);
+    await userEvent.type(screen.getByLabelText("What needs doing?"), "Do it");
+    await userEvent.click(screen.getByRole("button", { name: "Give job" }));
+    expect(await screen.findByText(/This browser is offline/)).toBeInTheDocument();
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+    vi.restoreAllMocks();
+  });
+
+  it("chooses the project up front and remembers it", async () => {
+    const { makeProjectList } = await import("../../lib/projectFixtures");
+    localStorage.removeItem("crowsnest-last-project");
+    const list = makeProjectList();
+    const calls = stubApi((call) => {
+      if (call.path.startsWith("/projects")) return { body: { data: list } };
+      if (call.path === "/jobs" && call.method === "POST") return { status: 201, body: { data: makeJob({ id: "j_9" }) } };
+      return undefined;
+    });
+    renderWithClient(<NewJobForm chooseProject />);
+    const target = list.projects.find((project) => !project.archived)!;
+    await waitFor(() => expect(screen.getByRole("option", { name: target.name })).toBeInTheDocument());
+    await userEvent.selectOptions(screen.getByLabelText("For"), target.slug);
+    await userEvent.type(screen.getByLabelText("What needs doing?"), "Plan it");
+    await userEvent.click(screen.getByRole("button", { name: "Give job" }));
+    await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
+    expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({ project_id: target.id, to: "lead" });
+    await waitFor(() => expect(localStorage.getItem("crowsnest-last-project")).toBe(target.slug));
   });
 });
 

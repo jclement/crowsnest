@@ -8,7 +8,10 @@ import { Ban, CheckCircle2, FileDiff, CircleSlash, GitCompareArrows, MessageSqua
 import { useState } from "react";
 import { relativeTime, shortPath } from "../../lib/format";
 import { actionFor, actionLabels, askedInProse, causeHelpTopic, childrenOf, hasReview, isFinished, jobAnswerText, nextStep, ownershipChain, readyToLand, retryLabel, type JobDetail as Detail, type JobEvent } from "../../lib/jobs";
-import { useFleet, useJob, useJobAction, useJobGuard, useJobs, useProjects, useStartAnyway } from "../../lib/queries";
+import { useAttention, useAttentionAction, useFleet, useJob, useJobAction, useJobGuard, useJobs, useProjects, useStartAnyway } from "../../lib/queries";
+import { offerJobDraft } from "../../lib/jobDraft";
+import { NewJobForm } from "./NewJobForm";
+import { Sheet } from "../ui/Sheet";
 import { ReviewPanel } from "./ReviewPanel";
 import { useComments } from "../../lib/comments-queries";
 import { EmbeddedDiff } from "../changes/JobChanges";
@@ -256,11 +259,7 @@ function Overview({ job, openTerminal, openReview }: { job: Detail; openTerminal
           <Markdown className="text-sm">{withoutVerdict(job.review_md)}</Markdown>
         </Card>
       )}
-      {job.state === "failed" && (
-        <Banner tone="danger" icon={CircleSlash}>
-          Failed: {job.fail_reason}
-        </Banner>
-      )}
+      {job.state === "failed" && <FailedBanner job={job} />}
       {open.map((question) => (
         <Card key={question.id} title={`Question ${question.id}`} tone="danger" bodyClassName="p-0">
           <QuestionDetail id={question.id} />
@@ -481,4 +480,58 @@ function AgentPanel({ job, kind }: { job: Detail; kind: "conversation" | "termin
     );
   }
   return <div className="flex min-h-[28rem] flex-1 flex-col">{kind === "conversation" ? <AgentConversation agent={agent} /> : <AgentTerminal agent={agent} />}</div>;
+}
+
+/**
+ * A failed job's way on (R11 Fable F5: its sheet had the reason and no action): Give it again opens
+ * the job form on the same project with the brief in it, to send as is or changed; Dismiss takes
+ * it out of Needs you (it stays on the board and in history).
+ */
+function FailedBanner({ job }: { job: Detail }) {
+  const [again, setAgain] = useState(false);
+  const projects = useProjects();
+  const project = job.project_id ? projects.data?.projects.find((candidate) => candidate.id === job.project_id) : undefined;
+  const attention = useAttention();
+  const dismiss = useAttentionAction();
+  const queued = attention.data?.items.some((item) => item.id === `job:${job.id}`) ?? false;
+  const toast = useToast();
+  const giveAgain = () => {
+    offerJobDraft({ brief: job.brief_md });
+    setAgain(true);
+  };
+  return (
+    <>
+      <Banner
+        tone="danger"
+        icon={CircleSlash}
+        action={
+          <span className="flex flex-wrap gap-1.5">
+            <Button compact variant="primary" icon={RefreshCw} onClick={giveAgain}>
+              Give it again
+            </Button>
+            {queued && (
+              <Button
+                compact
+                variant="ghost"
+                disabled={dismiss.isPending}
+                onClick={() =>
+                  dismiss.mutate(
+                    { action: "dismiss", id: `job:${job.id}` },
+                    { onSuccess: () => toast.show({ tone: "success", title: `Dismissed: ${job.id} is out of Needs you` }) },
+                  )
+                }
+              >
+                Dismiss
+              </Button>
+            )}
+          </span>
+        }
+      >
+        Failed: {job.fail_reason}
+      </Banner>
+      <Sheet open={again} onClose={() => setAgain(false)} title={project ? `Give it again, to ${project.name}` : "Give it again"}>
+        <NewJobForm project={project} autoFocus />
+      </Sheet>
+    </>
+  );
 }

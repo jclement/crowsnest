@@ -165,7 +165,7 @@ test("a question is answered from its options in the palette", async ({ page, re
   await expect(activeOption(page)).toContainText("Apply the fleet cache refactor?");
   await page.keyboard.press("ArrowRight");
   const actions = palette(page).getByRole("listbox", { name: /Actions for q_/ });
-  await expect(actions.getByRole("option")).toHaveText([/Open in Inbox/, /^Answer: Apply it \(recommended\)/, /^Answer: Not yet/]);
+  await expect(actions.getByRole("option")).toHaveText([/Open in Inbox/, /^Answer: Apply it \(recommended\)/, /^Answer: Not yet/, /^Snooze 10 min/]);
   await actions.getByRole("option", { name: /^Answer: Apply it/ }).click();
   await expect(page.getByText(/Answered q_\d+: Apply it/)).toBeVisible();
   const answered = await request.get("/api/v1/questions?status=answered");
@@ -302,4 +302,43 @@ test("a search finds its section, @project routes a job, and an approval is allo
   await expect(palette(page).getByRole("option", { name: /^Deny/ })).toBeVisible();
   await palette(page).getByRole("option", { name: /^Allow once/ }).click();
   await expect(page.getByText(/^Allowed: ap_/)).toBeVisible();
+});
+
+// R11 (Opus F-new 13, Fable F15): j and k on Now's rows; focus stays in the queue after an
+// answer from a row; Esc closes the Inbox's open item; g s and g j land focus in the view.
+test("the keyboard on Now and the Inbox: j/k, focus after an answer, Esc, and g jumps", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "keys are a desktop matter");
+  await page.goto("/");
+  const queue = page.getByRole("list", { name: "Waiting on you" });
+  await expect(queue.locator("[data-tray-row]").first()).toBeVisible();
+  await page.locator("body").click({ position: { x: 5, y: 600 } });
+  await page.keyboard.press("j");
+  await expect(queue.locator("[data-tray-row]").first()).toBeFocused();
+  await page.keyboard.press("j");
+  await expect(queue.locator("[data-tray-row]").nth(1)).toBeFocused();
+  await page.keyboard.press("k");
+  await expect(queue.locator("[data-tray-row]").first()).toBeFocused();
+
+  // Answer a low-risk approval from its row: focus goes to the row in its place, not the body.
+  const row = queue.locator("[data-tray-row]", { hasText: "npm run test:links" });
+  await row.click();
+  await queue.getByRole("button", { name: /^Allow once/ }).first().click();
+  await expect(queue.locator("[data-tray-row]", { hasText: "npm run test:links" })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.hasAttribute("data-tray-row") ?? false)).toBe(true);
+
+  await page.goto("/inbox");
+  const first = page.getByRole("list", { name: "Needs you" }).locator("[data-nav-row]").first();
+  await first.click();
+  await expect(page).toHaveURL(/q=/);
+  await page.locator("body").click({ position: { x: 5, y: 600 } });
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/q=/);
+
+  for (const [key, path] of [["s", /\/settings$/], ["j", /\/jobs$/]] as const) {
+    await page.locator("body").click({ position: { x: 5, y: 600 } });
+    await page.keyboard.press("g");
+    await page.keyboard.press(key);
+    await expect(page).toHaveURL(path);
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+  }
 });

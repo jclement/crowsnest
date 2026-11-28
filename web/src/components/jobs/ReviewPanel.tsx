@@ -7,15 +7,16 @@
 // Line comments left in the viewer have their own card here: how many wait to be sent, when they
 // were last sent, and "Send N comments to the agent"; with Settings' "Require all files viewed
 // before Land" on, unsent ones are named in Land's confirmation (a warning, never a block).
-import { AlertTriangle, Eye, GitBranch, GitMerge, GitPullRequest, Trash2 } from "lucide-react";
+import { AlertTriangle, ChevronRight, Eye, GitBranch, GitMerge, GitPullRequest, Trash2 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "../../lib/cn";
 import { confirmLines, landActions, landLabels, refusedForDirtyCheckout, verdictText, type LandAction, type ReviewView } from "../../lib/landing";
 import { acceptChip } from "../../lib/accept";
-import { isFinished, landedWord, type JobDetail } from "../../lib/jobs";
+import { isFinished, landedLine, readyToLand, type JobDetail } from "../../lib/jobs";
+import { chipText, formatDuration } from "../../lib/spend";
 import { whereText } from "../../lib/comments";
-import { useLand, useLandOverride, useProjects, useReview, useTeardown } from "../../lib/queries";
+import { useJobs, useLand, useLandOverride, useProjects, useReview, useTeardown } from "../../lib/queries";
 import { useDiffSummary } from "../../lib/changes-queries";
 import { useComments } from "../../lib/comments-queries";
 import { withoutVerdict } from "../../lib/protocol";
@@ -35,6 +36,19 @@ import { HelpButton } from "../help/HelpButton";
 
 const actionIcons = { merge: GitMerge, pr: GitPullRequest, discard: Trash2 } as const;
 
+/** The walkthrough's first line of prose, as plain text, for its folded summary. */
+function walkthroughPreview(markdown: string): string {
+  const line = markdown
+    .split("\n")
+    .map((text) => text.trim())
+    .find((text) => text && !text.startsWith("#") && !text.startsWith("```"));
+  return (line ?? "")
+    .replace(/^[-*>\d.\s]+/, "")
+    .replace(/\]\([^)]*\)/g, "]")
+    .replace(/[*_`[\]]/g, "")
+    .slice(0, 160);
+}
+
 export function ReviewPanel({ job }: { job: JobDetail }) {
   const query = useReview(job.id);
   if (query.isPending) return <SkeletonRows rows={6} label="Reading the worktree" />;
@@ -47,8 +61,13 @@ export function ReviewPanel({ job }: { job: JobDetail }) {
       {/* The guide before the code: read the walkthrough, then the diff (R10 Fable Delight 6). */}
       {view.walkthrough_md && (
         // Folded to one line, so the diff stays near the top (F1); open it to read the guide first.
-        <details className="rounded-md border border-border bg-surface">
-          <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold text-heading md:min-h-9">Walkthrough</summary>
+        // R11 (Opus F-new 8): a chevron and its first line, so it reads as something that opens.
+        <details className="group rounded-md border border-border bg-surface">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-3 text-sm md:min-h-9 [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" aria-hidden />
+            <span className="shrink-0 font-semibold text-heading">Walkthrough</span>
+            <span className="min-w-0 truncate text-xs text-muted group-open:hidden">{walkthroughPreview(view.walkthrough_md)}</span>
+          </summary>
           <div className="border-t border-border px-3 py-2">
             <Markdown className="text-sm">{view.walkthrough_md}</Markdown>
           </div>
@@ -110,6 +129,49 @@ function ReviewComments({ job }: { job: JobDetail }) {
 
 // ---- Land ----------------------------------------------------------------------------------
 
+/** What each merge in this page took in, for the Landed card's line (the diff is gone after). */
+const landedChanges = new Map<string, { files: number; added: number; deleted: number }>();
+
+/**
+ * The end of a land, a line that stays (R11 Fable Delight 2, Opus Delight: "Merged: Merged into
+ * main" in a toast that sat over the chip): what landed, how big, what it cost and how long it
+ * took from the brief, then the next job ready to land, one tap away.
+ */
+function Landed({ job, state, detail }: { job: JobDetail; state: string; detail?: string }) {
+  const jobs = useJobs();
+  const changes = landedChanges.get(job.id);
+  const spend = chipText(job.spend)?.text;
+  const took = job.landed_at ? formatDuration((new Date(job.landed_at).getTime() - new Date(job.created_at).getTime()) / 1000) : "";
+  const facts = [
+    changes ? `${changes.files} ${changes.files === 1 ? "file" : "files"} +${changes.added} −${changes.deleted}` : "",
+    spend ?? "",
+    took ? `${took} from brief` : "",
+  ].filter(Boolean);
+  const next = (jobs.data ?? []).find((candidate) => candidate.id !== job.id && readyToLand(candidate));
+  return (
+    <div className="flex flex-col gap-1" data-testid="landed-line">
+      <p className="text-sm font-medium text-heading">
+        {detail?.startsWith("https://") ? (
+          <>
+            {landedLine(state, "")}:{" "}
+            <a href={detail} target="_blank" rel="noopener noreferrer" className="text-accent underline">
+              {detail}
+            </a>
+          </>
+        ) : (
+          landedLine(state, detail)
+        )}
+      </p>
+      {facts.length > 0 && <p className="font-mono text-xs text-muted">{facts.join(" · ")}</p>}
+      {next && (
+        <Link to="/jobs" search={{ job: next.id }} className="inline-flex min-h-11 items-center text-xs text-accent hover:underline md:min-h-0">
+          Next to land: {next.title} →
+        </Link>
+      )}
+    </div>
+  );
+}
+
 function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
   const [confirming, setConfirming] = useState<LandAction | null>(null);
   const [override, setOverride] = useState(false);
@@ -137,23 +199,7 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
   if (options.state) {
     return (
       <Card title="Landed">
-        <p className="text-sm text-body">
-          {/* "Merged into main (…)", never "Merged: Merged into main" (R11 Fable polish: stutters). */}
-          {!options.detail.toLowerCase().startsWith(landedWord(options.state).toLowerCase()) && <strong className="font-semibold">{landedWord(options.state)}</strong>}
-          {options.detail && options.detail.toLowerCase().startsWith(landedWord(options.state).toLowerCase()) && <strong className="font-semibold">{options.detail}</strong>}
-          {options.detail && !options.detail.toLowerCase().startsWith(landedWord(options.state).toLowerCase()) && (
-            <>
-              :{" "}
-              {options.detail.startsWith("https://") ? (
-                <a href={options.detail} target="_blank" rel="noopener noreferrer" className="text-accent underline">
-                  {options.detail}
-                </a>
-              ) : (
-                options.detail
-              )}
-            </>
-          )}
-        </p>
+        <Landed job={job} state={options.state} detail={options.detail} />
         {!options.torn_down && (
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-warning">
             <AlertTriangle className="h-4 w-4" aria-hidden /> The worktree is still there (see the timeline for why).
@@ -196,12 +242,9 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
     land.mutate(action, {
       onSuccess: (result) => {
         setConfirming(null);
-        toast.show(
-          result.teardown_error
-            ? { tone: "warning", title: `${landLabels[action]}: done, teardown incomplete`, description: result.teardown_error }
-            : // One line: what happened ("Merged into main (…)"), not "Merge: done" over the same sentence (R11 Opus F-new 14).
-              { tone: "success", title: result.detail || `${landLabels[action]}: done` },
-        );
+        if (committed.data) landedChanges.set(job.id, { files: committed.data.total, added: committed.data.added, deleted: committed.data.deleted });
+        // Success is the Landed card's line, which stays; only a half-done teardown is news.
+        if (result.teardown_error) toast.show({ tone: "warning", title: `${landLabels[action]}: done, teardown incomplete`, description: result.teardown_error });
       },
       onError: (error) => {
         setConfirming(null);

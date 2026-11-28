@@ -100,6 +100,10 @@ describe("NeedsYouTray", () => {
     // The snooze is the server's (every device sees it), not this browser's.
     expect(calls.some((call) => call.path === "/attention/snooze" && (call.body as { id: string }).id === "approval:ap_1")).toBe(true);
     expect(localStorage.getItem("crowsnest-tray-snoozed")).toBeNull();
+    // It says so, with Undo (R11 Fable F4).
+    expect(await screen.findByText(/Snoozed for 10 min: Bash: go test/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(calls.some((call) => call.path === "/attention/unsnooze" && (call.body as { id: string }).id === "approval:ap_1")).toBe(true));
   });
 
   it("shows a count, folds, and takes focus on the tray shortcut", async () => {

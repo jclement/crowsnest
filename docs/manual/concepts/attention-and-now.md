@@ -42,8 +42,10 @@ says "blocking question" by the same rule.
 ## Snooze and dismiss
 
 - **Snooze for 10 minutes** hides an item from the count on every device (the Inbox lists snoozed
-  items folded, with **Bring back**). It decides nothing.
-- Only a **failed job** can be dismissed. Everything else leaves the queue when what it stands for
+  items folded, with **Bring back**; Now's "N snoozed" opens that list). It decides nothing. A
+  message says it was snoozed, with **Undo**.
+- Only a **failed job** can be dismissed: its page has **Dismiss**, and **Give it again** (the job
+  form with its brief, for the same project). Everything else leaves the queue when what it stands for
   is resolved: answered, allowed, landed, unstuck.
 
 ## Now

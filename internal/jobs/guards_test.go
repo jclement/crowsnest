@@ -390,6 +390,13 @@ func TestEveryLiveStateHasAnOwnerAndAWakeUp(t *testing.T) {
 			t.Errorf("%s/%s: owner %q wake %q", row.State, row.Cause, owner, wake)
 		}
 	}
+	// A queued job names whom it waits for (R11 Opus F-new 5).
+	if owner, _ := waitOf(store.JobRecord{State: "queued", ProjectID: 4}, false); owner != "the project's lead" {
+		t.Errorf("a project job with no directory waits for %q", owner)
+	}
+	if owner, _ := waitOf(store.JobRecord{State: "queued"}, false); owner != "the orchestrator" {
+		t.Errorf("an unfiled job with no directory waits for %q", owner)
+	}
 	if owner, wake := waitOf(store.JobRecord{State: "running"}, true); owner != "you" || !strings.Contains(wake, "Resume") {
 		t.Errorf("paused: %q %q", owner, wake)
 	}

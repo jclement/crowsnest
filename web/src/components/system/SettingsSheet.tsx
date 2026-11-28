@@ -6,7 +6,8 @@
 import { EngineNote } from "../jobs/EngineNote";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { ApiError } from "../../lib/api";
+import { ApiError, queryKeys } from "../../lib/api";
+import { useThrottle } from "../../lib/queries";
 import { applyLabels, sourceLabels, systemEndpoints, systemKeys, type SettingView, type SettingsPage } from "../../lib/system";
 import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
@@ -70,6 +71,10 @@ function SettingRow({ setting, engineNow }: { setting: SettingView; engineNow?: 
     mutationFn: (value: string | null) => (value === null ? systemEndpoints.clearSetting(setting.name) : systemEndpoints.updateSetting(setting.name, value)),
   });
   const id = `setting-${setting.name}`;
+  // R11 (Opus F-new 12): "0" means automatic; say what it comes to, from the live throttle.
+  const automatic = setting.name === "max-running-jobs" && setting.value === "0";
+  const throttle = useThrottle(automatic);
+  const effective = automatic ? throttle.data?.settings.max_running : undefined;
 
   const commit = (value: string | null) => {
     setError(null);
@@ -79,6 +84,10 @@ function SettingRow({ setting, engineNow }: { setting: SettingView; engineNow?: 
         setDraft(view.write_only ? "" : view.value);
         void queryClient.invalidateQueries({ queryKey: systemKeys.settings });
         void queryClient.invalidateQueries({ queryKey: systemKeys.system });
+        // A live limit changes what the cards above it state (R11 Fable B2: "Limit 32 at once"
+        // stayed beside a saved 5 until a reload).
+        void queryClient.invalidateQueries({ queryKey: queryKeys.throttle });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.jobs });
         toast.show({ tone: "success", title: `${setting.label} saved`, description: applyLabels[setting.apply] + "." });
       })
       .catch((caught: unknown) => setError(caught instanceof ApiError ? caught.message : "Could not save."));
@@ -103,6 +112,7 @@ function SettingRow({ setting, engineNow }: { setting: SettingView; engineNow?: 
       <div className="flex min-w-0 items-center gap-2">
         <SettingInput id={id} setting={setting} value={draft} disabled={locked || save.isPending} onChange={setDraft} onToggle={(value) => commit(value)} />
         {setting.kind === "bool" && <span className="text-xs text-heading">{effectiveLabel(setting, draft)}</span>}
+        {effective !== undefined && draft === "0" && <span className="shrink-0 text-xs text-heading">= {effective} now (automatic)</span>}
         {setting.kind !== "bool" && setting.kind !== "choice" && !locked && (
           <Button type="submit" compact disabled={!dirty || save.isPending}>
             Save

@@ -111,7 +111,7 @@ test("start a lead and give it a job to the lead: filed in the project, for its 
   await expect(page.getByRole("radio", { name: "To the lead" })).toHaveAttribute("aria-checked", "true");
   await page.getByLabel("What needs doing?").fill("Rotate the devbox image's base to the new release");
   await page.getByRole("button", { name: "Give job" }).click();
-  await expect(page.getByText("Given to Infra's lead")).toBeVisible();
+  await expect(page).toHaveURL(/job=j_\d+/);
   const card = page.getByRole("button", { name: /Rotate the devbox image/ }).first();
   await expect(card).toBeVisible();
   const job = await page.evaluate(() =>

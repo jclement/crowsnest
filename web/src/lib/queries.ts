@@ -3,6 +3,7 @@
 import type { SpendGroup } from "./spend";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { endpoints, queryKeys } from "./api";
+import { rememberAnsweredHere } from "./attention";
 import { systemEndpoints, systemKeys } from "./system";
 import type { CreateJobRequest } from "./jobs";
 import type { BrowseOptions } from "./browse";
@@ -109,6 +110,8 @@ export function useAnswerQuestion(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (answer: AnswerRequest) => endpoints.answerQuestion(id, answer),
+    // Since you left leaves out what was answered here (R11 Fable F12).
+    onSuccess: () => rememberAnsweredHere(id),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.questions }),
   });
 }

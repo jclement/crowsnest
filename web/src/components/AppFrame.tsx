@@ -58,8 +58,15 @@ export function AppFrame() {
   useEffect(() => {
     if (previousPath.current === pathname) return;
     previousPath.current = pathname;
-    const active = document.activeElement;
-    if (!active || active === document.body || active.closest("nav")) mainRef.current?.focus({ preventScroll: true });
+    const settle = () => {
+      const active = document.activeElement;
+      if (!active || active === document.body || active.closest("nav")) mainRef.current?.focus({ preventScroll: true });
+    };
+    settle();
+    // A view loaded on demand (Jobs, Settings) replaces what had focus once it arrives, and focus
+    // fell back to the body (R11 Fable F15, Opus F-new 13: after g j and g s): look again.
+    const timer = setTimeout(settle, 400);
+    return () => clearTimeout(timer);
   }, [pathname]);
   useBrowserBeat();
   useListKeys(pathname);

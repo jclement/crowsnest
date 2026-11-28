@@ -131,9 +131,21 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeValidation, `Send JSON like {"brief":"…","dir":"/path","role":"builder"}.`)
 		return
 	}
-	job, err := service.Create(r.Context(), input, "")
+	key := r.Header.Get("Idempotency-Key")
+	if len(key) > maxCreateKeyLen {
+		writeError(w, http.StatusBadRequest, codeValidation, "The Idempotency-Key header is too long.")
+		return
+	}
+	job, created, err := s.jobCreates.once(r.Context(), key, func() (jobs.Job, error) {
+		return service.Create(r.Context(), input, "")
+	})
 	if err != nil {
 		s.writeJobError(w, r, err)
+		return
+	}
+	if !created {
+		// The same submit again (a retry or a double tap): the job the first one made.
+		writeData(w, http.StatusOK, job)
 		return
 	}
 	s.deps.Logger.Info("job created", "job", job.ID, "role", job.Role, "dir", job.Dir, "engine", job.Engine)

@@ -38,6 +38,7 @@ export type PaletteCommand =
   | { kind: "jobForm"; brief: string }
   | { kind: "ask"; text: string; open?: boolean }
   | { kind: "jobAction"; id: string; action: "nudge" | "resume" | "cancel" }
+  | { kind: "snooze"; id: string; title: string }
   /** Allow once or deny a pending tool call (R10 O-F10). A dangerous one is never allowed here. */
   | { kind: "decide"; approvalId: string; decision: "allow" | "deny"; label: string }
   /** Merge a job ready to land: what the Review tab shows is what lands (its head is read first). */
@@ -86,9 +87,10 @@ export function completeInput(input: InputSpec, text: string): PaletteCommand {
 
 // ---- Items ----------------------------------------------------------------------------------
 
-export type PaletteGroupId = "recent" | "do" | "needs" | "jobs" | "projects" | "navigate" | "agents" | "actions" | "manual";
+export type PaletteGroupId = "verbs" | "recent" | "do" | "needs" | "jobs" | "projects" | "navigate" | "agents" | "actions" | "manual";
 
 export const groupLabels: Record<PaletteGroupId, string> = {
+  verbs: "Do it",
   recent: "Recent",
   do: "Do",
   needs: "Needs you",
@@ -317,6 +319,7 @@ function questionItem(question: Question, where?: AttentionItem): PaletteItem {
   } else if (question.kind === "notice") {
     actions.push({ id: "answer:dismiss", label: "Dismiss", command: { kind: "answer", questionId: question.id, label: "Dismissed" } });
   }
+  if (where) actions.push(snoozeAction(where));
   return {
     id: `q:${question.id}`,
     group: "needs",
@@ -347,8 +350,13 @@ function approvalItem(approval: Approval, where?: AttentionItem): PaletteItem {
     chip: { label: labelWords[where ? labelOf(where) : approvalLabel(approval)].text, tone: labelWords[where ? labelOf(where) : approvalLabel(approval)].tone },
     command: open,
     verb: "Open",
-    actions: approvalActions(approval, open),
+    actions: where ? [...approvalActions(approval, open), snoozeAction(where)] : approvalActions(approval, open),
   };
+}
+
+/** Snooze an item of the queue for ten minutes (R11 F-new 6: Snooze is a palette verb too). */
+function snoozeAction(entry: AttentionItem): PaletteAction {
+  return { id: "snooze", label: "Snooze 10 min", command: { kind: "snooze", id: entry.id, title: entry.title } };
 }
 
 /**
@@ -505,6 +513,7 @@ function needsItem(entry: AttentionItem): PaletteItem | null {
   if (entry.kind === "dialog" && entry.pane_id) {
     actions.push({ id: "terminal", label: "Open its terminal", command: { kind: "navigate", to: "/agents", search: { agent: entry.pane_id, view: "terminal" } } });
   }
+  actions.push(snoozeAction(entry));
   return {
     id: entry.kind === "dialog" ? entry.id : `need:${entry.id}`,
     group: "needs",
@@ -851,6 +860,76 @@ const emptyOrder: PaletteGroupId[] = ["recent", "needs", "navigate", "jobs", "pr
  * grouped, groups ordered by their best match, and Give job / Send to orchestrator placed first
  * unless something matches strongly (then second, so Enter does the obvious thing either way).
  */
+/** The verbs a query may start with, and the action id each runs on a row (R11 F-new 6). */
+const VERBS: Record<string, { action: string; label: string }> = {
+  nudge: { action: "nudge", label: "Nudge" },
+  cancel: { action: "cancel", label: "Cancel" },
+  stop: { action: "cancel", label: "Cancel" },
+  reply: { action: "message", label: "Reply to" },
+  message: { action: "message", label: "Reply to" },
+  merge: { action: "merge", label: "Merge" },
+  land: { action: "merge", label: "Merge" },
+  snooze: { action: "snooze", label: "Snooze" },
+};
+
+/** How many rows a bare verb lists. */
+const VERB_LIMIT = 6;
+
+/**
+ * "nudge", "cancel j_22", "snooze npm test", "merge rounding": a verb, then optionally what it is
+ * for (an id, or words of the title). The rows that offer that action, as rows of their own whose
+ * Enter does it (a cancel or a merge still asks first). Null when the query does not start with a
+ * verb or nothing offers it.
+ */
+export function verbRows(items: PaletteItem[], text: string): RankedItem[] | null {
+  const match = /^(\w+)(?:\s+(.*))?$/.exec(text.trim().toLowerCase());
+  const verb = match ? VERBS[match[1] ?? ""] : undefined;
+  if (!verb) return null;
+  const rest = (match?.[2] ?? "").trim();
+  const tokens = rest ? queryTokens(rest) : [];
+  const rows: RankedItem[] = [];
+  for (const [index, item] of items.entries()) {
+    const action = item.actions?.find((candidate) => candidate.id === verb.action);
+    if (!action) continue;
+    let score = 1 - index * 1e-6;
+    if (tokens.length > 0) {
+      const exactId = item.keywords?.some((keyword) => keyword.toLowerCase() === rest);
+      const scored = exactId ? { score: 100 } : scoreItem(tokens, item);
+      if (!scored) continue;
+      score = scored.score;
+    }
+    const id = item.keywords?.find((keyword) => /^(j|q|ap)_\d+$/.test(keyword));
+    rows.push({
+      item: { id: `verb:${verb.action}:${item.id}`, group: "verbs", title: `${verb.label} ${id ? id + ": " : ""}${item.title}`, subtitle: action.label, icon: item.icon, chip: item.chip, command: action.command, verb: verb.label.split(" ")[0] ?? verb.label },
+      score,
+      titlePositions: [],
+      subtitlePositions: [],
+    });
+  }
+  if (rows.length === 0) return null;
+  rows.sort((a, b) => b.score - a.score);
+  return rows.slice(0, VERB_LIMIT);
+}
+
+/** Commands come before live items when both match well (R11 F6): the order within a tier. */
+const groupTier: Record<PaletteGroupId, number> = { verbs: 0, actions: 1, navigate: 1, recent: 2, needs: 2, jobs: 2, projects: 2, agents: 2, do: 3, manual: 4 };
+
+/** True when a group's best row is a strong match for the query, not letters scattered about. */
+function strongGroup(group: PaletteGroup, tokens: string[]): boolean {
+  return matchQuality(group.items[0]?.score ?? 0, tokens) >= STRONG_MATCH;
+}
+
+/**
+ * True when a short query (three words or fewer) matches something the app has strongly: then a
+ * question-like start ("do not disturb") is a search, and the manual does not lead. A longer
+ * question ("how do I land a job") stays a question, whatever its words also match.
+ */
+export function hasStrongMatch(groups: PaletteGroup[], rawQuery: string): boolean {
+  const tokens = queryTokens(parseQuery(rawQuery).text);
+  if (tokens.length > SEARCH_WORDS + 1) return false;
+  return groups.some((group) => group.id === "verbs" || (group.id !== "do" && group.id !== "manual" && strongGroup(group, tokens)));
+}
+
 export function rankItems(items: PaletteItem[], rawQuery: string, recents: readonly string[], context: DoContext = {}): PaletteGroup[] {
   const parsed = parseQuery(rawQuery);
   const plain = (item: PaletteItem): RankedItem => ({ item, score: 0, titlePositions: [], subtitlePositions: [] });
@@ -889,26 +968,34 @@ export function rankItems(items: PaletteItem[], rawQuery: string, recents: reado
     byGroup.set(item.group, list);
   }
   const groups: PaletteGroup[] = [];
+  const verbs = verbRows(items, parsed.text);
+  if (verbs) groups.push({ id: "verbs", label: groupLabels.verbs, items: verbs });
   for (const [id, list] of byGroup) {
     list.sort((a, b) => b.score - a.score);
     groups.push({ id, label: groupLabels[id], items: list.slice(0, id === "jobs" ? JOB_GROUP_LIMIT : GROUP_LIMIT) });
   }
-  groups.sort((a, b) => (b.items[0]?.score ?? 0) - (a.items[0]?.score ?? 0));
+  // R11 (Fable F6, Opus F-new 6): strong matches first, then weak ones; within each, a verb, then
+  // commands (actions, views, Settings), then live items (needs, jobs, projects); the manual is
+  // added after all of them (withManual). Score orders groups of the same tier.
+  const rank = (group: PaletteGroup) => (group.id === "verbs" || strongGroup(group, tokens) ? 0 : 10) + groupTier[group.id];
+  groups.sort((a, b) => rank(a) - rank(b) || (b.items[0]?.score ?? 0) - (a.items[0]?.score ?? 0));
 
   const made = doItems(parsed, context);
-  // A word or two is a search, not a brief (R10 F-F4, O-F10: "tailnet", "nudge" or "deny" gave
-  // a paid job named after the search): the catch-alls come last, Send before Give. From three
-  // words a query may be a sentence, and Give job leads unless something matches strongly.
-  if (tokens.length <= SEARCH_WORDS) {
-    if (groups.length > 0) made.reverse();
-    if (made.length > 0) groups.push({ id: "do", label: groupLabels.do, items: made.map(plain) });
+  // Give job and Send are catch-alls, first only when asked for (">", "give", "@project": mode
+  // "job" above) or when nothing at all matches. A word or two is a search (R10 F-F4: "tailnet",
+  // "nudge" or "deny" gave a paid job named after the search): they come last, Send before Give.
+  // From three words a query may be a brief: Give job follows the strong matches and comes before
+  // the weak ones, so a sentence nothing matches well still leads with it.
+  if (made.length === 0) return groups;
+  if (groups.length === 0) return [{ id: "do", label: groupLabels.do, items: made.map(plain) }];
+  if (tokens.length <= SEARCH_WORDS || verbs) {
+    made.reverse();
+    groups.push({ id: "do", label: groupLabels.do, items: made.map(plain) });
     return groups;
   }
   const doGroup: PaletteGroup = { id: "do", label: groupLabels.do, items: made.map(plain) };
-  const best = groups[0]?.items[0]?.score ?? 0;
-  const strong = matchQuality(best, tokens) >= STRONG_MATCH_LONG;
-  if (strong) groups.splice(1, 0, doGroup);
-  else groups.unshift(doGroup);
+  const strongCount = groups.filter((group) => group.id === "verbs" || strongGroup(group, tokens)).length;
+  groups.splice(strongCount, 0, doGroup);
   return groups;
 }
 

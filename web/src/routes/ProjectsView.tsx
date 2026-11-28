@@ -3,8 +3,8 @@
 // archived ones behind a toggle. /projects/<slug> opens one (ProjectDetail): beside the list from
 // md, on its own page on a phone. "New project" opens a sheet with the directory picker.
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, FolderKanban, Play, Plus, RefreshCw, Square } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeft, CircleStop, FolderKanban, Play, Plus, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
 import { ProjectDetail } from "../components/projects/ProjectDetail";
 import { NewProjectSheet } from "../components/projects/ProjectSheets";
 import { Banner } from "../components/ui/Banner";
@@ -133,11 +133,25 @@ function ProjectRow({ project, selected }: { project: ProjectView; selected: boo
   const running = leadRunning(project.lead);
   const action = useLeadAction(project.slug);
   const toast = useToast();
-  const toggle = () =>
+  // Stopping a lead from the list asks first: one tap on a row is easy to make (R11 Opus F-new
+  // 16: "☐ Stop" read as an unticked checkbox, and one tap stopped the lead).
+  const [confirmStop, setConfirmStop] = useState(false);
+  useEffect(() => {
+    if (!confirmStop) return;
+    const timer = setTimeout(() => setConfirmStop(false), 4_000);
+    return () => clearTimeout(timer);
+  }, [confirmStop]);
+  const toggle = () => {
+    if (running && !confirmStop) {
+      setConfirmStop(true);
+      return;
+    }
+    setConfirmStop(false);
     action.mutate(running ? "stop" : "start", {
       onSuccess: () => toast.show({ tone: "success", title: running ? `${project.name}: lead stopped` : `${project.name}: lead started` }),
       onError: (error) => toast.show({ tone: "danger", title: "The lead did not change", description: error.message }),
     });
+  };
   return (
     <li className={cn("flex items-stretch", selected && "bg-selected")}>
       <Link
@@ -169,13 +183,14 @@ function ProjectRow({ project, selected }: { project: ProjectView; selected: boo
         <div className="flex shrink-0 items-center pr-2">
           <Button
             compact
-            variant="ghost"
-            icon={running ? Square : Play}
+            variant={confirmStop ? "danger" : "ghost"}
+            icon={running ? CircleStop : Play}
             onClick={toggle}
             disabled={action.isPending}
-            aria-label={`${running ? "Stop" : "Start"} ${project.name} lead`}
+            // The visible words start the name (axe: label-content-name-mismatch), then the project.
+            aria-label={`${confirmStop ? "Stop it?" : running ? "Stop lead" : "Start lead"}: ${project.name}`}
           >
-            {running ? "Stop" : "Start"}
+            {confirmStop ? "Stop it?" : running ? "Stop lead" : "Start lead"}
           </Button>
         </div>
       )}

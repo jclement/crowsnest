@@ -28,13 +28,14 @@ import { Button } from "../components/ui/Button";
 import { Chip, StateMark, type WorkState } from "../components/ui/Chip";
 import { EmptyState } from "../components/ui/EmptyState";
 import { SkeletonRows } from "../components/ui/Skeleton";
-import { browserId, type NowRow, type SinceEvent } from "../lib/attention";
+import { answeredHere, browserId, sinceRows, type NowRow, type SinceEvent } from "../lib/attention";
 import { endpoints } from "../lib/api";
 import { cn } from "../lib/cn";
 import { relativeTime } from "../lib/format";
 import { useOrchestrator } from "../lib/conversation-queries";
+import { lastProject } from "../lib/giveJob";
 import { leadChip, leadRunning, type LeadState } from "../lib/projects";
-import { findProject, useAttention, useNow, useNowSince, useProjects } from "../lib/queries";
+import { findProject, useAttention, useMe, useNow, useNowSince, useProjects } from "../lib/queries";
 import type { RemoteControlFields } from "../lib/remote";
 import { formatUSD } from "../lib/spend";
 import { DESKTOP_QUERY, useMediaQuery } from "../lib/media";
@@ -44,11 +45,15 @@ import { HelpButton } from "../components/help/HelpButton";
 import { Hint } from "../components/help/Hint";
 
 export function NowView() {
+  const demo = useMe().data?.features.demo ?? false;
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-3 md:p-4">
       <NowHeader />
       <Hint id="now" topic="start-here">
         {/* Short, and true on a phone too, where the projects are below, not beside (R10 Opus polish). */}
+        {/* The header's "demo" chip is hidden on a phone: say it here, the first thing a new user
+            reads (R11 Fable Delight 1). */}
+        {demo && <strong className="font-semibold text-heading">This is a demo: made-up projects; nothing here touches your machine. </strong>}
         New here? Needs you is what waits on you; Projects is what each one is doing.
       </Hint>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
@@ -92,7 +97,16 @@ function NowHeader() {
               <span className="font-mono tabular-nums text-heading">{counts.can_wait}</span> can wait.
             </>
           )}
-          {counts.snoozed > 0 && <span className="text-muted"> {counts.snoozed} snoozed.</span>}
+          {counts.snoozed > 0 && (
+            <>
+              {" "}
+              {/* The snoozed are listed, with Wake, at the foot of the Inbox (R11 Fable F4). */}
+              <Link to="/inbox" hash="snoozed" className="text-accent hover:underline">
+                {counts.snoozed} snoozed
+              </Link>
+              .
+            </>
+          )}
         </p>
       )}
     </header>
@@ -126,7 +140,7 @@ function QueueSection() {
         <QueueZero />
       ) : (
         <>
-          <TrayList items={shown} fresh={new Set()} />
+          <TrayList items={shown} fresh={new Set()} navRows />
           {shown.length < items.length && (
             <Link to="/inbox" className="flex min-h-11 items-center border-t border-border px-3 text-sm font-medium text-accent hover:bg-hover">
               Review all {items.length}
@@ -310,7 +324,8 @@ function SinceSection() {
   // (R10 Fable, Opus F16). It shows here once it is answered.
   const attention = useAttention();
   const open = new Set((attention.data?.items ?? []).map((item) => item.id));
-  const events = (since.data?.events ?? []).filter((event) => !(event.kind === "asked" && event.ref && open.has(`question:${event.ref}`)));
+  // One row per question, and not your own answers back to you (R11 Fable F12, Opus polish).
+  const events = sinceRows(since.data?.events ?? [], open, answeredHere());
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const [all, setAll] = useState(false);
   const shown = desktop || all ? events : events.slice(0, PHONE_SINCE_EVENTS);
@@ -351,8 +366,10 @@ function SinceSection() {
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-sm text-heading">{event.title}</span>
                       <span className="block truncate text-2xs text-muted">
+                        {/* An answer that did not arrive says why first: that is the news. */}
+                        {event.trouble && <span className="font-medium text-warning">{event.detail} · </span>}
                         {sinceWords[event.kind]} · {event.project?.name ?? "Unfiled"} · {relativeTime(event.at)}
-                        {event.detail && event.kind !== "asked" ? ` · ${event.detail}` : ""}
+                        {event.detail && event.kind !== "asked" && !event.trouble ? ` · ${event.detail}` : ""}
                       </span>
                     </span>
                   </button>
@@ -380,7 +397,8 @@ function SinceSection() {
 
 function GiveJobSection() {
   const projects = useProjects();
-  const [slug, setSlug] = useState("");
+  // Starts on the project the last job went to (R11 Fable F1), as the "+" sheet does.
+  const [slug, setSlug] = useState(lastProject);
   const project = slug ? findProject(projects.data?.projects, slug) : undefined;
   const live = (projects.data?.projects ?? []).filter((candidate) => !candidate.archived);
   return (
@@ -390,7 +408,7 @@ function GiveJobSection() {
           For
           <select
             aria-label="Who gets the job"
-            value={slug}
+            value={project ? slug : ""}
             onChange={(event) => setSlug(event.target.value)}
             className="h-11 rounded border border-border-strong bg-surface px-1.5 text-xs text-heading md:h-7"
           >
@@ -403,7 +421,7 @@ function GiveJobSection() {
           </select>
         </label>
       </SectionHeader>
-      <VoiceJob projects={live} chosen={slug} />
+      <VoiceJob projects={live} chosen={project ? slug : ""} />
       <NewJobForm project={project} />
     </section>
   );

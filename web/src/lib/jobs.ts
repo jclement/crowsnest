@@ -633,6 +633,16 @@ export function landedWord(state: string): string {
   }
 }
 
+/**
+ * A landed job in one line, without saying it twice (R11 Fable polish: "Merged: Merged into
+ * main"): the server's detail when it already starts with the word, else "<Word>: <detail>".
+ */
+export function landedLine(state: string, detail?: string): string {
+  const word = landedWord(state);
+  if (!detail) return word;
+  return detail.toLowerCase().startsWith(word.toLowerCase()) ? detail : `${word}: ${detail}`;
+}
+
 /** True when the job has a worktree whose Review tab is worth showing. */
 export function hasReview(job: Pick<Job, "worktree_branch" | "review_of">): boolean {
   return !!job.worktree_branch && !job.review_of;
@@ -677,4 +687,10 @@ export function waitOwnerText(job: Pick<Job, "id" | "agent_name"> & { wait_owner
   if (!owner) return "";
   if (owner === job.agent_name || /^job-/.test(owner)) return owner === job.agent_name ? "its agent" : agentLabel(owner);
   return owner;
+}
+
+/** Who a queued job waits for, in words (R11 Opus F-new 5): "Waits for Mobile's lead: it takes the job when it is free". */
+export function queuedFor(job: Job, projectName?: string): string {
+  const owner = job.wait_owner === "the project's lead" && projectName ? `${projectName}'s lead` : job.wait_owner;
+  return `Waits for ${owner}: ${job.wake}`;
 }

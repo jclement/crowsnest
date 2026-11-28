@@ -13,7 +13,7 @@
 // The diff demo (demo_diff.go): j_24 running, j_25 done and ready to land (DESIGN.md 6.21). A job
 // given here is j_26, held by job-26.
 import type { Page } from "@playwright/test";
-import { detailRegion, expect, isPhone, test } from "../support/fixtures";
+import { detailRegion, expect, expectAccessible, isPhone, test } from "../support/fixtures";
 
 async function openBoard(page: Page, search = "") {
   await page.goto(`/jobs${search}`); // Jobs moved off home (Now) to /jobs
@@ -59,7 +59,7 @@ test("giving a job with a directory starts an agent, and the card moves from que
   await expect(page.getByRole("button", { name: new RegExp(`To ${app.root.split("/").pop()} · tester`) })).toBeVisible();
   await page.getByRole("button", { name: "Give job" }).click();
 
-  await expect(page.getByText("Job j_26 given")).toBeVisible();
+  // The board opens the job it made (the form closes with it): no toast to read (R11).
   await expect(page).toHaveURL(/job=j_26/);
   const detail = detailRegion(page, testInfo, "Selected job");
   await expect(detail.getByRole("heading", { name: "Add a health check to the webhook sender" })).toBeVisible();
@@ -88,8 +88,9 @@ test("a directory that does not exist is refused with a message, and the brief i
   await page.getByRole("button", { name: /To the orchestrator/ }).click();
   await page.getByLabel(/^Where/).fill("/nonexistent/e2e/dir");
   await page.getByRole("button", { name: "Give job" }).click();
-  await expect(page.getByText("The job was not created")).toBeVisible();
-  await expect(page.getByText(/does not exist or is not a directory/)).toBeVisible();
+  // Said in the form, beside the text, with Retry (R11): not a toast.
+  await expect(page.getByRole("alert").filter({ hasText: /Not given: .*does not exist or is not a directory/ })).toBeVisible();
+  await expect(page.getByRole("form", { name: "New job" }).getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(page.getByLabel("What needs doing?")).toHaveValue("Build the thing");
   await expect(page).not.toHaveURL(/job=/);
 });
@@ -100,7 +101,7 @@ test("giving a job without options sends it to the orchestrator; Cmd/Ctrl+Enter 
   const box = page.getByLabel("What needs doing?");
   await box.fill("Summarise yesterday's merged PRs");
   await box.press("ControlOrMeta+Enter");
-  await expect(page.getByText("Sent to the orchestrator")).toBeVisible();
+  await expect(page).toHaveURL(/job=j_26/);
   const detail = detailRegion(page, testInfo, "Selected job");
   await expect(detail.getByRole("heading", { name: "Summarise yesterday's merged PRs" })).toBeVisible();
   await expect(detail.getByText("orchestrator", { exact: true }).first()).toBeVisible();
@@ -169,7 +170,7 @@ test("a running job: message its agent and watch the timeline", async ({ page },
   await box.fill("Use full jitter, not equal jitter");
   await detail.getByRole("button", { name: "Send" }).click();
   // job-1 is working, so Claude queues it.
-  await expect(page.getByText(/Queued for the agent|Sent to the agent/)).toBeVisible();
+  await expect(page.getByText(/Queued: the agent reads it at its next turn|Sent: the agent has it/)).toBeVisible(); // a line that stays (R11)
   await expect(box).toHaveValue("");
   await expect(detail.getByRole("list", { name: "Timeline" })).toContainText("Use full jitter", { timeout: 10_000 });
 });
@@ -317,4 +318,39 @@ test("choosing Codex for a job says plainly what it runs without (R8), from GET 
   await expect(note).toContainText(/^Codex runs without /);
   await form.getByRole("combobox", { name: /^Engine/ }).selectOption("claude");
   await expect(note).toHaveCount(0);
+});
+
+// R11 (Fable F1, Opus F-new 3, N-B4): the phone's "+" chooses the project up front and remembers
+// it; offline it says so and keeps the text; the job given ends on a line that stays; a retried
+// submit makes one job.
+test("the phone's + sheet: For, remembered, offline kept, given once", async ({ page }, testInfo) => {
+  test.skip(!isPhone(testInfo), "the + is the phone header's");
+  await page.goto("/");
+  const plus = page.getByRole("banner").getByRole("button", { name: "Give a job" });
+  await plus.click();
+  const sheet = page.getByRole("dialog", { name: "New job" });
+  const forSelect = sheet.getByLabel("For");
+  await expect(forSelect).toBeVisible();
+  await forSelect.selectOption({ label: "Website" });
+  const box = sheet.getByLabel("What needs doing?");
+  await box.fill("Check the footer links");
+
+  await page.context().setOffline(true);
+  await sheet.getByRole("button", { name: "Give job" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("This browser is offline");
+  await expect(box).toHaveValue("Check the footer links");
+  await page.context().setOffline(false);
+
+  const before = await page.evaluate(() => fetch("/api/v1/jobs").then((r) => r.json()).then((b: { data: unknown[] }) => b.data.length));
+  await sheet.getByRole("button", { name: "Retry" }).click();
+  const given = sheet.getByRole("status").filter({ hasText: "Given to Website's lead" });
+  await expect(given).toContainText("Check the footer links");
+  await expect(sheet.getByRole("button", { name: /^Open j_\d+$/ })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => fetch("/api/v1/jobs").then((r) => r.json()).then((b: { data: unknown[] }) => b.data.length))).toBe(before + 1);
+  await expectAccessible(page, testInfo, "the + sheet, given");
+
+  // Closed and opened again: For starts on Website.
+  await page.keyboard.press("Escape");
+  await plus.click();
+  await expect(page.getByRole("dialog", { name: "New job" }).getByLabel("For")).toHaveValue("website");
 });

@@ -9,7 +9,7 @@
 // full-screen sheet.
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Bell, BellOff, BellRing, Bot, FileDiff, Hourglass, Inbox, ListTodo, MessageSquareWarning, MessagesSquare, RefreshCw, ShieldAlert } from "lucide-react";
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { DialogCard } from "../components/fleet/DialogCard";
 import { QuestionDetail } from "../components/inbox/QuestionDetail";
 import { Banner } from "../components/ui/Banner";
@@ -43,6 +43,24 @@ export function InboxView() {
   const [tab, setTab] = useState<InboxTab>("open");
   const select = (id: string | undefined) => void navigate({ to: "/inbox", search: { q: id } });
 
+  // Esc closes the open item on the desktop, as it closes the sheet on a phone (R11 Opus F-new
+  // 13), and focus goes back to its row in the list.
+  useEffect(() => {
+    if (!desktop || !selected) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=true], [role=dialog]") || document.querySelector("[role=dialog]")) return;
+      event.preventDefault();
+      const row = document.querySelector<HTMLElement>("[data-nav-row][aria-current]");
+      select(undefined);
+      row?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- select is a fresh closure each render
+  }, [desktop, selected]);
+
   const detail = selected ? <SelectedItem id={selected} onDone={desktop ? undefined : () => select(undefined)} /> : null;
 
   return (
@@ -70,7 +88,7 @@ export function InboxView() {
         <section aria-label="Selected item" className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           {detail ?? (
             <EmptyState icon={Inbox} title="Pick something to answer">
-              What you pick opens here. Answers go straight back to the agent that asked.
+              Questions, approvals, dialogs and jobs open here. Answers go straight back to the agent that asked.
             </EmptyState>
           )}
         </section>
@@ -131,7 +149,7 @@ function OpenList({ selected, onSelect }: { selected?: string; onSelect: (id: st
         ))}
       </ul>
       {snoozed.length > 0 && (
-        <details className="border-t border-border">
+        <details id="snoozed" open={typeof window !== "undefined" && window.location.hash === "#snoozed" ? true : undefined} className="border-t border-border">
           <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-muted hover:bg-hover">Snoozed ({snoozed.length})</summary>
           <ul aria-label="Snoozed" className="divide-y divide-border">
             {snoozed.map((item) => (

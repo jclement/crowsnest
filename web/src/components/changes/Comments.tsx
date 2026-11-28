@@ -31,10 +31,17 @@ export function CommentEditor({ initial = "", where, onSave, onCancel, busy, sav
 }) {
   const [body, setBody] = useState(initial);
   const area = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => area.current?.focus(), []);
+  const formRef = useRef<HTMLFormElement>(null);
+  // The whole composer in view, Save included (R11 Opus F-new 7: opened near the bottom at 1440,
+  // its Save was off-screen).
+  useEffect(() => {
+    area.current?.focus({ preventScroll: true });
+    formRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
   const save = () => body.trim() && onSave(body);
   return (
     <form
+      ref={formRef}
       aria-label={`Comment on ${where}`}
       className="flex flex-col gap-1.5 rounded border border-accent/40 bg-surface-raised p-2 font-sans"
       onSubmit={(event) => {
@@ -72,7 +79,7 @@ export function CommentEditor({ initial = "", where, onSave, onCancel, busy, sav
         <Button compact variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <span className="text-2xs text-muted">Saved as a draft; nothing goes to the agent until you send.</span>
+        <span className="text-2xs text-muted">Ctrl or ⌘ Enter saves. Saved as a draft; nothing goes to the agent until you send.</span>
       </div>
     </form>
   );

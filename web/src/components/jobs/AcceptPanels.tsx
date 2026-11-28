@@ -36,11 +36,8 @@ export function EvidenceCard({ job }: { job: Detail }) {
   // Unverified means the project has no check command: there is nothing to run again (R10 Fable).
   // Never offered while a fix job holds the branch: the server refuses it then (R11 Opus F-new 10).
   const canRecheck =
-    (job.state === "done" || (job.state === "needs_you" && job.cause === "check")) &&
-    job.accept_state !== "checking" &&
-    job.accept_state !== "unverified" &&
-    !job.torn_down_at &&
-    job.changes_state !== "requested";
+    (job.state === "done" || (job.state === "needs_you" && job.cause === "check")) && job.accept_state !== "checking" && job.accept_state !== "unverified" && !job.torn_down_at && !job.fix_job;
+  // Not offered while a fix job makes the changes: the server refuses it then (R11 Opus F-new 10).
   return (
     <Card
       aria-label="crowsnest's check"
@@ -88,6 +85,7 @@ export function EvidenceCard({ job }: { job: Detail }) {
           <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-surface-raised p-2 font-mono text-2xs text-body">{evidence.output_tail}</pre>
         </details>
       )}
+      {job.fix_job && <p className="mt-2 text-xs text-muted">Checked again when fix job {job.fix_job} is done.</p>}
       {(canRecheck || job.accept_state === "needs_rebase") && (
         <div className="mt-2 flex flex-wrap gap-2">
           {canRecheck && (

@@ -292,3 +292,56 @@ export function browserId(): string {
     return "b-private-mode";
   }
 }
+
+// ---- Since you left, folded (R11 Fable F12, Opus polish) ------------------------------------
+
+const ANSWERED_HERE_KEY = "crowsnest-answered-here";
+const ANSWERED_HERE_MAX = 200;
+
+/** Notes that this browser answered a question, so Since you left does not report it back. */
+export function rememberAnsweredHere(questionId: string): void {
+  try {
+    const list = answeredHere();
+    if (list.has(questionId)) return;
+    const next = [...list, questionId].slice(-ANSWERED_HERE_MAX);
+    localStorage.setItem(ANSWERED_HERE_KEY, JSON.stringify(next));
+  } catch {
+    // Private mode: nothing is remembered.
+  }
+}
+
+/** The questions this browser answered. */
+export function answeredHere(): Set<string> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(ANSWERED_HERE_KEY) ?? "[]");
+    return new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** A Since you left row: an event, and whether an answer's delivery went wrong. */
+export interface SinceRow extends SinceEvent {
+  /** The answer did not reach the agent (held, uncertain, not delivered): its reason leads. */
+  trouble: boolean;
+}
+
+/** Receipts that need a look: anything but received, or typed and not yet seen. */
+const TROUBLE = /^(held|delivery uncertain|not delivered|stored)/;
+
+/**
+ * The events worth reading: a question still open is in Needs you, not here; an answered question
+ * is one row, not "Asked" and then "Answered"; and an answer given in this browser is left out,
+ * unless it did not reach the agent (then its reason is the news).
+ */
+export function sinceRows(events: SinceEvent[], openItemIds: Set<string>, here: Set<string>): SinceRow[] {
+  const answered = new Set(events.filter((event) => event.kind === "answered" && event.ref).map((event) => event.ref));
+  const rows: SinceRow[] = [];
+  for (const event of events) {
+    const trouble = event.kind === "answered" && TROUBLE.test(event.detail ?? "");
+    if (event.kind === "asked" && event.ref && (openItemIds.has(`question:${event.ref}`) || answered.has(event.ref))) continue;
+    if (event.kind === "answered" && event.ref && here.has(event.ref) && !trouble) continue;
+    rows.push({ ...event, trouble });
+  }
+  return rows;
+}

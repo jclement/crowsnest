@@ -40,20 +40,22 @@ export function Hint({ id, topic, children }: { id: string; topic?: string; chil
     setSeen(true);
   };
   return (
-    <aside aria-label="Hint" data-hint={id} className="flex flex-wrap items-center gap-x-2 rounded border border-accent/30 bg-accent/5 px-2.5 py-1 text-xs text-body">
-      <Lightbulb className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden />
-      <p className="min-w-0 flex-1 basis-[calc(100%-1.5rem)] py-1 sm:basis-0">{children}</p>
-      <span className="ml-auto flex items-center">
+    // One row: Read more runs on from the text and Got it is a small button at the end (R11 Fable
+    // polish: the buttons took a row of their own, 185 px on a phone for two lines of text).
+    <aside aria-label="Hint" data-hint={id} className="flex items-start gap-x-2 rounded border border-accent/30 bg-accent/5 pl-2.5 text-xs text-body">
+      <Lightbulb className="mt-2 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden />
+      <p className="min-w-0 flex-1 py-1.5">
+        {children}{" "}
         {topic && palette && (
-          <button type="button" className="inline-flex h-11 items-center rounded px-2 font-medium text-accent hover:bg-hover md:h-7" onClick={() => palette.openHelp(topic)}>
+          <button type="button" className="inline-flex min-h-11 items-center font-medium text-accent hover:underline md:min-h-0" onClick={() => palette.openHelp(topic)}>
             Read more
           </button>
         )}
-        <button type="button" onClick={dismiss} className="inline-flex h-11 items-center gap-1 rounded px-2 text-muted hover:bg-hover hover:text-heading md:h-7">
-          <X className="h-3.5 w-3.5" aria-hidden />
-          Got it
-        </button>
-      </span>
+      </p>
+      <button type="button" onClick={dismiss} className="inline-flex h-11 shrink-0 items-center gap-1 rounded px-2 text-muted hover:bg-hover hover:text-heading md:h-8">
+        <X className="h-3.5 w-3.5" aria-hidden />
+        Got it
+      </button>
     </aside>
   );
 }

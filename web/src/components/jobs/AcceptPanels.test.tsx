@@ -40,6 +40,13 @@ describe("EvidenceCard", () => {
     await waitFor(() => expect(calls.some((call) => call.path === "/jobs/j_1/recheck" && call.method === "POST")).toBe(true));
   });
 
+  it("does not offer Run the check again while a fix job makes the changes (R11 Opus F-new 10)", () => {
+    stubApi(() => undefined);
+    renderWithClient(<EvidenceCard job={makeDetail({ state: "done", accept_state: "accepted", fix_job: "j_30" })} />);
+    expect(screen.queryByRole("button", { name: "Run the check again" })).toBeNull();
+    expect(screen.getByText("Checked again when fix job j_30 is done.")).toBeInTheDocument();
+  });
+
   it("says which mode produced the evidence (R7-C01)", () => {
     const evidence = {
       command: "mise run check", status: "passed", exit_code: 0, duration_ms: 1000, commit: "abcdef0123456789", output_tail: "",

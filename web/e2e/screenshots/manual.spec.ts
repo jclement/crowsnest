@@ -91,7 +91,7 @@ test("the folder picker at 1440", async ({ page }) => {
   await expect(dialog.getByPlaceholder("Filter, or paste a path (/… or ~/…)")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Hidden", exact: true })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Files", exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "Open Developer" }).click();
+  await dialog.getByRole("list", { name: "Folders in ~" }).getByRole("button", { name: /^Developer/ }).click();
   await dialog.getByRole("button", { name: /^acme-api/ }).click();
   await expect(dialog.getByText("GitHub: Land can open pull requests here.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();

@@ -59,25 +59,27 @@ function Toast({ toast, onDismiss }: { toast: ToastItem; onDismiss: () => void }
   return (
     <div
       role={tone === "danger" ? "alert" : "status"}
-      className="pointer-events-auto flex w-full max-w-sm animate-toast-in items-start gap-2 rounded-md border border-border bg-surface-raised py-2 pl-3 pr-1 shadow-lg"
+      className="pointer-events-auto flex w-full max-w-sm animate-toast-in items-center gap-2 rounded-md border border-border bg-surface-raised py-2 pl-3 pr-1 shadow-lg"
     >
-      <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", toneColour[tone])} aria-hidden />
+      <Icon className={cn("h-4 w-4 shrink-0", toneColour[tone])} aria-hidden />
       <div className="min-w-0 flex-1 py-0.5">
         <p className="text-xs font-medium text-heading">{toast.title}</p>
         {toast.description && <p className="mt-0.5 text-xs text-muted">{toast.description}</p>}
-        {toast.action && (
-          <button
-            type="button"
-            onClick={() => {
-              toast.action?.onClick();
-              onDismiss();
-            }}
-            className="-ml-1 mt-0.5 inline-flex min-h-11 items-center rounded px-1 text-xs font-medium text-accent underline-offset-2 hover:underline md:min-h-6"
-          >
-            {toast.action.label}
-          </button>
-        )}
       </div>
+      {/* The action sits on the line, not a row of its own (R11 Opus F-new 14: a "Job given"
+          toast was 110 px with "Open j_28" alone on its second line). */}
+      {toast.action && (
+        <button
+          type="button"
+          onClick={() => {
+            toast.action?.onClick();
+            onDismiss();
+          }}
+          className="-my-1 inline-flex min-h-11 shrink-0 items-center rounded px-1.5 text-xs font-medium text-accent underline-offset-2 hover:underline md:min-h-8"
+        >
+          {toast.action.label}
+        </button>
+      )}
       <button
         type="button"
         onClick={onDismiss}

@@ -8,19 +8,28 @@
 // "To the lead" (no directory; the project's lead holds it, as the orchestrator holds unfiled
 // ones) or "As a job" (a job agent, the directory and defaults prefilled from the project; the
 // server fills anything left unset from the project's defaults too).
+//
+// R11: the "+" sheet chooses the project up front ("For", starting on the last one a job went
+// to); a send says so as the decision screen's answers do ("Giving…", "Still sending…", "Not
+// sent" with Retry and the text kept), each submit carries one Idempotency-Key for all its
+// retries (lib/giveJob.ts), and a given job ends on a line in the form that stays until you type
+// again, with the job one tap away.
 import { EngineNote } from "./EngineNote";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDown, ChevronRight, FolderSearch, Send } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, Check, ChevronDown, ChevronRight, FolderSearch, RefreshCw, Send } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { endpoints, queryKeys } from "../../lib/api";
+import { forgetSubmitKey, lastProject, rememberProject, submitKey } from "../../lib/giveJob";
 import { onJobDraft, takeJobDraft } from "../../lib/jobDraft";
-import { useCreateJob, useDirs, useRoles } from "../../lib/queries";
-import type { Job } from "../../lib/jobs";
+import { LATE_REQUEST_MS } from "../../lib/pending";
+import { findProject, useDirs, useProjects, useRoles } from "../../lib/queries";
+import type { CreateJobRequest, Job } from "../../lib/jobs";
 import { leadRunning, type ProjectView } from "../../lib/projects";
 import { AttachButtons, AttachmentTray, DropOverlay } from "../attach/AttachmentTray";
 import { DirPicker } from "../browse/DirPicker";
 import { uploadHold, useAttachments, useFileDrop, usePasteToAttach } from "../attach/useAttachments";
 import { Button } from "../ui/Button";
-import { useToast } from "../ui/toast-context";
 
 interface NewJobFormProps {
   /** Called with the job once it is created (the view selects it). */
@@ -29,15 +38,37 @@ interface NewJobFormProps {
   project?: ProjectView;
   /** Focus the brief on mount (the Jobs view's New job sheet). */
   autoFocus?: boolean;
+  /** Offer "For" (a project or the orchestrator) above the brief: the phone's "+" sheet. */
+  chooseProject?: boolean;
+  /** Called with the slug a job was given to ("" for the orchestrator), for a "For" kept outside. */
+  onGiven?: (slug: string) => void;
 }
+
+/** What the last submit is doing: sending (late once it waits), failed, or given. */
+type SendState =
+  | { kind: "idle" }
+  | { kind: "sending"; late: boolean }
+  | { kind: "failed"; message: string }
+  | { kind: "given"; job: Job; where: string };
 
 type Destination = "lead" | "job";
 
 const inputClass =
   "min-h-11 w-full rounded border border-border-strong bg-surface px-2 text-sm text-heading placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent md:min-h-8";
 
-export function NewJobForm({ onCreated, project, autoFocus }: NewJobFormProps) {
-  const [brief, setBrief] = useState("");
+export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject, onGiven }: NewJobFormProps) {
+  const projects = useProjects();
+  const [chosenSlug, setChosenSlug] = useState(() => (chooseProject ? lastProject() : ""));
+  const live = (projects.data?.projects ?? []).filter((candidate) => !candidate.archived);
+  const chosen = chooseProject ? findProject(live, chosenSlug) : undefined;
+  const project = given ?? chosen;
+  const [brief, setBriefText] = useState("");
+  const [sendState, setSendState] = useState<SendState>({ kind: "idle" });
+  // Typing again clears a failure or the given line: it was about the text before.
+  const setBrief = useCallback((value: string | ((current: string) => string)) => {
+    setBriefText(value);
+    setSendState((state) => (state.kind === "failed" || state.kind === "given" ? { kind: "idle" } : state));
+  }, []);
   const [open, setOpen] = useState(false);
   const [dir, setDir] = useState(project?.dir ?? "");
   const [role, setRole] = useState(project?.default_role ?? "");
@@ -54,9 +85,17 @@ export function NewJobForm({ onCreated, project, autoFocus }: NewJobFormProps) {
     setEngine(project?.default_engine || "claude");
     setDestination("lead");
   }
-  const create = useCreateJob();
-  const toast = useToast();
-  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const create = useMutation({
+    mutationFn: ({ request, key }: { request: CreateJobRequest; key: string }) => endpoints.createJob(request, key),
+    onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: queryKeys.jobs }), queryClient.invalidateQueries({ queryKey: queryKeys.dirs })]),
+  });
+  const sending = sendState.kind === "sending";
+  useEffect(() => {
+    if (!sending) return;
+    const timer = setTimeout(() => setSendState((state) => (state.kind === "sending" ? { kind: "sending", late: true } : state)), LATE_REQUEST_MS);
+    return () => clearTimeout(timer);
+  }, [sending]);
   const ids = useId();
   const briefRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -66,7 +105,7 @@ export function NewJobForm({ onCreated, project, autoFocus }: NewJobFormProps) {
     const start = box?.selectionStart ?? Number.MAX_SAFE_INTEGER;
     const end = box?.selectionEnd ?? start;
     setBrief((current) => current.slice(0, start) + text + current.slice(end));
-  }, []);
+  }, [setBrief]);
   const onPaste = usePasteToAttach(attachments, insertText);
   const dropping = useFileDrop(formRef, attachments.add, attachments.enabled);
   const hold = uploadHold(attachments);
@@ -87,29 +126,42 @@ export function NewJobForm({ onCreated, project, autoFocus }: NewJobFormProps) {
     };
     take();
     return onJobDraft(take);
-  }, []);
+  }, [setBrief]);
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (!brief.trim() || hold || create.isPending) return;
+    if (!brief.trim() || hold || sending) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setSendState({ kind: "failed", message: "This browser is offline. Your text is kept; give it again when the connection is back." });
+      return;
+    }
     const files = attachments.ids.length > 0 ? { attachments: attachments.ids } : {};
     const request = !project
       ? { brief, dir: dir.trim() || undefined, role: role || undefined, done_when: doneWhen.trim() || undefined, engine, ...files }
       : destination === "lead"
         ? { brief, project_id: project.id, to: "lead" as const, done_when: doneWhen.trim() || undefined, ...files }
         : { brief, project_id: project.id, to: "job" as const, dir: dir.trim() || undefined, role: role || undefined, done_when: doneWhen.trim() || undefined, engine, ...files };
-    create.mutate(request, {
+    const fingerprint = JSON.stringify(request);
+    const slug = project?.slug ?? "";
+    setSendState({ kind: "sending", late: false });
+    create.mutate(
+      { request, key: submitKey(fingerprint) },
+      {
         onSuccess: (job) => {
-          setBrief("");
+          forgetSubmitKey(fingerprint);
+          rememberProject(slug);
+          onGiven?.(slug);
+          setBriefText("");
           setDoneWhen("");
           attachments.clear();
-          const where = project && destination === "lead" ? `Given to ${project.name}'s lead` : job.dir ? `Starting an agent in ${job.dir}` : "Sent to the orchestrator";
-          // The job it just made, one tap away (R10 Fable polish, Opus F6).
-          toast.show({ tone: "success", title: `Job ${job.id} given`, description: where, action: { label: `Open ${job.id}`, onClick: () => void navigate({ to: "/jobs", search: { job: job.id } }) } });
+          const where = project && destination === "lead" ? `to ${project.name}'s lead` : job.dir ? `to an agent in ${job.dir.split("/").filter(Boolean).pop()}` : "to the orchestrator";
+          setSendState({ kind: "given", job, where });
           onCreated?.(job);
         },
-        onError: (error) => toast.show({ tone: "danger", title: "The job was not created", description: error.message }),
-    });
+        // The key is kept: Retry sends the same submit, which the server makes once.
+        onError: (error) => setSendState({ kind: "failed", message: error.message }),
+      },
+    );
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -120,8 +172,8 @@ export function NewJobForm({ onCreated, project, autoFocus }: NewJobFormProps) {
     <span className="ml-auto flex items-center gap-2">
       {hold && <span className="text-2xs font-medium text-warning">{hold}</span>}
       <AttachButtons attachments={attachments} />
-      <Button type="submit" variant="primary" icon={Send} disabled={!brief.trim() || !!hold || create.isPending}>
-        {create.isPending ? "Giving…" : "Give job"}
+      <Button type="submit" variant="primary" icon={Send} disabled={!brief.trim() || !!hold || sending}>
+        {sending ? "Giving…" : "Give job"}
       </Button>
     </span>
   );
@@ -129,6 +181,23 @@ export function NewJobForm({ onCreated, project, autoFocus }: NewJobFormProps) {
   return (
     <form ref={formRef} onSubmit={submit} aria-label="New job" className="relative flex flex-col gap-2 border-b border-border p-3">
       <DropOverlay active={dropping} label="Drop files to give with the job" />
+      {chooseProject && !given && (
+        <label className="flex items-center gap-2 text-xs font-medium text-muted">
+          For
+          <select
+            value={chosen ? chosenSlug : ""}
+            onChange={(event) => setChosenSlug(event.target.value)}
+            className="h-11 min-w-0 flex-1 rounded border border-border-strong bg-surface px-2 text-sm text-heading md:h-8"
+          >
+            <option value="">The orchestrator (no project)</option>
+            {live.map((candidate) => (
+              <option key={candidate.slug} value={candidate.slug}>
+                {candidate.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label htmlFor={`${ids}-brief`} className="sr-only">
         What needs doing?
       </label>
@@ -172,7 +241,51 @@ export function NewJobForm({ onCreated, project, autoFocus }: NewJobFormProps) {
           <div className="flex">{submitGroup}</div>
         </>
       )}
+      <GiveStatus state={sendState} onRetry={() => submit()} />
     </form>
+  );
+}
+
+/** The line under the form: sending, still sending, not sent with Retry, or the job given. */
+function GiveStatus({ state, onRetry }: { state: SendState; onRetry: () => void }) {
+  const navigate = useNavigate();
+  if (state.kind === "failed") {
+    return (
+      <div role="alert" className="flex items-start gap-2 text-xs font-medium text-danger">
+        <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1">Not given: {state.message}</span>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="-my-1 inline-flex min-h-11 shrink-0 items-center gap-1 rounded border border-danger/60 px-2 text-xs text-danger hover:bg-danger/10 md:min-h-6"
+        >
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+          Retry
+        </button>
+      </div>
+    );
+  }
+  if (state.kind === "given") {
+    return (
+      <p role="status" className="flex flex-wrap items-center gap-x-1.5 text-xs text-success">
+        <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span className="min-w-0">
+          Given {state.where}: <span className="text-heading">{state.job.title}</span>
+        </span>
+        <button
+          type="button"
+          onClick={() => void navigate({ to: "/jobs", search: { job: state.job.id } })}
+          className="inline-flex min-h-11 items-center font-medium text-accent hover:underline md:min-h-0"
+        >
+          Open {state.job.id}
+        </button>
+      </p>
+    );
+  }
+  return (
+    <p role="status" aria-live="polite" className={state.kind === "sending" && state.late ? "text-xs font-medium text-warning" : "sr-only"}>
+      {state.kind === "sending" ? (state.late ? "Still sending: the server has not answered yet. It is given once when it does; your text is kept." : "Giving…") : ""}
+    </p>
   );
 }
 

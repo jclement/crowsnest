@@ -226,6 +226,8 @@ type Server struct {
 	pushTests *ratelimit.Limiter
 	// commentSends remembers recent comment sends by the browser's id (comments.go, R9-C5).
 	commentSends sendResults
+	// jobCreates remembers job creates by the browser's Idempotency-Key (job_once.go, R11 N-B4).
+	jobCreates jobCreates
 
 	// stopping is closed when shutdown begins, so long-lived SSE handlers return promptly
 	// instead of holding Shutdown open until its grace period runs out.

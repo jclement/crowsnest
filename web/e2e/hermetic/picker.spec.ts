@@ -8,7 +8,7 @@
 // palette's "New project in…" with a pasted path, a refused one and an Azure DevOps repo; the job
 // form's Browse. axe on the open picker; photographs into web/screenshots (picker-*.png).
 import type { Page, TestInfo } from "@playwright/test";
-import { expect, expectAccessible, expectNoSidewaysScroll, isPhone, smallTapTargets, test } from "../support/fixtures";
+import { expect, expectAccessible, expectNoSidewaysScroll, isPhone, sameOriginHeaders, smallTapTargets, test } from "../support/fixtures";
 
 /** Photographs from the two Chromium projects only (WebKit would write the same files). */
 async function shot(page: Page, testInfo: TestInfo, name: string) {
@@ -37,6 +37,9 @@ test("New project from the picker: browse to a repo, its facts, select it, the f
   const dialog = picker(page);
   await expect(folders(page, "~")).toBeVisible();
   await expect(folders(page, "~").getByRole("button", { name: /^Developer/ })).toBeVisible();
+  // R11 (Opus N-B7): opened on a phone, nothing raises the keyboard (the filter had autoFocus).
+  const box = dialog.getByLabel("Filter folders, or paste a path");
+  if (isPhone(testInfo)) await expect(box).not.toBeFocused();
   await expect(dialog.getByRole("navigation", { name: "Places" }).filter({ visible: true }).getByRole("button", { name: /~\/Work/ })).toBeVisible();
   // Home itself is refused as a project, and the picker says so before anything is chosen.
   await expect(dialog.getByText(/your home folder: too wide/)).toBeVisible();
@@ -44,12 +47,14 @@ test("New project from the picker: browse to a repo, its facts, select it, the f
   await expect(dialog.getByRole("button", { name: "Select this folder" })).toBeDisabled();
   await shot(page, testInfo, "home");
 
-  await dialog.getByRole("button", { name: "Open Developer" }).click();
+  // One tap goes in (R11 Fable F7: the first tap only highlighted).
+  await folders(page, "~").getByRole("button", { name: /^Developer/ }).click();
   const developer = folders(page, "~/Developer");
   await expect(developer).toBeVisible();
   // The repositories float to the top, badged.
   await expect(developer.getByRole("button").first()).toHaveText(/^acme-apigit/);
   await developer.getByRole("button", { name: /^acme-api/ }).click();
+  await expect(folders(page, "~/Developer/acme-api")).toBeAttached();
   await expect(dialog.getByText("git repo on GitHub, branch main, has a check task, AGENTS.md present")).toBeVisible();
   await expect(dialog.getByText("GitHub: Land can open pull requests here.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Select this folder" })).toBeInViewport();
@@ -130,4 +135,15 @@ test("the job form's where: Browse picks the folder, a folder that is not a repo
   await dialog.getByRole("button", { name: "Select this folder" }).click();
   await expect(page.getByLabel(/^Where/)).toHaveValue(/\/demo-home\/Developer\/scratch$/);
   if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
+});
+
+// R11: the server refuses a too-wide project itself, not only the picker's button (R10 O-B2,
+// re-tested): home, and the root, through the API.
+test("the server refuses the home folder and the root as a project", async ({ page, app }) => {
+  await page.goto("/projects");
+  for (const dir of ["~", "/"]) {
+    const response = await page.request.post("/api/v1/projects", { headers: sameOriginHeaders(app), data: { name: "Too wide", dir } });
+    expect(response.status(), dir).toBe(400);
+    expect(await response.text()).toMatch(/too wide|not a directory|outside/);
+  }
 });

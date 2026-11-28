@@ -7,7 +7,7 @@ import { FolderKanban, MessageCircleQuestion, RotateCcw, Zap } from "lucide-reac
 import { cn } from "../../lib/cn";
 import { relativeTime } from "../../lib/format";
 import { budgetChip } from "../../lib/accept";
-import { cardLine, nextOwnerText, nextStep, retryLabel, waitOwnerText, type Job } from "../../lib/jobs";
+import { cardLine, nextOwnerText, nextStep, queuedFor, retryLabel, waitOwnerText, type Job } from "../../lib/jobs";
 import { LastMessage } from "./AcceptPanels";
 import { SpendChip } from "../spend/SpendChip";
 import { EngineNote } from "./EngineNote";
@@ -53,6 +53,9 @@ export function JobCard({ job, selected, onSelect, projectName, progress }: JobC
           <span className="text-2xs text-muted">
             Waits on {waitOwnerText(job)}: {job.wake}
           </span>
+        )}
+        {job.wake && job.state === "queued" && !job.cause && (
+          <span className="text-2xs text-muted">{queuedFor(job, projectName)}</span>
         )}
         {!limitHeld && <LastMessage job={job} clamp />}
         {job.engine === "codex" && <EngineNote engine={job.engine} compact />}

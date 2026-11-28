@@ -18,6 +18,8 @@ function renderDetail(detail: Detail) {
     if (call.path === `/jobs/${detail.id}`) return { body: { data: detail } };
     if (/^\/jobs\/j_\d+\/(nudge|resume|cancel|message)$/.test(call.path)) return { body: { data: { ...detail, queued: false, started: true } } };
     if (call.path === "/fleet") return { body: { data: makeFleet() } };
+    if (call.path === "/attention") return { body: { data: { items: [{ id: `job:${detail.id}`, kind: "job", label: "can_wait", title: detail.title, action: { kind: "open", label: "Look at it" } }], counts: { total: 1, blocking: 0, approval: 0, can_wait: 1, snoozed: 0, by_project: {} } } } };
+    if (call.path === "/attention/dismiss") return { body: { data: { items: [], counts: { total: 0, blocking: 0, approval: 0, can_wait: 0, snoozed: 0, by_project: {} } } } };
     const question = /^\/questions\/(q_\d+)$/.exec(call.path);
     if (question) return { body: { data: fixtureQuestions.find((q) => q.id === question[1]) } };
     return undefined;
@@ -27,6 +29,16 @@ function renderDetail(detail: Detail) {
 }
 
 describe("JobDetail", () => {
+  it("offers a failed job Give it again, with its brief, and Dismiss (R11 Fable F5)", async () => {
+    const calls = renderDetail(makeDetail({ state: "failed", fail_reason: "Bubble Tea v2 is not released", brief_md: "Port the TUI to Bubble Tea v2." }));
+    expect(await screen.findByText(/Failed: Bubble Tea v2 is not released/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(calls.find((call) => call.path === "/attention/dismiss")?.body).toEqual({ id: "job:j_1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Give it again" }));
+    const form = await screen.findByRole("form", { name: "New job" });
+    expect(within(form).getByLabelText("What needs doing?")).toHaveValue("Port the TUI to Bubble Tea v2.");
+  });
+
   it("shows the timeline, the brief and a message box for a running job", async () => {
     const calls = renderDetail(makeDetail());
     expect(await screen.findByRole("heading", { name: "Add retry back-off to the webhook sender" })).toBeInTheDocument();
@@ -36,6 +48,8 @@ describe("JobDetail", () => {
     await userEvent.type(screen.getByLabelText(/Message to j_1/), "use the v2 API");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(calls.find((call) => call.path === "/jobs/j_1/message")?.body).toEqual({ text: "use the v2 API", force_over_draft: false }));
+    // It ends on a line that stays, not a toast that vanishes (R11 Fable polish).
+    expect(await screen.findByText(/Sent: the agent has it/)).toBeInTheDocument();
   });
 
   it("says why a stuck job is stuck and offers the one action that fits", async () => {

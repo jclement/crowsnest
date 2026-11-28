@@ -10,7 +10,8 @@ of its own: its **New job** button opens the same form in a sheet, given to the 
 shows (a project page's **New job** does the same). On a phone the **+** in the header opens that
 form from any view.
 
-1. **For** (on Now) or the project buttons (on Jobs): who gets it.
+1. **For** (on Now and at the top of the **+** sheet) or the project buttons (on Jobs): who gets
+   it. For starts on the project your last job went to.
    - **The orchestrator (no project)**: it holds the job, does it or delegates it.
    - **A project**: then choose **To the lead** (the default: the lead holds it and plans) or **As a
      job** (a job agent starts in the project's directory, with the project's defaults).
@@ -23,8 +24,11 @@ form from any view.
    usage-limit reset times, answer receipts only to "delivered"); budgets still bound it by minutes
    and turns.
 4. Attach files if they help: paste a screenshot, drop a file, or press **Attach files**.
-5. **Give job** (`⌘ Enter`, `Ctrl Enter` elsewhere). A toast says where it went ("Given to
-   Crowsnest's lead", "Starting an agent in …", "Sent to the orchestrator"), with a link.
+5. **Give job** (`⌘ Enter`, `Ctrl Enter` elsewhere). The button says **Giving…**; if the server
+   has not answered in five seconds the form says so, and if it fails (or the browser is offline)
+   it says **Not given** with why and **Retry**, your text kept. A retry, or a double tap, never
+   makes a second job. Then a line under the form says where it went ("Given to Crowsnest's
+   lead: …") with **Open j_N**, until you type again (on Jobs, the job itself opens).
 
 A job with a **directory in a git repository** gets a builder in its own worktree by default. A
 job with **no directory** is held by the orchestrator (or the project's lead) in its own
@@ -49,9 +53,12 @@ With talk mode on (an ElevenLabs key; [Talk and listen](voice.md)), Now's job bo
 ## From the command palette
 
 1. `⌘K` (`Ctrl K` elsewhere), or **Search or run…** in the header.
-2. Type the brief. A sentence (three words or more) offers **Give job: <your text>** first; Enter
-   gives it to the orchestrator. A word or two reads as a search: what matches comes first, and
-   **Send to orchestrator** and **Give job** come last.
+2. Type the brief. What matches well comes first: commands, then live items (what needs you,
+   jobs, projects), then the manual. A sentence (three words or more) offers **Give job: <your
+   text>** next, or first when nothing matches it well; Enter gives it to the orchestrator. A word
+   or two reads as a search: **Send to orchestrator** and **Give job** come last. A verb first
+   (`nudge`, `cancel`, `reply`, `merge`, `snooze`) lists what you can do it to, and `cancel j_22`
+   picks that job.
 3. `⌘ Enter` instead opens the full job form (the Jobs board's **New job** sheet) with the text
    filled in. `→` on Give job lists every project: **Give it to <project>'s lead**.
 4. Start with `>`, `job ` or `give ` to offer only Give job (the word itself is not kept).

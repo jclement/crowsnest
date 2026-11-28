@@ -2,7 +2,7 @@
 // view stays one screen of layout. The box types the human's words (and names any files sent
 // with them) into the job's agent; the files card lists what went to the agent and what it
 // attached to its result.
-import { Send } from "lucide-react";
+import { Check, Send } from "lucide-react";
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../lib/api";
 import { useOwnerAttachments } from "../../lib/attachment-queries";
@@ -16,8 +16,24 @@ import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { useToast } from "../ui/toast-context";
 
+/**
+ * The last message sent to each job from this page, so the line that says it went survives the
+ * box moving (a stuck job's box sits under its banner, a running job's lower down: R11 Fable
+ * polish, "after a reply to a stuck agent the banner vanishes and nothing says it was sent").
+ */
+const lastSent = new Map<string, { text: string; queued: boolean }>();
+
 export function JobMessageBox({ job }: { job: Detail }) {
-  const [text, setText] = useState("");
+  const [text, setTextValue] = useState("");
+  const [sent, setSent] = useState(() => lastSent.get(job.id) ?? null);
+  const setText = useCallback(
+    (value: string | ((current: string) => string)) => {
+      setTextValue(value);
+      lastSent.delete(job.id);
+      setSent(null);
+    },
+    [job.id],
+  );
   const send = useJobMessage(job.id);
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
@@ -28,7 +44,7 @@ export function JobMessageBox({ job }: { job: Detail }) {
     const start = box?.selectionStart ?? Number.MAX_SAFE_INTEGER;
     const end = box?.selectionEnd ?? start;
     setText((current) => current.slice(0, start) + pasted + current.slice(end));
-  }, []);
+  }, [setText]);
   const onPaste = usePasteToAttach(attachments, insertText);
   const dropping = useFileDrop(formRef, attachments.add, attachments.enabled);
   const hold = uploadHold(attachments);
@@ -41,9 +57,11 @@ export function JobMessageBox({ job }: { job: Detail }) {
       { text, attachments: attachments.ids },
       {
         onSuccess: (result) => {
-          setText("");
+          const line = { text: text.trim() || "the files", queued: !!result.queued };
+          setTextValue("");
           attachments.clear();
-          toast.show({ tone: "success", title: result.queued ? "Queued for the agent" : "Sent to the agent" });
+          lastSent.set(job.id, line);
+          setSent(line);
         },
         onError: (error) => {
           const draft = error instanceof ApiError && error.code === "DRAFT";
@@ -75,6 +93,14 @@ export function JobMessageBox({ job }: { job: Detail }) {
         </Button>
       </div>
       {hold && <p className="text-2xs font-medium text-warning">{hold}</p>}
+      {sent && (
+        <p role="status" className="flex min-w-0 items-start gap-1.5 text-xs text-success">
+          <Check className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0 break-words">
+            {sent.queued ? "Queued: the agent reads it at its next turn" : "Sent: the agent has it"} · <span className="text-body">“{sent.text.length > 80 ? sent.text.slice(0, 79) + "…" : sent.text}”</span>
+          </span>
+        </p>
+      )}
     </form>
   );
 }
