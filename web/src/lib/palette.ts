@@ -915,10 +915,14 @@ function strongGroup(group: PaletteGroup, tokens: string[]): boolean {
   return matchQuality(group.items[0]?.score ?? 0, tokens) >= STRONG_MATCH;
 }
 
-/** True when anything the app has matches the query strongly: then a question-like query
- * ("do not disturb") is a search, and the manual does not lead. */
+/**
+ * True when a short query (three words or fewer) matches something the app has strongly: then a
+ * question-like start ("do not disturb") is a search, and the manual does not lead. A longer
+ * question ("how do I land a job") stays a question, whatever its words also match.
+ */
 export function hasStrongMatch(groups: PaletteGroup[], rawQuery: string): boolean {
   const tokens = queryTokens(parseQuery(rawQuery).text);
+  if (tokens.length > SEARCH_WORDS + 1) return false;
   return groups.some((group) => group.id === "verbs" || (group.id !== "do" && group.id !== "manual" && strongGroup(group, tokens)));
 }
 

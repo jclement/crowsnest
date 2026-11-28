@@ -464,6 +464,8 @@ describe("R11 palette order and verbs (Fable F6, Opus F-new 6)", () => {
     const groups = rankItems(items(), "do not disturb", []);
     expect(flatten(groups)[0]?.item.id).toBe("dnd:hour");
     expect(hasStrongMatch(groups, "do not disturb")).toBe(true);
+    // A real question keeps the manual first even when a job matches its words.
+    expect(hasStrongMatch(rankItems(items(), "how do i migrate the database", []), "how do i migrate the database")).toBe(false);
     const hit = { pageId: "x", pageTitle: "Quiet", slug: "dnd", heading: "Do not disturb", snippet: "", score: 9 };
     expect(withManual(groups, [hit as never], false).at(-1)?.id).toBe("manual");
   });
