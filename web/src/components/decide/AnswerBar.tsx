@@ -23,6 +23,7 @@ import { cn } from "../../lib/cn";
 import { inSentence, loadNote, needsSecondTap, noteAnswered, saveNote } from "../../lib/decision";
 import { focusContext } from "../../lib/hotkeys";
 import { LATE_REQUEST_MS } from "../../lib/pending";
+import { usePicks } from "../../lib/picks";
 import { buildAnswer, canSubmit, type Question } from "../../lib/questions";
 import { useAnswerQuestion, useApproval, useDecideApproval, useQuestion, useSendKeys } from "../../lib/queries";
 import type { AgentScreen, DialogOption } from "../../lib/types";
@@ -271,7 +272,7 @@ interface ChoiceProps {
 function QuestionChoices({ question, note, press, sendingKey, armed, onDone }: ChoiceProps & { question: Question }) {
   const answer = useAnswerQuestion(question.id);
   const refetch = useQuestion(question.id).refetch;
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked] = usePicks(question.id);
   const [confirming, setConfirming] = useState<string | null>(null);
   const submit = (keys: string[], label: string) => {
     if (!canSubmit(question, keys, note)) return;
@@ -328,22 +329,10 @@ function QuestionChoices({ question, note, press, sendingKey, armed, onDone }: C
     );
   }
   if (question.kind === "choice" && question.multi) {
+    // The checkboxes are the list in the page (DecideView's PickList, R11 Fable F3); the bar keeps
+    // Submit with the count.
     return (
       <div className="flex flex-col gap-1.5">
-        <OptionList count={question.options.length}>
-          {question.options.map((option) => (
-            <label key={option.key} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border-strong bg-surface px-3 text-sm text-heading md:min-h-8">
-              <input
-                type="checkbox"
-                checked={picked.includes(option.key)}
-                onChange={() => setPicked((current) => (current.includes(option.key) ? current.filter((key) => key !== option.key) : [...current, option.key]))}
-                className="h-4 w-4 accent-[var(--color-accent)]"
-              />
-              <span className="min-w-0 flex-1 truncate">{option.label}</span>
-              {option.key === question.recommend && <Star className="h-3.5 w-3.5 text-accent" aria-label="Recommended" />}
-            </label>
-          ))}
-        </OptionList>
         <BarButton
           primary
           choice
@@ -353,7 +342,7 @@ function QuestionChoices({ question, note, press, sendingKey, armed, onDone }: C
           sending={sendingKey === picked.join(",")}
           icon={<Send className="h-4 w-4" aria-hidden />}
         >
-          Submit {picked.length > 0 ? `(${picked.length})` : ""}
+          {picked.length > 0 ? `Submit ${picked.length} chosen` : "Tick the ones you want, above"}
         </BarButton>
       </div>
     );

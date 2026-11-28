@@ -278,7 +278,8 @@ export function questionBrief(question: Question, blocking: boolean): DecisionBr
 
 function defaultConsequence(question: Question, key: string): string {
   if (question.kind === "confirm") return key === "yes" ? "The agent goes ahead." : key === "no" ? "The agent does not do it." : "The agent is told.";
-  return "The agent is told you chose this.";
+  // Nothing to add: the label is the choice (R11 Fable F3: the filler line said nothing).
+  return "";
 }
 
 /** An approval's brief: allow or deny and what each does, with the risk in words. */

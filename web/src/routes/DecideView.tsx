@@ -13,6 +13,7 @@ import { AttachmentList } from "../components/attach/AttachmentList";
 import { CallBody } from "../components/approvals/ApprovalCard";
 import { AnswerBar } from "../components/decide/AnswerBar";
 import { DiffNavigator } from "../components/decide/DiffNavigator";
+import { PickList } from "../components/decide/PickList";
 import { ScreenText } from "../components/fleet/DialogCard";
 import { Outcome } from "../components/inbox/QuestionDetail";
 import { Markdown } from "../components/Markdown";
@@ -76,6 +77,7 @@ function QuestionPacket({ id, itemId, item }: { id: string; itemId: string; item
       since={question.created_at}
       stale={questionStale(question)}
       paneId={question.source_pane}
+      choices={question.kind === "choice" && question.multi && question.status === "open" ? <PickList question={question} /> : undefined}
       bar={(next, armedAt) => <AnswerBar itemId={itemId} jobId={question.job_id ?? item?.job_id} target={{ kind: "question", question }} onAnswered={next} armedAt={armedAt} />}
     >
       {/* Settled: what was answered and how far it got (stored, held, received: DESIGN.md 6.19). */}
@@ -144,10 +146,12 @@ interface PacketProps {
   stale: string | null;
   paneId?: string;
   bar: (next: (answered: string) => void, armedAt: number) => ReactNode;
+  /** In place of "If you choose": the choices themselves (a multi-select's checkboxes). */
+  choices?: ReactNode;
   children: ReactNode;
 }
 
-function Packet({ itemId, item, brief, jobId, since, stale, paneId, bar, children }: PacketProps) {
+function Packet({ itemId, item, brief, jobId, since, stale, paneId, bar, choices, children }: PacketProps) {
   const navigate = useNavigate();
   const attention = useAttention();
   // The decisions in the queue, in its order: this one's place ("3 of 16") and the next one.
@@ -178,7 +182,8 @@ function Packet({ itemId, item, brief, jobId, since, stale, paneId, bar, childre
           <p role="status" className="flex items-center gap-1.5 rounded border border-success/40 bg-success/10 px-2 py-1 text-xs text-heading" data-testid="answered-notice">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
             <span className="min-w-0 truncate">
-              {arrival.answered}. <span className="font-medium">Next up:</span>
+              {/* Not "Next up:" with nothing after it (R11 Fable polish): how many are left. */}
+              {arrival.answered}. <span className="font-medium">{decisions.length === 1 ? "This is the last one." : `${decisions.length} left.`}</span>
             </span>
           </p>
         )}
@@ -193,7 +198,7 @@ function Packet({ itemId, item, brief, jobId, since, stale, paneId, bar, childre
         ) : (
           brief.blocking && <p className="text-xs font-medium text-warning">{brief.blocking}</p>
         )}
-        {brief.choices.some((choice) => choice.said) ? (
+        {choices ?? (brief.choices.some((choice) => choice.said) ? (
           <Consequences brief={brief} />
         ) : (
           brief.recommendation && (
@@ -202,7 +207,7 @@ function Packet({ itemId, item, brief, jobId, since, stale, paneId, bar, childre
               <span>{brief.recommendation}</span>
             </p>
           )
-        )}
+        ))}
         {children}
         {paneId && <LastMessage paneId={paneId} />}
       </article>
@@ -284,7 +289,7 @@ function Consequences({ brief }: { brief: DecisionBrief }) {
               {choice.label}
               {choice.recommended && <Star className="h-3 w-3 text-accent" aria-label="Recommended" />}
             </span>
-            <span className="text-xs text-body">{choice.consequence}</span>
+            {choice.consequence && <span className="text-xs text-body">{choice.consequence}</span>}
           </li>
         ))}
       </ul>
