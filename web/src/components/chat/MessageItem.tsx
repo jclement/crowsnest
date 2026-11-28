@@ -13,7 +13,7 @@ import { cn } from "../../lib/cn";
 import type { Message, MessageTag } from "../../lib/conversation";
 import { player } from "../../lib/voice/player";
 import { splitSay } from "../../lib/voice/say";
-import { crowsnestHeader, systemLine, withoutHeaders } from "../../lib/protocol";
+import { answerMessage, crowsnestHeader, systemLine, withoutProtocol } from "../../lib/protocol";
 import { AttachmentList } from "../attach/AttachmentList";
 import { Markdown } from "../Markdown";
 import { Chip, type ChipTone } from "../ui/Chip";
@@ -74,7 +74,7 @@ function AssistantMessage({ id, text, playTarget, speaker }: { id: string; text:
           <span className="min-w-0 break-words">{spoken}</span>
         </p>
       )}
-      {body.trim() && <Markdown>{withoutHeaders(body)}</Markdown>}
+      {body.trim() && <Markdown>{withoutProtocol(body)}</Markdown>}
     </article>
   );
 }
@@ -117,11 +117,14 @@ function UserMessage({ message }: { message: Message }) {
   // as pictures and chips through the attachment API, not as paths (DESIGN.md 8.6).
   // A job message ("[crowsnest message j_3] …") is the human's own words: a bubble without the header.
   const header = crowsnestHeader(message.text ?? "");
-  const shown = message.tag === "voice" ? withoutHeader(message.text ?? "") : header?.kind === "message" ? header.rest : (message.text ?? "");
+  // An answer is the human's own words: "Friday", with the question it answers under it, never the
+  // line crowsnest typed (R11 Fable B3: "[crowsnest answer q_8] \"Friday\"; the question was …").
+  const answer = answerMessage(message.text ?? "");
+  const shown = answer ? answer.answer : message.tag === "voice" ? withoutHeader(message.text ?? "") : header?.kind === "message" ? header.rest : (message.text ?? "");
   const { text, refs } = parseAttachedLines(shown);
   return (
     <div className="flex min-w-0 flex-col items-end gap-1">
-      {tag && <Chip tone={tag.tone}>{tag.label}</Chip>}
+      {tag && <Chip tone={tag.tone}>{answer ? "your answer" : tag.label}</Chip>}
       {text && (
         <div
           className={cn(
@@ -133,6 +136,7 @@ function UserMessage({ message }: { message: Message }) {
           {text}
         </div>
       )}
+      {answer?.question && <p className="max-w-[92%] text-right text-2xs text-muted md:max-w-[80%]">to “{answer.question}”</p>}
       {refs.length > 0 && <AttachmentList files={refs.map(shownFromRef)} label="Attached files" className="max-w-[92%] justify-end md:max-w-[80%]" />}
     </div>
   );

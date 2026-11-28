@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api, endpoints, onUnauthorized } from "./api";
+import { ApiError, api, endpoints, onUnauthorized, retryable } from "./api";
 
 function mockFetch(status: number, body: unknown) {
   const fetchMock = vi.fn().mockResolvedValue(
@@ -91,5 +91,15 @@ describe("api", () => {
     mockFetch(401, { error: { code: "UNAUTHORIZED", message: "x" } });
     await endpoints.me().catch(() => undefined);
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("retryable (R11 Opus N-B5)", () => {
+  it("never retries a 401, 403 or 404, and retries anything else at most twice", () => {
+    expect(retryable(0, new ApiError(404, "NOT_FOUND", "no job j_999"))).toBe(false);
+    expect(retryable(0, new ApiError(403, "FORBIDDEN", "no"))).toBe(false);
+    expect(retryable(0, new ApiError(500, "INTERNAL", "boom"))).toBe(true);
+    expect(retryable(2, new ApiError(500, "INTERNAL", "boom"))).toBe(false);
+    expect(retryable(0, new TypeError("Failed to fetch"))).toBe(true);
   });
 });

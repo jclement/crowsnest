@@ -12,6 +12,7 @@ import (
 	"errors"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/jclement/crowsnest/internal/jobs"
@@ -78,7 +79,7 @@ func SinceEvents(src SinceSources, since time.Time) []SinceEvent {
 		event := SinceEvent{Kind: string(job.State), At: *job.SettledAt, Title: job.Title, JobID: job.ID, Project: refOf(src.Projects, job.ProjectID)}
 		switch job.State {
 		case jobs.StateDone:
-			event.Detail = firstLine(job.ResultMD)
+			event.Detail = firstLine(strings.TrimSpace(jobs.WithoutVerdict(job.ResultMD)))
 		case jobs.StateFailed:
 			event.Detail = job.FailReason
 		case jobs.StateCancelled:

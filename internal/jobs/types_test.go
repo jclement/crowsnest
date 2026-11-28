@@ -39,3 +39,17 @@ func TestOpenQuestionsSaidFromTheLiveCount(t *testing.T) {
 		t.Fatalf("detail %q open %d", job.CauseDetail, job.OpenQuestions)
 	}
 }
+
+// TestWithoutVerdict: a reviewer's result is quoted without its protocol line (R11 Opus polish).
+func TestWithoutVerdict(t *testing.T) {
+	cases := map[string]string{
+		"VERDICT: approve\n\nThe retry is bounded.": "The retry is bounded.",
+		"VERDICT: changes\n1. a race":               "1. a race",
+		"No verdict here.":                          "No verdict here.",
+	}
+	for in, want := range cases {
+		if got := WithoutVerdict(in); got != want {
+			t.Errorf("WithoutVerdict(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

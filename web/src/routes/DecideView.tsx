@@ -39,7 +39,7 @@ import {
 } from "../lib/decision";
 import { relativeTime } from "../lib/format";
 import { quotedReply } from "../lib/protocol";
-import { useAgentScreen, useApproval, useAttention, useQuestion } from "../lib/queries";
+import { useAgentScreen, useApproval, useAttention, useJob, useProjects, useQuestion } from "../lib/queries";
 import { contextChips, type Question } from "../lib/questions";
 import type { AgentScreen } from "../lib/types";
 
@@ -224,8 +224,17 @@ interface WhereProps {
   onSkip?: () => void;
 }
 
+/** The kind in the shared words, for an item that has left the queue (it has no label any more). */
+const kindWords: Record<string, string> = { question: "Question", approval: "Approval", dialog: "Terminal dialog" };
+
 function Where({ item, jobId, since, kind, position, onSkip }: WhereProps) {
   const router = useRouter();
+  // An item that left the queue (answered elsewhere, a stale push) still names its job's project,
+  // found through the job (R11 Opus N-B6: it read "Unfiled" for Website's job).
+  const job = useJob(item ? undefined : jobId);
+  const projects = useProjects();
+  const projectId = job.data?.project_id;
+  const project = item?.project?.name ?? (projectId ? projects.data?.projects.find((candidate) => candidate.id === projectId)?.name : undefined) ?? (item || job.data ? "Unfiled" : "");
   // Back goes where the person came from (the Inbox, a job, Now), and to Now on a cold start.
   const back = () => (window.history.length > 1 ? router.history.back() : void router.navigate({ to: "/" }));
   // Esc does the same from anywhere but a field or an open sheet (R10 Fable F10).
@@ -244,8 +253,8 @@ function Where({ item, jobId, since, kind, position, onSkip }: WhereProps) {
       <button type="button" onClick={back} className="inline-flex min-h-9 items-center gap-1 rounded px-1 text-muted hover:bg-hover hover:text-heading md:min-h-6" aria-label="Back">
         <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
       </button>
-      <Chip tone={item ? labelTone(item) : "accent"}>{item ? kindLabel(item) : kind}</Chip>
-      <span className="font-medium text-heading">{item?.project?.name ?? "Unfiled"}</span>
+      <Chip tone={item ? labelTone(item) : "neutral"}>{item ? kindLabel(item) : kindWords[kind]}</Chip>
+      <span className="font-medium text-heading">{project}</span>
       {jobId && (
         <Link to="/jobs" search={{ job: jobId }} className="inline-flex min-h-9 items-center font-mono text-accent hover:underline md:min-h-6">
           {jobId}

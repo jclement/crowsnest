@@ -1,7 +1,7 @@
 // The shapes here are copied from real transcripts under ~/.claude/projects (read-only), with ids
 // and paths generalised: R10 asked for the strip to be tested on what crowsnest really sends.
 import { describe, expect, it } from "vitest";
-import { crowsnestHeader, quotedReply, systemLine, withoutHeaders } from "./protocol";
+import { crowsnestHeader, quotedReply, systemLine, withoutHeaders, answerMessage, withoutProtocol, withoutVerdict } from "./protocol";
 
 describe("crowsnest's headers", () => {
   it.each([
@@ -37,10 +37,35 @@ describe("a reply quoted outside Chat", () => {
     expect(quotedReply("SAY: The word in the image is PELICAN.\n\nPELICAN")).toBe("PELICAN");
     expect(quotedReply("SAY: M1 to M3 are merged; M4 is next.")).toBe("M1 to M3 are merged; M4 is next.");
   });
-  it("takes out quoted headers", () => {
-    expect(quotedReply("On **[crowsnest job j_10] You hold job j_10 (role lead).**: here is where things stand.")).toBe(
-      "On **You hold job j_10 (role lead).**: here is where things stand.",
-    );
+  it("takes out quoted headers and the hand-over's \"You hold job\" sentence (R11 Fable B3, Opus O-F18)", () => {
+    expect(quotedReply("On **[crowsnest job j_10] You hold job j_10 (role lead).**: here is where things stand.")).toBe("here is where things stand.");
+    expect(withoutProtocol("I will start now. You hold job j_12 (role builder). The tests run first.")).toBe("I will start now. The tests run first.");
     expect(withoutHeaders("plain words")).toBe("plain words");
+  });
+  it("takes out a reviewer's VERDICT line, which is said in words beside it", () => {
+    expect(quotedReply("VERDICT: approve\n\nThe retry is bounded and the tests cover both paths.")).toBe("The retry is bounded and the tests cover both paths.");
+    expect(withoutVerdict("VERDICT: changes\n\n1. a data race")).toBe("1. a data race");
+    expect(withoutVerdict("No verdict here.")).toBe("No verdict here.");
+  });
+});
+
+describe("an answer typed into an agent (internal/questions AnswerLine)", () => {
+  it("is the human's answer, with the question it answers", () => {
+    expect(answerMessage('[crowsnest answer q_8] "Friday"; the question was "Ship v0.2 on Friday?"')).toEqual({ answer: "Friday", question: "Ship v0.2 on Friday?" });
+    expect(answerMessage('[crowsnest answer q_2] "Data race in the hub", "Unbounded map"; the question was "Which findings?"')).toEqual({
+      answer: "Data race in the hub, Unbounded map",
+      question: "Which findings?",
+    });
+    expect(answerMessage('[crowsnest answer q_4] "Short headline" (note: keep it under six words); the question was "Which hero?"')?.answer).toBe(
+      "Short headline (note: keep it under six words)",
+    );
+    expect(answerMessage('[crowsnest answer q_3] expired with no answer (expiry is not consent); the question was "Where?"')?.answer).toBe(
+      "expired with no answer (expiry is not consent)",
+    );
+    expect(
+      answerMessage(`[crowsnest answer q_9] answered, but the answer is too long for one line. Read it in full before acting (the get_question tool, or run: crowsnest question q_9); the human's note outranks the choice. The question was "Ship it?"`),
+    ).toEqual({ answer: "Answered (too long for one line; the agent reads it in full)", question: "Ship it?" });
+    expect(answerMessage("[crowsnest job j_10] You hold job j_10")).toBeNull();
+    expect(answerMessage("hello")).toBeNull();
   });
 });

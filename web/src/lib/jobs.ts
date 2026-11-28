@@ -4,6 +4,7 @@
 import type { ChipTone } from "../components/ui/Chip";
 import type { AcceptState, BudgetView, Evidence, Receipt } from "./accept";
 import type { SpendSummary, SpendTurn } from "./spend";
+import { withoutVerdict } from "./protocol";
 
 export type JobState = "queued" | "running" | "needs_you" | "blocked" | "in_review" | "done" | "failed" | "cancelled";
 
@@ -572,7 +573,7 @@ export function jobAnswerText(question: JobQuestion): string {
 export function cardLine(job: Job): string {
   if (job.state === "failed") return job.fail_reason;
   if (job.state === "done" && job.land_state) return `${landedWord(job.land_state)}: ${job.land_detail ?? ""}`;
-  if (job.state === "done") return firstLine(job.result_md);
+  if (job.state === "done") return firstLine(withoutVerdict(job.result_md));
   if (job.state === "in_review" && job.accept_state === "checking") return job.accept_detail || "crowsnest is running the check";
   if (job.state === "in_review") return `In review, round ${job.review_round ?? 1}`;
   if (job.state === "blocked") return `Blocked: ${job.blocked_reason}${job.wake ? ` (${job.wake})` : ""}`;

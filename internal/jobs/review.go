@@ -82,6 +82,22 @@ func ParseVerdict(result string) string {
 	return VerdictChanges
 }
 
+// WithoutVerdict is a reviewer's result without its "VERDICT: …" line, for wherever the result is
+// quoted to a person: the verdict is said in words beside it ("Approved", "Changes requested"), and
+// the protocol line is crowsnest's, not theirs (R11 Opus polish: "VERDICT: approve" in the Review
+// card and in Since you left).
+func WithoutVerdict(result string) string {
+	at := verdictLine.FindStringIndex(result)
+	if at == nil {
+		return result
+	}
+	end := len(result)
+	if newline := strings.IndexByte(result[at[0]:], '\n'); newline >= 0 {
+		end = at[0] + newline + 1
+	}
+	return strings.TrimLeft(result[:at[0]]+result[end:], "\n")
+}
+
 // reviewerFor is the engine that reviews r's work now, or "" for no review. Called under the
 // lock from Done.
 func (s *Service) reviewerFor(r store.JobRecord) string {

@@ -45,7 +45,7 @@ export function withoutHeaders(text: string): string {
 export function quotedReply(text: string): string {
   const { spoken, body } = splitSay(text);
   const kept = body.trim() ? body : (spoken ?? "");
-  return withoutHeaders(kept).trim();
+  return withoutVerdict(withoutProtocol(kept)).trim();
 }
 
 /**
@@ -76,4 +76,62 @@ export function systemLine(header: CrowsnestHeader): string | null {
     default:
       return `crowsnest: ${header.kind}`;
   }
+}
+
+/** "You hold job j_10 (role lead)." — the first sentence of a job handed to an agent, quoted back. */
+const HOLD_SENTENCE = /You hold job j_\d+ \(role [^)\n]*\)\.?\s*/g;
+
+/**
+ * Text with crowsnest's protocol taken out, for a reply shown in Chat or quoted anywhere (R11 Fable
+ * B3, Opus O-F18): quoted "[crowsnest …]" headers and the job hand-over's "You hold job …" sentence.
+ */
+export function withoutProtocol(text: string): string {
+  return withoutHeaders(text)
+    .replace(HOLD_SENTENCE, "")
+    .replace(/\*\*\s*\*\*/g, "") // the emphasis that held only the quote
+    .replace(/^On\s*:\s*/, ""); // "On **<the prompt>**: …" with the prompt gone
+}
+
+/**
+ * A reviewer's result without its "VERDICT: …" line (the server's jobs.WithoutVerdict): the verdict
+ * is said in words beside it ("Approved", "Changes requested").
+ */
+export function withoutVerdict(text: string): string {
+  return text.replace(/^\W*verdict\W*:?[^\n]*(?:\n|$)/im, "").replace(/^\n+/, "");
+}
+
+/** A quoted label as typed by the server ("Friday", with \" escapes), unquoted. */
+function unquote(text: string): string {
+  const trimmed = text.trim();
+  const match = /^["“](.*)["”]$/s.exec(trimmed);
+  return match ? (match[1] ?? "").replace(/\\"/g, '"') : trimmed;
+}
+
+/**
+ * The human's answer as typed into an agent ("[crowsnest answer q_8] \"Friday\"; the question was
+ * \"Ship v0.2 on Friday?\"", internal/questions AnswerLine), as the person said it: the answer, and
+ * the question it answers. Null for any other message. R11 Fable B3: Chat showed the raw line as
+ * the human's bubble.
+ */
+export function answerMessage(text: string): { answer: string; question: string } | null {
+  const header = crowsnestHeader(text);
+  if (!header || header.kind !== "answer") return null;
+  const rest = header.rest.trim();
+  if (/^answered, but the answer is too long/.test(rest)) {
+    const question = /The question was (.*)$/s.exec(rest)?.[1] ?? "";
+    return { answer: "Answered (too long for one line; the agent reads it in full)", question: unquote(question) };
+  }
+  const cut = rest.lastIndexOf("; the question was ");
+  const answer = cut >= 0 ? rest.slice(0, cut) : rest;
+  const question = cut >= 0 ? rest.slice(cut + "; the question was ".length) : "";
+  return { answer: unquoteLabels(answer), question: unquote(question) };
+}
+
+/** The chosen labels as the server quotes them (termtext.Quote, joined by ", "), then any note:
+ * "\"A\", \"B\" (note: x)" is "A, B (note: x)". */
+function unquoteLabels(text: string): string {
+  const match = /^((?:"[^"]*"(?:, )?)+)(.*)$/s.exec(text.trim());
+  if (!match) return text.trim();
+  const labels = [...(match[1] ?? "").matchAll(/"([^"]*)"/g)].map((label) => label[1]).join(", ");
+  return (labels + (match[2] ?? "")).trim();
 }

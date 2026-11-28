@@ -14,6 +14,7 @@ import { useComments } from "../../lib/comments-queries";
 import { EmbeddedDiff } from "../changes/JobChanges";
 import { BudgetCard, ChangesCard, EvidenceCard, LastMessage, WaitLine } from "./AcceptPanels";
 import { acceptChip } from "../../lib/accept";
+import { withoutVerdict } from "../../lib/protocol";
 import { AgentConversation } from "../agent/AgentConversation";
 import { JobRulesCard } from "../approvals/JobRulesCard";
 import { AgentInstructionsCard } from "../instructions/AgentInstructionsCard";
@@ -248,7 +249,7 @@ function Overview({ job, openTerminal, openReview }: { job: Detail; openTerminal
       {job.state === "done" && <Result job={job} />}
       {job.state === "needs_you" && job.cause === "review" && job.review_md && (
         <Card title={`Review findings (round ${job.review_round ?? 1})`} tone="danger">
-          <Markdown className="text-sm">{job.review_md}</Markdown>
+          <Markdown className="text-sm">{withoutVerdict(job.review_md)}</Markdown>
         </Card>
       )}
       {job.state === "failed" && (
@@ -367,7 +368,7 @@ function StuckBanner({ job, openTerminal, openReview }: { job: Detail; openTermi
 function Result({ job }: { job: Detail }) {
   return (
     <Card title="Result" actions={<CheckCircle2 className="h-4 w-4 text-success" aria-label="Done" />}>
-      <Markdown className="text-sm">{job.result_md}</Markdown>
+      <Markdown className="text-sm">{withoutVerdict(job.result_md)}</Markdown>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Evidence title="Verified (reported by the agent)" items={job.verified} empty="Nothing was verified." tone="text-success" />
         <Evidence title="Not verified (reported by the agent)" items={job.not_verified} empty="Nothing left unverified." tone="text-warning" />

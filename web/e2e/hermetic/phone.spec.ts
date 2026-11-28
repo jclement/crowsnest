@@ -15,7 +15,7 @@
 //
 // Lock-screen buttons and a real iPhone are out of reach here: docs/PHONE-CHECK.md is that pass.
 import type { Page, TestInfo } from "@playwright/test";
-import { expect, expectAccessible, isPhone, test } from "../support/fixtures";
+import { expect, expectAccessible, isPhone, sameOriginHeaders, test } from "../support/fixtures";
 
 async function sizeFor(page: Page, testInfo: TestInfo) {
   if (isPhone(testInfo)) await page.setViewportSize({ width: 390, height: 844 });
@@ -245,4 +245,17 @@ test("a line selected in a job's Review tab shows its Comment bar on screen", as
   expect(box.y + box.height, `Comment at ${JSON.stringify(box)} in a ${height}px viewport`).toBeLessThanOrEqual(height);
   await comment.click();
   await expect(page.getByRole("textbox").filter({ hasText: "" }).last()).toBeVisible();
+});
+
+// R11 Opus N-B6: an item answered elsewhere (a stale push, another device) still names its job's
+// project, in the queue's words: ap_1 is Website's j_14, and it read "approval · Unfiled".
+test("an answered approval's page names its job's project", async ({ page, app }) => {
+  const denied = await page.request.post("/api/v1/approvals/ap_1/decide", { headers: sameOriginHeaders(app), data: { decision: "deny", note: "not now" } });
+  expect(denied.ok()).toBeTruthy();
+  await page.goto("/decide?item=approval%3Aap_1");
+  const where = page.getByRole("navigation", { name: "Where this belongs" });
+  await expect(where).toContainText("Website");
+  await expect(where).toContainText("Approval");
+  await expect(where).not.toContainText("Unfiled");
+  await expect(where).not.toContainText("approval ");
 });

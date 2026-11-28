@@ -25,6 +25,7 @@ import { Card } from "../ui/Card";
 import { Chip } from "../ui/Chip";
 import { SkeletonRows } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { PathText } from "../ui/PathText";
 import { AcceptCard } from "./AcceptCard";
 import { AgentStartList } from "./AgentStartList";
 import { ProjectChangesCard } from "../changes/ProjectChanges";
@@ -77,9 +78,15 @@ function Detail({ project }: { project: ProjectView }) {
             <ArchiveButton project={project} />
           </span>
         </div>
-        <p className="break-all font-mono text-2xs text-muted">
-          {project.dir}
-          {project.root_dir && project.root_dir !== project.dir && ` · repo ${project.root_dir}`}
+        <p className="text-2xs text-muted">
+          <PathText path={project.dir} />
+          {/* The repository only when it is somewhere else, not the same folder seen through /private. */}
+          {project.root_dir && project.root_dir.replace(/^\/private(?=\/)/, "") !== project.dir.replace(/^\/private(?=\/)/, "") && (
+            <>
+              {" · repository "}
+              <PathText path={project.root_dir} />
+            </>
+          )}
         </p>
         {project.description && <p className="text-sm text-body">{project.description}</p>}
         <Defaults project={project} />

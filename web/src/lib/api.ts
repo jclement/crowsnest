@@ -92,6 +92,12 @@ export function fixturesEnabled(): boolean {
   }
 }
 
+/** Whether a failed query is worth trying again: never a 401, 403 or 404, which a retry cannot fix,
+ * and at most twice. */
+export function retryable(failures: number, error: unknown): boolean {
+  return !(error instanceof ApiError && [401, 403, 404].includes(error.status)) && failures < 2;
+}
+
 /** Calls the API and returns the envelope's data. Throws ApiError on any non-2xx response. */
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (import.meta.env.DEV && fixturesEnabled()) {

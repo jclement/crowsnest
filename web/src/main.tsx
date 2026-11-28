@@ -6,7 +6,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ToastProvider } from "./components/ui/Toast";
 import "./index.css";
-import { ApiError, onUnauthorized } from "./lib/api";
+import { onUnauthorized, retryable } from "./lib/api";
 import { captureSetupToken } from "./lib/setupToken";
 import { applyStartupTheme } from "./lib/theme";
 import { makeRouter } from "./router";
@@ -20,8 +20,10 @@ applyStartupTheme();
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // A 401 or 403 will not fix itself by retrying; everything else gets two more tries.
-      retry: (failures, error) => !(error instanceof ApiError && [401, 403].includes(error.status)) && failures < 2,
+      // A 401, 403 or 404 will not fix itself by retrying (R11 Opus N-B5: a missing job was a
+      // skeleton for 5 to 10 s, three 404s, before "There is no job"); everything else gets two more
+      // tries.
+      retry: retryable,
       refetchOnWindowFocus: true,
     },
   },

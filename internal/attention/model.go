@@ -690,7 +690,7 @@ func jobDetail(job jobs.Job) string {
 			return string(step) + ": the fix job made them; accept them to land"
 		}
 		// What will land, not the branch it is on (R11 Opus polish).
-		if what := firstSentence(strings.TrimLeft(job.ResultMD, "#*- \n")); what != "" {
+		if what := firstSentence(strings.TrimLeft(jobs.WithoutVerdict(job.ResultMD), "#*- \n")); what != "" {
 			return string(step) + ": " + what
 		}
 		return string(step)

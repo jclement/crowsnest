@@ -65,6 +65,6 @@ describe("one approval, one set of words", () => {
   });
 
   it("names an edited file relative to the call's directory", () => {
-    expect(editFiles({ ...approval, tool_name: "Edit" } as Approval)[0].filename).toBe("src/a.ts");
+    expect(editFiles({ ...approval, tool_name: "Edit" } as Approval)[0]?.filename).toBe("src/a.ts");
   });
 });

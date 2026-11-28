@@ -289,7 +289,8 @@ test("an empty board invites the first job", async ({ page }) => {
 test("a job that does not exist says so", async ({ page }, testInfo) => {
   await openBoard(page, "?job=j_999");
   const alert = detailRegion(page, testInfo, "Selected job").getByRole("alert");
-  await expect(alert).toContainText("There is no job j_999.");
+  // At once: the first 404 is final (R11 Opus N-B5: three 404s and 5 to 10 s of skeleton first).
+  await expect(alert).toContainText("There is no job j_999.", { timeout: 2_500 });
   // Retry cannot help a job that is not there; the board can (R10).
   await expect(alert.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(alert.getByRole("link", { name: "Back to Jobs" })).toBeVisible();
