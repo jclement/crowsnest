@@ -53,6 +53,34 @@ test.describe("at 375 px", () => {
     });
   }
 
+  // R11 Opus N-B1: an absolutely positioned screen-reader span inside a scroll container with no
+  // positioned ancestor ran off the bottom of the document, so the frame itself scrolled away
+  // (382 px on Now, 2,069 on Jobs, 9,254 on Settings) and left a blank screen. Only the view's own
+  // scroll container may move.
+  for (const path of ["/", "/jobs", "/settings", "/inbox", "/projects", "/projects/website", "/help", "/agents", "/jobs?job=j_18"]) {
+    test(`${path}: scrolling past the end never scrolls the app's frame`, async ({ page, browserName }) => {
+      await page.goto(path);
+      await expect(page.locator("main")).toBeVisible();
+      await page.waitForTimeout(800);
+      await page.evaluate(() => {
+        for (const el of document.querySelectorAll("main, main *")) {
+          if (el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight;
+        }
+        window.scrollTo(0, 100_000);
+      });
+      if (browserName === "chromium") {
+        // A real finger: two swipes up past the end (WebKit has no synthetic touch scroll).
+        const cdp = await page.context().newCDPSession(page);
+        for (let i = 0; i < 2; i++) {
+          await cdp.send("Input.synthesizeScrollGesture", { x: 180, y: 600, yDistance: -1500, speed: 4000, gestureSourceType: "touch" });
+        }
+      }
+      await page.waitForTimeout(200);
+      expect(await page.evaluate(() => [window.scrollY, document.documentElement.scrollTop, document.body.scrollTop])).toEqual([0, 0, 0]);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(await page.evaluate(() => window.innerHeight));
+    });
+  }
+
   test("chat: the bottom nav never covers the composer", async ({ page }) => {
     await open(page, "/chat", views.find((view) => view.name === "chat")!.ready);
     const nav = page.getByRole("navigation", { name: "Views" }).last();

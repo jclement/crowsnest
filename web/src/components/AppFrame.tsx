@@ -103,7 +103,7 @@ export function AppFrame() {
       <PaletteProvider onSignOut={() => void signOut()}>
         <div className="flex h-full flex-col">
           <ConnectionBanner stream={stream} />
-          <main className="min-h-0 flex-1">
+          <main className="relative min-h-0 flex-1">
             <Outlet />
           </main>
         </div>
@@ -178,7 +178,7 @@ export function AppFrame() {
           ))}
           <Footer stacked className="mt-auto px-2 pt-2" />
         </nav>
-        <main id="main" ref={mainRef} tabIndex={-1} className="flex min-w-0 flex-1 flex-col overflow-y-auto outline-none">
+        <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-w-0 flex-1 flex-col overflow-y-auto outline-none">
           {/* min-h-0 only from md: on a phone the view grows with its content and the footer
               follows it; on desktop views like Fleet fill the height and scroll inside. */}
           <div className="flex-1 md:min-h-0">
