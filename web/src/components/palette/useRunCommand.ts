@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { endpoints, queryKeys } from "../../lib/api";
+import { rememberAnsweredHere } from "../../lib/attention";
 import { randomKey } from "../../lib/giveJob";
 import { offerJobDraft } from "../../lib/jobDraft";
 import { pokeToast } from "../../lib/journal";
@@ -207,7 +208,10 @@ export function useRunCommand(context: RunContext): (command: PaletteCommand) =>
         case "answer":
           endpoints
             .answerQuestion(command.questionId, command.value === undefined ? {} : { answer_value: command.value })
-            .then(() => toast.show({ tone: "success", title: `Answered ${command.questionId}: ${command.label}` }))
+            .then(() => {
+              rememberAnsweredHere(command.questionId);
+              toast.show({ tone: "success", title: `Answered ${command.questionId}: ${command.label}` });
+            })
             .catch(failed(`Not answered: ${command.questionId}`))
             .finally(() => {
               void queryClient.invalidateQueries({ queryKey: queryKeys.questions });

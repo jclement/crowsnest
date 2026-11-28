@@ -28,7 +28,7 @@ import { Button } from "../components/ui/Button";
 import { Chip, StateMark, type WorkState } from "../components/ui/Chip";
 import { EmptyState } from "../components/ui/EmptyState";
 import { SkeletonRows } from "../components/ui/Skeleton";
-import { browserId, type NowRow, type SinceEvent } from "../lib/attention";
+import { answeredHere, browserId, sinceRows, type NowRow, type SinceEvent } from "../lib/attention";
 import { endpoints } from "../lib/api";
 import { cn } from "../lib/cn";
 import { relativeTime } from "../lib/format";
@@ -323,7 +323,8 @@ function SinceSection() {
   // (R10 Fable, Opus F16). It shows here once it is answered.
   const attention = useAttention();
   const open = new Set((attention.data?.items ?? []).map((item) => item.id));
-  const events = (since.data?.events ?? []).filter((event) => !(event.kind === "asked" && event.ref && open.has(`question:${event.ref}`)));
+  // One row per question, and not your own answers back to you (R11 Fable F12, Opus polish).
+  const events = sinceRows(since.data?.events ?? [], open, answeredHere());
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const [all, setAll] = useState(false);
   const shown = desktop || all ? events : events.slice(0, PHONE_SINCE_EVENTS);
@@ -364,8 +365,10 @@ function SinceSection() {
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-sm text-heading">{event.title}</span>
                       <span className="block truncate text-2xs text-muted">
+                        {/* An answer that did not arrive says why first: that is the news. */}
+                        {event.trouble && <span className="font-medium text-warning">{event.detail} · </span>}
                         {sinceWords[event.kind]} · {event.project?.name ?? "Unfiled"} · {relativeTime(event.at)}
-                        {event.detail && event.kind !== "asked" ? ` · ${event.detail}` : ""}
+                        {event.detail && event.kind !== "asked" && !event.trouble ? ` · ${event.detail}` : ""}
                       </span>
                     </span>
                   </button>
