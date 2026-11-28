@@ -105,7 +105,7 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
     const start = box?.selectionStart ?? Number.MAX_SAFE_INTEGER;
     const end = box?.selectionEnd ?? start;
     setBrief((current) => current.slice(0, start) + text + current.slice(end));
-  }, []);
+  }, [setBrief]);
   const onPaste = usePasteToAttach(attachments, insertText);
   const dropping = useFileDrop(formRef, attachments.add, attachments.enabled);
   const hold = uploadHold(attachments);
@@ -126,7 +126,7 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
     };
     take();
     return onJobDraft(take);
-  }, []);
+  }, [setBrief]);
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
