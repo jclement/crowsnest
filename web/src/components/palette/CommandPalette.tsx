@@ -67,6 +67,7 @@ import {
   buildItems,
   completeInput,
   flatten,
+  hasStrongMatch,
   keepSelection,
   rankItems,
   parseQuery,
@@ -174,7 +175,7 @@ export function CommandPalette({ inputRef, onClose, run, recents, onRan, mac, sp
     const ranked = rankItems(items, rootQuery, recents, { projects: sources.projects, keys: !coarse });
     const parsed = parseQuery(rootQuery);
     if (!manual.data || parsed.mode === "job" || parsed.text.trim().length < 2) return ranked;
-    return withManual(ranked, searchManual(manual.data.index, parsed.text, 5), looksLikeQuestion(parsed.text));
+    return withManual(ranked, searchManual(manual.data.index, parsed.text, 5), looksLikeQuestion(parsed.text) && !hasStrongMatch(ranked, rootQuery));
   }, [level, items, rootQuery, recents, manual.data, sources.projects, coarse]);
   const rows: RankedItem[] = useMemo(() => {
     if (groups) return flatten(groups);

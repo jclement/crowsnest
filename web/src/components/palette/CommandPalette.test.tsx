@@ -155,7 +155,7 @@ describe("CommandPalette", () => {
     stub();
     const { input, run, onRan } = setup();
     await waitFor(() => expect(screen.getByText("Fix the login redirect")).toBeInTheDocument());
-    await userEvent.type(input, "login");
+    await userEvent.type(input, "login redirect");
     await userEvent.keyboard("{ArrowRight}");
     await userEvent.type(input, "message{Enter}");
     expect(screen.getByRole("combobox", { name: "Reply to j_1" })).toHaveFocus();
@@ -172,7 +172,7 @@ describe("CommandPalette", () => {
     await waitFor(() => expect(screen.getByText("Deploy to staging?")).toBeInTheDocument());
     await userEvent.type(input, "deploy");
     await userEvent.keyboard("{ArrowRight}");
-    expect(titles()).toEqual(["Open in Inbox", "Answer: Yes", "Answer: No"]);
+    expect(titles()).toEqual(["Open in Inbox", "Answer: Yes", "Answer: No", "Snooze 10 min"]);
     await userEvent.keyboard("{ArrowDown}{Enter}");
     expect(run).toHaveBeenCalledWith({ kind: "answer", questionId: "q_7", value: "y", label: "Yes" });
   });

@@ -7,6 +7,7 @@ import {
   viewKeys,
   doItems,
   flatten,
+  hasStrongMatch,
   keepSelection,
   loadRecents,
   matchQuality,
@@ -16,6 +17,8 @@ import {
   RECENTS_KEY,
   saveRecents,
   scoreItem,
+  verbRows,
+  withManual,
   type PaletteItem,
   type PaletteSources,
 } from "./palette";
@@ -118,10 +121,10 @@ describe("buildItems", () => {
     const confirm = items.find((item) => item.id === "q:q_7");
     expect(confirm?.group).toBe("needs");
     expect(confirm?.chip?.label).toBe("Blocking");
-    expect(confirm?.actions?.map((action) => action.label)).toEqual(["Open in Inbox", "Answer: Yes", "Answer: No (recommended)"]);
+    expect(confirm?.actions?.map((action) => action.label)).toEqual(["Open in Inbox", "Answer: Yes", "Answer: No (recommended)", "Snooze 10 min"]);
     expect(confirm?.actions?.[1]?.command).toEqual({ kind: "answer", questionId: "q_7", value: "y", label: "Yes" });
-    expect(items.find((item) => item.id === "q:q_8")?.actions?.map((action) => action.id)).toEqual(["open"]);
-    expect(items.find((item) => item.id === "q:q_9")?.actions?.map((action) => action.label)).toEqual(["Open in Inbox", "Acknowledge"]);
+    expect(items.find((item) => item.id === "q:q_8")?.actions?.map((action) => action.id)).toEqual(["open", "snooze"]);
+    expect(items.find((item) => item.id === "q:q_9")?.actions?.map((action) => action.label)).toEqual(["Open in Inbox", "Acknowledge", "Snooze 10 min"]);
   });
 
   it("lists exactly the attention queue, in its order, so the group is the badge's number", () => {
@@ -434,5 +437,39 @@ describe("R10 palette", () => {
     expect(off[1]?.command).toMatchObject({ kind: "dnd", until: new Date(2026, 10, 29, 8, 0).toISOString() });
     const on = buildItems(sources({ dnd: true, now })).filter((item) => item.id.startsWith("dnd:"));
     expect(on.map((item) => item.command)).toEqual([{ kind: "dnd", until: "", label: "Do not disturb is off" }]);
+  });
+});
+
+describe("R11 palette order and verbs (Fable F6, Opus F-new 6)", () => {
+  const items = () => buildItems(sources({ dnd: false, now: new Date(2026, 10, 28, 10, 0) }));
+  const first = (query: string) => flatten(rankItems(items(), query, []))[0]?.item;
+
+  it("never leads with Give job or Send for one word, and reads a verb", () => {
+    for (const word of ["snooze", "cancel", "nudge", "reply"]) {
+      expect(first(word)?.group, word).not.toBe("do");
+    }
+    expect(first("nudge")?.id).toBe("verb:nudge:job:j_3");
+    expect(first("nudge")?.title).toBe("Nudge j_3: Migrate the database");
+  });
+
+  it("parses a verb and an id as that job's action", () => {
+    const row = first("cancel j_3");
+    expect(row?.id).toBe("verb:cancel:job:j_3");
+    expect(row?.command).toMatchObject({ kind: "confirm" });
+    expect(verbRows(items(), "nudge j_3")?.map((r) => r.item.command)).toEqual([{ kind: "jobAction", id: "j_3", action: "nudge" }]);
+    expect(first("snooze deploy")?.command).toMatchObject({ kind: "snooze", title: "Deploy to staging?" });
+  });
+
+  it("puts a strong command before live items and the manual, even for a question-like query", () => {
+    const groups = rankItems(items(), "do not disturb", []);
+    expect(flatten(groups)[0]?.item.id).toBe("dnd:hour");
+    expect(hasStrongMatch(groups, "do not disturb")).toBe(true);
+    const hit = { pageId: "x", pageTitle: "Quiet", slug: "dnd", heading: "Do not disturb", snippet: "", score: 9 };
+    expect(withManual(groups, [hit as never], false).at(-1)?.id).toBe("manual");
+  });
+
+  it("leads with Give job for a sentence nothing matches, and after strong matches otherwise", () => {
+    expect(first("tidy up the changelog formatting")?.id).toBe("do:job");
+    expect(rankItems(items(), "migrate the database", [])[0]?.id).not.toBe("do");
   });
 });

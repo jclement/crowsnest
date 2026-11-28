@@ -108,6 +108,23 @@ export function useRunCommand(context: RunContext): (command: PaletteCommand) =>
             .finally(() => void queryClient.invalidateQueries({ queryKey: queryKeys.jobs }));
           return;
         }
+        case "snooze":
+          // Says so, with Undo (R11 Fable F4): a snooze hides a row, and nothing else would tell.
+          endpoints
+            .snoozeItem(command.id)
+            .then((snapshot) => {
+              queryClient.setQueryData(queryKeys.attention, snapshot);
+              toast.show({
+                tone: "success",
+                title: `Snoozed for 10 min: ${command.title}`,
+                action: {
+                  label: "Undo",
+                  onClick: () => void endpoints.unsnoozeItem(command.id).then((back) => queryClient.setQueryData(queryKeys.attention, back)),
+                },
+              });
+            })
+            .catch(failed("Not snoozed"));
+          return;
         case "decide":
           endpoints
             .decideApproval(command.approvalId, { decision: command.decision })
