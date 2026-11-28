@@ -183,7 +183,8 @@ function ProjectRow({ project, selected }: { project: ProjectView; selected: boo
             icon={running ? CircleStop : Play}
             onClick={toggle}
             disabled={action.isPending}
-            aria-label={confirmStop ? `Yes, stop ${project.name}'s lead` : `${running ? "Stop" : "Start"} ${project.name} lead`}
+            // The visible words start the name (axe: label-content-name-mismatch), then the project.
+            aria-label={`${confirmStop ? "Stop it?" : running ? "Stop lead" : "Start lead"}: ${project.name}`}
           >
             {confirmStop ? "Stop it?" : running ? "Stop lead" : "Start lead"}
           </Button>
