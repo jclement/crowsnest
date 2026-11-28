@@ -222,7 +222,7 @@ function ProjectRow({ row }: { row: NowRow }) {
                 {leadLabel} {row.lead.state.replace("_", " ")}
               </Chip>
             )}
-            {row.counts.waiting > 0 && <Chip tone="danger">{row.counts.waiting} waiting on you</Chip>}
+            {row.counts.waiting > 0 && <Chip tone="danger">{row.counts.waiting} need you</Chip>}
           </span>
           <span className="block truncate pt-0.5 text-xs text-body" data-doing>
             {row.doing}

@@ -59,7 +59,7 @@ describe("JobCard: acceptance, budgets and waits (DESIGN.md 6.15 to 6.18)", () =
     expect(screen.getByText("Fixing check")).toBeInTheDocument();
     // The facts (Accepted, Unverified, the round) are the detail's, not the card's.
     expect(screen.queryByText("Accepted")).toBeNull();
-    expect(screen.queryByText("Unverified")).toBeNull();
+    expect(screen.queryByText("Not checked")).toBeNull();
     expect(screen.queryByText("Done")).toBeNull();
     unmount();
   });

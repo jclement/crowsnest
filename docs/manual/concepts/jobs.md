@@ -68,7 +68,7 @@ job's Overview, beside the state (the card folds it into its one chip):
 |---|---|
 | **Checking** | crowsnest is running the project's check command in the job's worktree. |
 | **Accepted** | Clean tree, commits, and the check passed at this commit. |
-| **Unverified** | Clean tree and commits, but the project has no check command, so nothing was run. |
+| **Not checked** | Clean tree and commits, but the project has no check command, so nothing was run. |
 | **Check failed (round N)** | The check failed; the output went back to the agent to fix (three rounds, then it needs you). |
 | **Evidence stale** | A commit came after the check. Run it again before landing. |
 | **Needs rebase** | The base branch moved on since the branch started. |
@@ -78,7 +78,7 @@ What "accepted" does and does not prove: [Acceptance](acceptance.md).
 ### Held
 
 A queued job whose card says **Waiting to start** is **held**: every running-job slot is taken
-("waiting for a slot: 4 of 4 running"), the machine has been busy for a minute, the automation is
+("waiting for a slot: 4 of 4 in use"), the machine has been busy for a minute, the automation is
 paused, or the fleet hit its usage limit. Held jobs start by themselves, oldest first, when the
 reason clears. **Start anyway** on the job starts it now, past the slot limit, the load hold and
 the pause. See [Budgets, limits and the pause](budgets-limits-pause.md).

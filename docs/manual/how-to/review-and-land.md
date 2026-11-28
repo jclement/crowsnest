@@ -13,7 +13,7 @@ merge it, open a pull request, or discard it" with **Review and land**.
 Before you look at the diff, check two things in the Overview (the card's one chip says **Ready to
 land** when both are fine):
 
-- crowsnest's check, beside the state: **Accepted** (crowsnest's check passed at this commit), **Unverified** (no
+- crowsnest's check, beside the state: **Accepted** (crowsnest's check passed at this commit), **Not checked** (no
   check command), or a problem (**Check failed**, **Evidence stale**, **Needs rebase**);
 - the result's **Not verified (reported by the agent)**: what the agent says it did not test.
 

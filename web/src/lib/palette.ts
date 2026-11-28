@@ -8,6 +8,7 @@
 import { requester, riskLabels, type Approval } from "./approvals";
 import { isBlocking, itemLink, kindLabel, whereLine, type AttentionItem } from "./attention";
 import { chipText } from "./spend";
+import { countParts } from "./counts";
 import { fuzzyMatch, PERFECT_CHAR_SCORE, queryTokens } from "./fuzzy";
 import { relaunchConfirmations } from "./conversation";
 import { cwdTail, cleanTitle } from "./fleet";
@@ -475,7 +476,7 @@ export function projectItem(project: ProjectView): PaletteItem {
       : { id: "start", label: "Start its lead", command: { kind: "leadAction", slug: project.slug, name: project.name, action: "start" } },
     { id: "board", label: "Its jobs on the board", command: { kind: "navigate", to: "/jobs", search: { project: project.slug } } },
   ];
-  const counts = [project.counts.needs_you ? `${project.counts.needs_you} need you` : "", project.counts.running ? `${project.counts.running} running` : ""].filter(Boolean);
+  const counts = countParts(project.counts).map((part) => part.text);
   return {
     id: `project:${project.slug}`,
     group: "projects",

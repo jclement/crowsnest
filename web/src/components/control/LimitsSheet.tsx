@@ -3,6 +3,7 @@
 // right now. The settings that bound them sit just below it in the Settings view.
 import { relativeTime } from "../../lib/format";
 import { useThrottle } from "../../lib/queries";
+import { queueText } from "../../lib/landing";
 import { Card } from "../ui/Card";
 
 /** The throttle's live state. */
@@ -15,7 +16,7 @@ export function LimitsBody() {
           <>
             <Card title="Running jobs">
               <p className="mb-2 text-body">
-                {data.queue ? `${data.queue.running} of ${data.queue.limit} running, ${data.queue.waiting} waiting.` : ""} Leads and the orchestrator are not
+                {data.queue ? `${queueText(data.queue)}.` : ""} Leads and the orchestrator are not
                 counted. Load now {data.load.per_core.toFixed(1)} per core on {data.load.cores} cores{data.load.holding ? `: ${data.load.reason}` : ""}.
               </p>
               <p className="text-xs text-muted">

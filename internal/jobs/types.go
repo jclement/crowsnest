@@ -36,6 +36,32 @@ func (s State) Terminal() bool {
 	return s == StateDone || s == StateFailed || s == StateCancelled
 }
 
+// Count is which of the live counts a job adds to: the one rule every count of "running",
+// "queued" and "need you" goes through (R11 Opus N-B3: the Jobs chips said 59 running, the board's
+// line 15 and the API 12, for one fleet). The web app's mirror is lib/counts.ts countOf.
+type Count string
+
+// The counts. A settled job adds to none of them.
+const (
+	CountNeedsYou Count = "needs_you" // needs_you, or stuck while live
+	CountRunning  Count = "running"   // running, blocked or in review, and not stuck: live and moving
+	CountQueued   Count = "queued"    // waiting to start: for a slot, a lead, an approval to start
+	CountNone     Count = ""          // done, failed, cancelled
+)
+
+// CountOf says which live count a job in state s, stuck or not, adds to.
+func CountOf(s State, stuck bool) Count {
+	switch {
+	case s.Terminal():
+		return CountNone
+	case s == StateNeedsYou || stuck:
+		return CountNeedsYou
+	case s == StateQueued:
+		return CountQueued
+	}
+	return CountRunning
+}
+
 // Valid reports whether s is a known state.
 func (s State) Valid() bool {
 	switch s {

@@ -107,6 +107,6 @@ a desktop, a bar at the bottom on a phone.
 
 **Unfiled**: jobs in no project; the orchestrator's.
 
-**Unverified**: done with a clean tree and commits, but the project has no check command.
+**Not checked**: done with a clean tree and commits, but the project has no check command.
 
 **Worktree**: a separate git checkout on its own branch, made by herdr for a builder job.

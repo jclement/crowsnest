@@ -16,7 +16,7 @@ function budget(overrides: Partial<BudgetView> = {}): BudgetView {
 describe("acceptance", () => {
   it("labels each accept state distinctly", () => {
     expect(acceptChip({ state: "done", accept_state: "accepted" })?.label).toBe("Accepted");
-    expect(acceptChip({ state: "done", accept_state: "unverified" })?.label).toBe("Unverified");
+    expect(acceptChip({ state: "done", accept_state: "unverified" })?.label).toBe("Not checked");
     expect(acceptChip({ state: "running", accept_state: "failed", check_rounds: 2 })?.label).toBe("Check failed (round 2)");
     expect(acceptChip({ state: "done", accept_state: "stale" })?.tone).toBe("warning");
     expect(acceptChip({ state: "done", accept_state: "needs_rebase" })?.label).toBe("Needs rebase");

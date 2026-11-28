@@ -62,8 +62,8 @@ export function ReviewPanel({ job }: { job: JobDetail }) {
           {view.reviews.length > 0 && <Reviews view={view} />}
           <Card title="Result">
             {view.result_md ? <Markdown className="text-sm">{view.result_md}</Markdown> : <p className="text-xs text-muted">No result yet.</p>}
-            <EvidenceList title="Verified" items={view.verified} tone="text-success" />
-            <EvidenceList title="Not verified" items={view.not_verified} tone="text-warning" />
+            <EvidenceList title="Verified (reported by the agent)" items={view.verified} tone="text-success" />
+            <EvidenceList title="Not verified (reported by the agent)" items={view.not_verified} tone="text-warning" />
           </Card>
         </aside>
       </div>

@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/jclement/crowsnest/internal/hub"
+	"github.com/jclement/crowsnest/internal/jobs"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -484,22 +485,34 @@ func fromRecord(r store.ProjectRecord) Project {
 	return project
 }
 
-// Counts are a project's job counts for the board's switcher and the Projects view.
+// Counts are a project's job counts for the board's switcher and the Projects view. Running and
+// queued are apart (R11 Opus N-B3): a job waiting to start is never "running".
 type Counts struct {
 	NeedsYou int `json:"needs_you"`
 	Running  int `json:"running"`
+	Queued   int `json:"queued"`
 	Total    int `json:"total"`
 }
 
-// JobCounts returns job counts per project id (0 is Unfiled).
+// JobCounts returns job counts per project id (0 is Unfiled), each job counted by jobs.CountOf.
 func (s *Service) JobCounts(ctx context.Context) (map[int64]Counts, error) {
-	raw, err := s.opts.Store.CountJobsByProject(ctx)
+	raw, err := s.opts.Store.CountJobsByProjectState(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[int64]Counts, len(raw))
-	for id, c := range raw {
-		out[id] = Counts{NeedsYou: c.NeedsYou, Running: c.Running, Total: c.Total}
+	out := map[int64]Counts{}
+	for _, c := range raw {
+		counts := out[c.ProjectID]
+		counts.Total += c.N
+		switch jobs.CountOf(jobs.State(c.State), c.Stuck) {
+		case jobs.CountNeedsYou:
+			counts.NeedsYou += c.N
+		case jobs.CountRunning:
+			counts.Running += c.N
+		case jobs.CountQueued:
+			counts.Queued += c.N
+		}
+		out[c.ProjectID] = counts
 	}
 	return out, nil
 }

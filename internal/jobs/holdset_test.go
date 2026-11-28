@@ -168,7 +168,7 @@ func TestParentBudgetHoldsQueuedChild(t *testing.T) {
 	// As though it is still waiting for a slot.
 	r.edit(child.ID, func(rec *store.JobRecord) {
 		rec.State, rec.PaneID, rec.AgentName, rec.BriefSent = string(StateQueued), "", "", false
-		rec.Cause, rec.CauseDetail = string(CauseHeld), "waiting for a slot: 3 of 3 running"
+		rec.Cause, rec.CauseDetail = string(CauseHeld), "waiting for a slot: 3 of 3 in use"
 	})
 	r.svc.exceedBelow(ctx, parent.ID, parent.ID, "$2.10 of its $2.00 budget", 0)
 	rec := r.record(child.ID)

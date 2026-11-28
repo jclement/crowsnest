@@ -17,7 +17,7 @@ export function makeProject(overrides: Partial<ProjectView> = {}): ProjectView {
     id: 1, slug, name: "Crowsnest", dir: `/src/${slug}`, root_dir: `/src/${slug}`, description: "", default_role: "builder", default_engine: "", default_model: "",
     default_isolate: null, permission_mode: "", lead_start: "job", archived: false, archived_at: null, created_at: now, updated_at: now,
     lead: makeLead({ slug, name: `lead-${slug}`, project_id: overrides.id ?? 1 }),
-    counts: { needs_you: 1, running: 2, total: 4 },
+    counts: { needs_you: 1, running: 2, queued: 1, total: 4 },
     ...overrides,
   };
 }

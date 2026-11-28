@@ -7,7 +7,7 @@
 // Also here: the Now view's rows and "since you left", with this browser's id (kept in
 // localStorage, so the phone and the desktop each have their own "since").
 import type { Approval } from "./approvals";
-import type { Job } from "./jobs";
+import { nextStep, type Job } from "./jobs";
 import type { Question } from "./questions";
 import type { Agent } from "./types";
 
@@ -171,7 +171,10 @@ export function kindLabel(item: AttentionItem): string {
     case "agent":
       return item.standing?.name === "orchestrator" ? "Orchestrator" : "Lead";
     case "job":
-      if (item.action.kind === "land") return item.job?.state === "done" ? "Ready to land" : "Reviewer objects";
+      // A finished job is said as its board chip says it, so the queue never reads "Ready to land"
+      // beside a header saying "Changes requested" (R11 Opus N-B2).
+      if (item.job?.state === "done") return nextStep(item.job).label;
+      if (item.action.kind === "land") return "Reviewer objects";
       if (item.job?.state === "failed") return "Failed job";
       if (item.job?.state === "queued") return "Waiting to start";
       if (item.job?.cause === "check") return "Check failed";

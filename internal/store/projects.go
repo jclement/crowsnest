@@ -134,31 +134,29 @@ func (s *Store) ListProjects(ctx context.Context, includeArchived bool) ([]Proje
 	return out, rows.Err()
 }
 
-// ProjectJobCounts is one project's live job counts for the board's switcher.
-type ProjectJobCounts struct {
+// JobStateCount is how many of one project's jobs are in one state, stuck or not. Which live
+// count that makes (need you, running, queued) is jobs.CountOf's, the one rule (R11 Opus N-B3).
+type JobStateCount struct {
 	ProjectID int64
-	NeedsYou  int // needs_you, or stuck
-	Running   int // running, blocked, in_review, queued
-	Total     int // every job, settled included
+	State     string
+	Stuck     bool
+	N         int
 }
 
-// CountJobsByProject returns live counts per project id (0 is Unfiled).
-func (s *Store) CountJobsByProject(ctx context.Context) (map[int64]ProjectJobCounts, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT project_id,
-		SUM(CASE WHEN state = 'needs_you' OR (stuck = 1 AND state NOT IN ('done','failed','cancelled')) THEN 1 ELSE 0 END),
-		SUM(CASE WHEN state IN ('running','blocked','in_review','queued') AND stuck = 0 THEN 1 ELSE 0 END),
-		COUNT(*) FROM jobs GROUP BY project_id`)
+// CountJobsByProjectState counts every job by project id (0 is Unfiled), state and stuck.
+func (s *Store) CountJobsByProjectState(ctx context.Context) ([]JobStateCount, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT project_id, state, stuck, COUNT(*) FROM jobs GROUP BY project_id, state, stuck`)
 	if err != nil {
 		return nil, fmt.Errorf("counting jobs by project: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	out := map[int64]ProjectJobCounts{}
+	var out []JobStateCount
 	for rows.Next() {
-		var c ProjectJobCounts
-		if err := rows.Scan(&c.ProjectID, &c.NeedsYou, &c.Running, &c.Total); err != nil {
+		var c JobStateCount
+		if err := rows.Scan(&c.ProjectID, &c.State, &c.Stuck, &c.N); err != nil {
 			return nil, fmt.Errorf("reading job counts: %w", err)
 		}
-		out[c.ProjectID] = c
+		out = append(out, c)
 	}
 	return out, rows.Err()
 }

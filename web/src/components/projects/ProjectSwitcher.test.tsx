@@ -5,11 +5,18 @@ import { makeProjectList } from "../../lib/projectFixtures";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 
 describe("ProjectSwitcher", () => {
-  it("offers All, each project and Unfiled with their need-you and running counts", async () => {
+  it("offers All, each project and Unfiled, each named with its counts in the one set of words", async () => {
     const onChange = vi.fn();
     render(<ProjectSwitcher list={makeProjectList()} value={{ kind: "project", slug: "website" }} onChange={onChange} />);
     const options = screen.getAllByRole("radio");
-    expect(options.map((option) => option.textContent)).toEqual(["All2 need you4 running", "Crowsnest1 need you2 running", "Website1 running", "Infra", "Unfiled1 need you1 running"]);
+    // The accessible name says it in words; a queued job is never counted as running (R11 Opus N-B3).
+    expect(options.map((option) => option.getAttribute("aria-label"))).toEqual([
+      "All: 2 need you · 4 running · 1 queued",
+      "Crowsnest: 1 need you · 2 running · 1 queued",
+      "Website: 1 running",
+      "Infra: nothing live",
+      "Unfiled: 1 need you · 1 running",
+    ]);
     expect(screen.getByRole("radio", { name: /^Website/ })).toHaveAttribute("aria-checked", "true");
     await userEvent.click(screen.getByRole("radio", { name: /^Unfiled/ }));
     expect(onChange).toHaveBeenCalledWith({ kind: "unfiled" });

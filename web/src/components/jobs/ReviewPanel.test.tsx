@@ -82,7 +82,7 @@ describe("ReviewPanel", () => {
     expect(screen.getByText("Fetch: retry")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Review rounds" })).toHaveTextContent("Approved");
     expect(screen.getByText("The loop.")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Not verified" })).toHaveTextContent("the real service");
+    expect(screen.getByRole("region", { name: "Not verified (reported by the agent)" })).toHaveTextContent("the real service");
   });
 
   it("embeds the live diff viewer and says how many committed files are not viewed", async () => {

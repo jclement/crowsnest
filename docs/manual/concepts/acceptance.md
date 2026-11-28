@@ -32,7 +32,7 @@ no directory or outside git: those keep a plain done.
    that could not run at all, the job **needs you**: "The check failed: crowsnest did not accept
    it", with **Run the check again**.
 
-**No check command** → **Unverified**: done, with a clean tree and commits, but nothing was run.
+**No check command** → **Not checked**: done, with a clean tree and commits, but nothing was run.
 It is shown apart from Accepted on purpose.
 
 ## The check command
@@ -42,10 +42,10 @@ Set on the project page's **Acceptance and budget** card, **Check command**:
 - **empty** (automatic): `mise run check` when the checkout's mise configuration has a `check`
   task; otherwise nothing;
 - **a command**: run with `sh -c` in the worktree;
-- **`none`**: no check; jobs finish as Unverified.
+- **`none`**: no check; jobs finish as Not checked.
 
 The card says what runs now, for example "Runs now: nothing (no mise check task …). Jobs with no
-check finish as unverified."
+check finish as not checked."
 
 ## What "accepted" proves, and what it does not
 
@@ -87,7 +87,7 @@ its account, not crowsnest's evidence. Read **Not verified** before you land.
 
 ## Where you see it
 
-- The job's Overview, beside its state: **Checking**, **Accepted**, **Unverified**, **Check failed
+- The job's Overview, beside its state: **Checking**, **Accepted**, **Not checked**, **Check failed
   (round N)**, **Evidence stale**, **Needs rebase**. The card folds it into its one chip:
   **Ready to land**, **Fixing check**, **Check failed**, **Re-check to land**, **Needs rebase**.
 - The job view's **crowsnest's check** panel: the verdict, the command, the commit, the exit code
@@ -106,6 +106,6 @@ job **needs you** ("The review needs you", **Open the review**). The `--review` 
 
 - **The check passes locally but fails here.** It runs with `CI=1` and without your shell's
   environment; make the check command self-contained (a mise task is ideal).
-- **Every job is Unverified.** The project has no check command; set one.
+- **Every job is Not checked.** The project has no check command; set one.
 - **The check takes a slot and waits.** Checks share the heavy-command slots with builds; see
   [Budgets, limits and the pause](budgets-limits-pause.md).

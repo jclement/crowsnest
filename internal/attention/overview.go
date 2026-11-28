@@ -152,11 +152,15 @@ func fillRow(row *Row, list []jobs.Job, src OverviewSources, midnight time.Time,
 			row.Counts.DoneToday++
 		case job.State == jobs.StateFailed && job.SettledAt != nil && !job.SettledAt.Before(midnight):
 			row.Counts.FailedToday++
-		case job.State == jobs.StateQueued:
-			row.Counts.Queued++
-		case !job.State.Terminal() && !job.Stuck && job.State != jobs.StateNeedsYou:
-			row.Counts.Running++
-			moving = append(moving, job)
+		default:
+			// Need-you jobs are in Waiting, through the queue; the rest by the one rule.
+			switch jobs.CountOf(job.State, job.Stuck) {
+			case jobs.CountQueued:
+				row.Counts.Queued++
+			case jobs.CountRunning:
+				row.Counts.Running++
+				moving = append(moving, job)
+			}
 		}
 	}
 	if priced {

@@ -73,7 +73,7 @@ test("a job waiting for a slot says why, and Start anyway starts it", async ({ p
   const detail = detailRegion(page, testInfo, "Selected job");
   const banner = detail.getByRole("alert");
   await expect(banner).toContainText("Waiting to start");
-  await expect(banner).toContainText("waiting for a slot: 4 of 4 running");
+  await expect(banner).toContainText("waiting for a slot: 4 of 4 in use");
   await shot(page, testInfo, "queued");
   await banner.getByRole("button", { name: "Start anyway" }).click();
   await expect(page.getByText("Starting it now, past the limits")).toBeVisible();

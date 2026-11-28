@@ -38,6 +38,8 @@ export interface Project {
 export interface ProjectCounts {
   needs_you: number;
   running: number;
+  /** Waiting to start, never "running" (R11 Opus N-B3). Absent from a server before R11. */
+  queued?: number;
   total: number;
 }
 

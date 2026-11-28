@@ -49,9 +49,9 @@ func TestDecide(t *testing.T) {
 		want string
 	}{
 		{"free", SlotInput{Running: 1}, ""},
-		{"full", SlotInput{Running: 3}, "waiting for a slot: 3 of 3 running"},
-		{"queue ahead takes the last slot", SlotInput{Running: 2, Ahead: 1}, "waiting for a slot: 2 of 3 running, 1 ahead in the queue"},
-		{"project limit", SlotInput{Running: 1, ProjectID: 7, ProjectRunning: 1}, "waiting for a slot: 1 of 1 running in this project"},
+		{"full", SlotInput{Running: 3}, "waiting for a slot: 3 of 3 in use"},
+		{"queue ahead takes the last slot", SlotInput{Running: 2, Ahead: 1}, "waiting for a slot: 2 of 3 in use, 1 ahead in the queue"},
+		{"project limit", SlotInput{Running: 1, ProjectID: 7, ProjectRunning: 1}, "waiting for a slot: 1 of 1 in use in this project"},
 		{"another project is free", SlotInput{Running: 1, ProjectID: 8, ProjectRunning: 1}, ""},
 	}
 	for _, tc := range cases {

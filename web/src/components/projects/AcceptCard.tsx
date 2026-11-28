@@ -103,7 +103,7 @@ function AcceptForm({ projectId, data, loading }: { projectId: number; data?: Pr
         {data && (
           <p className="text-muted">
             Runs now: {data.effective ? <code className="font-mono text-body">{data.effective}</code> : <span className="text-warning">nothing</span>} ({data.effective_source}).
-            Jobs with no check finish as "unverified".
+            Jobs with no check finish as "not checked".
           </p>
         )}
         <div className="flex flex-wrap items-end gap-2">

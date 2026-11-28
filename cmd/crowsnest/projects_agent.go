@@ -48,11 +48,11 @@ func (p projectReader) ProjectsText(ctx context.Context) (string, error) {
 	out.WriteString("# Projects\n\n")
 	for _, project := range list {
 		c := counts[project.ID]
-		fmt.Fprintf(&out, "- **%s** (`%s`, id %d): %s\n  lead: %s; jobs: %d need the human, %d running\n",
-			termtext.Clean(project.Name), project.Slug, project.ID, project.Dir, p.leadLine(ctx, project), c.NeedsYou, c.Running)
+		fmt.Fprintf(&out, "- **%s** (`%s`, id %d): %s\n  lead: %s; jobs: %d need the human, %d running, %d queued\n",
+			termtext.Clean(project.Name), project.Slug, project.ID, project.Dir, p.leadLine(ctx, project), c.NeedsYou, c.Running, c.Queued)
 	}
 	c := counts[0]
-	fmt.Fprintf(&out, "\nUnfiled (yours): %d need the human, %d running.\n", c.NeedsYou, c.Running)
+	fmt.Fprintf(&out, "\nUnfiled (yours): %d need the human, %d running, %d queued.\n", c.NeedsYou, c.Running, c.Queued)
 	return out.String(), nil
 }
 

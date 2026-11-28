@@ -259,7 +259,7 @@ function Where({ item, jobId, since, kind, position, onSkip }: WhereProps) {
         )}
         {position && (
           <span className="font-mono text-2xs text-muted" data-testid="decision-position">
-            {position.at} of {position.of}
+            {position.at} of {position.of} {position.of === 1 ? "decision" : "decisions"}
           </span>
         )}
         {onSkip && (

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jclement/crowsnest/internal/approvals"
+	"github.com/jclement/crowsnest/internal/attention"
 	"github.com/jclement/crowsnest/internal/backup"
 	"github.com/jclement/crowsnest/internal/config"
 	"github.com/jclement/crowsnest/internal/fleet"
@@ -119,11 +120,17 @@ func (o *opsWiring) Summary(ctx context.Context) (httpd.Summary, error) {
 				default:
 					summary.Jobs[string(job.State)]++
 				}
+				switch jobs.CountOf(job.State, job.Stuck) {
+				case jobs.CountRunning:
+					summary.Running++
+				case jobs.CountQueued:
+					summary.Queued++
+				}
 				countLanding(&summary, job)
 			}
 		}
 	}
-	summary.NeedsYou, summary.Running = summary.Jobs[string(jobs.StateNeedsYou)], summary.Jobs[string(jobs.StateRunning)]
+	summary.NeedsYou = summary.Jobs[string(jobs.StateNeedsYou)]
 	summary.Attention = summary.Questions + summary.Approvals + summary.NeedsYou + summary.ReadyToLand + summary.ReviewObjects
 	if o.orch != nil {
 		summary.Orchestrator = string(o.orch.Status().State)
@@ -147,6 +154,10 @@ func countLanding(summary *httpd.Summary, job jobs.Job) {
 	}
 	if job.ReviewVerdict == "changes" {
 		summary.ReviewObjects++
+		return
+	}
+	// A job sent back with comments waits on its fix job, not on the human (R11 Opus N-B2).
+	if attention.LandStepOf(job) == attention.LandChangesRequested {
 		return
 	}
 	summary.ReadyToLand++

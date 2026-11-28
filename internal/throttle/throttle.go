@@ -276,7 +276,7 @@ type SlotInput struct {
 }
 
 // Decide says whether a job may start now under settings. It returns the reason it waits ("" to
-// start): "waiting for a slot: 3 of 3 running" names the limit that holds it.
+// start): "waiting for a slot: 3 of 3 in use" names the limit that holds it.
 func Decide(settings Settings, in SlotInput) string {
 	if in.Running+in.Ahead >= settings.MaxRunning {
 		return waitLine(in.Running, settings.MaxRunning, in.Ahead, "")
@@ -290,7 +290,7 @@ func Decide(settings Settings, in SlotInput) string {
 }
 
 func waitLine(running, limit, ahead int, scope string) string {
-	line := fmt.Sprintf("waiting for a slot: %d of %d running%s", running, limit, scope)
+	line := fmt.Sprintf("waiting for a slot: %d of %d in use%s", running, limit, scope)
 	if ahead > 0 {
 		line += fmt.Sprintf(", %d ahead in the queue", ahead)
 	}

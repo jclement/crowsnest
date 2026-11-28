@@ -291,10 +291,12 @@ export function nextClock(text: string, now: Date = new Date()): string {
   return at.toISOString();
 }
 
-/** "2 of 4 running · 1 waiting" for the board's header. */
+/** "2 of 4 slots in use · 1 waiting for a slot" for the board's header. It counts agents holding a
+ * slot (a job in review holds one too), not jobs "running": that word is lib/counts.ts's (R11 Opus
+ * N-B3: "15 of 32 running" sat beside chips saying 59 and an API saying 12). */
 export function queueText(line: QueueLine): string {
-  let text = `${line.running} of ${line.limit} running`;
-  if (line.waiting > 0) text += ` · ${line.waiting} waiting`;
+  let text = `${line.running} of ${line.limit} slots in use`;
+  if (line.waiting > 0) text += ` · ${line.waiting} waiting for a slot`;
   if (line.paused) text += " · paused";
   else if (line.load_hold) text += " · busy machine";
   return text;

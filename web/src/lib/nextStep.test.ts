@@ -36,7 +36,7 @@ const cases: Array<[string, Partial<NextStepInput>, string, string]> = [
   ["the spend ceiling", { state: "queued", cause: "held", cause_detail: "spend ceiling: $40 of $40 today" }, "Held: spend ceiling", "you"],
   ["the machine is busy", { state: "queued", cause: "held", cause_detail: "waiting: load 40 on 16 cores" }, "Held: machine busy", "crowsnest"],
   ["a hold the human lifts", { state: "queued", cause: "held", cause_detail: "held: the brief names a protected host" }, "Held for you", "you"],
-  ["no free slot", { state: "queued", cause: "held", cause_detail: "waiting for a slot: 4 of 4 running" }, "Waiting for a slot", "crowsnest"],
+  ["no free slot", { state: "queued", cause: "held", cause_detail: "waiting for a slot: 4 of 4 in use" }, "Waiting for a slot", "crowsnest"],
   ["queued", { state: "queued" }, "Queued", "crowsnest"],
   ["a usage limit while running", { stuck: true, cause: "limit", cause_detail: "usage limit reached; resets 3pm" }, "Held: usage limit", "crowsnest"],
   ["a rate limit, retried", { stuck: true, cause: "limit", cause_detail: "429" }, "Retrying", "crowsnest"],

@@ -55,7 +55,7 @@ screen:
    **Deny**, a question's options, a dialog's buttons, a job's way in. On a phone, the top three
    and **Review all N**, which opens the Inbox with the rest.
 2. **Projects**: one row per project with its lead's state, what it is doing in a line, running /
-   waiting on you / done today, estimated spend today, last activity, and one sentence saying who
+   queued / need you / done today, estimated spend today, last activity, and one sentence saying who
    owns its work (that sentence is left out on a phone). Then **Unfiled** (jobs in no project) and the **Orchestrator**. A row opens the
    project, the unfiled board, or Chat.
 3. **Since you left**: jobs that finished, failed or were cancelled, and questions asked, since this

@@ -4,7 +4,7 @@
 // A job with a directory is held queued, cause `held` with the reason as its detail, when
 //   - the automation is paused ("crowsnest's automation is paused"),
 //   - the machine is busy (the load hold), or
-//   - every slot is taken ("waiting for a slot: 3 of 3 running"), instance-wide or in its
+//   - every slot is taken ("waiting for a slot: 3 of 3 in use"), instance-wide or in its
 //     project, counting older jobs still waiting as ahead of it so the queue starts in order.
 // The check runs inside the launch's claim (under the jobs lock, with the store's count), so two
 // launches cannot both take the last slot. The tick tries a held job again on every pass, oldest
@@ -175,7 +175,7 @@ func (s *Service) StartAnyway(ctx context.Context, id string) (Job, error) {
 	return job, nil
 }
 
-// QueueLine describes the slots for the board's header: "2 of 3 running · 1 waiting · paused".
+// QueueLine describes the slots for the board's header: "2 of 3 slots in use · 1 waiting for a slot · paused".
 type QueueLine struct {
 	Running     int     `json:"running"`
 	Limit       int     `json:"limit"`

@@ -119,7 +119,9 @@ export function acceptChip(job: { state: string; accept_state?: AcceptState; che
     case "accepted":
       return { label: "Accepted", tone: "success", title: "Clean tree, commits, and crowsnest's check passed at this commit" };
     case "unverified":
-      return { label: "Unverified", tone: "warning", title: "Finished with a clean tree and commits, but the project has no check command" };
+      // "Not checked", the same words as the chip "Ready to land (not checked)" (R11 Opus O-F15: the
+      // Land card said "Unverified" above a Result list headed "Verified").
+      return { label: "Not checked", tone: "warning", title: "Finished with a clean tree and commits, but the project has no check command" };
     case "failed":
       return {
         label: job.state === "running" ? `Check failed (round ${job.check_rounds ?? 1})` : "Check failed",

@@ -75,10 +75,10 @@ func TestSlotLimitHoldsAndStartsInOrder(t *testing.T) {
 	if first.State != StateRunning || second.State != StateRunning {
 		t.Fatalf("the first two must start: %s %s", first.State, second.State)
 	}
-	if third.State != StateQueued || third.Cause != CauseHeld || third.CauseDetail != "waiting for a slot: 2 of 2 running" {
+	if third.State != StateQueued || third.Cause != CauseHeld || third.CauseDetail != "waiting for a slot: 2 of 2 in use" {
 		t.Fatalf("third: %s %s %q", third.State, third.Cause, third.CauseDetail)
 	}
-	if fourth.CauseDetail != "waiting for a slot: 2 of 2 running, 1 ahead in the queue" {
+	if fourth.CauseDetail != "waiting for a slot: 2 of 2 in use, 1 ahead in the queue" {
 		t.Fatalf("fourth: %q", fourth.CauseDetail)
 	}
 	if !hasEvent(third, EventLaunch, "Held: waiting for a slot") {
@@ -93,7 +93,7 @@ func TestSlotLimitHoldsAndStartsInOrder(t *testing.T) {
 	if d := r.get(third.ID); d.State != StateRunning {
 		t.Fatalf("the oldest waiting job did not start: %s %q", d.State, d.CauseDetail)
 	}
-	if d := r.get(fourth.ID); d.State != StateQueued || d.CauseDetail != "waiting for a slot: 2 of 2 running" {
+	if d := r.get(fourth.ID); d.State != StateQueued || d.CauseDetail != "waiting for a slot: 2 of 2 in use" {
 		t.Fatalf("fourth after a slot freed: %s %q", d.State, d.CauseDetail)
 	}
 	// Start anyway goes past the limit.
@@ -127,7 +127,7 @@ func TestProjectLimit(t *testing.T) {
 		}
 	}
 	r.svc.launch(ctx, b.ID)
-	if d := r.get(b.ID); d.State != StateQueued || d.CauseDetail != "waiting for a slot: 1 of 1 running in this project" {
+	if d := r.get(b.ID); d.State != StateQueued || d.CauseDetail != "waiting for a slot: 1 of 1 in use in this project" {
 		t.Fatalf("project limit: %s %q", d.State, d.CauseDetail)
 	}
 }

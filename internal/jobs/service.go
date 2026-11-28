@@ -562,7 +562,7 @@ func deriveFromQuestions(record *store.JobRecord, q store.JobQuestionSummary) bo
 	wantNeedsYou := q.Blocking > 0 || (record.Waiting && q.Open > 0)
 	switch {
 	case State(record.State) == StateRunning && wantNeedsYou:
-		record.State, record.Cause, record.CauseDetail = string(StateNeedsYou), string(CauseQuestions), fmt.Sprintf("%d open question%s", q.Open, plural(q.Open))
+		record.State, record.Cause, record.CauseDetail = string(StateNeedsYou), string(CauseQuestions), openQuestionsText(q.Open)
 	case State(record.State) == StateNeedsYou && Cause(record.Cause) == CauseQuestions && !wantNeedsYou:
 		record.State, record.Cause, record.CauseDetail = string(StateRunning), "", ""
 	}
@@ -587,6 +587,11 @@ func (s *Service) Journal(ctx context.Context, id, kind, summary string, detail 
 
 // ---- Conversion ----------------------------------------------------------------------------
 
+// openQuestionsText is "2 open questions": the one way a job's open questions are counted in words.
+func openQuestionsText(n int) string {
+	return fmt.Sprintf("%d open question%s", n, plural(n))
+}
+
 func (s *Service) toJob(r store.JobRecord, open int) Job {
 	job := Job{
 		ID: FormatID(r.ID), Title: r.Title, BriefMD: r.BriefMD, DoneWhen: r.DoneWhen, Role: r.Role, Dir: r.Dir,
@@ -599,6 +604,11 @@ func (s *Service) toJob(r store.JobRecord, open int) Job {
 		RetryAt: timePtr(r.RetryAt), RetryCount: r.RetryCount, OpenQuestions: open,
 		Verified: decodeList(r.VerifiedJSON), NotVerified: decodeList(r.NotVerifiedJSON),
 		Isolate: r.Isolate, isolate: r.Isolate, briefSent: r.BriefSent, Origin: r.Origin, ProjectID: r.ProjectID,
+	}
+	if job.Cause == CauseQuestions && open > 0 {
+		// The count is said from the open questions now, not as it was when the job stopped on them
+		// (R11 Opus F-new 15: "Waiting on your answers: 1 open question" beside a "2 questions" chip).
+		job.CauseDetail = openQuestionsText(open)
 	}
 	if r.ParentID > 0 {
 		job.ParentID = FormatID(r.ParentID)

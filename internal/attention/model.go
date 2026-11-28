@@ -563,14 +563,24 @@ func (b *builder) addJobs() {
 // jobDisposition says whether a job is an item by itself, and how urgent.
 func (b *builder) jobDisposition(job jobs.Job) (Urgency, int, Action, bool) {
 	switch {
-	case readyToLand(job) && (job.AcceptState == jobs.AcceptNeedsRebase || job.AcceptState == jobs.AcceptStale || job.AcceptState == jobs.AcceptFailed):
-		// Finished, but crowsnest's evidence does not support landing it as it is (6.15).
-		label := "Run the check again"
-		if job.AcceptState == jobs.AcceptNeedsRebase {
-			label = "Ask an agent to rebase"
-		}
-		return CanWait, rankNeedsRebase, Action{Kind: "open", Label: label}, true
 	case readyToLand(job):
+		switch step := LandStepOf(job); step {
+		case LandChangesRequested:
+			// A fix job is making the changes the human asked for: nothing waits on them until it is
+			// done (R11 Opus N-B2: the queue still said "Ready to land" beside "Changes requested").
+			return "", 0, Action{}, false
+		case LandFixFailed:
+			return CanWait, rankNeedsRebase, Action{Kind: "open", Label: "Look at it"}, true
+		case LandNeedsRebase, LandRecheck, LandCheckFailed:
+			// Finished, but crowsnest's evidence does not support landing it as it is (6.15).
+			label := "Run the check again"
+			if step == LandNeedsRebase {
+				label = "Ask an agent to rebase"
+			}
+			return CanWait, rankNeedsRebase, Action{Kind: "open", Label: label}, true
+		case LandChecking:
+			return "", 0, Action{}, false
+		}
 		return CanWait, rankReadyToLand, Action{Kind: "land", Label: "Review and land"}, true
 	case job.State == jobs.StateNeedsYou && job.Cause == jobs.CauseReview:
 		return Blocking, rankReviewObject, Action{Kind: "land", Label: "Land, message the builder or discard"}, true
@@ -619,12 +629,71 @@ func readyToLand(job jobs.Job) bool {
 	return job.State == jobs.StateDone && job.WorktreeBranch != "" && job.ReviewOf == "" && job.LandState == "" && job.TornDownAt == nil
 }
 
+// LandStep is where a finished job with a worktree stands on its way to landing: the server's mirror
+// of the web app's finishedStep (lib/jobs.ts), so the queue, the board and the job's own header
+// say one thing (R11 Opus N-B2).
+type LandStep string
+
+// The steps, in the words every surface shows.
+const (
+	LandReady            LandStep = "Ready to land"
+	LandUnchecked        LandStep = "Ready to land (not checked)"
+	LandChangesRequested LandStep = "Changes requested"
+	LandFixFailed        LandStep = "Fix failed"
+	LandChangesMade      LandStep = "Review the changes"
+	LandNeedsRebase      LandStep = "Needs rebase"
+	LandRecheck          LandStep = "Re-check to land"
+	LandCheckFailed      LandStep = "Check failed"
+	LandChecking         LandStep = "Checking"
+)
+
+// LandStepOf says where a finished job with a worktree stands. The human's request for changes
+// holds it from landing whatever its old evidence says (R9-C1).
+func LandStepOf(job jobs.Job) LandStep {
+	switch job.ChangesState {
+	case jobs.ChangesRequested:
+		return LandChangesRequested
+	case jobs.ChangesFixFailed:
+		return LandFixFailed
+	case jobs.ChangesMade:
+		if job.AcceptState == jobs.AcceptNone || job.AcceptState == jobs.AcceptAccepted || job.AcceptState == jobs.AcceptUnverified {
+			return LandChangesMade
+		}
+	}
+	switch job.AcceptState {
+	case jobs.AcceptNeedsRebase:
+		return LandNeedsRebase
+	case jobs.AcceptStale:
+		return LandRecheck
+	case jobs.AcceptFailed:
+		return LandCheckFailed
+	case jobs.AcceptChecking:
+		return LandChecking
+	case jobs.AcceptUnverified:
+		return LandUnchecked
+	}
+	return LandReady
+}
+
 func jobDetail(job jobs.Job) string {
 	switch {
-	case readyToLand(job) && job.AcceptState != jobs.AcceptNone && job.AcceptState != jobs.AcceptAccepted && job.AcceptState != jobs.AcceptUnverified:
-		return job.AcceptDetail
 	case readyToLand(job):
-		return "Ready to land: " + job.WorktreeBranch
+		step := LandStepOf(job)
+		switch step {
+		case LandNeedsRebase, LandRecheck, LandCheckFailed:
+			if job.AcceptDetail != "" {
+				return job.AcceptDetail
+			}
+		case LandFixFailed:
+			return string(step) + ": the fix job did not finish; send the comments again, or set the request aside"
+		case LandChangesMade:
+			return string(step) + ": the fix job made them; accept them to land"
+		}
+		// What will land, not the branch it is on (R11 Opus polish).
+		if what := firstSentence(strings.TrimLeft(job.ResultMD, "#*- \n")); what != "" {
+			return string(step) + ": " + what
+		}
+		return string(step)
 	case job.State == jobs.StateNeedsYou && job.Cause == jobs.CauseReview:
 		return "Reviewer still objects: " + job.CauseDetail
 	case job.State == jobs.StateFailed:
@@ -734,4 +803,19 @@ func Count(items []Item) Counts {
 		counts.ByProject[key]++
 	}
 	return counts
+}
+
+// firstSentence is the first sentence of text on one line, cut at about a hundred characters.
+func firstSentence(text string) string {
+	text = strings.Join(strings.Fields(text), " ")
+	for i, r := range text {
+		if (r == '.' || r == '!' || r == '?') && (i+1 == len(text) || text[i+1] == ' ') {
+			text = text[:i+1]
+			break
+		}
+	}
+	if runes := []rune(text); len(runes) > 100 {
+		text = strings.TrimSpace(string(runes[:99])) + "…"
+	}
+	return text
 }

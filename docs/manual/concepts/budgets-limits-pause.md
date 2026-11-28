@@ -54,7 +54,7 @@ The machine once hit a load of 63 with three agents running test suites at once.
   for a slot. If another `heavy` is on your `PATH`, `crowsnest heavy` hands commands to it, so a
   machine has one set of slots.
 
-The board's "13 of 32 running · 1 waiting" button opens **Limits**: running and waiting jobs, the
+The board's "13 of 32 slots in use · 1 waiting for a slot" button opens **Limits**: the slots in use (an agent holds one while its job runs or is reviewed; a queued job holds none) and the jobs waiting for one, the
 load, and who holds each heavy slot. **Change in Settings** goes to the settings. A held job's
 **Start anyway** starts it past the slot limit, the load hold and the pause.
 

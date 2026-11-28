@@ -17,9 +17,9 @@ describe("parseUnified", () => {
 
 describe("words", () => {
   it("queue line", () => {
-    expect(queueText({ running: 2, limit: 4, waiting: 1, paused: false, load_per_core: 0.5 })).toBe("2 of 4 running · 1 waiting");
-    expect(queueText({ running: 4, limit: 4, waiting: 0, paused: true, load_per_core: 0 })).toBe("4 of 4 running · paused");
-    expect(queueText({ running: 1, limit: 4, waiting: 0, paused: false, load_hold: "busy", load_per_core: 3 })).toBe("1 of 4 running · busy machine");
+    expect(queueText({ running: 2, limit: 4, waiting: 1, paused: false, load_per_core: 0.5 })).toBe("2 of 4 slots in use · 1 waiting for a slot");
+    expect(queueText({ running: 4, limit: 4, waiting: 0, paused: true, load_per_core: 0 })).toBe("4 of 4 slots in use · paused");
+    expect(queueText({ running: 1, limit: 4, waiting: 0, paused: false, load_hold: "busy", load_per_core: 3 })).toBe("1 of 4 slots in use · busy machine");
   });
   it("pause line", () => {
     expect(pauseLine({ paused: false, file: "", file_exists: false })).toBe("");

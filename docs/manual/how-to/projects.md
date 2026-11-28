@@ -108,7 +108,7 @@ On the **Acceptance and budget** card, **Check command**:
 - leave it **empty** for automatic: `mise run check` when the repository's mise config has a
   `check` task, else nothing;
 - type a command (`make test`, `go test ./...`) to run that, with `sh -c`, in each job's worktree;
-- type `none` for no check (jobs finish **Unverified**).
+- type `none` for no check (jobs finish **Not checked**).
 
 The card says what runs now. Press **Save**. What it means: [Acceptance](../concepts/acceptance.md).
 

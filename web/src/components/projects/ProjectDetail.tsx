@@ -29,6 +29,7 @@ import { AcceptCard } from "./AcceptCard";
 import { AgentStartList } from "./AgentStartList";
 import { ProjectChangesCard } from "../changes/ProjectChanges";
 import { useDiffProgress } from "../../lib/changes-queries";
+import { countParts } from "../../lib/counts";
 import { LeadControls } from "./LeadControls";
 import { ArchiveButton, EditProjectSheet } from "./ProjectSheets";
 
@@ -218,7 +219,12 @@ function ProjectJobs({ project }: { project: ProjectView }) {
         <>
           Jobs
           <span className="font-normal text-muted">
-            {project.counts.needs_you} need you · {project.counts.running} running · {project.counts.total} in all
+            {[...countParts(project.counts, { zeros: true }).map((part) => part.text), `${project.counts.total} in all`].map((text, i) => (
+              <span key={text} className="whitespace-nowrap">
+                {i > 0 && " · "}
+                {text}
+              </span>
+            ))}
           </span>
         </>
       }

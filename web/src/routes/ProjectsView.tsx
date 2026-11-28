@@ -18,6 +18,7 @@ import { middlePath } from "../lib/browse";
 import { DESKTOP_QUERY, useMediaQuery } from "../lib/media";
 import { leadChip, leadRunning, type ProjectView } from "../lib/projects";
 import { useLeadAction, useProjects } from "../lib/queries";
+import { countParts, countsText } from "../lib/counts";
 import { HelpButton } from "../components/help/HelpButton";
 import { Hint } from "../components/help/Hint";
 
@@ -118,7 +119,7 @@ function ProjectList({ selected, onNew }: { selected?: string; onNew: () => void
               ))}
             </ul>
             <p className="border-t border-border px-3 py-2 text-2xs text-muted">
-              Unfiled: {projects.data.unfiled.needs_you} need you · {projects.data.unfiled.running} running · {projects.data.unfiled.total} in all
+              Unfiled: {countsText(projects.data.unfiled, "nothing live")} · {projects.data.unfiled.total} in all
             </p>
           </>
         )}
@@ -154,8 +155,11 @@ function ProjectRow({ project, selected }: { project: ProjectView; selected: boo
           {middlePath(project.dir)}
         </span>
         <span className="flex flex-wrap gap-1 text-2xs text-muted">
-          {project.counts.needs_you > 0 && <Chip tone="danger">{project.counts.needs_you} need you</Chip>}
-          {project.counts.running > 0 && <Chip tone="accent">{project.counts.running} running</Chip>}
+          {countParts(project.counts).map((part) => (
+            <Chip key={part.key} tone={part.key === "needs_you" ? "danger" : part.key === "running" ? "accent" : "neutral"}>
+              {part.text}
+            </Chip>
+          ))}
           <span>
             {project.counts.total} job{project.counts.total === 1 ? "" : "s"}
           </span>

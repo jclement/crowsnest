@@ -71,7 +71,8 @@ type Summary struct {
 	Blocking      int            `json:"blocking"`
 	Approvals     int            `json:"approvals"`
 	NeedsYou      int            `json:"needs_you"`
-	Running       int            `json:"running"`
+	Running       int            `json:"running"` // jobs.CountOf: live and moving, never queued
+	Queued        int            `json:"queued"`
 	Jobs          map[string]int `json:"jobs"` // live jobs by state
 	Orchestrator  string         `json:"orchestrator"`
 	Paused        bool           `json:"paused"`

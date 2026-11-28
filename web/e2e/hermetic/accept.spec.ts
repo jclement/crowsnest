@@ -35,7 +35,7 @@ test("the board says what happens next on each card (one chip), and shows waits 
   await page.goto("/jobs?job=j_8");
   const detail = detailRegion(page, testInfo, "Selected job");
   await expect(detail.getByRole("heading", { name: "Fix the flaky SSE reconnect test" })).toBeVisible();
-  await expect(detail.getByText("Unverified", { exact: true }).first()).toBeVisible();
+  await expect(detail.getByText("Not checked", { exact: true }).first()).toBeVisible();
   await expect(detail.getByRole("heading", { name: "Verified (reported by the agent)", exact: true })).toBeVisible();
 });
 
