@@ -63,6 +63,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Do not call the 401 handler: for the login call, where 401 means "wrong password". */
   skipAuthRedirect?: boolean;
+  /** Extra request headers (the job form's Idempotency-Key). */
+  headers?: Record<string, string>;
 }
 
 const API_BASE = "/api/v1";
@@ -100,6 +102,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   }
   const headers: Record<string, string> = { Accept: "application/json", "X-Crowsnest": "1" };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  Object.assign(headers, options.headers);
   let response: Response;
   // Tracked so the heartbeat can tell a server that stopped answering (lib/pending.ts).
   const settled = trackRequest();
@@ -256,7 +259,8 @@ export const endpoints = {
   // ---- M7: jobs ----
   jobs: () => api<Job[]>("/jobs"),
   job: (id: string) => api<JobDetail>(`/jobs/${encodeURIComponent(id)}`),
-  createJob: (request: CreateJobRequest) => api<Job>("/jobs", { method: "POST", body: request }),
+  /** key: the same for every retry of one submit, so the server makes one job (R11 N-B4). */
+  createJob: (request: CreateJobRequest, key?: string) => api<Job>("/jobs", { method: "POST", body: request, headers: key ? { "Idempotency-Key": key } : undefined }),
   /** Types the human's message into the job's agent; errors like a Chat send (409 BLOCKED, DRAFT). */
   jobMessage: (id: string, text: string, forceOverDraft = false, attachments?: string[]) =>
     api<PromptResult>(`/jobs/${encodeURIComponent(id)}/message`, {

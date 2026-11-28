@@ -20,6 +20,8 @@ export interface Call {
   method: string;
   path: string;
   body: unknown;
+  /** The request headers sent beyond the defaults api() adds (an Idempotency-Key). */
+  headers?: Record<string, string>;
 }
 
 type Answer = { status?: number; body: unknown } | undefined;
@@ -39,6 +41,7 @@ export function stubApi(route: Route): Call[] {
         method: init?.method ?? "GET",
         path: url.replace(/^\/api\/v1/, ""),
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        headers: init?.headers as Record<string, string> | undefined,
       };
       calls.push(call);
       const answer = (await route(call)) ?? { status: 599, body: { error: { code: "UNROUTED", message: `${call.method} ${call.path}` } } };

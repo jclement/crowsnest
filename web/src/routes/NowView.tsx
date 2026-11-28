@@ -33,6 +33,7 @@ import { endpoints } from "../lib/api";
 import { cn } from "../lib/cn";
 import { relativeTime } from "../lib/format";
 import { useOrchestrator } from "../lib/conversation-queries";
+import { lastProject } from "../lib/giveJob";
 import { leadRunning } from "../lib/projects";
 import { findProject, useAttention, useNow, useNowSince, useProjects } from "../lib/queries";
 import type { RemoteControlFields } from "../lib/remote";
@@ -379,7 +380,8 @@ function SinceSection() {
 
 function GiveJobSection() {
   const projects = useProjects();
-  const [slug, setSlug] = useState("");
+  // Starts on the project the last job went to (R11 Fable F1), as the "+" sheet does.
+  const [slug, setSlug] = useState(lastProject);
   const project = slug ? findProject(projects.data?.projects, slug) : undefined;
   const live = (projects.data?.projects ?? []).filter((candidate) => !candidate.archived);
   return (
@@ -389,7 +391,7 @@ function GiveJobSection() {
           For
           <select
             aria-label="Who gets the job"
-            value={slug}
+            value={project ? slug : ""}
             onChange={(event) => setSlug(event.target.value)}
             className="h-11 rounded border border-border-strong bg-surface px-1.5 text-xs text-heading md:h-7"
           >
@@ -402,7 +404,7 @@ function GiveJobSection() {
           </select>
         </label>
       </SectionHeader>
-      <VoiceJob projects={live} chosen={slug} />
+      <VoiceJob projects={live} chosen={project ? slug : ""} />
       <NewJobForm project={project} />
     </section>
   );
