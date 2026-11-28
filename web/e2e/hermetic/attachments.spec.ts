@@ -158,7 +158,7 @@ test("a file dropped on the job box is given with the job and listed in its brie
   await page.getByRole("button", { name: /To the orchestrator/ }).click();
   await page.getByLabel(/^Where/).fill(app.root);
   await page.getByRole("button", { name: "Give job" }).click();
-  await expect(page.getByText("Job j_26 given")).toBeVisible();
+  await expect(page).toHaveURL(/job=j_26/);
   const detail = detailRegion(page, testInfo, "Selected job");
   const files = detail.getByRole("list", { name: "Given with the brief" });
   await expect(files.getByRole("link", { name: /repro steps\.md/ })).toBeVisible({ timeout: 15_000 });

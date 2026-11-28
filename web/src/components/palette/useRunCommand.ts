@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { endpoints, queryKeys } from "../../lib/api";
+import { randomKey } from "../../lib/giveJob";
 import { offerJobDraft } from "../../lib/jobDraft";
 import { pokeToast } from "../../lib/journal";
 import type { PaletteCommand, PaletteSheet, ViewPath } from "../../lib/palette";
@@ -61,12 +62,13 @@ export function useRunCommand(context: RunContext): (command: PaletteCommand) =>
           return;
         case "giveJob":
           endpoints
-            .createJob({ brief: command.brief })
+            .createJob({ brief: command.brief }, randomKey())
             .then((job) => {
+              // One line, and a newer "given" replaces the last (R11 Opus F-new 14).
               toast.show({
+                key: "job-given",
                 tone: "success",
-                title: `Job ${job.id} given`,
-                description: "Sent to the orchestrator",
+                title: `Job ${job.id} given to the orchestrator`,
                 action: { label: `Open ${job.id}`, onClick: () => go("/jobs", { job: job.id }) },
               });
               if (command.open) go("/jobs", { job: job.id });
@@ -163,12 +165,12 @@ export function useRunCommand(context: RunContext): (command: PaletteCommand) =>
           return;
         case "projectJob":
           endpoints
-            .createJob({ brief: command.text, project_id: command.projectId, to: "lead" })
+            .createJob({ brief: command.text, project_id: command.projectId, to: "lead" }, randomKey())
             .then((job) =>
               toast.show({
+                key: "job-given",
                 tone: "success",
-                title: `Job ${job.id} given`,
-                description: `To ${command.name}'s lead`,
+                title: `Job ${job.id} given to ${command.name}'s lead`,
                 action: { label: `Open ${job.id}`, onClick: () => go("/jobs", { job: job.id }) },
               }),
             )

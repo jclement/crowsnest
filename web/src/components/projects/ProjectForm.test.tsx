@@ -18,6 +18,11 @@ function stub(facts: object = azureFacts) {
     if (call.path === "/dirs" || call.path === "/roles") return { body: { data: [] } };
     if (call.path.startsWith("/browse/facts")) return { body: { data: facts } };
     if (call.path === "/browse/places") return { body: { data: { home: "/h", favourites: [], roots: [] } } };
+    if (call.path.startsWith("/browse?") && call.path.includes("billing-api")) {
+      // Inside the repository (one tap goes in: R11 Fable F7).
+      return { body: { data: { path: "/h/billing-api", resolved: "/h/billing-api", label: "~/billing-api", root: { path: "/h", label: "Home", kind: "home" }, parent: "/h", crumbs: [{ name: "~", path: "/h", browsable: true }, { name: "billing-api", path: "/h/billing-api", browsable: true }],
+        entries: [], more: 0, hidden_count: 0, file_count: 0, partial: false, git: true } } };
+    }
     if (call.path.startsWith("/browse?")) {
       return { body: { data: { path: "/h", resolved: "/h", label: "~", root: { path: "/h", label: "Home", kind: "home" }, parent: "", crumbs: [{ name: "~", path: "/h", browsable: true }],
         entries: [{ name: "billing-api", path: "/h/billing-api", dir: true, git: true, symlink: false, hidden: false, mtime: "", readable: true }], more: 0, hidden_count: 0, file_count: 0, partial: false, git: false } } };
