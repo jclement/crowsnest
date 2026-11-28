@@ -118,7 +118,7 @@ func (d *Demo) finishTurn(paneID, prompt string, reply cannedReply) {
 	if err == nil {
 		w.at = time.Now()
 		w.tool(reply.tool, reply.input, reply.result, false)
-		w.text(demoSay(reply) + strings.ReplaceAll(reply.markdown, "{{prompt}}", firstLine(promptBody(prompt))))
+		w.text(demoSay(reply) + replyText(reply.markdown, prompt))
 	}
 	d.scribe.mu.Unlock()
 	d.idle(paneID, "Answered: "+firstLine(promptBody(prompt)))
@@ -228,6 +228,18 @@ func demoSay(reply cannedReply) string {
 	return "SAY: " + reply.say + "\n\n"
 }
 
+// replyText fills a canned reply with the prompt it answers, the way a person's words are quoted
+// back. crowsnest's own messages (a job handed over, an answer, a nudge) are never quoted: the demo
+// once replied "On **You hold job j_10 (role lead). Its b…**: …" and "On **\"Friday\"; the question
+// was …**" (R11 Fable B3). A voice prompt is the person's words under its header, so it is quoted.
+func replyText(markdown, prompt string) string {
+	if strings.HasPrefix(prompt, "[crowsnest ") && !strings.HasPrefix(prompt, "[crowsnest voice") {
+		markdown = strings.ReplaceAll(markdown, "On **{{prompt}}**: here", "Here")
+		markdown = strings.ReplaceAll(markdown, "**{{prompt}}**", "you")
+	}
+	return strings.ReplaceAll(markdown, "{{prompt}}", firstLine(promptBody(prompt)))
+}
+
 // promptBody drops crowsnest's header line (voice, poke) so the reply quotes what was said.
 func promptBody(prompt string) string {
 	if strings.HasPrefix(prompt, "[crowsnest ") {
@@ -243,7 +255,7 @@ var cannedReplies = []cannedReply{
 		tool: "Bash", input: map[string]any{"command": "git log --oneline -5", "description": "Recent commits"},
 		result:   "a26b6f1 Merge branch 'wip/m2-herdr'\n4252245 M2: README and DESIGN\n8e1218b STATUS: M1 and M3 merged",
 		say:      "M1 to M3 are merged; four things wait on you.",
-		markdown: "Here is where things stand.\n\n- M1 and M3 are merged; M2 merged an hour ago.\n- **j_1** is on the webhook back-off, in its worktree.\n- Waiting on you: the force push in Crowsnest, the homepage question in Website, the handbook's dialog, and Mobile's usage limit.\n\nWant me to start the next milestone?",
+		markdown: "On **{{prompt}}**: here is where things stand.\n\n- M1 and M3 are merged; M2 merged an hour ago.\n- **j_1** is on the webhook back-off, in its worktree.\n- Waiting on you: the force push in Crowsnest, the homepage question in Website, the handbook's dialog, and Mobile's usage limit.\n\nWant me to start the next milestone?",
 	},
 	{
 		tool: "Read", input: map[string]any{"file_path": "DESIGN.md"},
@@ -255,7 +267,7 @@ var cannedReplies = []cannedReply{
 		tool: "Grep", input: map[string]any{"pattern": "TODO", "path": "internal"},
 		result:   "internal/fleet/cache.go:142: // TODO: name the debounce\ninternal/httpd/sse.go:61: // TODO: replay",
 		say:      "Two small TODOs are left, and neither blocks you.",
-		markdown: "Two TODOs left in `internal/`:\n\n| File | Line | Note |\n|---|---|---|\n| `fleet/cache.go` | 142 | name the debounce |\n| `httpd/sse.go` | 61 | replay |\n\nNeither blocks you.",
+		markdown: "Two TODOs left in `internal/`:\n\n| File | Line | Note |\n|---|---|---|\n| `fleet/cache.go` | 142 | name the debounce |\n| `httpd/sse.go` | 61 | replay |\n\nNeither blocks **{{prompt}}**.",
 	},
 }
 

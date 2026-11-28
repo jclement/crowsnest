@@ -63,9 +63,9 @@ test("every old door lands on its section", async ({ page }) => {
     await expect(page, query).toHaveURL(new RegExp(`/settings#${hash}$`));
     await expect(page.locator(`#settings-${hash}`)).toBeInViewport();
   }
-  // The board's running count opens Limits.
+  // The board's slot line opens Limits ("slots in use", not "running": R11 Opus N-B3).
   await page.goto("/jobs");
-  await page.getByRole("button", { name: /running/ }).first().click();
+  await page.getByRole("button", { name: /slots in use/ }).first().click();
   await expect(page).toHaveURL(/\/settings#limits$/);
   await expect(page.getByRole("region", { name: "Limits" }).getByText("Running jobs at once")).toBeVisible();
   // A manual "open the thing" button for a sheet that moved.
