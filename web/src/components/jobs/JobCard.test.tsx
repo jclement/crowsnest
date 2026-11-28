@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { makeJob } from "../../lib/jobFixtures";
 import { JobCard } from "./JobCard";
+import { queuedFor } from "../../lib/jobs";
 
 function renderCard(job = makeJob(), onSelect = vi.fn()) {
   render(
@@ -91,5 +92,13 @@ describe("JobCard: acceptance, budgets and waits (DESIGN.md 6.15 to 6.18)", () =
     renderCard(makeJob({ stuck: true, cause: "limit", cause_text: "Hit a usage or rate limit", cause_detail: "claude's usage limit resets at 15:00" }));
     expect(screen.getByText("Held: usage limit")).toBeInTheDocument();
     expect(screen.queryByText("Stuck")).not.toBeInTheDocument();
+  });
+});
+
+describe("a queued card (R11 Opus F-new 5)", () => {
+  it("says whom it waits for, by the project name when it has one", () => {
+    const job = makeJob({ state: "queued", cause: "", dir: "", wait_owner: "the project's lead", wake: "it takes the job when it is free" });
+    expect(queuedFor(job, "Mobile")).toBe("Waits for Mobile's lead: it takes the job when it is free");
+    expect(queuedFor({ ...job, wait_owner: "the orchestrator" })).toBe("Waits for the orchestrator: it takes the job when it is free");
   });
 });

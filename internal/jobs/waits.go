@@ -180,10 +180,15 @@ func waitOf(r store.JobRecord, paused bool) (owner, wake string) {
 		case CauseHeld:
 			return "crowsnest", oneLine(r.CauseDetail, 120)
 		}
-		if r.Dir == "" {
-			return "its standing agent", "dispatched when it is free"
+		// Named, so a queued card says who it waits for (R11 Opus F-new 5: 40 cards said only
+		// "Queued" while the truth was "waiting for Mobile's lead to take it").
+		if r.Dir == "" && r.ProjectID != 0 {
+			return "the project's lead", "it takes the job when it is free"
 		}
-		return "crowsnest", "the launch"
+		if r.Dir == "" {
+			return "the orchestrator", "it takes the job when it is free"
+		}
+		return "crowsnest", "a free slot, then the launch"
 	case StateRunning:
 		if r.Stuck {
 			switch Cause(r.Cause) {

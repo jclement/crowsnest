@@ -654,3 +654,9 @@ export function readyToLand(job: Pick<Job, "worktree_branch" | "review_of" | "st
   if (!hasReview(job) || job.torn_down_at || job.land_state || job.changes_state) return false;
   return job.state === "done" || (job.state === "needs_you" && job.cause === "review");
 }
+
+/** Who a queued job waits for, in words (R11 Opus F-new 5): "Waits for Mobile's lead: it takes the job when it is free". */
+export function queuedFor(job: Job, projectName?: string): string {
+  const owner = job.wait_owner === "the project's lead" && projectName ? `${projectName}'s lead` : job.wait_owner;
+  return `Waits for ${owner}: ${job.wake}`;
+}
