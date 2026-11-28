@@ -232,18 +232,60 @@ function TrayCount({ count }: { count: number }) {
   );
 }
 
-export function TrayList({ items, fresh, onNavigate }: { items: TrayItem[]; fresh: Set<string>; onNavigate?: () => void }) {
+export function TrayList({ items, fresh, onNavigate, navRows }: { items: TrayItem[]; fresh: Set<string>; onNavigate?: () => void; navRows?: boolean }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  // After an answer the row leaves the list and focus fell to the body (R11 Opus F-new 13): it
+  // goes to the row now in the answered one's place (or the last), once the list has changed.
+  const refocus = useRef<{ index: number; until: number } | null>(null);
+  const openIndex = useRef(-1);
+  useEffect(() => {
+    // The open item left the list (answered): it unmounted before it could say it closed.
+    if (openId && !items.some((item) => item.id === openId)) {
+      refocus.current = { index: Math.max(0, openIndex.current), until: Date.now() + 5_000 };
+      // Closed on the next tick, which renders again and runs the refocus below.
+      const timer = setTimeout(() => setOpenId(null));
+      return () => clearTimeout(timer);
+    }
+    if (!refocus.current) return;
+    // Polled, not tied to one render: the answered row leaves when the queue refetches, and
+    // focus falls to the body only then.
+    const timer = setInterval(() => {
+      const want = refocus.current;
+      if (!want || Date.now() > want.until) {
+        refocus.current = null;
+        clearInterval(timer);
+        return;
+      }
+      const active = document.activeElement;
+      if (active && active !== document.body && document.contains(active)) return;
+      const rows = listRef.current?.querySelectorAll<HTMLElement>("[data-tray-row]") ?? [];
+      const row = rows[Math.min(want.index, rows.length - 1)];
+      if (row) {
+        row.focus();
+        refocus.current = null;
+        clearInterval(timer);
+      }
+    }, 100);
+    return () => clearInterval(timer);
+  }, [items, openId]);
   return (
-    <ul aria-label="Waiting on you" className="divide-y divide-border">
-      {items.map((item) => (
+    <ul ref={listRef} aria-label="Waiting on you" className="divide-y divide-border">
+      {items.map((item, index) => (
         <TrayRow
           key={item.id}
           item={item}
           open={openId === item.id}
           fresh={fresh.has(item.id)}
-          onToggle={() => setOpenId(openId === item.id ? null : item.id)}
-          onClose={() => setOpenId(null)}
+          navRow={navRows}
+          onToggle={() => {
+            openIndex.current = index;
+            setOpenId(openId === item.id ? null : item.id);
+          }}
+          onClose={() => {
+            refocus.current = { index, until: Date.now() + 5_000 };
+            setOpenId(null);
+          }}
           onNavigate={onNavigate}
         />
       ))}
@@ -278,10 +320,13 @@ export function TrayRow({
   onToggle,
   onClose,
   onNavigate,
+  navRow,
 }: {
   item: TrayItem;
   open: boolean;
   fresh: boolean;
+  /** j and k move through it (Now's rows). */
+  navRow?: boolean;
   onToggle: () => void;
   onClose: () => void;
   onNavigate?: () => void;
@@ -300,6 +345,7 @@ export function TrayRow({
         <button
           type="button"
           data-tray-row
+          data-nav-row={navRow || undefined}
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={onToggle}

@@ -5,8 +5,8 @@
 import { useEffect } from "react";
 import { focusContext, isMacPlatform } from "./hotkeys";
 
-/** The paths whose rows j and k move through. */
-const LIST_PATHS = ["/jobs", "/inbox"];
+/** The paths whose rows j and k move through: Now's Needs you too (R11 Opus F-new 13). */
+const LIST_PATHS = ["/", "/jobs", "/inbox"];
 
 /** The row to focus after a j or k from current (-1: none focused), or null to do nothing. */
 export function nextRowIndex(count: number, current: number, key: "j" | "k"): number | null {

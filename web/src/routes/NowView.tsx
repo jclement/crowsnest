@@ -136,7 +136,7 @@ function QueueSection() {
         <QueueZero />
       ) : (
         <>
-          <TrayList items={shown} fresh={new Set()} />
+          <TrayList items={shown} fresh={new Set()} navRows />
           {shown.length < items.length && (
             <Link to="/inbox" className="flex min-h-11 items-center border-t border-border px-3 text-sm font-medium text-accent hover:bg-hover">
               Review all {items.length}
