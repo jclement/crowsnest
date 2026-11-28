@@ -324,7 +324,7 @@ export function TrayRow({
             </span>
           </span>
         </button>
-        <IconButton icon={Clock} label={`Snooze for 10 minutes: ${trayTitle(item)}`} onClick={() => snooze(item.id)} className="mt-1 shrink-0" />
+        <IconButton icon={Clock} label={`Snooze for 10 minutes: ${trayTitle(item)}`} onClick={() => snooze(item.id, trayTitle(item))} className="mt-1 shrink-0" />
       </div>
       {open && (
         <div id={bodyId} className="px-3 pb-3">

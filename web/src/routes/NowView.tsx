@@ -93,7 +93,16 @@ function NowHeader() {
               <span className="font-mono tabular-nums text-heading">{counts.can_wait}</span> can wait.
             </>
           )}
-          {counts.snoozed > 0 && <span className="text-muted"> {counts.snoozed} snoozed.</span>}
+          {counts.snoozed > 0 && (
+            <>
+              {" "}
+              {/* The snoozed are listed, with Wake, at the foot of the Inbox (R11 Fable F4). */}
+              <Link to="/inbox" hash="snoozed" className="text-accent hover:underline">
+                {counts.snoozed} snoozed
+              </Link>
+              .
+            </>
+          )}
         </p>
       )}
     </header>

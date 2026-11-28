@@ -130,7 +130,7 @@ function OpenList({ selected, onSelect }: { selected?: string; onSelect: (id: st
         ))}
       </ul>
       {snoozed.length > 0 && (
-        <details className="border-t border-border">
+        <details id="snoozed" open={typeof window !== "undefined" && window.location.hash === "#snoozed" ? true : undefined} className="border-t border-border">
           <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-muted hover:bg-hover">Snoozed ({snoozed.length})</summary>
           <ul aria-label="Snoozed" className="divide-y divide-border">
             {snoozed.map((item) => (
