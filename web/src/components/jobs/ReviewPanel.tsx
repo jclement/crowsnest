@@ -13,9 +13,11 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "../../lib/cn";
 import { confirmLines, landActions, landLabels, refusedForDirtyCheckout, verdictText, type LandAction, type ReviewView } from "../../lib/landing";
 import { acceptChip } from "../../lib/accept";
-import { isFinished, landedWord, type JobDetail } from "../../lib/jobs";
+import { isFinished, landedLine, readyToLand, type JobDetail } from "../../lib/jobs";
+import { chipText } from "../../lib/spend";
+import { durationText } from "../../lib/accept";
 import { whereText } from "../../lib/comments";
-import { useLand, useLandOverride, useProjects, useReview, useTeardown } from "../../lib/queries";
+import { useJobs, useLand, useLandOverride, useProjects, useReview, useTeardown } from "../../lib/queries";
 import { useDiffSummary } from "../../lib/changes-queries";
 import { useComments } from "../../lib/comments-queries";
 import { SendForm } from "../changes/Comments";
@@ -108,6 +110,49 @@ function ReviewComments({ job }: { job: JobDetail }) {
 
 // ---- Land ----------------------------------------------------------------------------------
 
+/** What each merge in this page took in, for the Landed card's line (the diff is gone after). */
+const landedChanges = new Map<string, { files: number; added: number; deleted: number }>();
+
+/**
+ * The end of a land, a line that stays (R11 Fable Delight 2, Opus Delight: "Merged: Merged into
+ * main" in a toast that sat over the chip): what landed, how big, what it cost and how long it
+ * took from the brief, then the next job ready to land, one tap away.
+ */
+function Landed({ job, state, detail }: { job: JobDetail; state: string; detail?: string }) {
+  const jobs = useJobs();
+  const changes = landedChanges.get(job.id);
+  const spend = chipText(job.spend)?.text;
+  const took = job.landed_at ? durationText(new Date(job.landed_at).getTime() - new Date(job.created_at).getTime()) : "";
+  const facts = [
+    changes ? `${changes.files} ${changes.files === 1 ? "file" : "files"} +${changes.added} −${changes.deleted}` : "",
+    spend ?? "",
+    took ? `${took} from brief` : "",
+  ].filter(Boolean);
+  const next = (jobs.data ?? []).find((candidate) => candidate.id !== job.id && readyToLand(candidate));
+  return (
+    <div className="flex flex-col gap-1" data-testid="landed-line">
+      <p className="text-sm font-medium text-heading">
+        {detail?.startsWith("https://") ? (
+          <>
+            {landedLine(state, "")}:{" "}
+            <a href={detail} target="_blank" rel="noopener noreferrer" className="text-accent underline">
+              {detail}
+            </a>
+          </>
+        ) : (
+          landedLine(state, detail)
+        )}
+      </p>
+      {facts.length > 0 && <p className="font-mono text-xs text-muted">{facts.join(" · ")}</p>}
+      {next && (
+        <Link to="/jobs" search={{ job: next.id }} className="inline-flex min-h-11 items-center text-xs text-accent hover:underline md:min-h-0">
+          Next to land: {next.title} →
+        </Link>
+      )}
+    </div>
+  );
+}
+
 function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
   const [confirming, setConfirming] = useState<LandAction | null>(null);
   const [override, setOverride] = useState(false);
@@ -135,21 +180,7 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
   if (options.state) {
     return (
       <Card title="Landed">
-        <p className="text-sm text-body">
-          <strong className="font-semibold">{landedWord(options.state)}</strong>
-          {options.detail && (
-            <>
-              :{" "}
-              {options.detail.startsWith("https://") ? (
-                <a href={options.detail} target="_blank" rel="noopener noreferrer" className="text-accent underline">
-                  {options.detail}
-                </a>
-              ) : (
-                options.detail
-              )}
-            </>
-          )}
-        </p>
+        <Landed job={job} state={options.state} detail={options.detail} />
         {!options.torn_down && (
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-warning">
             <AlertTriangle className="h-4 w-4" aria-hidden /> The worktree is still there (see the timeline for why).
@@ -192,11 +223,9 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
     land.mutate(action, {
       onSuccess: (result) => {
         setConfirming(null);
-        toast.show(
-          result.teardown_error
-            ? { tone: "warning", title: `${landLabels[action]}: done, teardown incomplete`, description: result.teardown_error }
-            : { tone: "success", title: `${landLabels[action]}: done`, description: result.detail },
-        );
+        if (committed.data) landedChanges.set(job.id, { files: committed.data.total, added: committed.data.added, deleted: committed.data.deleted });
+        // Success is the Landed card's line, which stays; only a half-done teardown is news.
+        if (result.teardown_error) toast.show({ tone: "warning", title: `${landLabels[action]}: done, teardown incomplete`, description: result.teardown_error });
       },
       onError: (error) => {
         setConfirming(null);

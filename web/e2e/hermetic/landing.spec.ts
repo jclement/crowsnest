@@ -49,8 +49,14 @@ test("the review tab shows what the job produced, and Merge lands it after a con
   await expect(confirm).toContainText("Merge job/91-retry-with-back-off into main with a merge commit");
   await shot(page, testInfo, "confirm");
   await confirm.getByRole("button", { name: "Yes, merge" }).click();
-  await expect(page.getByText("Merge: done").first()).toBeVisible({ timeout: 20_000 });
-  await expect(detail.getByText(/Merged: Merged into main/)).toBeVisible();
+  // The merge ends on a line that stays on the card, not a toast (R11 Fable Delight 2): what
+  // landed, not "Merged: Merged into main", with its size and the next one ready to land.
+  const landed = detail.getByTestId("landed-line");
+  await expect(landed).toContainText(/^Merged into main/, { timeout: 20_000 });
+  await expect(landed).not.toContainText("Merged: Merged");
+  await expect(landed).toContainText("3 files +");
+  await expect(landed.getByRole("link", { name: /^Next to land: / })).toBeVisible();
+  await shot(page, testInfo, "landed");
   await detail.getByRole("tab", { name: "Overview" }).click();
   await expect(detail.getByRole("list", { name: "Timeline" })).toContainText("Teardown finished");
 });
