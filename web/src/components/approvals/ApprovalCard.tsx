@@ -1,8 +1,11 @@
-// ApprovalCard: one tool call waiting for the human (DESIGN.md 8.7), rendered by tool: a Bash
-// command in a code block with its directory, an Edit/Write/MultiEdit as a diff, a WebFetch as its
-// URL, an MCP call as server, tool and arguments, anything else as indented JSON; then a
-// plain-language risk line, an optional note (returned to the agent with a deny) and the buttons:
-// Allow once, Deny, Open terminal.
+// ApprovalCard: one tool call waiting for the human (DESIGN.md 8.7), on Now, in the tray and the
+// Inbox. Its title is the approval's one title ("Allow WebFetch: …?", approvalAsk), its chips the
+// queue's label and the job; then ApprovalBody, which the decision screen shows too (R11 Opus
+// F-new 1: one approval, one card, one set of words): the risk as a chip with its reasons, and the
+// call rendered by tool: a Bash command in a code block with its directory, an
+// Edit/Write/MultiEdit as a diff, a WebFetch as its URL, an MCP call as server, tool and arguments,
+// anything else as indented JSON. Then the buttons, Allow once, Deny, Open terminal, and "Add a
+// note (sent with a deny)", folded as on the decision screen.
 //
 // A dangerous call has no one-tap allow: Allow opens a second confirmation that names what is
 // dangerous, and only "Yes, allow" sends it (the server refuses an unconfirmed one too). There is
@@ -13,22 +16,12 @@
 // Keyboard: y allows and n denies, but only while the card itself has focus (tab to it, or the
 // tray's shortcut). A key pressed anywhere else, or inside the note, never answers anything; y
 // on a dangerous card opens the confirmation, it does not allow.
-import { AlertTriangle, BookmarkPlus, Check, FileDiff, Globe, Plug, ShieldAlert, SquareTerminal, Terminal, Wrench, X } from "lucide-react";
+import { AlertTriangle, BookmarkPlus, Check, FileDiff, Globe, MessageSquarePlus, Plug, SquareTerminal, Terminal, Wrench, X } from "lucide-react";
 import { forwardRef, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ApiError } from "../../lib/api";
-import {
-  bashCommand,
-  editFiles,
-  mcpParts,
-  outcome,
-  prettyInput,
-  requester,
-  riskLabels,
-  riskLine,
-  toolKind,
-  type Approval,
-  type Risk,
-} from "../../lib/approvals";
+import { approvalAsk, bashCommand, editFiles, mcpParts, outcome, prettyInput, riskLabels, riskLine, toolKind, type Approval, type Risk } from "../../lib/approvals";
+import { approvalLabel, labelWords, type AttentionLabel } from "../../lib/attention";
+import { shortPath } from "../../lib/format";
 import { cn } from "../../lib/cn";
 import { relativeTime } from "../../lib/format";
 import { useDecideApproval } from "../../lib/queries";
@@ -47,13 +40,15 @@ interface ApprovalCardProps {
   compact?: boolean;
   /** Called once a decision is accepted (the tray closes the item). */
   onDecided?: (approval: Approval) => void;
+  /** The queue's label for it (the server's LabelOf); approvalLabel when there is no queue item. */
+  label?: AttentionLabel;
   className?: string;
 }
 
 const riskTone: Record<Risk, ChipTone> = { low: "success", elevated: "warning", dangerous: "danger" };
 
 export const ApprovalCard = forwardRef<HTMLElement, ApprovalCardProps>(function ApprovalCard(
-  { approval, onOpenTerminal, compact, onDecided, className },
+  { approval, onOpenTerminal, compact, onDecided, label, className },
   ref,
 ) {
   const decide = useDecideApproval(approval.id);
@@ -61,6 +56,8 @@ export const ApprovalCard = forwardRef<HTMLElement, ApprovalCardProps>(function 
   const noteId = useId();
   const titleId = useId();
   const [note, setNote] = useState("");
+  const [noteOpen, setNoteOpen] = useState(false);
+  const shownLabel = labelWords[label ?? approvalLabel(approval)];
   const [confirming, setConfirming] = useState(false);
   const [remembering, setRemembering] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,29 +116,17 @@ export const ApprovalCard = forwardRef<HTMLElement, ApprovalCardProps>(function 
         <ToolIcon tool={approval.tool_name} />
         <div className="min-w-0 flex-1">
           <h3 id={titleId} className="break-words text-sm font-semibold text-heading">
-            {requester(approval)} wants to {verb(approval.tool_name)}
+            {approvalAsk(approval)}
           </h3>
           <p className="flex flex-wrap items-center gap-1 pt-0.5 text-2xs text-muted">
-            <Chip tone={riskTone[approval.risk]}>
-              {approval.risk !== "low" && <AlertTriangle className="h-3 w-3" aria-hidden />}
-              {riskLabels[approval.risk]}
-            </Chip>
-            <HelpButton topic="concepts/questions-approvals-dialogs#risk-levels" what="risk levels" />
-            <Chip mono>{approval.tool_name}</Chip>
+            <Chip tone={shownLabel.tone}>{shownLabel.text}</Chip>
             {approval.job_id && <Chip mono>{approval.job_id}</Chip>}
             <span>{relativeTime(approval.created_at)}</span>
           </p>
         </div>
       </header>
       <div className="flex flex-col gap-2.5 p-3">
-        <CallBody approval={approval} compact={compact} />
-        <p
-          data-testid="risk-line"
-          className={cn("flex items-start gap-1.5 text-xs", dangerous ? "font-medium text-danger" : approval.risk === "elevated" ? "text-warning" : "text-muted")}
-        >
-          {approval.risk !== "low" && <ShieldAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />}
-          <span>{riskLine(approval)}</span>
-        </p>
+        <ApprovalBody approval={approval} compact={compact} />
         {!pending ? (
           <Banner tone={approval.status === "allowed" ? "success" : "info"} className="rounded">
             {outcome(approval)}
@@ -165,20 +150,32 @@ export const ApprovalCard = forwardRef<HTMLElement, ApprovalCardProps>(function 
           <RememberForJob approval={approval} busy={decide.isPending} onConfirm={(pattern) => send(true, false, pattern)} onCancel={() => setRemembering(false)} />
         ) : (
           <>
-            <div className="flex flex-col gap-1">
-              <label htmlFor={noteId} className="text-2xs text-muted">
-                Note to the agent (optional; sent with a deny)
-              </label>
-              <textarea
-                id={noteId}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                rows={compact ? 1 : 2}
-                maxLength={2000}
-                placeholder="e.g. use printf instead"
-                className="min-h-11 w-full resize-y rounded border border-border-strong bg-surface px-2 py-1.5 text-sm text-heading placeholder:text-muted md:min-h-8 md:text-xs"
-              />
-            </div>
+            {noteOpen || note ? (
+              <div className="flex flex-col gap-1">
+                <label htmlFor={noteId} className="text-2xs text-muted">
+                  Note (sent with a deny)
+                </label>
+                <textarea
+                  id={noteId}
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  rows={compact ? 1 : 2}
+                  maxLength={2000}
+                  autoFocus={note === ""}
+                  placeholder="e.g. use printf instead"
+                  className="min-h-11 w-full resize-y rounded border border-border-strong bg-surface px-2 py-1.5 text-sm text-heading placeholder:text-muted md:min-h-8 md:text-xs"
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setNoteOpen(true)}
+                className="inline-flex min-h-9 items-center gap-1 self-start rounded px-1 text-xs text-accent hover:underline md:min-h-6"
+              >
+                <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden />
+                Add a note (sent with a deny)
+              </button>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <Button variant={dangerous ? "danger" : "primary"} icon={Check} disabled={decide.isPending} onClick={allow}>
                 {/* The same words as the decision packet's bar (R10 Fable F5: one approval, one set of words). */}
@@ -216,19 +213,28 @@ export const ApprovalCard = forwardRef<HTMLElement, ApprovalCardProps>(function 
   );
 });
 
-function verb(tool: string): string {
-  switch (toolKind(tool)) {
-    case "bash":
-      return "run a command";
-    case "edit":
-      return tool === "Write" ? "write a file" : "edit a file";
-    case "fetch":
-      return "fetch a web page";
-    case "mcp":
-      return "call an MCP tool";
-    default:
-      return `use ${tool}`;
-  }
+/**
+ * What an approval is, under its title, the same on the card and the decision screen: the risk as
+ * a chip with its reasons (the "?" explains the levels), then the call itself.
+ */
+export function ApprovalBody({ approval, compact }: { approval: Approval; compact?: boolean }) {
+  const dangerous = approval.risk === "dangerous";
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <p data-testid="risk-line" className={cn("flex flex-wrap items-start gap-1.5 text-xs", dangerous ? "font-medium text-danger" : approval.risk === "elevated" ? "text-warning" : "text-muted")}>
+        {/* A dangerous call's label already says Dangerous: the risk chip would say it twice. */}
+        {!dangerous && (
+          <Chip tone={riskTone[approval.risk]}>
+            {approval.risk !== "low" && <AlertTriangle className="h-3 w-3" aria-hidden />}
+            {riskLabels[approval.risk]}
+          </Chip>
+        )}
+        <span className="min-w-0 flex-1">{riskLine(approval)}</span>
+        <HelpButton topic="concepts/questions-approvals-dialogs#risk-levels" what="risk levels" />
+      </p>
+      <CallBody approval={approval} compact={compact} />
+    </div>
+  );
 }
 
 function ToolIcon({ tool }: { tool: string }) {
@@ -267,7 +273,12 @@ export function CallBody({ approval, compact }: { approval: Approval; compact?: 
               {typeof input.description === "string" && <span className="text-body">{input.description}</span>}
               {approval.cwd && (
                 <>
-                  {typeof input.description === "string" && " · "}in <span className="font-mono">{approval.cwd}</span>
+                  {/* Never the whole absolute path in the card's body: the last two parts, the
+                      rest a tap (a hover) away (R11 Fable F8). */}
+                  {typeof input.description === "string" && " · "}in{" "}
+                  <span className="font-mono" title={approval.cwd}>
+                    {shortPath(approval.cwd)}
+                  </span>
                 </>
               )}
             </p>

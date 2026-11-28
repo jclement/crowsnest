@@ -286,7 +286,7 @@ func (s *Service) sendBrief(ctx context.Context, cl claim, job Job) error {
 		now := s.opts.Now()
 		r.BriefSent, r.StartedAt, r.LastActivityAt = true, now, now
 		briefDelivered(r, cl)
-		summary := "Brief sent to " + r.AgentName
+		summary := "Brief sent to its agent" // its pane's name is for Agents and the Terminal (R11 F-new 2)
 		switch {
 		case outcome == typedMaybe:
 			summary += " (crowsnest lost track of the send; it is not typed again)"

@@ -1,6 +1,7 @@
 // Tool-call approvals (DESIGN.md 8.7): the TypeScript mirror of internal/approvals in its JSON
 // spelling, and the pure helpers the cards and the tray need: what a call is in a line, how risky
 // it is in words, and an Edit/Write/MultiEdit call as diff files for DiffView.
+import { displayPath, shortPath } from "./format";
 import type { QuestionFile } from "./questions";
 
 export type ApprovalStatus = "pending" | "allowed" | "denied" | "expired" | "superseded";
@@ -53,13 +54,21 @@ export interface ApprovalEvent {
   change: "requested" | "allowed" | "denied" | "expired" | "superseded";
 }
 
-export const riskLabels: Record<Risk, string> = { low: "Low risk", elevated: "Elevated", dangerous: "Dangerous" };
+/** The risk in words, the second chip beside the queue's label on every surface (R11 Opus F-new 1:
+ * one approval was "Blocking", "Elevated" and "Approval (elevated)" on three surfaces). */
+export const riskLabels: Record<Risk, string> = { low: "Low risk", elevated: "Elevated risk", dangerous: "Dangerous" };
+
+/** The one title an approval has everywhere: "Allow WebFetch: https://…?" (R11 Opus F-new 1). */
+export function approvalAsk(approval: Pick<Approval, "summary" | "tool_name">): string {
+  return `Allow ${approval.summary || approval.tool_name}?`;
+}
 
 export const riskRank: Record<Risk, number> = { low: 0, elevated: 1, dangerous: 2 };
 
-/** Who is asking, in words. */
+/** Who is asking, in words: the job's id, never its pane's name (R11 F-new 2: pane names are for
+ * Agents and the Terminal), else the standing agent's name. */
 export function requester(approval: Approval): string {
-  return approval.agent_name || (approval.job_id ? `Job ${approval.job_id}` : approval.pane_id ? `Pane ${approval.pane_id}` : "An agent");
+  return approval.job_id ? approval.job_id : approval.agent_name || (approval.pane_id ? `Pane ${approval.pane_id}` : "An agent");
 }
 
 function text(value: unknown): string {
@@ -71,7 +80,7 @@ export function riskLine(approval: Approval): string {
   if (approval.risk_reasons.length > 0) return approval.risk_reasons.join(". ") + ".";
   switch (toolKind(approval.tool_name)) {
     case "bash":
-      return approval.cwd ? `Runs a shell command in ${approval.cwd}. No risky pattern recognised.` : "Runs a shell command. No risky pattern recognised.";
+      return approval.cwd ? `Runs a shell command in ${shortPath(approval.cwd)}. No risky pattern recognised.` : "Runs a shell command. No risky pattern recognised.";
     case "edit":
       return "Changes a file inside the job's directory.";
     case "fetch":
@@ -111,7 +120,9 @@ export function bashCommand(approval: Approval): string {
  */
 export function editFiles(approval: Approval): QuestionFile[] {
   const input = approval.tool_input;
-  const filename = text(input.file_path) || text(input.notebook_path) || "file";
+  // Relative to the call's directory, as its title says it (R11 Fable F8: the diff header kept
+  // "/private/tmp/claude-501/-Use…" and cut the file name).
+  const filename = displayPath(text(input.file_path) || text(input.notebook_path), approval.cwd) || "file";
   switch (approval.tool_name) {
     case "Edit":
       return [{ filename, original: text(input.old_string), final: text(input.new_string) }];

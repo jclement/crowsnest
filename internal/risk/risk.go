@@ -365,7 +365,7 @@ func shapeHits(tool string, fields map[string]any, commands []guard.Command, rea
 	case termtext.HasBidiControl(strings.Join(stringsIn(fields), "")):
 		hits = append(hits, hit{Elevated, "Contains bidirectional control characters, which can reorder what is shown", true})
 	case len([]rune(text)) > MaxSummaryRunes:
-		hits = append(hits, hit{Elevated, "Too long to show whole on a lock screen", true})
+		hits = append(hits, hit{Elevated, fmt.Sprintf("Too long to read at a glance: more than %d characters, so not routine", MaxSummaryRunes), true})
 	}
 	return hits
 }

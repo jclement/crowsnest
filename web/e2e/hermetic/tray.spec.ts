@@ -117,7 +117,9 @@ test("an approval allowed and one denied with a note, from the tray", async ({ p
   await row(tray, /InboxScreen\.tsx/).click();
   const edit = tray.locator("[data-approval=ap_2]");
   await expect(edit.getByRole("region", { name: /Diff of/ })).toBeVisible();
-  await edit.getByLabel(/Note to the agent/).fill("use the shared RefreshList instead");
+  // The note is folded behind "Add a note", as on the decision screen (R11 Opus F-new 1).
+  await edit.getByRole("button", { name: "Add a note (sent with a deny)" }).click();
+  await edit.getByLabel(/Note \(sent with a deny\)/).fill("use the shared RefreshList instead");
   await edit.getByRole("button", { name: "Deny" }).click();
   await expect.poll(async () => (await approvalStatus(page, "ap_2")).status).toBe("denied");
   expect((await approvalStatus(page, "ap_2")).note).toBe("use the shared RefreshList instead");

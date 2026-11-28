@@ -25,6 +25,7 @@ import { DESKTOP_QUERY, WIDE_QUERY } from "../../lib/media";
 import { relativeTime } from "../../lib/format";
 import { FOCUS_TRAY_EVENT, trayTitle, type TrayItem } from "../../lib/needsYou";
 import { isBlocking, itemLink, kindAfterLabel, labelOf, labelWords, plainPreview, whereLine } from "../../lib/attention";
+import { agentLabel } from "../../lib/jobs";
 
 /** The label's ink on a row. */
 const labelTextClass = { danger: "text-danger", warning: "text-warning", neutral: "text-body" } as const;
@@ -351,6 +352,7 @@ function RowBody({ item, cardRef, onDone, onNavigate }: { item: TrayItem; cardRe
           <ApprovalCard
             ref={cardRef}
             approval={item.approval}
+            label={labelOf(item.item)}
             compact
             onDecided={onDone}
             onOpenTerminal={item.approval.pane_id ? () => go("/agents", { agent: item.approval.pane_id ?? "" }) : undefined}
@@ -361,7 +363,7 @@ function RowBody({ item, cardRef, onDone, onNavigate }: { item: TrayItem; cardRe
     case "question":
       return <QuickAnswer question={item.question} onOpen={() => go("/decide", { item: `question:${item.question.id}` })} />;
     case "dialog":
-      return <QuickDialog paneId={item.agent.pane_id} name={item.agent.name || item.agent.pane_id} onOpen={() => go("/agents", { agent: item.agent.pane_id })} />;
+      return <QuickDialog paneId={item.agent.pane_id} name={agentLabel(item.agent.name, item.item.job_id)} onOpen={() => go("/agents", { agent: item.agent.pane_id })} />;
     case "limit":
       return (
         <div className="flex flex-col gap-2">

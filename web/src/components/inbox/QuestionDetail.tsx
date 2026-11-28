@@ -4,7 +4,7 @@
 // question has "Read aloud".
 import { Ban, Clock, RefreshCw } from "lucide-react";
 import { relativeTime } from "../../lib/format";
-import { answerSummary, kindLabels, statusLabels, type Question } from "../../lib/questions";
+import { answerSummary, contextChips, kindLabels, statusLabels, type Question } from "../../lib/questions";
 import { useAnswerReceipt, useCancelQuestion, useMe, useQuestion } from "../../lib/queries";
 import { receiptText } from "../../lib/accept";
 import { shownFromAttachment } from "../../lib/attachments";
@@ -73,7 +73,7 @@ function QuestionMeta({ question }: { question: Question }) {
       {question.urgency === "blocking" && <Chip tone="danger">Blocking</Chip>}
       {question.urgency === "low" && <Chip>Low</Chip>}
       {question.status !== "open" && <Chip tone={question.status === "answered" ? "success" : "warning"}>{statusLabels[question.status]}</Chip>}
-      {Object.entries(question.context).map(([key, value]) => (
+      {contextChips(question.context).map(([key, value]) => (
         <Chip key={key} mono title={key}>
           <span className="text-muted">{key}</span> {value}
         </Chip>

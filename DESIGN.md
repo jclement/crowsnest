@@ -5595,8 +5595,8 @@ deleted the specification until someone wants it (Fable 4.1 item 2, Codex V2 hav
 `internal/push/decision.go`. A question, approval or dialog notice says where it belongs in the
 title ("<instance>: Website: blocking question", "Crowsnest: DANGEROUS approval",
 "Handbook: terminal dialog", "Unfiled" when there is no project) and the decision in the body
-("j_15 Homepage hero: Which hero copy? · Recommended: Short headline", "j_14 Fix links: job-14
-wants Bash: npx linkinator …"); the project and job come from `push.Describer` (the job given, or
+("j_15 Homepage hero: Which hero copy? · Recommended: Short headline", "j_14 Fix links: Allow
+Bash: npx linkinator …?", the approval's one title; R11); the project and job come from `push.Describer` (the job given, or
 the one in the asking pane, else the project whose lead is in it). A tap opens the decision packet.
 Buttons (only where the platform shows them; never on iOS), narrowed under R5:
 

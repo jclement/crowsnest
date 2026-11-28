@@ -469,7 +469,7 @@ function AgentPanel({ job, kind }: { job: Detail; kind: "conversation" | "termin
     if (fleet.isPending) return <SkeletonRows rows={4} label="Finding the agent" />;
     return (
       <EmptyState icon={MessageSquare} title="The agent is not running">
-        {job.agent_name || job.pane_id} is not in the session any more.
+        Its agent is not in the session any more.
       </EmptyState>
     );
   }

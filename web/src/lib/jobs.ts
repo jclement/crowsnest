@@ -654,3 +654,26 @@ export function readyToLand(job: Pick<Job, "worktree_branch" | "review_of" | "st
   if (!hasReview(job) || job.torn_down_at || job.land_state || job.changes_state) return false;
   return job.state === "done" || (job.state === "needs_you" && job.cause === "review");
 }
+
+// ---- Names ---------------------------------------------------------------------------------
+
+/**
+ * What a person calls the agent in a pane, outside Agents and the Terminal (R11 Opus F-new 2,
+ * Fable F9): a job's worker is its job's id ("j_14"), never its pane's name ("job-14"); a standing
+ * agent keeps its name (the orchestrator, a lead). `jobId` is the job the pane holds, when known.
+ */
+export function agentLabel(name: string | undefined, jobId?: string): string {
+  if (jobId && (!name || /^job-/.test(name))) return jobId;
+  const numbered = name?.match(/^job-(\d+)$/);
+  if (numbered) return `j_${numbered[1]}`;
+  if (!name || /^job-/.test(name)) return "the agent";
+  return name;
+}
+
+/** "Waits on its agent: …" when a job waits on its own agent, never "Waits on job-7" on job j_7. */
+export function waitOwnerText(job: Pick<Job, "id" | "agent_name"> & { wait_owner?: string }): string {
+  const owner = job.wait_owner ?? "";
+  if (!owner) return "";
+  if (owner === job.agent_name || /^job-/.test(owner)) return owner === job.agent_name ? "its agent" : agentLabel(owner);
+  return owner;
+}

@@ -107,6 +107,13 @@ export const labelWords: Record<AttentionLabel, { text: string; tone: "danger" |
   can_wait: { text: "Can wait", tone: "neutral" },
 };
 
+/** An approval's label when no queue item is at hand (the server's LabelOf decides it otherwise):
+ * dangerous, blocking for an elevated call (a rule allows those only when opted in), approval for a
+ * routine one. */
+export function approvalLabel(approval: { risk: "low" | "elevated" | "dangerous" }): AttentionLabel {
+  return approval.risk === "dangerous" ? "dangerous" : approval.risk === "elevated" ? "blocking" : "approval";
+}
+
 /** The chip tone of an item's label: danger for dangerous and blocking, warning for a routine approval. */
 export function labelTone(item: Pick<AttentionItem, "label" | "urgency">): "danger" | "warning" | "neutral" {
   return labelWords[labelOf(item)].tone;
@@ -160,10 +167,10 @@ export function whereLine(item: AttentionItem): string {
 /** The words for an item's kind on a row. */
 export function kindLabel(item: AttentionItem): string {
   switch (item.kind) {
-    case "approval": {
-      const level = item.approval?.risk;
-      return level === "dangerous" ? "Dangerous approval" : level === "elevated" ? "Approval (elevated)" : "Approval";
-    }
+    case "approval":
+      // The label is the approval's kind: Dangerous, Blocking or Approval, with the risk as its own
+      // chip where the call is shown (R11 Opus F-new 1).
+      return labelWords[labelOf(item)].text;
     case "question":
       return isBlocking(item) ? "Blocking question" : "Question";
     case "dialog":

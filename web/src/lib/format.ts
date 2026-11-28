@@ -33,3 +33,24 @@ export function shortPath(path: string | undefined): string {
   const parts = path.split("/").filter(Boolean);
   return parts.length <= 2 ? path : `…/${parts.slice(-2).join("/")}`;
 }
+
+/**
+ * A path as a person reads it in a card, a header or a confirm (R11 Fable B3/F8, Opus O-F17): inside
+ * `root` (the job's worktree, the project's folder) it is relative to it; a home folder is `~`; what
+ * is still long is cut in the middle, so the file name is never the part that goes. The whole path
+ * belongs in a title or one tap away.
+ */
+export function displayPath(path: string | undefined, root?: string, max = 48): string {
+  if (!path) return "";
+  let shown = path;
+  const base = root?.replace(/\/+$/, "");
+  if (base && shown === base) return ".";
+  if (base && shown.startsWith(`${base}/`)) shown = shown.slice(base.length + 1);
+  else shown = shown.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~").replace(/^\/root(?=\/|$)/, "~");
+  if (shown.length <= max) return shown;
+  const parts = shown.split("/");
+  const tail = parts.slice(-2).join("/");
+  const head = shown.startsWith("/") ? `/${parts[1] ?? ""}` : (parts[0] ?? "");
+  const cut = `${head}/…/${tail}`;
+  return cut.length < shown.length ? cut : `…${shown.slice(-(max - 1))}`;
+}

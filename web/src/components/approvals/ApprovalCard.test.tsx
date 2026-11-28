@@ -30,7 +30,10 @@ describe("ApprovalCard", () => {
     stubDecide();
     renderWithClient(<ApprovalCard approval={bash} onOpenTerminal={() => {}} />);
     expect(screen.getByLabelText("Command").textContent).toBe("go test ./internal/fleet/...");
-    expect(screen.getByText("/home/crow/src/crowsnest")).toBeInTheDocument();
+    // One title everywhere (R11 Opus F-new 1); the directory as its last two parts, the whole a hover away (R11 Fable F8).
+    expect(screen.getByRole("heading", { name: "Allow Bash: go test ./internal/fleet/...?" })).toBeInTheDocument();
+    expect(screen.getByTitle("/home/crow/src/crowsnest").textContent).toBe("…/src/crowsnest");
+    expect(screen.queryByText(/wants to/)).toBeNull();
     expect(screen.getByTestId("risk-line").textContent).toMatch(/No risky pattern/);
     expect(screen.getByRole("button", { name: "Allow once" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open terminal" })).toBeInTheDocument();
@@ -40,7 +43,7 @@ describe("ApprovalCard", () => {
   it("shows an Edit as a diff", () => {
     stubDecide();
     renderWithClient(<ApprovalCard approval={edit} />);
-    expect(screen.getByText(/screen\.go/)).toBeInTheDocument();
+    expect(screen.getAllByText(/screen\.go/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/dialogTailLines/).length).toBeGreaterThan(0);
   });
 
@@ -65,7 +68,9 @@ describe("ApprovalCard", () => {
     await waitFor(() => expect(decides(calls)).toEqual([{ decision: "allow" }]));
     unmount();
     renderWithClient(<ApprovalCard approval={edit} />);
-    await user.type(screen.getByLabelText(/Note to the agent/), "use printf instead");
+    // The note is folded behind "Add a note", as on the decision screen.
+    await user.click(screen.getByRole("button", { name: "Add a note (sent with a deny)" }));
+    await user.type(screen.getByLabelText(/Note \(sent with a deny\)/), "use printf instead");
     await user.click(screen.getByRole("button", { name: "Deny" }));
     await waitFor(() => expect(decides(calls).at(-1)).toEqual({ decision: "deny", note: "use printf instead" }));
   });
@@ -88,7 +93,9 @@ describe("ApprovalCard", () => {
     const calls = stubDecide();
     renderWithClient(<ApprovalCard approval={bash} />);
     await user.keyboard("y");
-    await user.type(screen.getByLabelText(/Note to the agent/), "yes n y");
+    // The note is folded behind "Add a note", as on the decision screen.
+    await user.click(screen.getByRole("button", { name: "Add a note (sent with a deny)" }));
+    await user.type(screen.getByLabelText(/Note \(sent with a deny\)/), "yes n y");
     expect(decides(calls)).toEqual([]);
     screen.getByRole("region").focus();
     await user.keyboard("n");

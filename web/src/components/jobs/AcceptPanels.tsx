@@ -8,7 +8,7 @@ import { quotedReply } from "../../lib/protocol";
 import { useState } from "react";
 import { acceptChip, budgetRows, checkedIn, durationText, type Evidence } from "../../lib/accept";
 import { relativeTime } from "../../lib/format";
-import { isFinished, type JobDetail as Detail, type Job } from "../../lib/jobs";
+import { isFinished, waitOwnerText, type JobDetail as Detail, type Job } from "../../lib/jobs";
 import { useJobAction, useJobGuard, useSetBudget, type GuardAction } from "../../lib/queries";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -298,7 +298,7 @@ export function WaitLine({ job }: { job: Job }) {
   return (
     <p className="flex flex-wrap items-center gap-1.5 text-xs text-body" aria-label="Who it waits on">
       <AlarmClock className="h-3.5 w-3.5 text-muted" aria-hidden />
-      <span className="text-muted">Waits on</span> {job.wait_owner}: {job.wake}
+      <span className="text-muted">Waits on</span> {waitOwnerText(job)}: {job.wake}
       {job.rechecks ? <span className="text-muted">· {job.rechecks} recheck{job.rechecks === 1 ? "" : "s"}</span> : null}
       <HelpButton topic="concepts/supervisor#waits-always-have-an-owner" what="who a wait belongs to" />
       {job.state === "blocked" && (

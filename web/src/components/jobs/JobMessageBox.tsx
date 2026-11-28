@@ -58,14 +58,14 @@ export function JobMessageBox({ job }: { job: Detail }) {
       <AttachmentTray attachments={attachments} />
       <div className="flex items-end gap-2">
         <label className="min-w-0 flex-1">
-          <span className="sr-only">Message to {job.agent_name || "the agent"}</span>
+          <span className="sr-only">Message to {job.id}</span>
           <textarea
             ref={boxRef}
             value={text}
             onChange={(event) => setText(event.target.value)}
             onPaste={onPaste}
             rows={1}
-            placeholder={`Message ${job.agent_name || "the agent"}…`}
+            placeholder="Message the agent…"
             className="min-h-11 w-full resize-y rounded border border-border-strong bg-surface px-2 py-2 text-sm text-heading placeholder:text-muted md:min-h-8"
           />
         </label>

@@ -158,7 +158,7 @@ test("a terminal dialog is answered from its card; a press against a changed scr
     if (response.url().endsWith("/keys")) keys.push({ status: response.status() });
   });
   const detail = await openItem(page, testInfo, "dialog:w6:p1");
-  const card = detail.getByLabel("Dialog from job-5");
+  const card = detail.getByLabel("Dialog from j_5");
   await expect(card.getByRole("region", { name: "Screen text" }).or(card.getByLabel("Screen text"))).toContainText("rm -rf dist");
   // The risky option is badged.
   await expect(card.getByRole("button", { name: /don't ask again/ })).toContainText("Risky");
@@ -173,9 +173,9 @@ test("a terminal dialog is answered from its card; a press against a changed scr
   // seen under load). Wait for running handlers to finish; this is the test's only route.
   await page.unrouteAll({ behavior: "wait" });
   await page.reload();
-  const fresh = detailRegion(page, testInfo, "Selected item").getByLabel("Dialog from job-5");
+  const fresh = detailRegion(page, testInfo, "Selected item").getByLabel("Dialog from j_5");
   await fresh.getByRole("list", { name: "Options" }).getByRole("button").first().click();
-  await expect(page.getByText(/^Sent “1” to job-5/)).toBeVisible();
+  await expect(page.getByText(/^Sent “1” to j_5/)).toBeVisible();
   expect(keys.at(-1)).toEqual({ status: 200 });
   // The Handbook job goes to work, so the dialog leaves the Inbox.
   await page.goto("/inbox");

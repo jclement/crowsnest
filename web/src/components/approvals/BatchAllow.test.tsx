@@ -41,7 +41,7 @@ describe("BatchAllow", () => {
     const calls = stub([a, b, c, elevated, otherJob]);
     const user = userEvent.setup();
     renderWithClient(<BatchAllow approval={a} />);
-    await user.click(await screen.findByRole("button", { name: "Allow 3 low-risk calls from job-12" }));
+    await user.click(await screen.findByRole("button", { name: "Allow 3 low-risk calls from j_12" }));
     const list = screen.getByRole("list", { name: "Calls in the batch" });
     expect(list.textContent).toContain("Bash: ls");
     expect(list.textContent).toContain("Bash: go vet ./...");

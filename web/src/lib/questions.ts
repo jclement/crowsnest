@@ -158,3 +158,11 @@ export function canSubmit(question: Question, picked: string[], note: string): b
       return true;
   }
 }
+
+/**
+ * A question's context chips, as shown: a value that is a job agent's pane name ("worker: job-11")
+ * is said as the job's id (R11 Opus F-new 2: pane names are for Agents and the Terminal).
+ */
+export function contextChips(context: Record<string, string>): [string, string][] {
+  return Object.entries(context).map(([key, value]) => [key, /^job-\d+$/.test(value) ? `j_${value.slice(4)}` : value]);
+}

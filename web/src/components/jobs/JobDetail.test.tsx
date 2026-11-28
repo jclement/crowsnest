@@ -33,7 +33,7 @@ describe("JobDetail", () => {
     const timeline = screen.getByRole("list", { name: "Timeline" });
     expect(within(timeline).getByText(/Nudged \(1 of 3\)/)).toBeInTheDocument();
     expect(within(timeline).getAllByRole("listitem")[0]).toHaveTextContent("Nudged"); // newest first
-    await userEvent.type(screen.getByLabelText(/Message to job-1/), "use the v2 API");
+    await userEvent.type(screen.getByLabelText(/Message to j_1/), "use the v2 API");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(calls.find((call) => call.path === "/jobs/j_1/message")?.body).toEqual({ text: "use the v2 API", force_over_draft: false }));
   });

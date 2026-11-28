@@ -10,7 +10,7 @@ import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
 import { ArrowLeft, CheckCircle2, ChevronRight, Clock, ExternalLink, Inbox, RefreshCw, ShieldCheck, Star } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AttachmentList } from "../components/attach/AttachmentList";
-import { CallBody } from "../components/approvals/ApprovalCard";
+import { ApprovalBody } from "../components/approvals/ApprovalCard";
 import { AnswerBar } from "../components/decide/AnswerBar";
 import { DiffNavigator } from "../components/decide/DiffNavigator";
 import { ScreenText } from "../components/fleet/DialogCard";
@@ -21,9 +21,9 @@ import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { SkeletonRows } from "../components/ui/Skeleton";
 import type { Approval } from "../lib/approvals";
-import { riskLabels } from "../lib/approvals";
 import { shownFromAttachment } from "../lib/attachments";
 import { activeItems, kindLabel, labelTone, type AttentionItem } from "../lib/attention";
+import { agentLabel } from "../lib/jobs";
 import { useAgentMessages } from "../lib/conversation-queries";
 import {
   approvalBrief,
@@ -40,7 +40,7 @@ import {
 import { relativeTime } from "../lib/format";
 import { quotedReply } from "../lib/protocol";
 import { useAgentScreen, useApproval, useAttention, useQuestion } from "../lib/queries";
-import type { Question } from "../lib/questions";
+import { contextChips, type Question } from "../lib/questions";
 import type { AgentScreen } from "../lib/types";
 
 export function DecideView() {
@@ -112,9 +112,11 @@ function DialogPacket({ paneId, itemId, item, loaded }: { paneId: string; itemId
   if (screen.isError) return <LoadError what={paneId} message={screen.error.message} retry={() => void screen.refetch()} />;
   const data: AgentScreen = screen.data;
   const present = !!item || (!loaded && data.dialog.present);
-  const who = data.name || item?.agent || "An agent";
+  const who = agentLabel(data.name || item?.agent, item?.job_id);
   const trust = data.dialog.present ? data.dialog.trust : undefined;
-  const title = trust ? `${who} asks to trust ${trust.folder || "its folder"}` : `${who} is stopped at a terminal dialog`;
+  // The queue's own title (what the dialog asks: "Run rm -rf dist && npm run build?"), never the
+  // pane's name (R11 Fable F9).
+  const title = item?.title ?? (trust ? `${who} asks to trust ${trust.folder || "its folder"}` : `${who} is stopped at a terminal dialog`);
   return (
     <Packet
       itemId={itemId}
@@ -124,7 +126,7 @@ function DialogPacket({ paneId, itemId, item, loaded }: { paneId: string; itemId
       since={item?.since}
       stale={present && data.dialog.present ? null : "The dialog is gone: it was answered or the agent moved on."}
       paneId={paneId}
-      bar={(next, armedAt) => <AnswerBar itemId={itemId} jobId={item?.job_id} target={{ kind: "dialog", paneId, screen: data, agentName: data.name }} onAnswered={next} armedAt={armedAt} />}
+      bar={(next, armedAt) => <AnswerBar itemId={itemId} jobId={item?.job_id} target={{ kind: "dialog", paneId, screen: data, agentName: who }} onAnswered={next} armedAt={armedAt} />}
     >
       <Section title="The screen">
         <ScreenText text={data.text} />
@@ -293,7 +295,7 @@ function Consequences({ brief }: { brief: DecisionBrief }) {
 }
 
 function QuestionEvidence({ question }: { question: Question }) {
-  const context = Object.entries(question.context);
+  const context = contextChips(question.context);
   return (
     <>
       {context.length > 0 && (
@@ -323,16 +325,10 @@ function QuestionEvidence({ question }: { question: Question }) {
 }
 
 function ApprovalEvidence({ approval }: { approval: Approval }) {
+  // The card's own body (R11 Opus F-new 1): the risk chip and its reasons, then the call.
   return (
     <Section title="The call">
-      <div className="flex flex-col gap-2">
-        <p className="flex flex-wrap items-center gap-1 text-2xs text-muted">
-          <Chip tone={approval.risk === "dangerous" ? "danger" : approval.risk === "elevated" ? "warning" : "neutral"}>{riskLabels[approval.risk]}</Chip>
-          <Chip mono>{approval.tool_name}</Chip>
-          {approval.risk_reasons.length > 0 && <span>{approval.risk_reasons.join("; ")}</span>}
-        </p>
-        <CallBody approval={approval} />
-      </div>
+      <ApprovalBody approval={approval} />
     </Section>
   );
 }

@@ -69,7 +69,7 @@ export function makeDetail(overrides: Partial<JobDetail> = {}): JobDetail {
     ...makeJob(),
     timeline: [
       { id: 1, at: ago(60), kind: "created", summary: "Job created" },
-      { id: 2, at: ago(59), kind: "launch", summary: "Brief sent to job-1" },
+      { id: 2, at: ago(59), kind: "launch", summary: "Brief sent to its agent" },
       { id: 3, at: ago(10), kind: "nudge", summary: "Nudged (1 of 3): the turn ended with nothing declared" },
     ],
     questions: [],

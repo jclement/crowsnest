@@ -83,8 +83,8 @@ test("batch allow: one job's low-risk calls with one confirming tap", async ({ p
   await expect(page.getByRole("region", { name: "Needs you or stuck" })).toBeVisible({ timeout: 15_000 });
   const tray = await openTray(page, testInfo);
   await tray.getByRole("button", { name: /ls dist\/changelog/, expanded: false }).first().click();
-  await tray.getByRole("button", { name: "Allow 3 low-risk calls from job-14" }).click();
-  const group = tray.getByRole("group", { name: /Allow 3 calls from job-14/ });
+  await tray.getByRole("button", { name: "Allow 3 low-risk calls from j_14" }).click();
+  const group = tray.getByRole("group", { name: /Allow 3 calls from j_14/ });
   await expect(group.getByRole("list", { name: "Calls in the batch" })).toContainText("npm run test:links -- dist/blog");
   await group.getByRole("button", { name: "Allow all 3" }).click();
   for (const id of ["ap_1", "ap_5", "ap_6"]) await expect.poll(async () => (await approval(page, id)).status).toBe("allowed");

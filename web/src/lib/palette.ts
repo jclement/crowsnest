@@ -6,7 +6,7 @@
 // Sources are the queries the app already keeps live through the event stream (jobs, open
 // questions, the fleet, the orchestrator's status), so the palette never asks the server to search.
 import { requester, riskLabels, type Approval } from "./approvals";
-import { isBlocking, itemLink, kindLabel, whereLine, type AttentionItem } from "./attention";
+import { approvalLabel, isBlocking, itemLink, kindLabel, labelOf, labelWords, whereLine, type AttentionItem } from "./attention";
 import { chipText } from "./spend";
 import { countParts } from "./counts";
 import { fuzzyMatch, PERFECT_CHAR_SCORE, queryTokens } from "./fuzzy";
@@ -113,6 +113,7 @@ export type PaletteIcon =
   | "job"
   | "question"
   | "dialog"
+  | "approval"
   | "agent"
   | "pane"
   | "poke"
@@ -338,10 +339,12 @@ function approvalItem(approval: Approval, where?: AttentionItem): PaletteItem {
     id: `approval:${approval.id}`,
     group: "needs",
     title: approval.summary,
-    subtitle: [where ? whereLine(where) : "", approval.id, requester(approval)].filter(Boolean).join(" · "),
+    // The queue's label as the chip, the risk in words beside the job (R11 Opus F-new 1, Fable polish:
+    // the palette was a third vocabulary); the job's id, never its pane's name (F-new 2).
+    subtitle: [where ? whereLine(where) : requester(approval), approval.risk !== "dangerous" ? riskLabels[approval.risk] : ""].filter(Boolean).join(" · "),
     keywords: [approval.id, approval.tool_name, approval.risk, approval.job_id ?? "", "approval", "permission", "allow"].filter(Boolean),
-    icon: "dialog",
-    chip: approval.risk === "low" ? { label: "Approval", tone: "neutral" } : { label: riskLabels[approval.risk], tone: approval.risk === "dangerous" ? "danger" : "warning" },
+    icon: "approval",
+    chip: { label: labelWords[where ? labelOf(where) : approvalLabel(approval)].text, tone: labelWords[where ? labelOf(where) : approvalLabel(approval)].tone },
     command: open,
     verb: "Open",
     actions: approvalActions(approval, open),

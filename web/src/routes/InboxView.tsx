@@ -28,6 +28,7 @@ import { useAgentScreen, useApproval, useApprovals, useAttention, useAttentionAc
 import { outcome, requester, riskLabels, type Approval } from "../lib/approvals";
 import { ApprovalCard } from "../components/approvals/ApprovalCard";
 import { answerSummary, kindLabels, type Question } from "../lib/questions";
+import { agentLabel } from "../lib/jobs";
 import { HelpButton } from "../components/help/HelpButton";
 
 type InboxTab = "open" | "history";
@@ -348,7 +349,7 @@ function DialogDetail({ paneId }: { paneId: string }) {
     <div className="p-3 md:p-4">
       <DialogCard
         target={paneId}
-        agentName={agent.name || paneId}
+        agentName={agentLabel(agent.name)}
         screen={screen.data}
         onOpenTerminal={() => void navigate({ to: "/agents", search: { agent: paneId } })}
       />

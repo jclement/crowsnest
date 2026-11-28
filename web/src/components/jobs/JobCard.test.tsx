@@ -14,13 +14,15 @@ function renderCard(job = makeJob(), onSelect = vi.fn()) {
 }
 
 describe("JobCard", () => {
-  it("shows title, state, what it is doing, activity and the agent", async () => {
+  it("shows title, state, what it is doing, activity and one id, the job's", async () => {
     const onSelect = renderCard(makeJob({ last_activity_at: new Date(Date.now() - 2 * 60_000).toISOString() }));
     expect(screen.getByText("Add retry back-off to the webhook sender")).toBeInTheDocument();
     expect(screen.getByText("Running")).toBeInTheDocument();
     expect(screen.getByText("Writing table tests")).toBeInTheDocument();
     expect(screen.getByText("active 2 min ago")).toBeInTheDocument();
-    expect(screen.getByText("job-1")).toBeInTheDocument();
+    // One id per card: the job's, never its pane's name (R11 Opus F-new 2).
+    expect(screen.getByText("j_1")).toBeInTheDocument();
+    expect(screen.queryByText("job-1")).not.toBeInTheDocument();
     expect(screen.queryByText(/nudge/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button"));
     expect(onSelect).toHaveBeenCalledWith("j_1");
@@ -82,7 +84,8 @@ describe("JobCard: acceptance, budgets and waits (DESIGN.md 6.15 to 6.18)", () =
         },
       }),
     );
-    expect(screen.getByText(/Waits on job-1: rechecks at 14:10/)).toBeInTheDocument();
+    // Its own agent is "its agent", never "job-1" on job j_1 (R11 Opus F-new 2).
+    expect(screen.getByText(/Waits on its agent: rechecks at 14:10/)).toBeInTheDocument();
     expect(screen.getByRole("note", { name: "What the agent last said" })).toHaveTextContent("Staging returns 503");
     expect(screen.getByText("Budget 90%")).toBeInTheDocument();
   });

@@ -19,7 +19,7 @@ import { ChevronDown, ChevronRight, Cpu, LifeBuoy, Minimize2, OctagonX, Play, Ro
 import { useState, type ReactNode } from "react";
 import { ApiError, endpoints } from "../../lib/api";
 import { cn } from "../../lib/cn";
-import type { Job } from "../../lib/jobs";
+import { agentLabel, type Job } from "../../lib/jobs";
 
 /** What the panel needs of a job: a board card's job will do, not only the full detail. */
 type RescueJob = Pick<Job, "id" | "pane_id" | "agent_name" | "stuck"> & Partial<Pick<Job, "cause" | "accept_state" | "engine">>;
@@ -108,7 +108,7 @@ function RescueBody({ job, openTerminal }: { job: RescueJob; openTerminal: () =>
   const run = (name: string, work: () => Promise<unknown>, done: string) => {
     setBusy(name);
     work().then(
-      () => toast.show({ tone: "success", title: done, description: `${job.id} · ${job.agent_name}` }),
+      () => toast.show({ tone: "success", title: done, description: job.id }),
       (failure: unknown) =>
         toast.show({ tone: "danger", title: `${name}: not done`, description: failure instanceof ApiError || failure instanceof Error ? failure.message : String(failure) }),
     ).finally(() => setBusy(null));
@@ -125,7 +125,7 @@ function RescueBody({ job, openTerminal }: { job: RescueJob; openTerminal: () =>
   return (
     <div className="flex flex-col gap-3 border-t border-border p-3">
       {dialog?.present && screen.data && !approvalPending && (
-        <DialogCard target={job.pane_id} agentName={job.agent_name} screen={screen.data} onOpenTerminal={openTerminal} />
+        <DialogCard target={job.pane_id} agentName={agentLabel(job.agent_name, job.id)} screen={screen.data} onOpenTerminal={openTerminal} />
       )}
       {approvalPending && (
         <p className="text-xs text-body" data-testid="rescue-approval-note">
@@ -146,7 +146,7 @@ function RescueBody({ job, openTerminal }: { job: RescueJob; openTerminal: () =>
         )}
         {!canRestart ? null : confirmRestart ? (
           <li className="flex flex-col gap-1 rounded-md border border-warning/60 p-2 sm:col-span-2">
-            <span className="text-xs text-heading">Restart {job.agent_name}&apos;s {engineName} on the same conversation? A turn in progress is lost; the conversation is kept.</span>
+            <span className="text-xs text-heading">Restart {job.id}&apos;s {engineName} on the same conversation? A turn in progress is lost; the conversation is kept.</span>
             <span className="flex gap-1.5">
               <SmallButton onPress={() => { setConfirmRestart(false); run("Restart", () => restart.mutateAsync({ kind: "job", id: job.id }), "Restarting on the same conversation"); }}>Yes, restart</SmallButton>
               <SmallButton onPress={() => setConfirmRestart(false)}>Cancel</SmallButton>
@@ -200,7 +200,7 @@ function RescueBody({ job, openTerminal }: { job: RescueJob; openTerminal: () =>
         </details>
       )}
       <p className="text-2xs text-muted">
-        Agent: {job.agent_name || "none"} · {status ?? "state unknown"}. To send a sentence, use the message box below.
+        Its agent: {job.agent_name ? (status ?? "state unknown") : "none"}. To send a sentence, use the message box below.
       </p>
     </div>
   );

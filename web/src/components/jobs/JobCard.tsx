@@ -3,11 +3,11 @@
 // progress line, "active 2m ago", open questions, nudges when there were any, the estimated
 // spend, and the agent. A stuck job says why in words, and a job waiting on a retry counts down
 // to it. The job's detail keeps the full facts.
-import { Bot, FolderKanban, MessageCircleQuestion, RotateCcw, Zap } from "lucide-react";
+import { FolderKanban, MessageCircleQuestion, RotateCcw, Zap } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { relativeTime } from "../../lib/format";
 import { budgetChip } from "../../lib/accept";
-import { cardLine, nextOwnerText, nextStep, retryLabel, type Job } from "../../lib/jobs";
+import { cardLine, nextOwnerText, nextStep, retryLabel, waitOwnerText, type Job } from "../../lib/jobs";
 import { LastMessage } from "./AcceptPanels";
 import { SpendChip } from "../spend/SpendChip";
 import { EngineNote } from "./EngineNote";
@@ -51,7 +51,7 @@ export function JobCard({ job, selected, onSelect, projectName, progress }: JobC
         {line && <span className={cn("line-clamp-2 text-xs", (job.stuck && !limitHeld) || job.state === "needs_you" ? "text-warning" : "text-body")}>{line}</span>}
         {job.wake && job.state === "blocked" && (
           <span className="text-2xs text-muted">
-            Waits on {job.wait_owner}: {job.wake}
+            Waits on {waitOwnerText(job)}: {job.wake}
           </span>
         )}
         {!limitHeld && <LastMessage job={job} clamp />}
@@ -96,12 +96,7 @@ export function JobCard({ job, selected, onSelect, projectName, progress }: JobC
             </Chip>
           )}
           <SpendChip spend={job.spend} />
-          {job.agent_name && (
-            <Chip mono>
-              <Bot className="h-3 w-3" aria-hidden />
-              {job.agent_name}
-            </Chip>
-          )}
+          {/* One id per card: the job's. Its pane's name (job-14) is for Agents and the Terminal (R11 F-new 2). */}
           <Chip mono>{job.id}</Chip>
         </span>
       </button>

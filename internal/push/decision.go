@@ -138,14 +138,21 @@ func DecorateApproval(notice Notice, id, risk, agentName, summary string, trunca
 	case "dangerous":
 		what = "DANGEROUS approval"
 	case "elevated":
-		what = "approval (elevated)"
+		what = "blocking approval, elevated risk"
 	}
 	notice.Title = where.place() + ": " + what
-	who := agentName
-	if who == "" {
-		who = "an agent"
+	// The approval's one title, as every surface says it (R11 Opus F-new 1): "Allow Bash: …?". The
+	// job it belongs to leads; a pane's name (job-14) is never shown (F-new 2), only a standing
+	// agent's when there is no job.
+	ask := "Allow " + summary + "?"
+	switch {
+	case where.JobID != "":
+		notice.Body = where.jobLead() + ask
+	case agentName != "":
+		notice.Body = agentName + ": " + ask
+	default:
+		notice.Body = ask
 	}
-	notice.Body = where.jobLead() + who + " wants " + summary
 	item := "approval:" + id
 	notice.URL = DecideURL(item)
 	notice.ActionItem = item

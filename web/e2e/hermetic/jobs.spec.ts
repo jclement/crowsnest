@@ -66,14 +66,15 @@ test("giving a job with a directory starts an agent, and the card moves from que
   await expect(detail.getByText("Done when: the endpoint answers and the README says how")).toBeVisible();
   // The launcher opens a pane, sends the brief and the job is running, all on the timeline.
   const timeline = detail.getByRole("list", { name: "Timeline" });
-  await expect(timeline).toContainText("Brief sent to job-26", { timeout: 15_000 });
+  await expect(timeline).toContainText("Brief sent to its agent", { timeout: 15_000 });
   await expect(timeline).toContainText("queued → running");
   await expect(detail.getByText("Running", { exact: true }).first()).toBeVisible();
 
-  // On the board it sits in progress, with its agent.
+  // On the board it sits in progress, with one id, the job's: its pane's name is for Agents (R11 F-new 2).
   if (isPhone(testInfo)) await page.getByRole("button", { name: "Close" }).click();
   const card = page.getByRole("region", { name: "In progress" }).getByRole("button", { name: /Add a health check/ });
-  await expect(card).toContainText("job-26");
+  await expect(card).toContainText("j_26");
+  await expect(card).not.toContainText("job-26");
   // The form closed with the job given; opened again, it is empty for the next one.
   await expect(page.getByLabel("What needs doing?")).toHaveCount(0);
   await openForm(page);
@@ -164,7 +165,7 @@ test("a running job: message its agent and watch the timeline", async ({ page },
   // repository" on the project page), so its last two parts are .worktrees/job-1-….
   await expect(detail.getByText(/\.worktrees\/job-1-add-retry-back-off · job\/1-add-retry-back-off/)).toBeVisible();
   // A job names the agent its pane holds (R3, ExpectAgent): job-1, in the Crowsnest workspace.
-  const box = detail.getByRole("textbox", { name: "Message to job-1" });
+  const box = detail.getByRole("textbox", { name: "Message to j_1" });
   await box.fill("Use full jitter, not equal jitter");
   await detail.getByRole("button", { name: "Send" }).click();
   // job-1 is working, so Claude queues it.

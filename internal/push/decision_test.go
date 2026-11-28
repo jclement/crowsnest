@@ -112,7 +112,7 @@ func TestApprovalNoticeButtons(t *testing.T) {
 		case c.risk == risk.Low && !hasAllow && (len(got.Actions) != 1 || got.Actions[0].Action != ActionSnooze):
 			t.Errorf("%s: a cut summary offers Snooze alone: %+v", c.name, got.Actions)
 		}
-		if !strings.HasPrefix(got.Title, "Website: ") || got.URL != "/decide?item=approval%3Aap_2" || !strings.HasPrefix(got.Body, "j_15 Homepage hero: job-15 wants Bash:") {
+		if !strings.HasPrefix(got.Title, "Website: ") || got.URL != "/decide?item=approval%3Aap_2" || !strings.HasPrefix(got.Body, "j_15 Homepage hero: Allow Bash:") {
 			t.Errorf("%s: %+v", c.name, got)
 		}
 	}
