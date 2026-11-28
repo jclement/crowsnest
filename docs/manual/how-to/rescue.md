@@ -60,7 +60,7 @@ Chat with that agent instead.
 1. The card says **Stuck: Stopped without saying where it stands**. Open it.
 2. Read **What the agent last said**: "Profiling shows the cache rebuilds on every event. I'm not
    sure how to proceed without changing herdr's event shape."
-3. It is not broken, it needs a decision. In **Message to job-6** write: "Do not change herdr. Debounce
+3. It is not broken, it needs a decision. In the message box (**Message the agent…**) write: "Do not change herdr. Debounce
    the rebuild to 150 ms in internal/fleet and measure again." **Send**.
 4. The job goes back to **Running**. The nudge budget resets with the new progress.
 

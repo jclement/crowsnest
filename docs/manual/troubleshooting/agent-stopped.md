@@ -57,7 +57,7 @@ agent](../how-to/rescue.md).
 ## 3. "Blocked"
 
 The agent declared it is waiting on something that is not you, and when it will look again
-("Waits on job-7: rechecks at 07:12"). If you know the block has cleared, **Wake it**. After three
+("Waits on the staging deploy: rechecks at 07:12"; "its agent" when the job waits on its own agent). If you know the block has cleared, **Wake it**. After three
 rechecks of one block, you are told.
 
 ## 4. Queued, "Waiting to start"

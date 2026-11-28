@@ -5673,3 +5673,51 @@ From `reviews/R10-fable-ux.md` and `reviews/R10-opus-ux.md` (built on `wip/ux1a`
   "Job j_N given" has Open. Banners put their action under the text below `sm`.
 - **Transcription**: a response without its text is an `ApiError` (`BAD_RESPONSE`), so the recorder
   shows the failure instead of "Transcribing…" for good.
+
+### 23.7 R11 usability, lane A: one fact, said one way
+
+From `reviews/R11-opus-ux.md` and `reviews/R11-fable-ux.md` (built on `wip/ux2a`).
+
+- **One rule for live counts.** `jobs.CountOf(state, stuck)` (Go) and `lib/counts.ts` `countOf`
+  (web) say which count a job adds to: need you (needs_you, or stuck while live), running
+  (running, blocked, in review), queued (waiting to start). Project counts are counted by it (the
+  store returns counts by project, state and stuck), as are Now's rows, the machine summary and
+  the agents' project list; the web says them in one set of words (`countParts`, `countsText`:
+  "2 need you · 3 running · 1 queued"): the Jobs chips (in their accessible names, and in text from
+  `md`; a phone keeps the red need-you badge), the Projects rows and Unfiled line, a project's page,
+  the palette. The board's slot line counts agents holding a slot: "14 of 32 slots in use · 1
+  waiting for a slot", and the held reason says "N of M in use". `e2e/hermetic/counts.spec.ts`
+  checks every surface against the jobs list itself.
+- **A finished job's step is one function.** `attention.LandStepOf` mirrors the board's
+  `finishedStep`: a job whose fix job is making requested changes leaves the queue (nothing waits
+  on the human), "Fix failed" and "Review the changes" say so, and a ready job's detail is what will
+  land (the result's first sentence, without its VERDICT line), never the branch. The row's kind for
+  a finished job is its `nextStep` label. "Not checked" is the one word for no check command (the
+  chip and "Ready to land (not checked)"). A job stopped on questions says the live count.
+- **One approval.** Titled "Allow <summary>?" (`approvalAsk`) on the card, the decision screen and
+  the push; labelled with the queue's label (Dangerous, Blocking, Approval; `approvalLabel` when
+  there is no queue item) on every surface, the palette included, with the risk as a second chip
+  ("Elevated risk", "Low risk"; none for a dangerous call, whose label says it). The body (risk chip
+  and reasons, then the call) is `ApprovalBody`, shared by the card and the decision screen; the
+  card's note is folded behind "Add a note (sent with a deny)" as on the decision screen.
+- **One id.** A job's agent is its job's id outside Agents and the Terminal (`agentLabel`): the
+  board card, message box, rescue panel, dialogs and their toasts, question context chips, "Waits on
+  its agent", the timeline's "Brief sent to its agent", the push body. A dialog's decision screen is
+  headed by the queue's title (what the dialog asks).
+- **Paths.** `displayPath` (relative to the job's or project's root, `~` for home, cut in the
+  middle so the file name stays) and `PathText` (the whole one tap away) for an approval's diff
+  header and directory, a project's header and rows; `shortPathsIn` for a server sentence (a refused
+  Land).
+- **Protocol text.** Chat shows an answer typed into an agent as the human's answer ("your answer ·
+  Friday", to the question), parsed from `AnswerLine`'s shape (`answerMessage`); replies lose quoted
+  "[crowsnest …]" headers and the hand-over's "You hold job …" sentence (`withoutProtocol`); a
+  reviewer's "VERDICT:" line is taken out wherever its result is quoted (`jobs.WithoutVerdict`,
+  `withoutVerdict`). The demo orchestrator no longer quotes its prompt.
+- **The frame.** `.sr-only` spans are pinned to their containing block and `main` is positioned, so
+  no view's document can grow past the window (a swipe past the end scrolled the whole frame away);
+  `layout.spec.ts` swipes past the end of nine views at 375 px.
+- **Smaller.** A 401, 403 or 404 is final for every query (`retryable`). An item that has left the
+  queue names its job's project. A job ready to land opens on Review; Overview puts the Result
+  before crowsnest's check, whose caveats fold to one line; no "Run the check again" while a fix job
+  holds the branch. An unresponsive job has one count. The diff toolbar is one row at every width.
+  Since you left lists an answered question once. One merge toast.

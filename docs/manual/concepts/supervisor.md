@@ -74,7 +74,7 @@ guess is wrong), it forgets the limit and lets the held jobs go, one at a time.
 ## Waits always have an owner
 
 Every live job says who owns its wait and what ends it, on its card and job view ("Waits on
-job-7: rechecks at 07:12"):
+its agent: rechecks at 07:12"):
 
 - **its agent**: its next turn;
 - **crowsnest**: the launch, a free slot, the check, a retry at a time;

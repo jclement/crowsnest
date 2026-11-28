@@ -56,13 +56,16 @@ and then, only if it still was not seen, **Type it again**.
 
 When a Claude agent crowsnest started wants to run a tool that needs permission, a
 `PermissionRequest` hook turns the request into an **approval**: a Bash command with its
-directory, a file edit as a diff, a URL, an MCP call. The agent's terminal shows Claude's own
-dialog at the same time; whichever you answer first wins.
+directory, a file edit as a diff, a URL, an MCP call. It reads the same everywhere (Now, the tray,
+the Inbox, the decision screen, the palette, the lock screen): titled **Allow <the call>?**, with
+the queue's label (**Dangerous**, **Blocking** or **Approval**) and its risk level beside it as a
+second chip. The agent's terminal shows Claude's own dialog at the same time; whichever you
+answer first wins.
 
 - **Allow once** runs that one call. There is no "always allow" from the browser; standing
   permission is either Claude's own "always" in the terminal, or one of crowsnest's [approval
   rules](../how-to/projects.md#approval-rules), which you set on a project's page.
-- **Deny** refuses it; your note is passed to the agent, which carries on.
+- **Deny** refuses it; your note (**Add a note**) is passed to the agent, which carries on.
 - If anything goes wrong (crowsnest down, the approval expires after 12 hours, the agent moved
   on), the hook prints nothing and Claude's own dialog is still there. It fails to the dialog,
   never to an allow.
@@ -75,8 +78,10 @@ crowsnest rates every approval:
   `git add` and `commit`, `go test`, the project's test, lint and check scripts). A command is read
   the way a shell would: quotes, `sudo`/`env`/`nohup` wrappers, `sh -c` strings and git's global
   options are taken apart first, and every command in a `&&` or `|` chain must be on the list.
-- **Elevated**: anything else. Also an output redirect to a file, a line crowsnest cannot read
-  (an unterminated quote, a script from stdin), or a summary too long to show whole.
+- **Elevated risk**: anything else. Also an output redirect to a file, a line crowsnest cannot read
+  (an unterminated quote, a script from stdin), or a call too long to read at a glance (over 160
+  characters). In the queue an elevated approval is **Blocking**: no rule answers it unless you
+  said so.
 - **Dangerous**: a call that matched a dangerous rule: a force push, `rm -rf`, `git reset --hard`,
   `git clean -f`, `sudo`, dropping a database table, piping `curl` into a shell, or naming a
   protected (production) host anywhere. **Allow once** asks for a second confirmation, and the
