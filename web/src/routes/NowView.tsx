@@ -35,7 +35,7 @@ import { relativeTime } from "../lib/format";
 import { useOrchestrator } from "../lib/conversation-queries";
 import { lastProject } from "../lib/giveJob";
 import { leadRunning } from "../lib/projects";
-import { findProject, useAttention, useNow, useNowSince, useProjects } from "../lib/queries";
+import { findProject, useAttention, useMe, useNow, useNowSince, useProjects } from "../lib/queries";
 import type { RemoteControlFields } from "../lib/remote";
 import { formatUSD } from "../lib/spend";
 import { DESKTOP_QUERY, useMediaQuery } from "../lib/media";
@@ -45,11 +45,15 @@ import { HelpButton } from "../components/help/HelpButton";
 import { Hint } from "../components/help/Hint";
 
 export function NowView() {
+  const demo = useMe().data?.features.demo ?? false;
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-3 md:p-4">
       <NowHeader />
       <Hint id="now" topic="start-here">
         {/* Short, and true on a phone too, where the projects are below, not beside (R10 Opus polish). */}
+        {/* The header's "demo" chip is hidden on a phone: say it here, the first thing a new user
+            reads (R11 Fable Delight 1). */}
+        {demo && <strong className="font-semibold text-heading">This is a demo: made-up projects; nothing here touches your machine. </strong>}
         New here? Needs you is what waits on you; Projects is what each one is doing.
       </Hint>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
