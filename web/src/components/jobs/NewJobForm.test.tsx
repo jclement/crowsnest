@@ -94,8 +94,8 @@ describe("NewJobForm sending (R11)", () => {
     expect(screen.getByRole("button", { name: "Open j_9" })).toBeInTheDocument();
     const posts = calls.filter((call) => call.method === "POST");
     expect(posts).toHaveLength(2);
-    expect(posts[0].headers?.["Idempotency-Key"]).toBeTruthy();
-    expect(posts[1].headers?.["Idempotency-Key"]).toBe(posts[0].headers?.["Idempotency-Key"]);
+    expect(posts[0]?.headers?.["Idempotency-Key"]).toBeTruthy();
+    expect(posts[1]?.headers?.["Idempotency-Key"]).toBe(posts[0]?.headers?.["Idempotency-Key"]);
   });
 
   it("sends nothing offline and says so", async () => {

@@ -92,3 +92,41 @@ describe("the server's settings", () => {
     expect(calls).toContainEqual({ method: "PUT", path: "/settings/model", body: { value: "opus" } });
   });
 });
+
+describe("Limits after a save (R11 Fable B2, Opus F-new 12)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("refetches the live limit the card above states, and says what 0 comes to", async () => {
+    const { LimitsBody } = await import("../control/LimitsSheet");
+    let limit = 32;
+    let saved = "0";
+    const setting = { name: "max-running-jobs", label: "Running jobs at once", section: "Throttling and review", kind: "int", apply: "live", help: "0: a quarter of the cores", default: "0", where: "default" };
+    const view = () => ({ ...setting, value: saved, source: saved === "0" ? "default" : "database" });
+    stubApi((call) => {
+      if (call.path === "/throttle") {
+        return { body: { data: { settings: { max_running: limit, project_limits: null, load_per_core: 0 }, defaults: { max_running: 32, project_limits: null, load_per_core: 0 }, load: { per_core: 0.5, threshold: 0, holding: false, cores: 128 }, heavy: { slots: 2, running: [], waiting: [] } } } };
+      }
+      if (call.method === "PUT" && call.path === "/settings/max-running-jobs") {
+        saved = (call.body as { value: string }).value;
+        limit = Number(saved);
+        return { body: { data: view() } };
+      }
+      return undefined;
+    });
+    const page = { ...settingsPage(), settings: [view() as unknown as SettingsPage["settings"][number]] };
+    const user = userEvent.setup();
+    renderWithClient(
+      <>
+        <LimitsBody />
+        <ServerSettings page={page} sections={["Throttling and review"]} />
+      </>,
+    );
+    expect(await screen.findByText(/Limit 32 at once/)).toBeInTheDocument();
+    expect(await screen.findByText("= 32 now (automatic)")).toBeInTheDocument();
+    const input = screen.getByLabelText("Running jobs at once");
+    await user.clear(input);
+    await user.type(input, "5");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Limit 5 at once/)).toBeInTheDocument();
+  });
+});

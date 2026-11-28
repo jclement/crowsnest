@@ -41,8 +41,9 @@ export function stubApi(route: Route): Call[] {
         method: init?.method ?? "GET",
         path: url.replace(/^\/api\/v1/, ""),
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
-        headers: init?.headers as Record<string, string> | undefined,
       };
+      const extra = Object.entries((init?.headers ?? {}) as Record<string, string>).filter(([name]) => !["Accept", "X-Crowsnest", "Content-Type"].includes(name));
+      if (extra.length > 0) call.headers = Object.fromEntries(extra);
       calls.push(call);
       const answer = (await route(call)) ?? { status: 599, body: { error: { code: "UNROUTED", message: `${call.method} ${call.path}` } } };
       return new Response(JSON.stringify(answer.body), {
