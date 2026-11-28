@@ -100,7 +100,7 @@ export function AnswerBar({ itemId, target, onAnswered, armedAt = 0 }: AnswerBar
       aria-label="Answer"
       data-testid="answer-bar"
       data-armed={armed ? "true" : "false"}
-      className="sticky bottom-0 z-20 border-t border-border bg-surface-raised px-3 pb-2 pt-2"
+      className="answer-keys sticky bottom-0 z-20 border-t border-border bg-surface-raised px-3 pb-2 pt-2"
     >
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-1.5">
         <SendStatus sending={sending} notice={notice} />

@@ -343,3 +343,28 @@ body {
 .hljs-strong {
   font-weight: 600;
 }
+
+/* The decision bar's number keys, shown on their buttons with a mouse and keyboard (R11 Fable
+   Delight 4, F15: 1, 2, 3 answered and nothing said so). Counted in the order the keys press them;
+   never on a touch screen. */
+.answer-keys {
+  counter-reset: answer-key;
+}
+.answer-keys button[data-choice] {
+  counter-increment: answer-key;
+}
+@media (pointer: fine) {
+  .answer-keys button[data-choice]:not(:disabled)::after {
+    /* Empty alternative text: the key is not part of the button's name. */
+    content: counter(answer-key) / "";
+    margin-left: auto;
+    flex-shrink: 0;
+    border: 1px solid currentColor;
+    border-radius: 0.25rem;
+    padding: 0 0.3rem;
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    line-height: 1.1rem;
+    opacity: 0.6;
+  }
+}
