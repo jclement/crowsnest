@@ -95,6 +95,24 @@ func TestDetectDialog(t *testing.T) {
 	}
 }
 
+// TestDetectDialogMiseTrust: mise's trust prompt (captured from a pane where `claude` is a mise
+// shim) is a dialog nothing may be typed into, with no one-tap answer. Answered or quoted, it is
+// not one.
+func TestDetectDialogMiseTrust(t *testing.T) {
+	screen := fixture(t, "real_mise_2026.11_trust.txt")
+	dialog := DetectDialog(screen)
+	if !dialog.Present || !dialog.Form || dialog.Options == nil || len(dialog.Options) != 0 || dialog.Trust != nil {
+		t.Fatalf("mise's trust prompt = %+v, want a form with no options", dialog)
+	}
+	before, _, _ := strings.Cut(screen, "   Yes     No")
+	if answered := strings.TrimSpace(before) + " No\n"; DetectDialog(answered).Present {
+		t.Error("an answered prompt is still a dialog")
+	}
+	if DetectDialog(screen + "────────────────────\n❯ \n────────────────────\n").Present {
+		t.Error("a quoted prompt above a live input box is a dialog")
+	}
+}
+
 func TestDetectDialogNeedsFooterNearEnd(t *testing.T) {
 	screen := "Esc to cancel\n❯ 1. Yes\n  2. No\nsome\nmore\nlines\nafter\n"
 	if DetectDialog(screen).Present {

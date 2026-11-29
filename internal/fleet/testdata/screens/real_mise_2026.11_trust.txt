@@ -1,0 +1,7 @@
+mise WARN /private/tmp/clone/repo/mise.local.toml is not trusted, run `mise trust` to enable it
+mise WARN /private/tmp/clone/repo/mise.toml is not trusted, run `mise trust` to enable it
+cn-probe-kzxpe on  main
+❯ claude --session-id 993ab5c1-48ce-4c00-85f2-37bbbc6fba7e --permission-mode manual --model haiku
+mise config files in /private/tmp/clone/repo are not trusted. Trust them?
+   Yes     No     All
+←/→ toggle • y/n/a/enter submit

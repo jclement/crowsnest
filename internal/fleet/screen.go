@@ -80,6 +80,8 @@ var (
 	// dialogFooter: Claude's "Enter to confirm · Esc to cancel", and Codex's "enter continue ·
 	// esc back" (codex-cli 0.167, which drops the "to").
 	dialogFooter = regexp.MustCompile(`(?i)enter to (select|confirm|submit)|esc to cancel|^enter (continue|confirm|select|submit)\b`)
+	// keyPromptFooter: mise's yes/no prompt (2026.11), where single letters answer.
+	keyPromptFooter = regexp.MustCompile(`^←/→ toggle\b.*\by/n/.*\bsubmit$`)
 	// optionLine: an optional cursor marker, a number, "." or ")", then the label.
 	optionLine = regexp.MustCompile(`^(?:([❯›>])\s*)?(\d{1,2})[.)]\s+(\S.*?)\s*$`)
 	// formHints mark screens that one digit cannot answer.
@@ -104,9 +106,15 @@ var (
 // numbered option line exists. Both are required, so a numbered list in an agent's reply or a
 // stray hint in scrollback is not mistaken for a dialog. One more guard: Claude hides its input
 // box while a dialog is up, so options with a live input line below them are an agent's reply.
+//
+// The other kind is a prompt answered by a single letter (atKeyPrompt), which is a Form with no
+// options: the human answers it in the terminal.
 func DetectDialog(text string) Dialog {
 	none := Dialog{Options: []DialogOption{}, Warnings: []string{}}
 	lines := contentLines(text)
+	if atKeyPrompt(lines) {
+		return Dialog{Present: true, Form: true, Options: []DialogOption{}, Warnings: warningsIn(lines)}
+	}
 	if !footerNearEnd(lines) {
 		return none
 	}
@@ -118,6 +126,21 @@ func DetectDialog(text string) Dialog {
 		return none
 	}
 	return Dialog{Present: true, Options: options, Form: isForm(lines), Warnings: warningsIn(lines), Trust: detectTrust(lines, options)}
+}
+
+// atKeyPrompt reports whether the screen ends at mise's yes/no prompt. A `claude` that is a mise
+// shim asks "mise config files in … are not trusted. Trust them? Yes No All" before Claude
+// starts, while herdr already calls the agent ready. Anything typed there answers it: a brief
+// ("[crowsnest job …") reached its n, refused, lost its start and was never submitted, and a text
+// with a y or an a first would have trusted the folder's config. Only the last line counts: mise
+// removes the footer once answered, and a quoted one has the agent's input box below it.
+func atKeyPrompt(lines []string) bool {
+	for i := len(lines) - 1; i >= 0; i-- {
+		if lines[i] != "" {
+			return keyPromptFooter.MatchString(lines[i])
+		}
+	}
+	return false
 }
 
 // contentLines splits a screen into lines with box borders and surrounding space removed.

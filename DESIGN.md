@@ -2756,7 +2756,12 @@ so the front door's refuse and deny lists are not needed for delivery; they are 
 to the screen hash it was rendered from: if the screen changed, the press is rejected (`409
 CONFLICT`) and the card refreshes. Multi-question forms (a `☐ … ✔ Submit` tab strip) and
 multi-select lists (`[ ]` options, where a digit toggles) are flagged `form` and get "open
-terminal" only. One more guard, added in M2: options with a live input line (the `❯` prompt under
+terminal" only. So is a screen whose last line is the footer of mise's yes/no prompt (`←/→ toggle •
+y/n/a/enter submit`): when `claude` is a mise shim and the folder's mise config is not trusted,
+mise asks "Trust them?" before Claude starts, herdr already calls the agent ready, and any text
+typed there answers the question by its first y, n or a. Nothing is typed into it, and it has no
+one-tap answer: whether to trust a repository's config is decided in the terminal. One more guard,
+added in M2: options with a live input line (the `❯` prompt under
 a rule) below them are an agent's numbered reply, not a dialog, because Claude hides the input
 box while a dialog is up. The options are the last run numbered 1, 2, 3…; the screen hash is
 SHA-256 over the ANSI-stripped visible screen with trailing spaces and blank lines removed.
