@@ -217,7 +217,7 @@ export function ThemePreview({ theme, dark, className }: { theme: string; dark: 
           <svg width="28" height="10" viewBox="0 0 28 10" className="text-chrome-accent">
             <polyline points="0,8 5,7 9,8 13,3 17,6 21,4 28,5" fill="none" stroke="currentColor" strokeWidth="1.5" />
           </svg>
-          <span className="text-chrome-fg">23%</span>
+          <span className="hidden text-chrome-fg sm:inline">23%</span>
         </span>
       </span>
       <span className="block divide-y divide-border">
@@ -229,16 +229,19 @@ export function ThemePreview({ theme, dark, className }: { theme: string; dark: 
           </span>
         ))}
       </span>
-      <span className="flex items-center gap-1.5 border-t border-border bg-surface-raised px-2 py-1.5">
-        <span className="inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded bg-accent px-2 text-[10px] font-medium text-accent-fg">Give job</span>
-        {/* Two previews to a row on a phone: without this one, the rest fits whole (R12 Fable S3). */}
+      <span className="flex items-center gap-1 border-t border-border bg-surface-raised px-1 py-1.5 sm:gap-1.5 sm:px-2">
+        <span className="inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded bg-accent px-1.5 text-[10px] font-medium text-accent-fg sm:px-2">Give job</span>
+        {/* Two previews to a row on a phone: a button and a chip fit whole, four do not (R12 Fable S3). */}
         <span className="hidden h-5 items-center rounded border border-border-strong px-2 text-[10px] text-heading sm:inline-flex">Nudge</span>
         <Chip tone="danger" className="h-4 px-1 text-[10px]">
           Check failed
         </Chip>
-        <Chip tone="success" className="h-4 px-1 text-[10px]">
-          Accepted
-        </Chip>
+        {/* Hidden by a wrapper: the chip's own inline-flex would win over "hidden". */}
+        <span className="hidden sm:inline-flex">
+          <Chip tone="success" className="h-4 px-1 text-[10px]">
+            Accepted
+          </Chip>
+        </span>
       </span>
       <span className="block truncate border-t border-border bg-surface-sunken px-2 py-1 font-mono text-[10px]">
         <span className="hljs-keyword">const</span> <span className="hljs-title">ok</span> = <span className="hljs-number">42</span>;{" "}
