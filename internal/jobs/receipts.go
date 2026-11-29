@@ -1,6 +1,6 @@
 // Answer receipt (DESIGN.md 6.19): an answer typed into an agent is not the same as an answer
-// the agent took in. Claude Code writes what it is given into its transcript as a user message,
-// so crowsnest looks there for the answer line (`[crowsnest answer q_7] …`): found, the
+// the agent took in. Claude Code writes what it is given into its transcript (as a user message,
+// or as an attachment when it joins a turn under way: takenMidTurn), so crowsnest looks there for the answer line (`[crowsnest answer q_7] …`): found, the
 // question is received. This is also how an uncertain delivery is reconciled, without typing it
 // twice: if the line is in the transcript, it arrived.
 
@@ -9,6 +9,7 @@ package jobs
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -108,8 +109,43 @@ func answerLines(body []byte) []transcript.Message {
 				out = append(out, message)
 			}
 		}
+		if message, ok := takenMidTurn(line); ok {
+			out = append(out, message)
+		}
 	}
 	return out
+}
+
+// takenMidTurn reads an answer the agent took in during a turn. What is typed into a working agent
+// waits in Claude Code's queue and joins the turn under way: the transcript records it then as an
+// attachment of type queued_command, never as a user message (Claude Code 2.1.332), so its answer
+// stayed "delivered" for good. The queue-operation lines before it are not proof: they say it is
+// waiting, or was taken out again.
+func takenMidTurn(line []byte) (transcript.Message, bool) {
+	if !bytes.Contains(line, []byte(`"queued_command"`)) {
+		return transcript.Message{}, false
+	}
+	var entry struct {
+		Type       string    `json:"type"`
+		Timestamp  time.Time `json:"timestamp"`
+		Attachment struct {
+			Type      string          `json:"type"`
+			Prompt    json.RawMessage `json:"prompt"`
+			Timestamp time.Time       `json:"timestamp"`
+		} `json:"attachment"`
+	}
+	if json.Unmarshal(line, &entry) != nil || entry.Type != "attachment" || entry.Attachment.Type != "queued_command" {
+		return transcript.Message{}, false
+	}
+	var text string
+	if json.Unmarshal(entry.Attachment.Prompt, &text) != nil || !strings.HasPrefix(strings.TrimSpace(text), "[crowsnest answer ") {
+		return transcript.Message{}, false // not text (a pasted image), or not an answer
+	}
+	at := entry.Timestamp
+	if at.IsZero() {
+		at = entry.Attachment.Timestamp
+	}
+	return transcript.Message{Kind: transcript.KindUser, Tag: transcript.TagAnswer, Text: text, At: at}, true
 }
 
 // answerSeen reports whether one of answers is question id's own line, recorded after it settled

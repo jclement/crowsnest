@@ -1771,7 +1771,10 @@ answer line found in the asker's transcript as an incoming user message that sta
 text, a tool's output, or an earlier line naming the marker prove nothing; the tick looks every 15
 s for typed answers not yet received, in live jobs and, for an hour after the delivery, in jobs
 that already finished: an agent can take its answer and call done inside one interval), or the
-asker's own long-poll returning it. Nothing is
+asker's own long-poll returning it. An answer typed while the agent works joins its turn, and
+Claude Code records that as a `queued_command` attachment, not a user message: it counts the same
+way (`takenMidTurn`), while the `queue-operation` lines before it (waiting, or taken out) do not.
+Nothing is
 retyped by itself: the Inbox offers **Did it arrive?** (`POST /questions/{id}/reconcile`, a
 transcript look) and only then, for an uncertain or failed delivery not seen received, **Type it
 again** (`POST /questions/{id}/retype`, with `confirm`). The job view lists each answered
@@ -5797,6 +5800,10 @@ From `reviews/R12-fable-ux.md`, `reviews/R12-opus-ux.md` and `reviews/R12-codex.
   of "without saying where it stands"; the decision screen leads with the queue's label, then the
   kind; a landed card says "Merged into …" once; code is drawn without ligatures; theme previews
   fit a phone; the demo's slot reason and limit reset agree with its counts and the clock.
+- **New instructions outrank what the agent said before.** In one real-Claude run in four, a
+  resumed lead that had been given its new instructions still repeated its earlier answer. The
+  notice now says that earlier replies came from the old version and may be wrong, and its
+  delivery is logged (`internal/orch/freshness.go`).
 - **A refused signature is said in words.** When git cannot sign Land's merge commit, git leaves a
   merge in progress, which Land reported as "conflicts in unknown files". It is a conflict only
   when files conflict; otherwise the merge is aborted and the card says "git could not sign the

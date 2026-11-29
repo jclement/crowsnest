@@ -227,7 +227,10 @@ func (o *Orchestrator) InstructionsNotice(ctx context.Context) (text, version st
 	}
 	return "# Crowsnest: your instructions changed\n\n" +
 		"Crowsnest's instructions for you changed since this conversation began. The text below is the current version and replaces " +
-		"the crowsnest instructions in your system prompt: where the two differ, follow this one.\n\n" + string(body), pending
+		"the crowsnest instructions in your system prompt: where the two differ, follow this one. " +
+		// Said outright: given only the line above, haiku sometimes repeated its own earlier answer.
+		"That goes for this conversation too: what you said earlier in it came from the old version and may now be wrong, " +
+		"so answer from the text below and never repeat an earlier answer without checking it there.\n\n" + string(body), pending
 }
 
 // AckInstructionsNotice marks the notice of that version delivered: the hook printed it. An ack of
@@ -238,5 +241,8 @@ func (o *Orchestrator) AckInstructionsNotice(ctx context.Context, version string
 		return false
 	}
 	_ = o.opts.KV.DeleteKV(ctx, o.kvKey(kvInstructionsNotice))
+	// Without this line, an agent that keeps to its old instructions and one that was never given
+	// the new ones look the same.
+	o.opts.Logger.Info("the resumed conversation was given its new instructions", "agent", o.agentName())
 	return true
 }

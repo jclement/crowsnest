@@ -47,8 +47,42 @@ async function giveJob(page: Page, brief: string): Promise<string> {
   return ((await response.json()) as { data: { id: string } }).data.id;
 }
 
+/** Answers one request from its decision packet, as a person would. */
+async function answerInPacket(page: Page, approval: Approval, decision: "Allow once" | "Deny", note = "") {
+  await page.goto(`${instance.baseURL}/decide?item=${encodeURIComponent(`approval:${approval.id}`)}`);
+  const bar = page.getByTestId("answer-bar");
+  if (note) {
+    await bar.getByRole("button", { name: /Add a note/ }).click();
+    await bar.getByLabel(/Note/).fill(note);
+  }
+  await bar.getByRole("button", { name: decision, exact: true }).click();
+  await expect.poll(async () => (await apiGet<Approval>(page, instance, `/approvals/${approval.id}`)).status).not.toBe("pending");
+}
+
+/**
+ * The job's first request, after any to read its own brief, which haiku sometimes makes with a
+ * shell command first ("cat …/brief.md; echo "---"; git branch --show-current; pwd"): that, with
+ * nothing but these read-only commands after it, is allowed. Anything else it asks for is
+ * returned, so a request the journey did not expect fails it rather than being allowed.
+ */
+const READS_BRIEF = /^Bash: (cat|head|tail) [\w./-]+\/brief\.md( *(;|&&) *(echo "?[\w -]*"?|pwd|ls( -\w+)?|git (branch --show-current|status( --short)?)))*$/;
+
 async function firstApproval(page: Page, jobId: string): Promise<Approval> {
-  return until(page, instance, jobId, async () => (await pending(page, jobId))[0], 4 * 60_000, "the agent asks for permission");
+  const readsBrief = (approval: Approval) => READS_BRIEF.test(approval.summary);
+  return until(
+    page,
+    instance,
+    jobId,
+    async () => {
+      const first = (await pending(page, jobId))[0];
+      if (!first || !readsBrief(first)) return first;
+      test.info().annotations.push({ type: "allowed first: the agent reads its brief", description: first.summary });
+      await answerInPacket(page, first, "Allow once");
+      return undefined;
+    },
+    4 * 60_000,
+    "the agent asks for permission",
+  );
 }
 
 /** The desktop tray, every row shown. */
@@ -70,14 +104,7 @@ async function settle(page: Page, jobId: string, decision: "Allow once" | "Deny"
       if (["done", "failed", "cancelled"].includes(job.state)) return job.state;
       for (const approval of await pending(page, jobId)) {
         test.info().annotations.push({ type: `follow-up approval (${decision})`, description: approval.summary });
-        await page.goto(`${instance.baseURL}/decide?item=${encodeURIComponent(`approval:${approval.id}`)}`);
-        const bar = page.getByTestId("answer-bar");
-        if (note) {
-          await bar.getByRole("button", { name: /Add a note/ }).click();
-          await bar.getByLabel(/Note/).fill(note);
-        }
-        await bar.getByRole("button", { name: decision, exact: true }).click();
-        await expect.poll(async () => (await apiGet<Approval>(page, instance, `/approvals/${approval.id}`)).status).not.toBe("pending");
+        await answerInPacket(page, approval, decision, note);
       }
       return undefined;
     },

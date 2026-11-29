@@ -504,6 +504,56 @@ func TestReceiptFromTheTranscript(t *testing.T) {
 	}
 }
 
+// An answer typed into a working agent joins the turn under way: Claude Code records it as a
+// queued_command attachment, never as a user message (found by e2e:claude: the agent acted on its
+// answer and the Inbox said "delivered" for good). Lines as Claude Code 2.1.332 writes them.
+func TestReceiptOfAnAnswerTakenMidTurn(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	job := r.create(CreateInput{Brief: "Do it", Dir: t.TempDir()})
+	now := r.clock.Now()
+	id, err := r.db.InsertQuestion(ctx, store.QuestionRecord{Title: "Which colour?", Kind: "choice", Urgency: "normal", Options: []byte("[]"), Context: []byte("{}"),
+		Files: []byte("[]"), JobID: job.ID, SourcePane: job.PaneID, CreatedAt: now, ExpiresAt: now.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.db.SettleQuestion(ctx, id, "answered", []byte(`"red"`), "", "type", now); err != nil {
+		t.Fatal(err)
+	}
+	_ = r.db.FinishDelivery(ctx, id, now, "")
+	received := func(body string) bool {
+		t.Helper()
+		r.svc.markReceived(ctx, job.ID, []int64{id}, []byte(body+"\n"))
+		receipt, err := r.db.GetQuestionReceipt(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return !receipt.ReceivedAt.IsZero()
+	}
+	after := now.Add(5 * time.Second).UTC().Format(time.RFC3339Nano)
+	before := now.Add(-time.Minute).UTC().Format(time.RFC3339Nano)
+	answer := fmt.Sprintf("[crowsnest answer q_%d] Which colour? → red", id)
+	taken := func(at, prompt string) string {
+		return fmt.Sprintf(`{"type":"attachment","uuid":"x1","timestamp":%q,"attachment":{"type":"queued_command","prompt":%q,"commandMode":"prompt","origin":{"kind":"human"},"timestamp":%q}}`, at, prompt, at)
+	}
+	for name, line := range map[string]string{
+		"still waiting in the queue":   fmt.Sprintf(`{"type":"queue-operation","operation":"enqueue","timestamp":%q,"content":%q}`, after, answer),
+		"taken out of the queue":       fmt.Sprintf(`{"type":"queue-operation","operation":"remove","timestamp":%q,"content":%q}`, after, answer),
+		"from before the answer":       taken(before, answer),
+		"another question's answer":    taken(after, fmt.Sprintf("[crowsnest answer q_%d] Other → red", id+100)),
+		"a message that only names it": taken(after, "Did you get "+answer+"?"),
+		"a tool result quoting such a line": fmt.Sprintf(`{"type":"user","uuid":"u1","timestamp":%q,"message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":%q}]}}`,
+			after, taken(after, answer)),
+	} {
+		if received(line) {
+			t.Fatalf("%s was taken as the answer's receipt", name)
+		}
+	}
+	if !received(taken(after, answer)) {
+		t.Fatal("an answer the agent took in mid-turn is not received")
+	}
+}
+
 // An agent that takes its answer, does the work and calls done inside one receipt interval leaves
 // the live pass before its transcript is read (found by e2e:claude: haiku answered and done in
 // ten seconds, and the Inbox said "delivered" for good). The tick still looks in a finished job's
