@@ -87,7 +87,9 @@ run = "uv run --script web/scripts/terminal-fonts.py"
 [tasks.test]
 description = "Go tests with -race, then the web unit tests (Vitest, single run). Non-interactive"
 run = [
-  "CGO_ENABLED=1 go test -race -count=1 $GO_PACKAGES",
+  # -timeout: with -race on a CI runner the httpd and jobs packages each take about ten minutes,
+  # which is Go's default limit per package; they are slow, not hung (they run real git).
+  "CGO_ENABLED=1 go test -race -count=1 -timeout 25m $GO_PACKAGES",
   "npm --prefix web run test",
 ]
 
