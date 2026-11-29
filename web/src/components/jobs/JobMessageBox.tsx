@@ -3,7 +3,7 @@
 // with them) into the job's agent; the files card lists what went to the agent and what it
 // attached to its result.
 import { Check, Send } from "lucide-react";
-import { useCallback, useRef, useState, type FormEvent } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { ApiError } from "../../lib/api";
 import { useOwnerAttachments } from "../../lib/attachment-queries";
 import { shownFromAttachment, type Attachment } from "../../lib/attachments";
@@ -21,16 +21,30 @@ import { useToast } from "../ui/toast-context";
  * box moving (a stuck job's box sits under its banner, a running job's lower down: R11 Fable
  * polish, "after a reply to a stuck agent the banner vanishes and nothing says it was sent").
  */
-const lastSent = new Map<string, { text: string; queued: boolean }>();
+type SentLine = { text: string; queued: boolean };
+const lastSent = new Map<string, SentLine>();
+const sentListeners = new Set<() => void>();
+
+/** Records (or, with null, clears) a job's "Sent" line, and tells whichever box is on screen now:
+ * the box that sent it may be gone, its successor mounted before the reply came (R12 M2/M3). */
+function setLastSent(jobId: string, line: SentLine | null) {
+  if (line) lastSent.set(jobId, line);
+  else if (!lastSent.delete(jobId)) return;
+  for (const listener of sentListeners) listener();
+}
+
+function subscribeSent(listener: () => void) {
+  sentListeners.add(listener);
+  return () => void sentListeners.delete(listener);
+}
 
 export function JobMessageBox({ job }: { job: Detail }) {
   const [text, setTextValue] = useState("");
-  const [sent, setSent] = useState(() => lastSent.get(job.id) ?? null);
+  const sent = useSyncExternalStore(subscribeSent, () => lastSent.get(job.id) ?? null);
   const setText = useCallback(
     (value: string | ((current: string) => string)) => {
       setTextValue(value);
-      lastSent.delete(job.id);
-      setSent(null);
+      setLastSent(job.id, null);
     },
     [job.id],
   );
@@ -53,20 +67,17 @@ export function JobMessageBox({ job }: { job: Detail }) {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!hasContent || hold || send.isPending) return;
-    send.mutate(
-      { text, attachments: attachments.ids },
-      {
-        onSuccess: (result) => {
-          const line = { text: text.trim() || "the files", queued: !!result.queued };
-          setTextValue("");
-          attachments.clear();
-          lastSent.set(job.id, line);
-          setSent(line);
-        },
-        onError: (error) => {
-          const draft = error instanceof ApiError && error.code === "DRAFT";
-          toast.show({ tone: "danger", title: draft ? "Someone is typing in that terminal" : "Not sent", description: error.message });
-        },
+    // mutateAsync: a reply to a stuck agent clears its banner, and this box with it, before
+    // mutate's own callbacks would run.
+    void send.mutateAsync({ text, attachments: attachments.ids }).then(
+      (result) => {
+        setTextValue("");
+        attachments.clear();
+        setLastSent(job.id, { text: text.trim() || "the files", queued: !!result.queued });
+      },
+      (error: Error) => {
+        const draft = error instanceof ApiError && error.code === "DRAFT";
+        toast.show({ tone: "danger", title: draft ? "Someone is typing in that terminal" : "Not sent", description: error.message });
       },
     );
   };

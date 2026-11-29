@@ -134,15 +134,16 @@ function Receipt({ question, fallback }: { question: Question; fallback: string 
             compact
             disabled={run.isPending}
             onClick={() =>
-              run.mutate("reconcile", {
-                onSuccess: (next) =>
+              // mutateAsync: "received" removes these buttons with the doubt (R12 M2/M3).
+              void run.mutateAsync("reconcile").then(
+                (next) =>
                   toast.show(
                     next.receipt === "received"
                       ? { tone: "success", title: "It arrived", description: "The answer is in the agent's conversation." }
                       : { tone: "warning", title: "Not in its conversation yet", description: "Look at the agent's terminal before typing it again." },
                   ),
-                onError: (error) => toast.show({ tone: "danger", title: "Could not tell", description: error.message }),
-              })
+                (error: Error) => toast.show({ tone: "danger", title: "Could not tell", description: error.message }),
+              )
             }
           >
             Did it arrive?
@@ -153,10 +154,10 @@ function Receipt({ question, fallback }: { question: Question; fallback: string 
               variant="warning"
               disabled={run.isPending}
               onClick={() =>
-                run.mutate("retype", {
-                  onSuccess: () => toast.show({ tone: "info", title: "It will be typed again" }),
-                  onError: (error) => toast.show({ tone: "danger", title: "Not typed again", description: error.message }),
-                })
+                void run.mutateAsync("retype").then(
+                  () => toast.show({ tone: "info", title: "It will be typed again" }),
+                  (error: Error) => toast.show({ tone: "danger", title: "Not typed again", description: error.message }),
+                )
               }
             >
               Type it again

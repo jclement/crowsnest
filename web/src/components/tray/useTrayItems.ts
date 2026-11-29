@@ -19,13 +19,13 @@ export function useTrayItems(): TrayItem[] {
 export function useSnooze(): (id: string, title: string) => void {
   const action = useAttentionAction();
   const toast = useToast();
+  const undo = (id: string) =>
+    action.mutateAsync({ action: "unsnooze", id }).catch((error: Error) => toast.show({ tone: "danger", title: "Not brought back", description: error.message }));
+  // mutateAsync: the snooze removes the row that called this, and mutate's own callbacks are
+  // dropped once that row has unmounted (R12 M2/M3: the toast with Undo usually never showed).
   return (id: string, title: string) =>
-    action.mutate(
-      { action: "snooze", id },
-      {
-        onSuccess: () =>
-          toast.show({ tone: "success", title: `Snoozed for 10 min: ${title}`, action: { label: "Undo", onClick: () => action.mutate({ action: "unsnooze", id }) } }),
-        onError: (error) => toast.show({ tone: "danger", title: "Not snoozed", description: error.message }),
-      },
+    void action.mutateAsync({ action: "snooze", id }).then(
+      () => toast.show({ tone: "success", title: `Snoozed for 10 min: ${title}`, action: { label: "Undo", onClick: () => void undo(id) } }),
+      (error: Error) => toast.show({ tone: "danger", title: "Not snoozed", description: error.message }),
     );
 }

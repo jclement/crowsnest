@@ -20,10 +20,11 @@ function useGuard(id: string) {
   const run = useJobGuard(id);
   const toast = useToast();
   const press = (action: GuardAction, done: string) =>
-    run.mutate(action, {
-      onSuccess: () => toast.show({ tone: "success", title: done }),
-      onError: (error) => toast.show({ tone: "danger", title: "Not done", description: error.message }),
-    });
+    // mutateAsync: the action can remove the card it was pressed on (R12 M2/M3).
+    void run.mutateAsync(action).then(
+      () => toast.show({ tone: "success", title: done }),
+      (error: Error) => toast.show({ tone: "danger", title: "Not done", description: error.message }),
+    );
   return { press, pending: run.isPending };
 }
 
@@ -200,13 +201,13 @@ export function BudgetCard({ job }: { job: Detail }) {
     const body: { usd?: number; minutes?: number } = {};
     if (usd.trim()) body.usd = Number(usd);
     if (minutes.trim()) body.minutes = Number(minutes);
-    set.mutate(body, {
-      onSuccess: () => {
+    void set.mutateAsync(body).then(
+      () => {
         setRaising(false);
         toast.show({ tone: "success", title: "Budget changed" });
       },
-      onError: (error) => toast.show({ tone: "danger", title: "Not changed", description: error.message }),
-    });
+      (error: Error) => toast.show({ tone: "danger", title: "Not changed", description: error.message }),
+    );
   };
   return (
     <Card

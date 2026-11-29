@@ -42,9 +42,9 @@ type DetailTab = "overview" | "review" | "changes" | "conversation" | "terminal"
 
 export function JobDetail({ id }: { id: string }) {
   const query = useJob(id);
-  // Null until the person picks a tab: a job waiting to be landed opens on Review, where its diff and
-  // Land are (R11 Fable F2: a "Ready to land" row opened on Overview, under two paragraphs of caveats).
-  const [picked, setTab] = useState<DetailTab | null>(null);
+  // Decided once per job, when it first loads, and then only by the person: recomputing it moved
+  // you off Review as Land (or a send-back) ended "ready", hiding the Landed card (R12 M1).
+  const [shown, setShown] = useState<{ id: string; tab: DetailTab } | null>(null);
   if (query.isPending) return <SkeletonRows rows={8} label="Loading the job" />;
   if (query.isError) {
     // No such job: Retry cannot help, the board can (R10, Fable polish).
@@ -65,8 +65,16 @@ export function JobDetail({ id }: { id: string }) {
     );
   }
   const job = query.data;
-  const tab = picked ?? (readyToLand(job) || job.changes_state === "made" ? "review" : "overview");
-  return <JobView job={job} tab={tab} setTab={setTab} />;
+  const current = shown?.id === id ? shown : { id, tab: openingTab(job) };
+  if (current !== shown) setShown(current);
+  return <JobView job={job} tab={current.tab} setTab={(tab) => setShown({ id, tab })} />;
+}
+
+/** Where a job opens: on Review when its diff waits for a person (R11 Fable F2) or it has landed
+ * (the Landed card is there), else on Overview. */
+function openingTab(job: Detail): DetailTab {
+  const review = readyToLand(job) || job.changes_state === "made" || (hasReview(job) && !!job.land_state);
+  return review ? "review" : "overview";
 }
 
 /** The job's header and tabs; the Review (or Land) tab counts the diff comments waiting to be sent. */
@@ -317,15 +325,15 @@ function StuckBanner({ job, openTerminal, openReview }: { job: Detail; openTermi
     if (action === "review") return openReview();
     if (action === "budget") return document.querySelector('[aria-label="Budget"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
     if (action === "recheck")
-      return guard.mutate("recheck", {
-        onSuccess: () => toast.show({ tone: "success", title: "Running the check again" }),
-        onError: (error) => toast.show({ tone: "danger", title: "Not started", description: error.message }),
-      });
+      return void guard.mutateAsync("recheck").then(
+        () => toast.show({ tone: "success", title: "Running the check again" }),
+        (error: Error) => toast.show({ tone: "danger", title: "Not started", description: error.message }),
+      );
     if (action === "start")
-      return startAnyway.mutate(job.id, {
-        onSuccess: () => toast.show({ tone: "success", title: "Starting it now, past the limits" }),
-        onError: (error) => toast.show({ tone: "danger", title: "Not started", description: error.message }),
-      });
+      return void startAnyway.mutateAsync(job.id).then(
+        () => toast.show({ tone: "success", title: "Starting it now, past the limits" }),
+        (error: Error) => toast.show({ tone: "danger", title: "Not started", description: error.message }),
+      );
     if (action === "inbox") return void navigate({ to: "/inbox", search: { q: job.questions.find((question) => question.status === "open")?.id } });
     // mutateAsync: a nudge that works clears the stuck flag, and the refetch removes this banner
     // before mutate's own callbacks would run (see DialogCard).
@@ -515,9 +523,9 @@ function FailedBanner({ job }: { job: Detail }) {
                 variant="ghost"
                 disabled={dismiss.isPending}
                 onClick={() =>
-                  dismiss.mutate(
-                    { action: "dismiss", id: `job:${job.id}` },
-                    { onSuccess: () => toast.show({ tone: "success", title: `Dismissed: ${job.id} is out of Needs you` }) },
+                  void dismiss.mutateAsync({ action: "dismiss", id: `job:${job.id}` }).then(
+                    () => toast.show({ tone: "success", title: `Dismissed: ${job.id} is out of Needs you` }),
+                    (error: Error) => toast.show({ tone: "danger", title: "Not dismissed", description: error.message }),
                   )
                 }
               >

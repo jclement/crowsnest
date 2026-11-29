@@ -207,11 +207,11 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
               compact
               disabled={teardown.isPending}
               onClick={() =>
-                teardown.mutate(job.id, {
-                  onSuccess: (result) =>
+                void teardown.mutateAsync(job.id).then(
+                  (result) =>
                     toast.show(result.torn_down ? { tone: "success", title: "Torn down" } : { tone: "warning", title: "Not torn down", description: result.teardown_error }),
-                  onError: (error) => toast.show({ tone: "danger", title: "Teardown failed", description: error.message }),
-                })
+                  (error: Error) => toast.show({ tone: "danger", title: "Teardown failed", description: error.message }),
+                )
               }
             >
               Tear down again
@@ -239,18 +239,19 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
   const land = confirming && blocked(confirming) ? overrideLand : plainLand;
   const run = (action: LandAction) => {
     setRefusal(null);
-    land.mutate(action, {
-      onSuccess: (result) => {
+    // mutateAsync: leaving the tab while it lands must not lose the half-done teardown's news.
+    void land.mutateAsync(action).then(
+      (result) => {
         setConfirming(null);
         if (committed.data) landedChanges.set(job.id, { files: committed.data.total, added: committed.data.added, deleted: committed.data.deleted });
         // Success is the Landed card's line, which stays; only a half-done teardown is news.
         if (result.teardown_error) toast.show({ tone: "warning", title: `${landLabels[action]}: done, teardown incomplete`, description: result.teardown_error });
       },
-      onError: (error) => {
+      (error: Error) => {
         setConfirming(null);
         setRefusal({ action, message: error.message });
       },
-    });
+    );
   };
   const open = (action: LandAction) => {
     setOverride(false);

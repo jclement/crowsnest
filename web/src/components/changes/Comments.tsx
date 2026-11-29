@@ -230,19 +230,18 @@ export function SendForm({ who, list, compact }: { who: DiffWho; list: CommentLi
     }
   };
   const send = (force = false) =>
-    actions.send.mutate(
-      { overall, force },
-      {
-        onSuccess: (result) => {
-          setOverall("");
-          setPreview(null);
-          setDraftInBox(false);
-          toast.show({ tone: result.how === "waiting" ? "warning" : "success", title: "Comments sent", description: sentText(result) });
-        },
-        onError: (error) => {
-          if (error instanceof ApiError && error.code === "DRAFT") setDraftInBox(true);
-          toast.show({ tone: "danger", title: "Not sent", description: error.message });
-        },
+    // mutateAsync: once sent there are no drafts left, so this bar can go before mutate's own
+    // callbacks would run (R12 M2/M3).
+    void actions.send.mutateAsync({ overall, force }).then(
+      (result) => {
+        setOverall("");
+        setPreview(null);
+        setDraftInBox(false);
+        toast.show({ tone: result.how === "waiting" ? "warning" : "success", title: "Comments sent", description: sentText(result) });
+      },
+      (error: Error) => {
+        if (error instanceof ApiError && error.code === "DRAFT") setDraftInBox(true);
+        toast.show({ tone: "danger", title: "Not sent", description: error.message });
       },
     );
   const hidden = preview ? findHidden(preview.message) : null;
