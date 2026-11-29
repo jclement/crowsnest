@@ -1,0 +1,95 @@
+# Changelog
+
+## v0.2.0
+
+**Run several projects from your phone, and land the work.** v0.1 gave you jobs, a chat with the
+orchestrator and a terminal. v0.2 is built around one question: what needs me?
+
+### New
+
+- **Now**, the new home: what waits on you, one row per project, what happened since you left, and
+  a box to give a job.
+- **One queue** for questions, approvals, terminal dialogs, stuck or failed jobs, and work ready to
+  land, with the same labels everywhere. Snooze an item for ten minutes on every device, with Undo.
+- **Decisions on one screen**: the question, what the agent wrote, what each choice does, and the
+  buttons in thumb reach. It moves on by itself, and a stray second tap cannot answer the next one.
+- **Approvals you can read**: the command, or the edit as a diff, with a risk level and why.
+  Dangerous calls ask twice. Rules can allow routine ones for a project.
+- **Projects and leads**: add a repository with a folder picker. Its standing lead plans, gives
+  work to agents, and brings you what it could not settle.
+- **Review and land**: a diff viewer made for a phone, line comments sent back as one message, then
+  merge, open a pull request or discard. crowsnest runs the project's check itself; "Accepted"
+  means it passed on that commit. A merge lands only the commit you confirmed.
+- **Rescue without a terminal**: a stuck agent's last words and a reply box come first. A failed
+  job can be given again.
+- **Give a job from anywhere**: "+" on a phone, `@project …` in the command palette, or hold to
+  talk (needs an ElevenLabs key). What you are writing is kept until you give it or close the tab.
+- **Limits**: spend per job and per day, budgets and ceilings, how many agents run at once, a pause
+  switch and do not disturb.
+- **In the app**: Settings, first-run setup, the manual, and five themes, each light and dark.
+- **Also**: attachments, scheduled jobs, layered instructions, optional Tailscale sign-in and
+  publishing, `crowsnest backup`, `restore` and `doctor`, and `crowsnest --demo --no-auth`.
+
+### Upgrading from v0.1.0
+
+- **The database moves forward** (schema 9 to 23) at the first start. crowsnest copies it first
+  (`pre-migration-….db`, the newest three are kept, without sessions or tokens). v0.1.0 cannot use
+  the upgraded database: to go back, use a copy, never the live file.
+- **Docker Compose:** the new `deploy/compose.yaml` has the password file commented out. If
+  `crowsnest.env` sets `CROWSNEST_USERNAME`, keep your `CROWSNEST_PASSWORD_FILE` and `secrets`
+  entries, the top-level one too, or crowsnest will not start.
+- **No flag was removed or renamed.** Settings saved in the app override the config file;
+  environment variables and flags override both. With no login set, crowsnest now starts locked
+  and prints a one-time setup link instead of refusing to start.
+- **Jobs finished in v0.1.0** have no recorded base branch, so Land will not merge them.
+- **Restoring a backup** signs everyone out: tokens, push subscriptions and machine connections
+  must be set up again.
+
+These are **on by default** now. Each can be changed in Settings or with the flag:
+
+| What | Default | Flag |
+|---|---|---|
+| An agent reviews each isolated builder job (adds cost) | on | `--review=off` |
+| Check rounds that go back to the agent; check timeout | 3; 30 minutes | `--check-rounds`, `--check-timeout` |
+| Jobs running at once | a quarter of the cores, at least 2 | `--max-running-jobs` |
+| New starts wait while the machine is busy; heavy commands at once | load 2 per core; 2 | `--load-hold`, `--heavy-slots` |
+| Settled jobs archived, then **deleted** | after 14 days, 180 days | `--archive-after-days=0`, `--delete-after-days=0` |
+| Standing agents restart when their instructions change | on | `--no-instruction-restart` |
+| Codex is used when Claude is not signed in | `auto` | `--engine` |
+| Your Tailscale name is accepted as a host | on | `--no-tailscale-detect` |
+| A browser opens at start, from a desktop terminal only | `auto` | `--open=never` |
+
+Automatic backups are **off** (`--backup-every`). So are budgets, spending ceilings, the daily
+digest, and viewing every file before landing. A terminal reaches saved SSH machines only with
+`--terminal-machines`.
+
+Scripts: running counts no longer include queued jobs, approval summaries are text for people
+rather than identifiers, and job creation accepts an `Idempotency-Key`.
+
+### Not verified
+
+- A real phone: everything phone-sized was tested in desktop WebKit and Chromium.
+- A real `tailscale serve`: only a faked one.
+- Linux beyond CI.
+
+### Known limits
+
+- **Codex jobs** have no answer receipts, no usage-limit or spinning detection, no cost estimate
+  (tokens only), and no compact or model switch. A changed instruction cannot restart one from
+  crowsnest. File edits are held while the worktree is checked but not otherwise inspected. Heavy
+  commands in the sandbox do not wait for a slot. The sandbox's network is off: anything that needs
+  it asks you first.
+- **Retries:** giving the same job twice makes one job only while crowsnest keeps running and
+  remembers the request. After a restart, a retry can make a second job.
+- **Chat and job messages** show no offline notice, and may send by themselves once you are back
+  online. So can a change to a setting.
+- **Hidden text:** crowsnest hides its own bracketed messages and reviewers' verdict lines in what
+  agents write, and can hide ordinary text that looks like them. The terminal shows all of it.
+- **After you allow a call**, its dialog can appear as "Blocking" for under a second.
+- **If git cannot sign** a merge commit, Land says so and changes nothing. crowsnest never turns
+  signing off in your repositories.
+
+## v0.1.0
+
+The first release: jobs that cannot stop silently, the orchestrator and Chat, questions, live
+terminals, push notifications and talk mode.

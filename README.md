@@ -5,11 +5,11 @@ it, and serves a mobile-friendly web app for running that session from a browser
 job and watch it, chat with the orchestrator, answer questions from agents, drive a terminal, and
 see every agent in the fleet.
 
-> **Status: M11 (talk mode), M7 (jobs), M6 (questions and the agent API), M5 (terminals) and M4 (orchestrator and
-> Chat).** Jobs are the default view: one text box gives a job to a new agent (in a git worktree
-> for a builder) or to the orchestrator; every job has a declared state, a heartbeat and a
-> progress line, and Claude Code hooks refuse a turn that ends with nothing declared (DESIGN.md
-> section 6).
+> **Status: v0.2.0.** What is new, what changes when you upgrade from v0.1.0, and the known limits
+> are in [CHANGELOG.md](CHANGELOG.md). Now is the home view: what needs you, your projects, and one
+> text box that gives a job to a project's lead, a new agent (in a git worktree for a builder) or
+> the orchestrator. Every job has a declared state, a heartbeat and a progress line, and Claude
+> Code hooks refuse a turn that ends with nothing declared (DESIGN.md section 6).
 > crowsnest serves the login, the API, the event stream and the web app; it connects to (or
 > starts) its herdr session and serves the fleet, agent screens, dialog key presses, and live
 > terminals. It keeps the session's orchestrator running and serves the Chat view and every Claude
