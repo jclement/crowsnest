@@ -67,7 +67,10 @@ type Agent struct {
 	// AuthMethod is how it is signed in ("claude.ai", "api key", "ChatGPT"); never an account
 	// name or email.
 	AuthMethod string `json:"auth_method,omitempty"`
-	Usable     bool   `json:"usable"` // installed and not known to be signed out
+	// Problem is why the sign-in state could not be told ("exit status 1: mise ERROR …"); empty
+	// when it could. Never any of the status output's own fields.
+	Problem string `json:"problem,omitempty"`
+	Usable  bool   `json:"usable"` // installed and not known to be signed out
 }
 
 // Selection is what crowsnest would run, given the agents and --engine.

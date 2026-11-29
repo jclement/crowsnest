@@ -271,6 +271,77 @@ func TestClaudeNotSignedIn(t *testing.T) {
 	}
 }
 
+// TestClaudeSignInUnknownSaysWhy: a CLI that cannot answer is "could not tell" with the reason,
+// never "signed out", and the reason never quotes a status object (it holds the account's email).
+func TestClaudeSignInUnknownSaysWhy(t *testing.T) {
+	const statusCommand = "/bin/claude auth status --json"
+	for _, tc := range []struct {
+		name, output string
+		failing      bool
+		want         string
+	}{
+		{"a shim that refuses", "mise ERROR error parsing config file: ~/x/mise.local.toml\nmise ERROR Config files are not trusted.\n", true, "exit status 1: mise ERROR error parsing config file: ~/x/mise.local.toml mise ERROR Config files are not trusted."},
+		{"nothing printed", "", false, "it printed nothing"},
+		{"JSON that is not a status", `{"error": "someone@example.com"}`, false, "not a status crowsnest can read"},
+		{"a status cut short", `{"email": "someone@example.com", "loggedIn": tr`, true, "not a status crowsnest can read"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			machine := healthyMachine()
+			machine.outputs[statusCommand] = tc.output
+			machine.failing[statusCommand] = tc.failing
+			check := requireCheck(t, run(t, machine), "agent.claude", StatusWarn)
+			if !strings.Contains(check.Detail, "could not tell") || !strings.Contains(check.Detail, tc.want) {
+				t.Errorf("detail %q, want it to say %q", check.Detail, tc.want)
+			}
+			if strings.Contains(check.Detail, "example.com") {
+				t.Errorf("detail leaks the account: %q", check.Detail)
+			}
+		})
+	}
+}
+
+// TestParseClaudeAuth: stdout and stderr arrive together, so text may surround the status.
+func TestParseClaudeAuth(t *testing.T) {
+	const signedIn = `{"loggedIn": true, "authMethod": "claude.ai"}`
+	for _, tc := range []struct {
+		name, output string
+		ok           bool
+	}{
+		{"alone", signedIn, true},
+		{"a warning before", "Warning: sign-in expires soon\n" + signedIn, true},
+		{"a warning after", signedIn + "\nWarning: sign-in expires soon", true},
+		{"braces in the warning before", "warn {config} {\"level\": 1}\n" + signedIn, true},
+		{"no loggedIn", `{"authMethod": "claude.ai"}`, false},
+		{"no JSON", "mise ERROR", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			status, ok := parseClaudeAuth(tc.output)
+			if ok != tc.ok || (ok && (!*status.LoggedIn || status.AuthMethod != "claude.ai")) {
+				t.Errorf("parseClaudeAuth = %+v, %v", status, ok)
+			}
+		})
+	}
+}
+
+// TestRunCommandProbes is Env.Run on the real machine: it runs in the home directory (a version
+// manager's shim reads the current directory's config), without a Claude session's markers, and a
+// hung command is a named timeout.
+func TestRunCommandProbes(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CODE_MESSAGING_TOKEN", "not-for-children")
+	output, err := runCommand(t.Context(), 5*time.Second, "/bin/sh", "-c", `pwd -P; echo "token=[$CLAUDE_CODE_MESSAGING_TOKEN]"`)
+	if err != nil || output != home+"\ntoken=[]\n" {
+		t.Errorf("probe ran with %q, %v", output, err)
+	}
+	if _, err := runCommand(t.Context(), 50*time.Millisecond, "/bin/sleep", "5"); err == nil || !strings.Contains(err.Error(), "did not answer within 50ms") {
+		t.Errorf("a hung probe: %v", err)
+	}
+}
+
 func TestCodexOnly(t *testing.T) {
 	report := run(t, healthyMachine().without("claude").withCodex())
 	if report.Selection.Orchestrator != "codex" || report.Selection.Jobs != "codex" {

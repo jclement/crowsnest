@@ -38,7 +38,7 @@ func detectClaude(ctx context.Context, env Env) Agent {
 	if output, err := env.Run(ctx, commandTimeout, path, "--version"); err == nil {
 		agent.Version = versionPattern.FindString(output)
 	}
-	agent.SignedIn, agent.AuthMethod = claudeAuth(ctx, env, path)
+	agent.SignedIn, agent.AuthMethod, agent.Problem = claudeAuth(ctx, env, path)
 	agent.Usable = agent.SignedIn == nil || *agent.SignedIn
 	return agent
 }
@@ -46,25 +46,71 @@ func detectClaude(ctx context.Context, env Env) Agent {
 // claudeAuthStatus is the part of `claude auth status --json` crowsnest reads. The output also
 // carries the account's email and organisation; those are never kept or shown.
 type claudeAuthStatus struct {
-	LoggedIn   bool   `json:"loggedIn"`
+	// LoggedIn is nil when the object has no such field: some other JSON (an error, a log line),
+	// which must not read as "signed out".
+	LoggedIn   *bool  `json:"loggedIn"`
 	AuthMethod string `json:"authMethod"`
 }
 
 // claudeAuth asks `claude auth status --json` (Claude Code 2.1.x): local, free, no model call.
 // When that is unavailable, an ANTHROPIC_API_KEY in the environment counts as signed in; else
-// the state is unknown.
-func claudeAuth(ctx context.Context, env Env, path string) (*bool, string) {
-	output, _ := env.Run(ctx, commandTimeout, path, "auth", "status", "--json")
-	start := strings.Index(output, "{")
-	var status claudeAuthStatus
-	if start >= 0 && json.Unmarshal([]byte(output[start:]), &status) == nil {
-		return &status.LoggedIn, status.AuthMethod
+// the state is unknown (nil) and problem says why. The exit status is not consulted when there is
+// a status to read: a signed-out Claude prints one and exits 1.
+func claudeAuth(ctx context.Context, env Env, path string) (signedIn *bool, method, problem string) {
+	output, err := env.Run(ctx, commandTimeout, path, "auth", "status", "--json")
+	if status, ok := parseClaudeAuth(output); ok {
+		return status.LoggedIn, status.AuthMethod, ""
 	}
 	if value, ok := env.Getenv("ANTHROPIC_API_KEY"); ok && value != "" {
-		signedIn := true
-		return &signedIn, "api key"
+		yes := true
+		return &yes, "api key", ""
 	}
-	return nil, ""
+	return nil, "", probeProblem(output, err)
+}
+
+// parseClaudeAuth finds the status object in the output, which holds stdout and stderr together:
+// a warning (with or without braces of its own) may come before or after it.
+func parseClaudeAuth(output string) (claudeAuthStatus, bool) {
+	for rest := output; ; {
+		start := strings.Index(rest, "{")
+		if start < 0 {
+			return claudeAuthStatus{}, false
+		}
+		rest = rest[start:]
+		var status claudeAuthStatus
+		// A Decoder reads one value and ignores what follows it.
+		if json.NewDecoder(strings.NewReader(rest)).Decode(&status) == nil && status.LoggedIn != nil {
+			return status, true
+		}
+		rest = rest[1:]
+	}
+}
+
+// maxProblemLength keeps a probe's error to a line or two on the checklist, in bytes.
+const maxProblemLength = 240
+
+// probeProblem says why a probe gave no answer: the error (a timeout names itself), then what the
+// command printed. Output with a brace or an @ is left out: it may be a status object crowsnest
+// could not read, which carries the account's email.
+func probeProblem(output string, err error) string {
+	var parts []string
+	if err != nil {
+		parts = append(parts, err.Error())
+	}
+	text := strings.Join(strings.Fields(output), " ")
+	switch {
+	case strings.ContainsAny(text, "{}@"):
+		parts = append(parts, "its output was not a status crowsnest can read")
+	case text != "":
+		parts = append(parts, text)
+	case err == nil:
+		parts = append(parts, "it printed nothing")
+	}
+	problem := strings.Join(parts, ": ")
+	if len(problem) > maxProblemLength {
+		problem = strings.ToValidUTF8(problem[:maxProblemLength], "") + "…"
+	}
+	return problem
 }
 
 func detectCodex(ctx context.Context, env Env) Agent {
@@ -176,7 +222,11 @@ func (r *runner) claudeAgentCheck(claude Agent, selection Selection) {
 		}
 		check.Fix, check.Command = "Sign in once in a terminal: run `claude` and follow the login (the app's Terminal can do it)", "claude"
 	case claude.SignedIn == nil:
-		check.Status, check.Detail = StatusWarn, fmt.Sprintf("%s at %s; could not tell whether it is signed in", claude.Version, claude.Path)
+		check.Status = StatusWarn
+		check.Detail = strings.TrimSpace(fmt.Sprintf("%s at %s; could not tell whether it is signed in", claude.Version, claude.Path))
+		if claude.Problem != "" {
+			check.Detail += " (" + claude.Problem + ")"
+		}
 		check.Fix, check.Command = "Run `claude` once in a terminal to check it is signed in", "claude"
 	default:
 		check.Status, check.Detail = StatusOK, fmt.Sprintf("%s at %s, signed in (%s)", claude.Version, claude.Path, orDash(claude.AuthMethod))

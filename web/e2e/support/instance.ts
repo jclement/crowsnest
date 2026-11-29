@@ -23,6 +23,7 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 /** The binary under test: built by `mise run build` before the suite runs. */
@@ -101,6 +102,17 @@ export function scrubbedEnv(extra: Record<string, string> = {}): NodeJS.ProcessE
   return { ...env, ...extra };
 }
 
+/**
+ * Where the caller's mise keeps its state, which includes the config files the user has trusted.
+ * A real-HOME instance moves XDG_STATE_HOME to its scratch directory; without this, mise would
+ * look there too, find nothing trusted, and its `claude` shim would exit 1 in any directory under
+ * a config that needs trust (a checkout with a mise.local.toml). It only keeps the trust the user
+ * already gave: nothing is trusted here.
+ */
+function miseStateDir(): string {
+  return process.env.MISE_STATE_DIR ?? join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"), "mise");
+}
+
 /** A free localhost port (bind to 0, read it, release it). */
 export async function freePort(): Promise<number> {
   return new Promise((resolvePort, reject) => {
@@ -140,7 +152,7 @@ export async function startInstance(options: InstanceOptions): Promise<Instance>
   const home = options.demo || options.realHome ? undefined : throwawayHome(root);
   const tmp = join(root, "tmp");
   mkdirSync(tmp);
-  const env = scrubbedEnv(home ? { HOME: home, XDG_CONFIG_HOME: join(home, ".config") } : {});
+  const env = scrubbedEnv(home ? { HOME: home, XDG_CONFIG_HOME: join(home, ".config") } : options.realHome ? { MISE_STATE_DIR: miseStateDir() } : {});
   const childEnv: NodeJS.ProcessEnv = {
     ...env,
     ...options.env,

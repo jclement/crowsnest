@@ -64,13 +64,34 @@ type Session struct {
 // of them is a secret.
 var paneEnvNames = map[string]bool{"CROWSNEST": true, "CROWSNEST_SESSION": true, "CROWSNEST_SOCKET": true, "CROWSNEST_JOB": true}
 
+// claudeSessionEnvNames are what a running Claude Code session (2.1.332) exports to its own
+// children. Exact names, never the CLAUDE_CODE_ prefix: that prefix also holds the user's own
+// settings and sign-in (CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_CODE_USE_BEDROCK, …), which agents need.
+var claudeSessionEnvNames = map[string]bool{
+	"CLAUDECODE":                   true,
+	"CLAUDE_CODE_CHILD_NOTES_DIR":  true,
+	"CLAUDE_CODE_CHILD_SESSION":    true,
+	"CLAUDE_CODE_ENTRYPOINT":       true,
+	"CLAUDE_CODE_EXECPATH":         true,
+	"CLAUDE_CODE_MESSAGING_SOCKET": true,
+	"CLAUDE_CODE_MESSAGING_TOKEN":  true,
+	"CLAUDE_CODE_SESSION_ATTENDED": true,
+	"CLAUDE_CODE_SESSION_ID":       true,
+	"CLAUDE_EFFORT":                true,
+	"CLAUDE_PID":                   true,
+	"AI_AGENT":                     true,
+}
+
 // ScrubEnv returns env without the variables no child of crowsnest may inherit:
 //
 //   - HERDR_*: a crowsnest started inside a herdr pane must not be able to drive that pane's
 //     session (DESIGN.md 4.10);
 //   - CROWSNEST_*, except the pane variables above: they carry the login password and the auth
 //     switches;
-//   - ELEVENLABS_*: the talk-mode API key.
+//   - ELEVENLABS_*: the talk-mode API key;
+//   - a Claude Code session's own markers (above): an agent started by a crowsnest that was
+//     itself started from inside a session must not hold that session's messaging socket and
+//     token, or take itself for its child.
 //
 // Every child gets this: the herdr server (which spawns every pane and agent, so they inherit
 // it), the TUI client and each pane-control process (R1 H1).
@@ -79,7 +100,7 @@ func ScrubEnv(env []string) []string {
 	for _, entry := range env {
 		name, _, _ := strings.Cut(entry, "=")
 		switch {
-		case strings.HasPrefix(name, "HERDR_"), strings.HasPrefix(name, "ELEVENLABS_"):
+		case strings.HasPrefix(name, "HERDR_"), strings.HasPrefix(name, "ELEVENLABS_"), claudeSessionEnvNames[name]:
 			continue
 		case strings.HasPrefix(name, "CROWSNEST_") && !paneEnvNames[name]:
 			continue

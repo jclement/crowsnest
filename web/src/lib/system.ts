@@ -26,6 +26,8 @@ export interface AgentInfo {
   version?: string;
   signed_in?: boolean;
   auth_method?: string;
+  /** Why the sign-in state could not be told (signed_in is then absent). */
+  problem?: string;
   usable: boolean;
 }
 

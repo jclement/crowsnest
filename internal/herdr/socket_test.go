@@ -527,6 +527,15 @@ func TestScrubEnvAndSessionNames(t *testing.T) {
 	if strings.Join(got, ",") != "SUPPRESS_AUTH=true,CROWSNEST=1,CROWSNEST_SESSION=s,CROWSNEST_SOCKET=/s,CROWSNEST_JOB=j_1,HOME=/h" {
 		t.Fatalf("ScrubEnv kept or dropped the wrong variables: %v", got)
 	}
+	// A Claude Code session's markers go; the user's own Claude settings and sign-in stay.
+	got = ScrubEnv([]string{
+		"CLAUDECODE=1", "CLAUDE_CODE_CHILD_SESSION=1", "CLAUDE_CODE_MESSAGING_SOCKET=/s", "CLAUDE_CODE_MESSAGING_TOKEN=t",
+		"CLAUDE_CODE_SESSION_ID=u", "CLAUDE_CODE_ENTRYPOINT=cli", "CLAUDE_PID=1", "AI_AGENT=x",
+		"CLAUDE_CODE_OAUTH_TOKEN=mine", "CLAUDE_CODE_USE_BEDROCK=1", "CLAUDE_CONFIG_DIR=/c", "ANTHROPIC_API_KEY=k",
+	})
+	if strings.Join(got, ",") != "CLAUDE_CODE_OAUTH_TOKEN=mine,CLAUDE_CODE_USE_BEDROCK=1,CLAUDE_CONFIG_DIR=/c,ANTHROPIC_API_KEY=k" {
+		t.Fatalf("ScrubEnv and Claude's variables: %v", got)
+	}
 	for _, tc := range []struct {
 		name  string
 		allow bool

@@ -148,6 +148,14 @@ func runCommand(ctx context.Context, timeout time.Duration, name string, args ..
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // fixed argv chosen by the checks
 	cmd.Env = herdr.ScrubEnv(os.Environ())
+	// Not the directory the server was started in: agents never run there, and a version
+	// manager's shim (mise, asdf) reads the config of the directory it runs in and fails when
+	// that config is not trusted, which would say nothing about the agent.
+	if home, err := os.UserHomeDir(); err == nil {
+		if info, err := os.Stat(home); err == nil && info.IsDir() {
+			cmd.Dir = home
+		}
+	}
 	cmd.Stdin = nil
 	var output bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &output, &output
