@@ -56,14 +56,14 @@ With talk mode on (an ElevenLabs key; [Talk and listen](voice.md)), Now's job bo
 2. Type the brief. What matches well comes first: commands, then live items (what needs you,
    jobs, projects), then the manual. A sentence (three words or more) offers **Give job: <your
    text>** next, or first when nothing matches it well; Enter gives it to the orchestrator. A word
-   or two reads as a search: **Send to orchestrator** and **Give job** come last. A verb first
-   (`nudge`, `cancel`, `reply`, `merge`, `snooze`) lists what you can do it to, and `cancel j_22`
-   picks that job.
+   or two reads as a search and never gives a job: **Write a job** opens the full form with it. A
+   verb first (`nudge`, `cancel`, `reply`, `merge`, `snooze`) lists what you can do it to, and
+   `cancel j_22` picks that job and no other. `merge` opens the job's Review tab, where you merge.
 3. `⌘ Enter` instead opens the full job form (the Jobs board's **New job** sheet) with the text
    filled in. `→` on Give job lists every project: **Give it to <project>'s lead**.
 4. Start with `>`, `job ` or `give ` to offer only Give job (the word itself is not kept).
 5. Start with `@<project>` (`@website fix the login test`; the first letters are enough) to give
-   it to that project's lead.
+   it to that project's lead. A name that is no project says so and gives nothing.
 
 Or type the project's name in the palette, press `→` for its actions, and choose **Give a job to
 <project>'s lead…**.

@@ -71,8 +71,8 @@ function render(review: ReviewView = view, landRefusal?: string) {
   const root = createRootRoute();
   const home = createRoute({ getParentRoute: () => root, path: "/", component: () => <ReviewPanel job={makeDetail({ worktree_branch: "job/1-retry", state: "done" })} /> });
   const router = createRouter({ routeTree: root.addChildren([home]), history: createMemoryHistory({ initialEntries: ["/"] }) });
-  renderWithClient(<RouterProvider router={router} />);
-  return calls;
+  const { queryClient } = renderWithClient(<RouterProvider router={router} />);
+  return Object.assign(calls, { queryClient });
 }
 
 describe("ReviewPanel", () => {
@@ -115,6 +115,25 @@ describe("ReviewPanel", () => {
     expect(refused).toHaveTextContent("Merge refused: the main checkout (/w) has uncommitted changes (README.md)");
     await userEvent.click(within(refused).getByRole("button", { name: "Try again" }));
     expect(screen.getByRole("alertdialog", { name: "Confirm Merge" })).toBeInTheDocument();
+  });
+
+  // R12-C1: the commit shown when the confirmation opened is the only one "Yes" may land.
+  it("shows the commit it confirms, and closes the confirmation when the branch moves under it", async () => {
+    const moving: ReviewView = { ...view, land: { ...view.land, head: "a".repeat(40) } };
+    const calls = render(moving);
+    await userEvent.click(await screen.findByRole("button", { name: "Merge" }));
+    expect(screen.getByRole("alertdialog", { name: "Confirm Merge" })).toHaveTextContent("Commit aaaaaaa");
+    moving.land = { ...moving.land, head: "b".repeat(40) };
+    await calls.queryClient.invalidateQueries();
+    expect(await screen.findByTestId("land-refused")).toHaveTextContent("The branch moved from aaaaaaa to bbbbbbb while you were confirming. Nothing was landed");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(calls.some((call) => call.path === "/jobs/j_1/land")).toBe(false);
+    // Asking again confirms the new commit, and lands that one.
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const again = screen.getByRole("alertdialog", { name: "Confirm Merge" });
+    expect(again).toHaveTextContent("Commit bbbbbbb");
+    await userEvent.click(within(again).getByRole("button", { name: "Yes, merge" }));
+    await waitFor(() => expect(calls.find((call) => call.path === "/jobs/j_1/land")?.body).toMatchObject({ expected_head: "b".repeat(40) }));
   });
 
   it("says why an action is closed", async () => {

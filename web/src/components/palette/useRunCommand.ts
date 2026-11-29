@@ -59,7 +59,7 @@ export function useRunCommand(context: RunContext): (command: PaletteCommand) =>
           return;
         case "jobForm":
           offerJobDraft({ brief: command.brief });
-          go("/jobs", { new: true });
+          go("/jobs", command.project ? { new: true, project: command.project } : { new: true });
           return;
         case "giveJob":
           endpoints
@@ -138,22 +138,6 @@ export function useRunCommand(context: RunContext): (command: PaletteCommand) =>
               void queryClient.invalidateQueries({ queryKey: queryKeys.attention });
               void queryClient.invalidateQueries({ queryKey: queryKeys.jobs });
             });
-          return;
-        case "land":
-          // What lands is what the Review tab shows: read its head, then merge exactly that.
-          endpoints
-            .review(command.id)
-            .then((view) => endpoints.land(command.id, "merge", view.land.head))
-            .then(() => toast.show({ tone: "success", title: `Merged ${command.id}`, action: { label: `Open ${command.id}`, onClick: () => go("/jobs", { job: command.id }) } }))
-            .catch((error: unknown) =>
-              toast.show({
-                tone: "danger",
-                title: `Not merged: ${command.id}`,
-                description: error instanceof Error ? error.message : String(error),
-                action: { label: `Open ${command.id}`, onClick: () => go("/jobs", { job: command.id }) },
-              }),
-            )
-            .finally(() => void queryClient.invalidateQueries({ queryKey: queryKeys.jobs }));
           return;
         case "dnd":
           endpoints

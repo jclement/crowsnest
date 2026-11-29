@@ -5742,7 +5742,7 @@ From `reviews/R11-fable-ux.md` and `reviews/R11-opus-ux.md` (built on `wip/ux2b`
   a verb (nudge, cancel or stop, reply, merge or land, snooze) lists the rows that offer it as rows
   of their own ("Nudge j_3: …"; `<verb> j_N` picks that one). Give job and Send lead only when asked
   (`>`, `give`, `@project`) or when nothing matches; from three words Give job follows the strong
-  matches. Every Needs-you row has Snooze 10 min.
+  matches (one or two words never give: 23.9). Every Needs-you row has Snooze 10 min.
 - **Moments that say so**: a snooze (row clock or palette) toasts "Snoozed for 10 min: … Undo", and
   Now's "N snoozed" opens the Inbox's snoozed list; a message to a job's agent ends on "Sent: the
   agent has it · “…”" under the box (kept when the box moves); a merge ends on the Landed card's
@@ -5765,3 +5765,30 @@ From `reviews/R11-fable-ux.md` and `reviews/R11-opus-ux.md` (built on `wip/ux2b`
   it comes to; Stop lead on the Projects list asks once; Since you left folds Asked into Answered
   and leaves out answers given in this browser unless they did not arrive; the demo says so in
   Now's first-run hint; the check card does not offer Run the check again while a fix job works.
+
+### 23.9 R12, the last pass before v0.2.0
+
+From `reviews/R12-fable-ux.md`, `reviews/R12-opus-ux.md` and `reviews/R12-codex.md`.
+`web/e2e/hermetic/endings.spec.ts` covers the browser side of each.
+
+- **A job's tab is chosen once**, when it first loads (`openingTab`: Review when its diff waits for
+  a person or it has landed, else Overview), and then only by the person or a `?tab=review` link.
+  It used to be recomputed, so a merge left Review and hid the Landed card.
+- **A confirmation outlives what it was pressed on.** TanStack drops the callbacks passed to
+  `mutate()` once the calling component unmounts, and the live event that removes a row often beats
+  the reply. Anything whose success can remove it uses `mutateAsync(…).then(ok, failed)`. The
+  message box's "Sent" line is a small store, so the box that takes its place shows it.
+- **One kept job draft** (`lib/keptDraft.ts`, the brief and Done when, in `sessionStorage`): Now's
+  box, "+" and the New job sheet are one box in several places, so they share it and giving it in
+  one empties all, also when the reply comes after the sheet closed. A palette draft goes after
+  what the person wrote. Give it again has its own text (`ownDraft`). Files are not kept.
+- **Enter in the palette never starts a job by accident** (`notABrief`): one or two words (also
+  after `>`, `give` or `@project`), an action on an id ("cancel j_999") and "give it again" open the
+  full form instead. A missing id says so, an unknown `@project` says so and offers no job, and
+  `<verb> j_N` acts on exactly that id. A bare `nudge` lists stuck jobs first and leaves out jobs
+  waiting on you.
+- **The palette does not merge** (R12-C1): its Merge opens the Review tab. The Land card shows the
+  commit when its confirmation opens and lands only that one. If the branch moves meanwhile, the
+  confirmation closes and says so; if the page has not heard yet, the server refuses the old head.
+- **The palette allows only low-risk calls** (R12-C2): an elevated one opens its card, which shows
+  the whole call.

@@ -35,14 +35,13 @@ export type PaletteCommand =
   | { kind: "projectJob"; projectId: number; name: string; text: string }
   | { kind: "leadAction"; slug: string; name: string; action: "start" | "stop" }
   | { kind: "giveJob"; brief: string; open: boolean }
-  | { kind: "jobForm"; brief: string }
+  /** The full form with the text in it, for a project when one was named. Nothing is given yet. */
+  | { kind: "jobForm"; brief: string; project?: string }
   | { kind: "ask"; text: string; open?: boolean }
   | { kind: "jobAction"; id: string; action: "nudge" | "resume" | "cancel" }
   | { kind: "snooze"; id: string; title: string }
-  /** Allow once or deny a pending tool call (R10 O-F10). A dangerous one is never allowed here. */
+  /** Allow once or deny a pending tool call (R10 O-F10). Only a low-risk one is allowed here. */
   | { kind: "decide"; approvalId: string; decision: "allow" | "deny"; label: string }
-  /** Merge a job ready to land: what the Review tab shows is what lands (its head is read first). */
-  | { kind: "land"; id: string }
   /** Do not disturb until an ISO time; "" turns it off. */
   | { kind: "dnd"; until: string; label: string }
   | { kind: "jobMessage"; id: string; text: string }
@@ -273,20 +272,9 @@ function jobItem(job: Job): PaletteItem {
     actions.push({ id: "cancel", label: "Cancel job…", danger: true, command: { kind: "confirm", confirm: cancelConfirmation(job.id) } });
   }
   if (readyToLand(job)) {
-    actions.push({
-      id: "merge",
-      label: "Merge…",
-      command: {
-        kind: "confirm",
-        confirm: {
-          title: `Merge ${job.id}?`,
-          body: `${job.worktree_branch ?? "Its branch"} goes into the main checkout's branch, as the Review tab's Merge does; the worktree is removed.`,
-          confirmLabel: "Yes, merge",
-          cancelLabel: "Not now",
-          command: { kind: "land", id: job.id },
-        },
-      },
-    });
+    // Not from here (R12-C1): a merge is confirmed beside the commit, the check and the files it
+    // merges, and only the Review tab's Land card shows them and pins that commit.
+    actions.push({ id: "merge", label: "Review and merge…", command: { kind: "navigate", to: "/jobs", search: { job: job.id, tab: "review" } } });
   }
   return {
     id: `job:${job.id}`,
@@ -360,30 +348,17 @@ function snoozeAction(entry: AttentionItem): PaletteAction {
 }
 
 /**
- * An approval's actions (R10 O-F10): Allow once and Deny from the palette. A low-risk call is
- * allowed in one step and an elevated one after a confirmation that says why; a dangerous call is
- * only answered on its card, whose second confirmation sits beside the evidence.
+ * An approval's actions (R10 O-F10): Allow once and Deny from the palette. Only a low-risk call is
+ * allowed here. An elevated one goes to its card (R12-C2): elevated is exactly the unknown, long
+ * and obscured calls, whose summary leaves out the arguments or the end of the command being
+ * allowed; the card shows the whole call, with its hidden characters. A dangerous call is only
+ * answered on its card too, after a second confirmation.
  */
 function approvalActions(approval: Approval, open: PaletteCommand): PaletteAction[] {
   const actions: PaletteAction[] = [{ id: "open", label: "Answer in Inbox", command: open }];
   const allow: PaletteCommand = { kind: "decide", approvalId: approval.id, decision: "allow", label: "Allowed" };
   if (approval.risk === "low") actions.push({ id: "allow", label: "Allow once", command: allow });
-  else if (approval.risk === "elevated") {
-    actions.push({
-      id: "allow",
-      label: "Allow once…",
-      command: {
-        kind: "confirm",
-        confirm: {
-          title: `Allow ${approval.id} once?`,
-          body: `${approval.summary}. ${approval.risk_reasons.join(". ")}`.trim(),
-          confirmLabel: "Allow once",
-          cancelLabel: "Not now",
-          command: allow,
-        },
-      },
-    });
-  }
+  else if (approval.risk === "elevated") actions.push({ id: "allow", label: "Read it all, then allow…", command: open });
   actions.push({ id: "deny", label: "Deny", danger: true, command: { kind: "decide", approvalId: approval.id, decision: "deny", label: "Denied" } });
   return actions;
 }
@@ -704,8 +679,28 @@ export function parseQuery(raw: string): ParsedQuery {
   const withProject = (parsed: ParsedQuery): ParsedQuery => (project === undefined ? parsed : { ...parsed, project, mode: "job" });
   if (leading.startsWith(">")) return withProject({ mode: "job", text: leading.slice(1).trim() });
   const prefix = /^(job|give(\s+(a\s+)?job)?)\s+/i.exec(leading);
-  if (prefix) return withProject({ mode: "job", text: leading.slice(prefix[0].length).trim() });
+  if (prefix && !GIVE_AGAIN.test(leading.trim())) return withProject({ mode: "job", text: leading.slice(prefix[0].length).trim() });
   return withProject({ mode: "all", text: project === undefined ? raw.trim() : leading.trim() });
+}
+
+/** "give it again", "give j_9 again": a failed job's button by name, not a brief ("it again"). */
+const GIVE_AGAIN = /^give(\s+\S+)?\s+again$/i;
+
+/** "cancel j_999", "resume j_4 now": an action word and the job, question or approval it is for. */
+const ACTION_ON_ID = /^(nudge|cancel|stop|reply|message|merge|land|snooze|resume|retry|restart|dismiss|allow|deny)\s+((?:j|q|ap)_\d+)(?:\s|$)/i;
+
+/**
+ * True when a query is too little to be a job on its own (R12 Opus M2: Enter on "resume",
+ * "cancel j_999" or "give it again" started a paid job). Enter then opens the full form with the
+ * text in it, whatever the prefix; giving it takes the form's own button.
+ */
+function notABrief(text: string): boolean {
+  return queryTokens(text).length <= SEARCH_WORDS || ACTION_ON_ID.test(text) || GIVE_AGAIN.test(text);
+}
+
+/** The project "@name" means: that slug exactly, else the first one it starts. */
+function projectNamed(projects: ProjectView[], name: string): ProjectView | undefined {
+  return projects.find((project) => project.slug === name) ?? projects.find((project) => project.slug.startsWith(name));
 }
 
 /** What the Do items need besides the query: the projects to aim a job at, and the keys hint. */
@@ -726,7 +721,24 @@ export function doItems(parsed: ParsedQuery, context: DoContext = {}): PaletteIt
   const toLead = (project: ProjectView): PaletteCommand => ({ kind: "projectJob", projectId: project.id, name: project.name, text });
   // Routing is the one decision made every time (R10 F-F4): each project is one of the row's
   // actions, and "@slug" at the start aims Enter itself at that project's lead.
-  const target = parsed.project === undefined ? undefined : projects.find((project) => project.slug.startsWith(parsed.project ?? ""));
+  const target = parsed.project === undefined ? undefined : projectNamed(projects, parsed.project);
+  // A name that is no project is a typo, never a job for the orchestrator (R12 Opus M2).
+  if (parsed.project !== undefined && !target) {
+    return [{ id: "do:no-project", group: "do", title: `No project called @${parsed.project}`, subtitle: "Nothing is given. Open Projects to see their names", icon: "project", command: { kind: "navigate", to: "/projects" }, verb: "Open" }];
+  }
+  if (notABrief(text)) {
+    const toForm: PaletteCommand = target ? { kind: "jobForm", brief: text, project: target.slug } : { kind: "jobForm", brief: text };
+    const formRow: PaletteItem = {
+      id: "do:form",
+      group: "do",
+      title: `Write a job${target ? ` for ${target.name}` : ""}: ${short}`,
+      subtitle: "Opens the full form; nothing is given yet",
+      icon: "send",
+      command: toForm,
+      verb: "Open",
+    };
+    return parsed.mode === "all" ? [formRow, askItem(text, short, askAndOpen)] : [formRow];
+  }
   const perProject: PaletteAction[] = projects.map((project) => ({ id: `project:${project.slug}`, label: `Give it to ${project.name}'s lead`, command: toLead(project) }));
   const hint = context.keys === false ? "" : " · ⌘Enter for the full form";
   const items: PaletteItem[] = [
@@ -754,20 +766,31 @@ export function doItems(parsed: ParsedQuery, context: DoContext = {}): PaletteIt
           alt: form,
         },
   ];
-  if (parsed.mode === "all") {
-    items.push({
-      id: "do:ask",
-      group: "do",
-      title: `Send to orchestrator: ${short}`,
-      subtitle: "A Chat prompt",
-      icon: "chat",
-      command: { kind: "ask", text },
-      verb: "Send",
-      actions: [askAndOpen],
-      alt: askAndOpen,
-    });
-  }
+  if (parsed.mode === "all") items.push(askItem(text, short, askAndOpen));
   return items;
+}
+
+/** The row that sends the text to the orchestrator as a Chat prompt. */
+function askItem(text: string, short: string, askAndOpen: PaletteAction): PaletteItem {
+  return {
+    id: "do:ask",
+    group: "do",
+    title: `Send to orchestrator: ${short}`,
+    subtitle: "A Chat prompt",
+    icon: "chat",
+    command: { kind: "ask", text },
+    verb: "Send",
+    actions: [askAndOpen],
+    alt: askAndOpen,
+  };
+}
+
+/** The row for "cancel j_999" when there is no j_999: it says so, and is what Enter lands on. */
+function missingIdItem(items: PaletteItem[], text: string): PaletteItem | null {
+  const id = ACTION_ON_ID.exec(text)?.[2]?.toLowerCase();
+  if (!id || items.some((item) => item.keywords?.includes(id))) return null;
+  const to = id.startsWith("j_") ? "/jobs" : "/inbox";
+  return { id: "do:missing", group: "do", title: `There is no ${id} here`, subtitle: `Nothing is done. Opens ${to === "/jobs" ? "Jobs" : "the Inbox"}`, icon: "job", command: { kind: "navigate", to }, verb: "Open" };
 }
 
 // ---- Ranking --------------------------------------------------------------------------------
@@ -886,14 +909,24 @@ export function verbRows(items: PaletteItem[], text: string): RankedItem[] | nul
   const verb = match ? VERBS[match[1] ?? ""] : undefined;
   if (!verb) return null;
   const rest = (match?.[2] ?? "").trim();
+  // "stop lead" is the lead's own action, not "cancel a job with lead in it" (R12 Opus F1).
+  if (match?.[1] === "stop" && /^lead\b/.test(rest)) return null;
   const tokens = rest ? queryTokens(rest) : [];
+  const namesId = /^(j|q|ap)_\d+$/.test(rest);
   const rows: RankedItem[] = [];
   for (const [index, item] of items.entries()) {
     const action = item.actions?.find((candidate) => candidate.id === verb.action);
     if (!action) continue;
     let score = 1 - index * 1e-6;
+    if (tokens.length === 0 && verb.action === "nudge") {
+      // A bare "nudge" is for what is stuck; a job waiting on the human has nothing to be told.
+      if (item.keywords?.includes("stuck")) score += 1;
+      else if (item.keywords?.includes(stateLabels.needs_you)) continue;
+    }
     if (tokens.length > 0) {
       const exactId = item.keywords?.some((keyword) => keyword.toLowerCase() === rest);
+      // An id is that one thing: "nudge j_2" must never act on j_22 because its letters match.
+      if (namesId && !exactId) continue;
       const scored = exactId ? { score: 100 } : scoreItem(tokens, item);
       if (!scored) continue;
       score = scored.score;
@@ -986,9 +1019,13 @@ export function rankItems(items: PaletteItem[], rawQuery: string, recents: reado
   // "nudge" or "deny" gave a paid job named after the search): they come last, Send before Give.
   // From three words a query may be a brief: Give job follows the strong matches and comes before
   // the weak ones, so a sentence nothing matches well still leads with it.
+  // Whatever the order, the Give row of a query too short to be a brief only opens the form
+  // (notABrief, R12 Opus M2), and it stays ahead of Send when nothing else matches.
   if (made.length === 0) return groups;
+  const missing = missingIdItem(items, parsed.text);
+  if (missing) return [{ id: "do", label: groupLabels.do, items: [missing, ...made].map(plain) }];
   if (groups.length === 0) return [{ id: "do", label: groupLabels.do, items: made.map(plain) }];
-  if (tokens.length <= SEARCH_WORDS || verbs) {
+  if (notABrief(parsed.text) || verbs) {
     made.reverse();
     groups.push({ id: "do", label: groupLabels.do, items: made.map(plain) });
     return groups;

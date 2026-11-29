@@ -25,6 +25,7 @@ import {
 import { makeQuestion } from "./questionFixtures";
 import { fixtureSnapshot } from "./attentionFixtures";
 import { fixtureApprovals } from "./approvalFixtures";
+import { makeProject } from "./projectFixtures";
 import type { AttentionItem } from "./attention";
 import type { Question } from "./questions";
 
@@ -85,13 +86,13 @@ describe("doItems", () => {
   });
 
   it("offers only Give job in job mode, with the prefix removed from the brief", () => {
-    const items = doItems(parseQuery("> inbox"));
+    const items = doItems(parseQuery("> tidy the inbox"));
     expect(items.map((item) => item.id)).toEqual(["do:job"]);
-    expect(items[0]?.command).toEqual({ kind: "giveJob", brief: "inbox", open: false });
+    expect(items[0]?.command).toEqual({ kind: "giveJob", brief: "tidy the inbox", open: false });
   });
 
   it("shortens a long text in the title but gives the whole brief", () => {
-    const long = "x".repeat(200);
+    const long = "rewrite it all ".repeat(20).trim();
     const [item] = doItems(parseQuery(long));
     expect(item?.title.length).toBeLessThan(100);
     expect(item?.command).toEqual({ kind: "giveJob", brief: long, open: false });
@@ -261,7 +262,7 @@ describe("rankItems", () => {
     expect(groups[0]?.id).toBe("navigate");
     expect(groups[0]?.items[0]?.item.id).toBe("nav:/inbox");
     expect(groups.at(-1)?.id).toBe("do");
-    expect(groups.at(-1)?.items.map((ranked) => ranked.item.id)).toEqual(["do:ask", "do:job"]);
+    expect(groups.at(-1)?.items.map((ranked) => ranked.item.id)).toEqual(["do:ask", "do:form"]);
   });
 
   it("puts Give job first when nothing matches well", () => {
@@ -271,13 +272,13 @@ describe("rankItems", () => {
     expect(flatten(groups)[1]?.item.id).toBe("do:ask");
   });
 
-  it("always offers Give job for free text, even when nothing else matches", () => {
-    const groups = rankItems(all(), "qqqq", []);
-    expect(ids(flatten(groups))).toEqual(["do:job", "do:ask"]);
+  it("always offers a job for free text, even when nothing else matches", () => {
+    expect(ids(flatten(rankItems(all(), "qqqq", [])))).toEqual(["do:form", "do:ask"]);
+    expect(ids(flatten(rankItems(all(), "qqqq zzzz xxxx", [])))).toEqual(["do:job", "do:ask"]);
   });
 
   it("offers only Give job in job mode", () => {
-    expect(ids(flatten(rankItems(all(), "> inbox", [])))).toEqual(["do:job"]);
+    expect(ids(flatten(rankItems(all(), "> tidy the inbox", [])))).toEqual(["do:job"]);
     expect(rankItems(all(), ">", [])).toEqual([]);
   });
 
@@ -416,10 +417,10 @@ describe("R10 palette", () => {
   it("finds a Settings section rather than offering a job named after the search (R10 F-F4)", () => {
     const groups = rankItems(buildItems(sources()), "tailnet", []);
     expect(flatten(groups)[0]?.item.id).toBe("settings:tailnet");
-    expect(flatten(groups).at(-1)?.item.id).toBe("do:job");
+    expect(flatten(groups).at(-1)?.item.id).toBe("do:form");
   });
 
-  it("allows a low call once, confirms an elevated one, and never allows a dangerous one (R10 O-F10)", () => {
+  it("allows a low call once, and never a dangerous one (R10 O-F10; an elevated one: R12-C2 below)", () => {
     const items = buildItems(sources({ attention: fixtureSnapshot(fixtureApprovals, []).items }));
     for (const approval of fixtureApprovals) {
       const actions = items.find((item) => item.id === `approval:${approval.id}`)?.actions ?? [];
@@ -443,6 +444,7 @@ describe("R10 palette", () => {
 describe("R11 palette order and verbs (Fable F6, Opus F-new 6)", () => {
   const items = () => buildItems(sources({ dnd: false, now: new Date(2026, 10, 28, 10, 0) }));
   const first = (query: string) => flatten(rankItems(items(), query, []))[0]?.item;
+  const fixtureProjects = [makeProject({ id: 2, slug: "website", name: "Website" })];
 
   it("never leads with Give job or Send for one word, and reads a verb", () => {
     for (const word of ["snooze", "cancel", "nudge", "reply"]) {
@@ -468,6 +470,57 @@ describe("R11 palette order and verbs (Fable F6, Opus F-new 6)", () => {
     expect(hasStrongMatch(rankItems(items(), "how do i migrate the database", []), "how do i migrate the database")).toBe(false);
     const hit = { pageId: "x", pageTitle: "Quiet", slug: "dnd", heading: "Do not disturb", snippet: "", score: 9 };
     expect(withManual(groups, [hit as never], false).at(-1)?.id).toBe("manual");
+  });
+
+  // R12 Opus M2: each of these, then Enter, started a paid job or could have.
+  it("never gives or sends on Enter for a word or two, an action on an id, or give it again", () => {
+    const paid = ["giveJob", "projectJob", "ask"];
+    const queries = ["resume", "zzzz", "dismiss", "fix lint", "cancel j_999", "resume j_999", "merge j_999 right now", "give it again", "give j_9 again", "> lint", "give lint", "job fix lint", "@website lint", "@nosuch lint"];
+    for (const query of queries) {
+      const top = flatten(rankItems(items(), query, [], { projects: fixtureProjects }))[0]?.item;
+      expect(top, query).toBeDefined();
+      expect(paid, `${query} → ${top?.title}`).not.toContain(top?.command.kind);
+    }
+    expect(first("zzzz")?.command).toEqual({ kind: "jobForm", brief: "zzzz" });
+    expect(first("cancel j_999")?.title).toBe("There is no j_999 here");
+  });
+
+  it("says an unknown @project is unknown and offers no job, however long the text (R12 Opus M2)", () => {
+    const rows = flatten(rankItems(items(), "@nosuch fix the login test", [], { projects: fixtureProjects }));
+    expect(rows.map((row) => row.item.title)).toEqual(["No project called @nosuch"]);
+    expect(rows[0]?.item.command).toEqual({ kind: "navigate", to: "/projects" });
+  });
+
+  it("acts on the id that was typed and no other", () => {
+    // j_3 exists; j_30 does not, and neither does j_ alone: letters in common are not a match.
+    expect(verbRows(items(), "nudge j_30")).toBeNull();
+    expect(verbRows(items(), "cancel j_99")).toBeNull();
+    expect(verbRows(items(), "stop lead")).toBeNull();
+  });
+
+  // R12-C1: the palette used to read the head after "Yes", so a commit nobody saw could land.
+  it("merges nothing itself: Merge opens the Review tab, where Land pins its commit", () => {
+    const ready = buildItems(sources({ jobs: [makeJob({ id: "j_40", state: "done", worktree_branch: "job/40-x", accept_state: "accepted" })] }));
+    const merge = ready.find((item) => item.id === "job:j_40")?.actions?.find((action) => action.id === "merge");
+    expect(merge?.command).toEqual({ kind: "navigate", to: "/jobs", search: { job: "j_40", tab: "review" } });
+  });
+
+  // R12-C2: both calls below have the same summary as a harmless one would.
+  it("never allows an elevated call from its summary, only from its card", () => {
+    const base = { ...fixtureApprovals[0]!, risk: "elevated" as const, risk_reasons: ["an unknown tool"] };
+    const head = "x".repeat(200);
+    const calls = [
+      { ...base, id: "ap_901", tool_name: "mcp__files__sync", summary: "files: sync", tool_input: { target: "/", mode: "delete" } },
+      { ...base, id: "ap_902", tool_name: "Bash", summary: `${head.slice(0, 159)}…`, tool_input: { command: `${head}; echo one` } },
+      { ...base, id: "ap_903", tool_name: "Bash", summary: `${head.slice(0, 159)}…`, tool_input: { command: `${head}; echo two` } },
+    ] as typeof fixtureApprovals;
+    const built = buildItems(sources({ attention: fixtureSnapshot(calls, []).items }));
+    for (const call of calls) {
+      const actions = built.find((item) => item.id === `approval:${call.id}`)?.actions ?? [];
+      expect(actions.length, call.id).toBeGreaterThan(0);
+      expect(JSON.stringify(actions), call.id).not.toContain('"decision":"allow"');
+      expect(actions.find((action) => action.id === "allow")?.command).toEqual({ kind: "navigate", to: "/inbox", search: { q: `approval:${call.id}` } });
+    }
   });
 
   it("leads with Give job for a sentence nothing matches, and after strong matches otherwise", () => {

@@ -40,11 +40,12 @@ import { HelpButton } from "../help/HelpButton";
 
 type DetailTab = "overview" | "review" | "changes" | "conversation" | "terminal";
 
-export function JobDetail({ id }: { id: string }) {
+export function JobDetail({ id, asked }: { id: string; asked?: "review" }) {
   const query = useJob(id);
   // Decided once per job, when it first loads, and then only by the person: recomputing it moved
   // you off Review as Land (or a send-back) ended "ready", hiding the Landed card (R12 M1).
-  const [shown, setShown] = useState<{ id: string; tab: DetailTab } | null>(null);
+  // A link that asks for Review (the palette's "Review and merge") is followed once, in place.
+  const [shown, setShown] = useState<{ id: string; asked?: "review"; tab: DetailTab } | null>(null);
   if (query.isPending) return <SkeletonRows rows={8} label="Loading the job" />;
   if (query.isError) {
     // No such job: Retry cannot help, the board can (R10, Fable polish).
@@ -65,9 +66,10 @@ export function JobDetail({ id }: { id: string }) {
     );
   }
   const job = query.data;
-  const current = shown?.id === id ? shown : { id, tab: openingTab(job) };
+  const settled = shown?.id === id && (!asked || shown.asked === asked);
+  const current = settled ? shown : { id, asked, tab: asked && hasReview(job) ? asked : openingTab(job) };
   if (current !== shown) setShown(current);
-  return <JobView job={job} tab={current.tab} setTab={(tab) => setShown({ id, tab })} />;
+  return <JobView job={job} tab={current.tab} setTab={(tab) => setShown({ id, asked, tab })} />;
 }
 
 /** Where a job opens: on Review when its diff waits for a person (R11 Fable F2) or it has landed
@@ -538,7 +540,7 @@ function FailedBanner({ job }: { job: Detail }) {
         Failed: {job.fail_reason}
       </Banner>
       <Sheet open={again} onClose={() => setAgain(false)} title={project ? `Give it again, to ${project.name}` : "Give it again"}>
-        <NewJobForm project={project} autoFocus />
+        <NewJobForm project={project} autoFocus ownDraft />
       </Sheet>
     </>
   );

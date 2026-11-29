@@ -47,7 +47,9 @@ export function Hint({ id, topic, children }: { id: string; topic?: string; chil
       <p className="min-w-0 flex-1 py-1.5">
         {children}{" "}
         {topic && palette && (
-          <button type="button" className="inline-flex min-h-11 items-center font-medium text-accent hover:underline md:min-h-0" onClick={() => palette.openHelp(topic)}>
+          // 44 px to tap, 16 px in the line: the negative margin gives back what the target adds, or
+          // the line it ends on opens a gap in the paragraph (R12 Fable M3).
+          <button type="button" className="-my-3.5 inline-flex min-h-11 items-center font-medium text-accent hover:underline md:my-0 md:min-h-0" onClick={() => palette.openHelp(topic)}>
             Read more
           </button>
         )}

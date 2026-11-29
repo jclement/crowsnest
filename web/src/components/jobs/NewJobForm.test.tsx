@@ -73,6 +73,45 @@ describe("NewJobForm", () => {
   });
 });
 
+// R12 Opus M4: "your text is kept" was false as soon as the sheet closed.
+describe("NewJobForm's kept draft (R12)", () => {
+  const box = () => screen.getByLabelText("What needs doing?");
+
+  it("keeps the text when the form goes, adds a palette draft after it, and leaves Give it again alone", async () => {
+    stubForm();
+    const first = renderWithClient(<NewJobForm />);
+    await userEvent.type(box(), "Half a brief");
+    first.unmount();
+    const second = renderWithClient(<NewJobForm />);
+    expect(box()).toHaveValue("Half a brief");
+    act(() => offerJobDraft({ brief: "fix lint" }));
+    expect(box()).toHaveValue("Half a brief\n\nfix lint");
+    second.unmount();
+    renderWithClient(<NewJobForm ownDraft />);
+    expect(box()).toHaveValue("");
+  });
+
+  it("empties every form that shows the draft once it is given, even when the one that gave it has gone", async () => {
+    let answer: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    stubApi(async (call) => {
+      if (call.path === "/jobs" && call.method === "POST") {
+        await held;
+        return { body: { data: makeJob({ id: "j_50" }) } };
+      }
+      return { body: { data: [] } };
+    });
+    const sheet = renderWithClient(<NewJobForm />);
+    await userEvent.type(box(), "Write the changelog");
+    await userEvent.click(screen.getByRole("button", { name: "Give job" }));
+    sheet.unmount();
+    renderWithClient(<NewJobForm />);
+    expect(box()).toHaveValue("Write the changelog");
+    act(() => answer?.());
+    await waitFor(() => expect(box()).toHaveValue(""));
+  });
+});
+
 describe("NewJobForm sending (R11)", () => {
   it("retries with the same Idempotency-Key, keeps the text, and ends on a line that stays", async () => {
     let fail = true;

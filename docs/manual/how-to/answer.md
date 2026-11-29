@@ -108,7 +108,8 @@ packet. Buttons appear only where the phone shows them (never on iOS), and only 
 ## From the palette
 
 `⌘K`, and the **Needs you** group lists the queue. For a confirm or single-choice question, `→`
-shows one **Answer: <label>** per option, the recommended one marked.
+shows one **Answer: <label>** per option, the recommended one marked. A low-risk approval can be
+allowed there; any other opens its card, which shows the whole call. Any approval can be denied.
 
 ## What can go wrong
 

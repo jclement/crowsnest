@@ -179,7 +179,10 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
   const [refusal, setRefusal] = useState<{ action: LandAction; message: string } | null>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
   const options = view.land;
-  const plainLand = useLand(job.id, options.head);
+  // The commit on screen when the confirmation opened: the one "Yes" lands, whatever a refetch
+  // brings meanwhile (R5-S4, R12-C1). If the branch moves, the confirmation closes (below).
+  const [confirmedHead, setConfirmedHead] = useState(options.head);
+  const plainLand = useLand(job.id, confirmedHead);
   const finished = isFinished(job.state) || (job.state === "needs_you" && job.cause === "review");
   // What Land merges is the committed work: its files not yet marked viewed (a warning, unless
   // Settings require them all viewed; then the server refuses with UNVIEWED).
@@ -187,7 +190,7 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
   const unviewed = committed.data ? committed.data.total - committed.data.viewed : 0;
   const comments = useComments({ kind: "job", id: job.id }, !options.state && !!view.require_viewed);
   const unsent = view.require_viewed ? (comments.data?.drafts ?? 0) : 0;
-  const overrideLand = useLandOverride(job.id, options.head);
+  const overrideLand = useLandOverride(job.id, confirmedHead);
   const projects = useProjects();
   const project = job.project_id ? projects.data?.projects.find((candidate) => candidate.id === job.project_id) : undefined;
   const teardown = useTeardown();
@@ -256,8 +259,14 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
   const open = (action: LandAction) => {
     setOverride(false);
     setRefusal(null);
+    setConfirmedHead(options.head);
     setConfirming(action);
   };
+  // Not while the land itself runs: merging and tearing down may change what the review reports.
+  if (confirming && confirmedHead !== options.head && !land.isPending) {
+    setConfirming(null);
+    setRefusal({ action: confirming, message: `The branch moved from ${confirmedHead?.slice(0, 7) ?? "its last commit"} to ${options.head?.slice(0, 7) ?? "another commit"} while you were confirming. Nothing was landed: look at the new changes first.` });
+  }
   const reasons = landActions.filter((action) => options.why?.[action]);
   return (
     <Card
@@ -305,6 +314,11 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
       {confirming ? (
         <div ref={confirmRef} role="alertdialog" aria-label={`Confirm ${landLabels[confirming]}`} className="rounded border border-border-strong bg-surface-raised p-2.5 text-sm">
           <p className="font-semibold text-heading">{landLabels[confirming]}?</p>
+          {confirmedHead && (
+            <p className="text-muted">
+              Commit <span className="font-mono" title={confirmedHead}>{confirmedHead.slice(0, 7)}</span>
+            </p>
+          )}
           <ul className="mt-1 list-disc pl-4 text-xs text-body">
             {confirmLines(confirming, options.branch, options.base).map((line) => (
               <li key={line}>{line}</li>

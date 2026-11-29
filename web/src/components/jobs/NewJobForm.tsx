@@ -22,6 +22,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type K
 import { endpoints, queryKeys } from "../../lib/api";
 import { forgetSubmitKey, lastProject, rememberProject, submitKey } from "../../lib/giveJob";
 import { onJobDraft, takeJobDraft } from "../../lib/jobDraft";
+import { emptyDraft, useKeptDraft } from "../../lib/keptDraft";
 import { LATE_REQUEST_MS } from "../../lib/pending";
 import { findProject, useDirs, useProjects, useRoles } from "../../lib/queries";
 import type { CreateJobRequest, Job } from "../../lib/jobs";
@@ -30,6 +31,7 @@ import { AttachButtons, AttachmentTray, DropOverlay } from "../attach/Attachment
 import { DirPicker } from "../browse/DirPicker";
 import { uploadHold, useAttachments, useFileDrop, usePasteToAttach } from "../attach/useAttachments";
 import { Button } from "../ui/Button";
+import { useToast } from "../ui/toast-context";
 
 interface NewJobFormProps {
   /** Called with the job once it is created (the view selects it). */
@@ -42,6 +44,8 @@ interface NewJobFormProps {
   chooseProject?: boolean;
   /** Called with the slug a job was given to ("" for the orchestrator), for a "For" kept outside. */
   onGiven?: (slug: string) => void;
+  /** Keep this form's text to itself (Give it again's copy of an old brief), not in the kept draft. */
+  ownDraft?: boolean;
 }
 
 /** What the last submit is doing: sending (late once it waits), failed, or given. */
@@ -56,23 +60,36 @@ type Destination = "lead" | "job";
 const inputClass =
   "min-h-11 w-full rounded border border-border-strong bg-surface px-2 text-sm text-heading placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent md:min-h-8";
 
-export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject, onGiven }: NewJobFormProps) {
+export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject, onGiven, ownDraft }: NewJobFormProps) {
+  const toast = useToast();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
   const projects = useProjects();
   const [chosenSlug, setChosenSlug] = useState(() => (chooseProject ? lastProject() : ""));
   const live = (projects.data?.projects ?? []).filter((candidate) => !candidate.archived);
   const chosen = chooseProject ? findProject(live, chosenSlug) : undefined;
   const project = given ?? chosen;
-  const [brief, setBriefText] = useState("");
+  const kept = useKeptDraft();
+  const own = useState(emptyDraft);
+  const [draft, updateDraft] = ownDraft ? own : kept;
+  const { brief, doneWhen } = draft;
   const [sendState, setSendState] = useState<SendState>({ kind: "idle" });
   // Typing again clears a failure or the given line: it was about the text before.
-  const setBrief = useCallback((value: string | ((current: string) => string)) => {
-    setBriefText(value);
-    setSendState((state) => (state.kind === "failed" || state.kind === "given" ? { kind: "idle" } : state));
-  }, []);
-  const [open, setOpen] = useState(false);
+  const setBrief = useCallback(
+    (value: string | ((current: string) => string)) => {
+      updateDraft((current) => ({ ...current, brief: typeof value === "function" ? value(current.brief) : value }));
+      setSendState((state) => (state.kind === "failed" || state.kind === "given" ? { kind: "idle" } : state));
+    },
+    [updateDraft],
+  );
+  const setDoneWhen = (value: string) => updateDraft((current) => ({ ...current, doneWhen: value }));
+  // A kept "Done when" is never sent unseen: the options open with it.
+  const [open, setOpen] = useState(!!doneWhen);
   const [dir, setDir] = useState(project?.dir ?? "");
   const [role, setRole] = useState(project?.default_role ?? "");
-  const [doneWhen, setDoneWhen] = useState("");
   const [engine, setEngine] = useState(project?.default_engine || "claude");
   const [destination, setDestination] = useState<Destination>("lead");
   // A different project prefills its own directory and defaults (the brief typed so far stays).
@@ -110,13 +127,18 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
   const dropping = useFileDrop(formRef, attachments.add, attachments.enabled);
   const hold = uploadHold(attachments);
 
+  /** The last draft the palette put in the box. */
+  const offeredRef = useRef<string | null>(null);
   // A draft from the command palette ("Open the full form"): fill the box, open the options, focus.
   useEffect(() => {
     const take = () => {
       const draft = takeJobDraft();
       if (!draft) return;
-      setBrief(draft.brief);
-      setOpen(true);
+      // It replaces an earlier draft left as it came, and goes after anything the person wrote:
+      // that text is kept.
+      const untouched = offeredRef.current;
+      offeredRef.current = draft.brief;
+      setBrief((current) => (!current.trim() || current === untouched || current === draft.brief ? draft.brief : `${current}\n\n${draft.brief}`));      setOpen(true);
       requestAnimationFrame(() => {
         const box = briefRef.current;
         if (!box) return;
@@ -144,22 +166,25 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
     const fingerprint = JSON.stringify(request);
     const slug = project?.slug ?? "";
     setSendState({ kind: "sending", late: false });
-    create.mutate(
-      { request, key: submitKey(fingerprint) },
-      {
-        onSuccess: (job) => {
-          forgetSubmitKey(fingerprint);
-          rememberProject(slug);
-          onGiven?.(slug);
-          setBriefText("");
-          setDoneWhen("");
-          attachments.clear();
-          const where = project && destination === "lead" ? `to ${project.name}'s lead` : job.dir ? `to an agent in ${job.dir.split("/").filter(Boolean).pop()}` : "to the orchestrator";
-          setSendState({ kind: "given", job, where });
-          onCreated?.(job);
-        },
-        // The key is kept: Retry sends the same submit, which the server makes once.
-        onError: (error) => setSendState({ kind: "failed", message: error.message }),
+    // mutateAsync: the sheet may be closed while this waits. The kept text must still be emptied
+    // once it is given (or it would be given again), and the result said somewhere.
+    void create.mutateAsync({ request, key: submitKey(fingerprint) }).then(
+      (job) => {
+        forgetSubmitKey(fingerprint);
+        rememberProject(slug);
+        // Only the text that was sent: the form may have been opened again and written in since.
+        updateDraft((current) => (current.brief === brief && current.doneWhen === doneWhen ? emptyDraft : current));
+        const where = project && destination === "lead" ? `to ${project.name}'s lead` : job.dir ? `to an agent in ${job.dir.split("/").filter(Boolean).pop()}` : "to the orchestrator";
+        if (!mounted.current) return void toast.show({ tone: "success", title: `${job.id} given ${where}` });
+        onGiven?.(slug);
+        attachments.clear();
+        setSendState({ kind: "given", job, where });
+        onCreated?.(job);
+      },
+      // The key is kept: Retry sends the same submit, which the server makes once.
+      (error: Error) => {
+        if (!mounted.current) return void toast.show({ tone: "danger", title: "The job was not given", description: error.message });
+        setSendState({ kind: "failed", message: error.message });
       },
     );
   };
