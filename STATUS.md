@@ -6,6 +6,12 @@ Living record kept by the lead agent. Last updated: 2026-11-29 (read from the cl
 
 Crowsnest is one Go binary that starts a herdr session and a Claude orchestrator and serves a phone-friendly web app for running coding agents across several projects. `v0.2.0` is cut from `main` after twelve review rounds: nine on correctness and security (R1 to R9, with R10 verifying the last fixes) and three on usability (R10 to R12), where reviewers drove the app in a browser at phone and desktop sizes. What changed for a user is in `CHANGELOG.md`. What is still true: **nobody has used it for real work or on a real phone, and no real `tailscale serve` has been run.**
 
+## Released and installed
+
+`v0.2.0` is tagged on `0bbc262` (CI green on that commit: check and e2e). The release build passed (binaries for macOS and Linux on both architectures, checksums, Sigstore signature, Homebrew cask, image); the checksums' signature verifies against the release workflow at the tag. Installed and `crowsnest doctor` reads "ready" on both machines: quark by `brew install --cask jclement/tap/crowsnest` (`/opt/homebrew/bin/crowsnest`), bedev from the Linux tarball with its checksum checked (`~/.local/bin/crowsnest`). Neither is set up as a service or left running. Not checked: the ghcr image itself, and the amd64 macOS and arm64 Linux binaries.
+
+The one change after the suites below were run is CI's time limit for the Go tests (two packages take about ten minutes each on a runner with `-race`).
+
 ## Suites on the release commit, run by the lead from the main checkout
 
 | Suite | Result |
