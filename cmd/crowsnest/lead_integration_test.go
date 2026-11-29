@@ -158,7 +158,8 @@ func TestIntegrationClaudeProjectLead(t *testing.T) {
 			t.Logf("server log:\n%s", logs.String())
 		}
 	})
-	env := append(herdr.ScrubEnv(os.Environ()), "XDG_STATE_HOME="+filepath.Join(short, "state"), "XDG_RUNTIME_DIR="+filepath.Join(short, "run"))
+	env := append(herdr.ScrubEnv(os.Environ()), "XDG_STATE_HOME="+filepath.Join(short, "state"), "XDG_RUNTIME_DIR="+filepath.Join(short, "run"),
+		"MISE_STATE_DIR="+callersMiseStateDir())
 	rig := startLeadServer(t, ctx, logs, env, binary, "serve", "--session", session, "--no-auth", "--web-dev",
 		"--data-dir", filepath.Join(short, "data"), "--no-orchestrator", "--model", "haiku", "--name", "itest", "--poke-interval", "0")
 
@@ -484,4 +485,20 @@ func stopTestSession(t *testing.T, name string) {
 		}
 		cancel()
 	}
+}
+
+// callersMiseStateDir is where the caller's mise keeps its state, which includes the config files
+// the user has trusted. The rig moves XDG_STATE_HOME to a scratch directory; without this, mise
+// would look there too, find nothing trusted, and its `claude` shim would stop at "Trust them?"
+// in any directory under a config that needs trust (a checkout with a mise.local.toml), where
+// crowsnest rightly refuses to type. It only keeps the trust the user already gave.
+func callersMiseStateDir() string {
+	if dir := os.Getenv("MISE_STATE_DIR"); dir != "" {
+		return dir
+	}
+	if state := os.Getenv("XDG_STATE_HOME"); state != "" {
+		return filepath.Join(state, "mise")
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".local", "state", "mise")
 }

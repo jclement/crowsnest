@@ -88,6 +88,11 @@ rather than identifiers, and job creation accepts an `Idempotency-Key`.
 - **After you allow a call**, its dialog can appear as "Blocking" for under a second.
 - **If git cannot sign** a merge commit, Land says so and changes nothing. crowsnest never turns
   signing off in your repositories.
+- **An agent CLI installed through mise:** if mise asks whether to trust a folder's config when
+  the agent starts, crowsnest shows that the agent is waiting at a prompt and types nothing. Answer
+  it once in the terminal.
+- **A repository inside a folder Claude already trusts** is shown as trusted on its project page,
+  though Claude still asks once for it. The trust card with its buttons appears when it does.
 
 ## v0.1.0
 

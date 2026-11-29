@@ -1,15 +1,32 @@
 # Crowsnest: status
 
-Living record kept by the lead agent. Last updated: 2026-11-27 15:10 (CST, read from the clock). Jeff has been awake and trying it since about 06:30.
+Living record kept by the lead agent. Last updated: 2026-11-29 (read from the clock), at the `v0.2.0` release.
 
 ## In one paragraph
 
-Crowsnest is one Go binary that starts a herdr session and a Claude orchestrator and serves a phone-friendly web app for running coding agents across several projects. `v0.1.0` was released on 2026-11-26. `main` is now far beyond it, every builder branch is merged and no builder is running. On the tip (`44883af` plus docs): 696 unit tests and 591 browser tests pass locally, and CI on GitHub is green again (it was red for a day; the cause was a test double-closing a file descriptor). Jeff called it "feature completeish, ready to try" at about 14:30. What stands between `main` and a `v0.2.0` tag: **nobody has used it for real work or on a real phone**, the R7 fixes have not been re-reviewed, and the real-Claude suites have not had one clean run on the final tip.
+Crowsnest is one Go binary that starts a herdr session and a Claude orchestrator and serves a phone-friendly web app for running coding agents across several projects. `v0.2.0` is cut from `main` after twelve review rounds: nine on correctness and security (R1 to R9, with R10 verifying the last fixes) and three on usability (R10 to R12), where reviewers drove the app in a browser at phone and desktop sizes. What changed for a user is in `CHANGELOG.md`. What is still true: **nobody has used it for real work or on a real phone, and no real `tailscale serve` has been run.**
+
+## Suites on the release commit, run by the lead from the main checkout
+
+| Suite | Result |
+|---|---|
+| `check` (lint, Go with `-race`, web unit) | pass, 879 web unit tests |
+| `e2e` (hermetic browser, three engines) | 700 passed |
+| `test:integration`, `e2e:real` (real herdr) | pass; 11 passed |
+| `test:codex` (real Codex) | pass |
+| `test:claude` (real Claude, Go) | orch and jobs pass. The project-lead test is intermittent inside the suite: it failed in 2 of the lead's last 3 suite runs (once at a mise trust prompt in the test rig, fixed; once after 53 s for a reason not captured) and passed 3 of 3 alone afterwards. Its builder saw about 1 failure in 10 and blames the model repeating an earlier answer after a restart; that is not proven |
+| `e2e:claude` (real Claude, browser, 16 journeys) | 15 passed, 1 failed from this checkout: `trust.spec.ts:120` expects an unticked project to read "not trusted", and here the scratch repository sits inside a folder Claude already trusts (a known display inaccuracy, in the changelog). A builder's run in a worktree: 16 of 16 |
+
+## Reviews
+
+All in `reviews/`. R1 to R9 and the R10 verification: every must-fix item reported fixed with a test; the R10 verification's fixes and the three usability rounds' code were last reviewed by Codex in R12, whose two must-fix items (the palette's Merge and Allow) are fixed. **The final pass and the release-blocker fixes after R12 have not been reviewed by anyone but their builders.** The last round's "later" lists are in `reviews/R12-*.md` and the builders' reports name what is left for `v0.2.1`.
+
+A real bug found on the last day, by the real-Claude suites: with `claude` installed through mise, crowsnest could type a job's brief into mise's "trust this config?" prompt, so the job said running and nothing ran. It now recognises the prompt and types nothing.
 
 ## Try it
 
 ```sh
-brew install jclement/tap/crowsnest      # v0.1.0; the install itself is untested by me
+brew install jclement/tap/crowsnest      # v0.2.0
 # or, from the repo, the current main:
 mise run setup && mise run dev           # builds one binary, runs it on http://localhost:2769 against herdr session crowsnest-dev
 mise run dev:demo                        # scripted five-project demo, no herdr or Claude needed
@@ -41,37 +58,6 @@ A narrated tour of the product (3 min 50 s, recorded from the real app in demo m
 | Backup and restore, retention, read-only Machines list | Round-trip tests; real binary backup then restore | A real 30-day database; two real instances |
 | Release pipeline (`v0.1.0`) | Workflow green; checksum and cosign verified; released binary runs and self-update check works (lead ran) | `brew install`; the amd64 image |
 | Real-herdr suites on main | `mise run test:integration` and `mise run e2e:real` (lead ran, tonight): pass | |
-
-## Reviews: where they stand
-
-Seven rounds are in `reviews/`. R1 to R5 were fixed and verified by a later round.
-
-- **R6 (Codex and Opus security, on `96f6ea6`)** confirmed the R5 gate bypasses closed, and found new ones: an agent could clear a human-only gate by declaring `blocked` first; a passing check was pinned to the commit but not to the files it tested; "Allow and remember" on an elevated call became a wildcard; any agent could put its engine under a usage-limit hold; restore installed auto-allow rules.
-- **The R6 fix builder reports all 28 findings real and fixed, each with a test.** Holds are now kept apart from agent-declared state and every agent call goes through one function, table-tested per hold and verb; the check refuses a dirty tree at the start and voids the run if the tree is dirty or HEAD moved at the end. It still runs in the job's own worktree, not a separate copy (an earlier version of this file said "clean copy"; that was my error, not the builder's).
-- What the builder says an agent can still do: write files as the same user (crowsnest's own risk rules, `.git/config`, role files); fake its own usage limit (two colluding agents can hold an engine for a day at most; the human can clear it); and persuade with an ordinary question. "Accepted" means the project's own check command passed on that commit: the branch can change that command, so it is not independent evidence.
-
-## Merged on 27 Nov, and how it was checked
-
-Each was merged, then `mise run check` and the hermetic browser suite were run on `main` by me.
-
-| Change | Builder's own evidence | Not verified |
-|---|---|---|
-| Real-Claude browser journeys (12, through the browser against real herdr and haiku) | Run twice, 12 passed; found and fixed four product bugs, including the app crashing after Land | |
-| R6 fixes (above) | Every real tier green on its tip, including `test:claude` and the 12 journeys | A reviewer's read |
-| Standing agents restart for new instructions when idle | Real-Claude lead test: codeword changed, lead restarted on the same conversation, answered with the new one (twice) | Jeff's own dev orchestrator doing it; Codex agents |
-| Offline banner: probe and stream time-boxed; server answers 503 "starting" while it boots | Two unit tests proved failing on the old code; restart journey | CI green |
-| Terminal: right click stays in the terminal (Shift+right click for the browser menu) | Browser test on three engines (lead ran) | |
-| Folder explorer for New project, the job form and the palette | Go tests for roots, symlink escapes and authz; journeys at 390 and 1440 | |
-| Live diff viewer: syntax colour, split/unified, Viewed marks tied to content, fullscreen, `/diff` | Go tests on real git repos; journeys; one real-Claude run where an edit appeared live | Line comments were designed, not built; a real 5,000-line file; swipe on a real phone |
-| Design pass and five paired light/dark themes | Token and contrast tests; axe on 10 views x 5 themes x 2 modes; whole suite also green under the phosphor theme | View-level polish on Inbox, Chat, Projects, job detail; `/diff` fullscreen in the theme axe run |
-| Built-in manual (`docs/manual`, Help in the app, contextual "?") | Link, shortcut and setting checks so it cannot drift; journeys | Its pages on first run, Tailscale, push, voice, Remote Control and backup were written from the code, not from watching them |
-| CI green: a double-closed descriptor in a test, two product races (hub subscription; a job and its events in one transaction), spec races | CI green on the branch and on `main`; stress runs | `projects.spec.ts:135` flake and one 10-minute Go timeout never reproduced |
-| R7 fixes, isolated check | Local gates, real-herdr tiers | See Reviews above |
-| Publish to your tailnet (`tailscale serve` as a supervised child; System page card with QR; never Funnel; refuses without a login) | Fake `tailscale` binary only: port choice, never-clobber, child gone after SIGKILL | **Any real tailscale.** The first real publish is Jeff's; checklist in the builder's report |
-
-## In flight
-
-Nothing. Waiting on Jeff: how to install on quark and bedev (Homebrew only has `v0.1.0`; a current brew install needs a `v0.2.0` tag, which is his call).
 
 ## Decisions and things only Jeff can do
 
