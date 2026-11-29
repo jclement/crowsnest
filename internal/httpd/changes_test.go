@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/jclement/crowsnest/internal/changes"
+	"github.com/jclement/crowsnest/internal/scratchgit"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -62,7 +63,9 @@ func changesRepo(t *testing.T) string {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}
 	}
-	git("init", "-q", "-b", "main")
+	if err := scratchgit.Init(dir); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

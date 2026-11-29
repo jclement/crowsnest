@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/jclement/crowsnest/internal/herdr"
+	"github.com/jclement/crowsnest/internal/scratchgit"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -79,13 +80,8 @@ func SeedDemoDiffs(ctx context.Context, s *Service, repo string, projectID int64
 
 // buildDemoDiffs makes the repository and the two jobs' worktrees, and gives the rows their panes.
 func buildDemoDiffs(ctx context.Context, s *Service, repo string, running, done int64) error {
-	if err := demoGit(repo, "init", "-q", "-b", "main"); err != nil {
+	if err := scratchgit.Init(repo); err != nil {
 		return err
-	}
-	for _, setting := range [][2]string{{"user.name", "Demo"}, {"user.email", "demo@example.invalid"}, {"commit.gpgsign", "false"}} {
-		if err := demoGit(repo, "config", setting[0], setting[1]); err != nil {
-			return err
-		}
 	}
 	for name, body := range storefrontBase() {
 		if err := demoWrite(repo, name, body); err != nil {

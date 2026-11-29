@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/jclement/crowsnest/internal/herdr"
+	"github.com/jclement/crowsnest/internal/scratchgit"
 )
 
 // scratchHome points $HOME at a fresh directory for the test and returns it.
@@ -53,8 +54,8 @@ func TestGitConfigCannotWidenTheBoundary(t *testing.T) {
 	ctx := context.Background()
 	home := scratchHome(t)
 	proj := mkdir(t, home, "work", "repo")
-	if out, err := exec.Command("git", "-C", proj, "init", "-q").CombinedOutput(); err != nil {
-		t.Skipf("git not available: %v %s", err, out)
+	if err := scratchgit.Init(proj); err != nil {
+		t.Skipf("git not available: %v", err)
 	}
 	d := newDelegateRig(t, DelegationLimits{})
 	_, caller := d.parent(CreateInput{Role: "lead", Dir: proj})

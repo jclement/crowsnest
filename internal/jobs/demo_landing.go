@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/jclement/crowsnest/internal/herdr"
+	"github.com/jclement/crowsnest/internal/scratchgit"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -57,7 +58,7 @@ func SeedDemoRepo(dir string, files map[string]string) error {
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 		return nil
 	}
-	if err := demoGit(dir, "init", "-q", "-b", "main"); err != nil {
+	if err := scratchgit.Init(dir); err != nil {
 		return err
 	}
 	for name, body := range files {
@@ -101,16 +102,11 @@ func SeedDemoLanding(ctx context.Context, s *Service, root string, worktrees fun
 	if err := os.MkdirAll(repo, 0o700); err != nil {
 		return err
 	}
-	if err := demoGit(repo, "init", "-q", "-b", "main"); err != nil {
-		return err
-	}
 	// The demo's Land runs the product's own git, with the machine's configuration. A machine with
 	// no git identity (a CI runner, a fresh container) cannot make the merge commit, and one that
-	// signs commits would ask for a key: the demo repository carries its own identity and no signing.
-	for _, setting := range [][2]string{{"user.name", "Demo"}, {"user.email", "demo@example.invalid"}, {"commit.gpgsign", "false"}, {"tag.gpgsign", "false"}} {
-		if err := demoGit(repo, "config", setting[0], setting[1]); err != nil {
-			return err
-		}
+	// signs commits would ask for a key: scratchgit gives the repository an identity and no signing.
+	if err := scratchgit.Init(repo); err != nil {
+		return err
 	}
 	for name, body := range map[string]string{
 		"README.md":      "# Widgets\n\nA small service that renders widgets.\n",

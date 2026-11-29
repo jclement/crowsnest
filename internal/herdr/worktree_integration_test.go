@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jclement/crowsnest/internal/scratchgit"
 )
 
 func TestIntegrationWorktreeCreate(t *testing.T) {
@@ -30,10 +32,10 @@ func TestIntegrationWorktreeCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(filepath.Join(repo, "README.md"), []byte("scratch\n"), 0o644)
-	for _, args := range [][]string{
-		{"init", "-q", "-b", "main"}, {"add", "README.md"},
-		{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init"},
-	} {
+	if err := scratchgit.Init(repo); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "README.md"}, {"commit", "-q", "-m", "first"}} {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = repo
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -80,10 +82,10 @@ func TestIntegrationWorktreeRemove(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(filepath.Join(repo, "README.md"), []byte("scratch\n"), 0o644)
-	for _, args := range [][]string{
-		{"init", "-q", "-b", "main"}, {"add", "README.md"},
-		{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init"},
-	} {
+	if err := scratchgit.Init(repo); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "README.md"}, {"commit", "-q", "-m", "first"}} {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = repo
 		if out, err := cmd.CombinedOutput(); err != nil {

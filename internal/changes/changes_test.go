@@ -14,6 +14,7 @@ import (
 
 	"github.com/jclement/crowsnest/internal/hub"
 	"github.com/jclement/crowsnest/internal/landing"
+	"github.com/jclement/crowsnest/internal/scratchgit"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -94,7 +95,9 @@ func newFixture(t *testing.T) *fixture {
 	if err := os.MkdirAll(f.main, 0o755); err != nil { //nolint:gosec // test fixture
 		t.Fatal(err)
 	}
-	git(t, f.main, "init", "-q", "-b", "main")
+	if err := scratchgit.Init(f.main); err != nil {
+		t.Fatal(err)
+	}
 	write(t, f.main, "app.go", "package app\n\nfunc A() {}\n")
 	write(t, f.main, "README.md", "# App\n")
 	git(t, f.main, "add", ".")

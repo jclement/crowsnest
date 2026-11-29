@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/jclement/crowsnest/internal/scratchgit"
 )
 
 // changesFixture is a worktree with one commit on its branch (feature.go added, README.md
@@ -307,7 +309,9 @@ func TestFirstCommitAgainstEmpty(t *testing.T) {
 	}
 	dir := t.TempDir()
 	newRepo(t) // sets the git environment
-	run(t, dir, "git", "init", "-q", "-b", "main")
+	if err := scratchgit.Init(dir); err != nil {
+		t.Fatal(err)
+	}
 	write(t, dir, "a.txt", "one\n")
 	ctx := context.Background()
 	work, _, err := WorkTree(ctx, dir)

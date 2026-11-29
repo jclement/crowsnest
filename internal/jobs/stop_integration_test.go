@@ -46,6 +46,7 @@ import (
 	"github.com/jclement/crowsnest/internal/hub"
 	"github.com/jclement/crowsnest/internal/jobs"
 	"github.com/jclement/crowsnest/internal/questions"
+	"github.com/jclement/crowsnest/internal/scratchgit"
 	"github.com/jclement/crowsnest/internal/spend"
 	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/transcript"
@@ -508,11 +509,10 @@ func gitInit(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(filepath.Join(dir, "README.md"), []byte("scratch repo for the crowsnest stop test\n"), 0o644)
-	for _, args := range [][]string{
-		{"init", "-q", "-b", "main"},
-		{"add", "README.md"},
-		{"-c", "user.name=crowsnest-test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init"},
-	} {
+	if err := scratchgit.Init(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "README.md"}, {"commit", "-q", "-m", "first"}} {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = dir
 		if out, err := cmd.CombinedOutput(); err != nil {

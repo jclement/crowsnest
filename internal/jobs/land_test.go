@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jclement/crowsnest/internal/scratchgit"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -23,7 +24,9 @@ func landRepo(t *testing.T) string {
 		t.Setenv(key, value)
 	}
 	dir := t.TempDir()
-	gitIn(t, dir, "init", "-q", "-b", "main")
+	if err := scratchgit.Init(dir); err != nil {
+		t.Fatal(err)
+	}
 	writeIn(t, dir, "README.md", "hello\n")
 	gitIn(t, dir, "add", ".")
 	gitIn(t, dir, "commit", "-q", "-m", "first")

@@ -14,6 +14,7 @@ import { mkdirSync, mkdtempSync, rmdirSync, rmSync, writeFileSync } from "node:f
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { initRepo } from "../support/git";
 import { BINARY, scrubbedEnv, startInstance, type Instance } from "../support/instance";
 
 export const MODEL = process.env.CROWSNEST_E2E_MODEL ?? "haiku";
@@ -46,7 +47,7 @@ export function makeScratch(name: string, files: Record<string, string> = {}): S
   const dir = mkdtempSync(join(import.meta.dirname, ".scratch-"));
   const repo = join(dir, `${name}-${Math.random().toString(36).slice(2, 7)}`);
   mkdirSync(repo);
-  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+  initRepo(repo, scrubbedEnv());
   writeFileSync(join(repo, "README.md"), "# e2e scratch repo\n");
   for (const [path, body] of Object.entries(files)) writeFileSync(join(repo, path), body);
   git(repo, "add", ".");

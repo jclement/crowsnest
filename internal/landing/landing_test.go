@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jclement/crowsnest/internal/scratchgit"
 )
 
 // repo is a real git repository in a temp dir with a worktree on a job branch, as herdr's
@@ -61,7 +63,9 @@ func newRepo(t *testing.T) *repo {
 	if err := os.MkdirAll(r.main, 0o755); err != nil { //nolint:gosec // test fixture
 		t.Fatal(err)
 	}
-	run(t, r.main, "git", "init", "-q", "-b", "main")
+	if err := scratchgit.Init(r.main); err != nil {
+		t.Fatal(err)
+	}
 	write(t, r.main, "README.md", "hello\n")
 	write(t, r.main, "server.go", "package main\n")
 	run(t, r.main, "git", "add", ".")
@@ -234,7 +238,9 @@ func fakeGH(t *testing.T, signedIn bool) (path, argsFile string) {
 func TestPushAndPullRequest(t *testing.T) {
 	r := newRepo(t)
 	remote := filepath.Join(t.TempDir(), "remote.git")
-	run(t, r.main, "git", "init", "-q", "--bare", remote)
+	if err := scratchgit.InitBare(remote); err != nil {
+		t.Fatal(err)
+	}
 	// A GitHub-looking remote name that is really the local bare repository.
 	run(t, r.main, "git", "remote", "add", "origin", remote)
 	run(t, r.main, "git", "config", "url."+remote+".insteadOf", "https://github.com/owner/repo.git")
@@ -263,7 +269,9 @@ func TestPushAndPullRequest(t *testing.T) {
 func TestPushWithoutGitHubOrSignedOutGH(t *testing.T) {
 	r := newRepo(t)
 	remote := filepath.Join(t.TempDir(), "remote.git")
-	run(t, r.main, "git", "init", "-q", "--bare", remote)
+	if err := scratchgit.InitBare(remote); err != nil {
+		t.Fatal(err)
+	}
 	run(t, r.main, "git", "remote", "add", "origin", remote)
 	r.commitInWorktree("feature.go", "x", "feature")
 	result, err := Push(context.Background(), PushInput{WorkDir: r.worktree, Branch: r.branch, Base: "main"})
@@ -380,7 +388,9 @@ func TestStripCredentialsAndHost(t *testing.T) {
 func TestPushAndMergeArePinnedToTheReviewedCommit(t *testing.T) {
 	r := newRepo(t)
 	remote := filepath.Join(t.TempDir(), "remote.git")
-	run(t, r.main, "git", "init", "-q", "--bare", remote)
+	if err := scratchgit.InitBare(remote); err != nil {
+		t.Fatal(err)
+	}
 	run(t, r.main, "git", "remote", "add", "origin", remote)
 	r.commitInWorktree("feature.go", "x", "feature")
 	reviewed, _ := Head(context.Background(), r.worktree)
