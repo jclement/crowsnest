@@ -35,8 +35,13 @@ func TestAcceptRefusesWhatIsVisiblyUnfinished(t *testing.T) {
 	r := newAcceptRig(t, "true", LandingOptions{})
 	ctx := context.Background()
 	job := r.create(CreateInput{Brief: "Add a widget", Dir: landRepo(t)})
-	if _, err := r.svc.Done(ctx, job.ID, done); err == nil || !strings.Contains(err.Error(), "no commits ahead of main") {
+	if _, err := r.svc.Done(ctx, job.ID, done); err == nil || !strings.Contains(err.Error(), "no commits ahead of main") || !strings.Contains(err.Error(), "git could not sign the commit") {
 		t.Fatalf("no commits: %v", err)
+	}
+	for _, mcp := range []bool{true, false} {
+		if text, err := ProtocolText(job.ID, mcp, !mcp); err != nil || !strings.Contains(text, "If git cannot sign a commit, never turn signing off") {
+			t.Fatalf("the protocol (mcp %v) does not say what to do when signing is refused: %v", mcp, err)
+		}
 	}
 	writeIn(t, job.WorkDir, "loose.txt", "uncommitted\n")
 	if _, err := r.svc.Done(ctx, job.ID, done); err == nil || !strings.Contains(err.Error(), "uncommitted changes") || !strings.Contains(err.Error(), "loose.txt") {

@@ -74,9 +74,37 @@ func gitTimed(ctx context.Context, timeout time.Duration, dir string, args ...st
 		if message == "" {
 			message = strings.TrimSpace(stdout.String())
 		}
-		return stdout.String(), fmt.Errorf("git %s: %w: %s", args[0], err, firstLine(message))
+		return stdout.String(), &gitError{err: fmt.Errorf("git %s: %w: %s", args[0], err, firstLine(message)), output: message}
 	}
 	return stdout.String(), nil
+}
+
+// gitError is a failed git command: its message is git's first line, and output is all it said
+// (capped), for telling one failure from another.
+type gitError struct {
+	err    error
+	output string
+}
+
+func (e *gitError) Error() string { return e.err.Error() }
+func (e *gitError) Unwrap() error { return e.err }
+
+// signingRefused reports whether git failed because it could not sign a commit. git names the
+// signature for gpg, but for an SSH key sometimes only says that the commit was not written; that
+// counts when the repository signs its commits (the same words also mean a full disk).
+func signingRefused(ctx context.Context, dir string, err error) bool {
+	var failed *gitError
+	if !errors.As(err, &failed) {
+		return false
+	}
+	if strings.Contains(failed.output, "failed to sign") {
+		return true
+	}
+	if !strings.Contains(failed.output, "failed to write commit object") {
+		return false
+	}
+	signs, configErr := git(ctx, dir, "config", "--type=bool", "--get", "commit.gpgsign")
+	return configErr == nil && strings.TrimSpace(signs) == "true"
 }
 
 // protectiveConfig keeps the repository from choosing commands that crowsnest's own git calls run

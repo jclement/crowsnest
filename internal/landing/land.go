@@ -129,14 +129,21 @@ func short(hash string) string {
 	return hash
 }
 
-// mergeFailed turns a failed merge into a refusal, aborting a merge left in progress.
+// mergeFailed turns a failed merge into a refusal, aborting a merge left in progress. A merge in
+// progress is a conflict only when files conflict: git also leaves one when the merge went well
+// but its commit could not be made, because signing it was refused, for one.
 func mergeFailed(ctx context.Context, in MergeInput, err error) error {
 	if _, statErr := git(ctx, in.MainDir, "rev-parse", "--verify", "--quiet", "MERGE_HEAD"); statErr == nil {
 		conflicts, _ := git(ctx, in.MainDir, "diff", "--name-only", "--diff-filter=U")
 		_, _ = git(ctx, in.MainDir, "merge", "--abort")
-		files := strings.Fields(conflicts)
-		return refuse("merging %s into %s conflicts in %s; the merge was aborted and %s is unchanged. Have the agent merge %s into its branch and resolve it, or open a pull request",
-			in.Branch, in.Base, listSome(files, 5), in.Base, in.Base)
+		if files := strings.Fields(conflicts); len(files) > 0 {
+			return refuse("merging %s into %s conflicts in %s; the merge was aborted and %s is unchanged. Have the agent merge %s into its branch and resolve it, or open a pull request",
+				in.Branch, in.Base, listSome(files, 5), in.Base, in.Base)
+		}
+	}
+	if signingRefused(ctx, in.MainDir, err) {
+		return refuse("git could not sign the commit: your signing agent refused, or crowsnest cannot reach it. %s is unchanged. Unlock it (signing any commit in a terminal on this machine does that and shows the reason) and Land again, or open a pull request",
+			in.Base)
 	}
 	if in.Mode == ModeFF {
 		return refuse("%s has moved on since the job started, so %s is not a fast-forward and --merge is ff; nothing was merged. Have the agent rebase, or use a merge commit", in.Base, in.Branch)

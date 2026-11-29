@@ -46,6 +46,10 @@ import (
 	"github.com/jclement/crowsnest/internal/store"
 )
 
+// signingRefusedHint ends the refusals that ask for a commit: an agent that cannot commit because
+// signing is refused has a question for the human, not more work (the protocol's rule 6).
+const signingRefusedHint = `If you cannot because git could not sign the commit, ask the human ("git could not sign the commit: your signing agent refused", with git's error); do not turn signing off unless their instructions allow unsigned commits`
+
 // Accept states (jobs.accept_state).
 const (
 	AcceptNone        = ""
@@ -260,12 +264,12 @@ func (s *Service) planAccept(ctx context.Context, id string, noCommitsReason str
 		return acceptPlan{}, invalid("crowsnest could not read your worktree to accept this done (%s); check the directory and call done again", oneLine(err.Error(), 200))
 	}
 	if !snap.Clean {
-		return acceptPlan{}, invalid("your worktree has uncommitted changes, so this is not finished: %s. Commit what belongs to the job (or remove what does not), then call done again",
-			strings.Join(capList(snap.Dirty, 8), "; "))
+		return acceptPlan{}, invalid("your worktree has uncommitted changes, so this is not finished: %s. Commit what belongs to the job (or remove what does not), then call done again. %s",
+			strings.Join(capList(snap.Dirty, 8), "; "), signingRefusedHint)
 	}
 	if r.WorktreeBranch != "" && snap.Based && snap.Ahead == 0 && strings.TrimSpace(noCommitsReason) == "" {
-		return acceptPlan{}, invalid("your branch %s has no commits ahead of %s. Commit your work and call done again; if the job needed no change, call done with no_commits_reason saying why",
-			r.WorktreeBranch, firstNonEmptyDir(r.BaseBranch, "its base"))
+		return acceptPlan{}, invalid("your branch %s has no commits ahead of %s. Commit your work and call done again; if the job needed no change, call done with no_commits_reason saying why. %s",
+			r.WorktreeBranch, firstNonEmptyDir(r.BaseBranch, "its base"), signingRefusedHint)
 	}
 	command, source := s.checkCommandFor(ctx, r)
 	return acceptPlan{applies: true, command: command, source: source, head: snap.Head}, nil

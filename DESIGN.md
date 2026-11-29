@@ -5792,3 +5792,10 @@ From `reviews/R12-fable-ux.md`, `reviews/R12-opus-ux.md` and `reviews/R12-codex.
   confirmation closes and says so; if the page has not heard yet, the server refuses the old head.
 - **The palette allows only low-risk calls** (R12-C2): an elevated one opens its card, which shows
   the whole call.
+- **A refused signature is said in words.** When git cannot sign Land's merge commit, git leaves a
+  merge in progress, which Land reported as "conflicts in unknown files". It is a conflict only
+  when files conflict; otherwise the merge is aborted and the card says "git could not sign the
+  commit: your signing agent refused…" with the way out (`signingRefused`). An agent whose own
+  commit is refused asks the human (the protocol's rule 6, repeated when `done` is refused for
+  uncommitted work). crowsnest never turns signing off in a user's repository; its own scratch and
+  demo repositories never sign (`internal/scratchgit`, `web/e2e/support/git.ts`).
