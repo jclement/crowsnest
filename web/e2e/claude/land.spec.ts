@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { Instance } from "../support/instance";
-import { cheapJobs, getJob, git, listJobs, logSpend, makeScratch, realClaudeOnly, removeScratch, startReal, trustFolders, waitForJob, type Scratch } from "./rig";
+import { cheapJobs, getJob, git, listJobs, logSpend, makeScratch, openJobOptions, realClaudeOnly, removeScratch, startReal, trustFolders, waitForJob, type Scratch } from "./rig";
 
 // The check: answer.txt (when there is one) must hold exactly 42; land.txt (when there is one) the
 // word landed. Its last line says why it failed, as a real project's check would.
@@ -68,7 +68,7 @@ test.describe.serial("a coding job from Now to landed", () => {
         "not_verified as an empty list, and walkthrough_md: one short paragraph naming land.txt and why it exists. If a [crowsnest review …] or " +
         "[crowsnest check] message asks for changes, make them, commit, and call done again.",
     );
-    await give.getByRole("button", { name: /^To / }).click();
+    await openJobOptions(give);
     await give.getByLabel("Role").selectOption("builder");
     await give.getByLabel("Done when").fill("land.txt is committed with the word landed");
     const created = page.waitForResponse((response) => response.url().endsWith("/api/v1/jobs") && response.request().method() === "POST");
@@ -76,7 +76,8 @@ test.describe.serial("a coding job from Now to landed", () => {
     const response = await created;
     expect(response.status()).toBe(201);
     const id = ((await response.json()) as { data: { id: string } }).data.id;
-    await expect(page.getByText(`Job ${id} given`)).toBeVisible();
+    // The form ends on a line that stays, with the job one tap away.
+    await expect(give.getByRole("button", { name: `Open ${id}` })).toBeVisible();
 
     // On Now: the project's row counts it running (live, no reload). In a folder Claude has not
     // trusted yet the builder first stops at the folder-trust question, answered from its card as
@@ -107,6 +108,9 @@ test.describe.serial("a coding job from Now to landed", () => {
     // The job, as the board shows it: Accepted, ready to land.
     await page.goto(`${instance.baseURL}/jobs?project=${project.slug}&job=${id}`);
     const detail = page.getByRole("region", { name: "Selected job" });
+    // A job ready to land opens on Review; the check is on Overview, whose button leads back.
+    await expect(detail.getByRole("tab", { name: "Review" })).toHaveAttribute("aria-selected", "true");
+    await detail.getByRole("tab", { name: "Overview" }).click();
     await expect(detail.getByRole("region", { name: "crowsnest's check" })).toContainText("Accepted");
     await detail.getByRole("button", { name: "Review and land" }).click();
 
@@ -125,10 +129,12 @@ test.describe.serial("a coding job from Now to landed", () => {
     await expect(confirm).toContainText(head.slice(0, 7));
     await expect(confirm).toContainText("into main");
     await confirm.getByRole("button", { name: "Yes, merge" }).click();
-    await expect(page.getByText(/^Merged into main/).first()).toBeVisible({ timeout: 60_000 });
+    // It ends on the Landed card, and stays there.
+    const landed = detail.getByTestId("landed-line");
+    await expect(landed).toContainText(/^Merged into main/, { timeout: 60_000 });
     await page.waitForTimeout(3_000);
     await page.screenshot({ path: "screenshots/e2e-claude-landed-1440x900.png" });
-    await expect(detail.getByText(/Merged: /), await detail.innerText()).toBeVisible({ timeout: 30_000 });
+    await expect(landed).toBeVisible();
 
     // The base branch has the commit; the worktree is gone.
     expect(readFileSync(join(scratch.repo, "land.txt"), "utf8").trim()).toBe("landed");
@@ -156,7 +162,7 @@ test.describe.serial("a coding job from Now to landed", () => {
         "and not_verified as an empty list. If a [crowsnest check] message says the check failed, read the output file it names, fix what it says, " +
         "commit, and call done again: the project's check is the authority on the right value, so do what it says without asking.",
     );
-    await page.getByRole("button", { name: /^To / }).click();
+    await openJobOptions(page);
     await page.getByLabel("Role").selectOption("builder");
     const created = page.waitForResponse((response) => response.url().endsWith("/api/v1/jobs") && response.request().method() === "POST");
     await page.getByRole("button", { name: "Give job" }).click();
@@ -179,7 +185,9 @@ test.describe.serial("a coding job from Now to landed", () => {
     await expect(evidence).toContainText("Accepted", { timeout: 30_000 });
     await expect(evidence).toContainText(/passed · exit 0/);
     const card = page.getByRole("listitem").filter({ has: page.getByText(/Create a file named answer\.txt/) }).first();
-    await expect(card).toContainText("Accepted");
+    // The board's one chip for an accepted job; one nothing checked says "(not checked)".
+    await expect(card).toContainText("Ready to land");
+    await expect(card).not.toContainText("not checked");
     await page.screenshot({ path: "screenshots/e2e-claude-check-fixed-1440x900.png" });
   });
 });

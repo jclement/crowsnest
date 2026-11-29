@@ -13,7 +13,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { initRepo } from "../support/git";
 import { BINARY, scrubbedEnv, startInstance, type Instance } from "../support/instance";
 
@@ -30,6 +30,12 @@ const GIT_ID = ["-c", "user.email=e2e@example.invalid", "-c", "user.name=e2e"];
 
 export function git(repo: string, ...args: string[]): string {
   return execFileSync("git", [...GIT_ID, "-C", repo, ...args], { encoding: "utf8", env: scrubbedEnv() }).trim();
+}
+
+/** Opens the job form's options (where, role, done when). Its button reads "Options · To …"; the
+ * short timeout is because a renamed button used to cost a journey's whole twelve minutes. */
+export async function openJobOptions(scope: Page | Locator) {
+  await scope.getByRole("button", { name: /^Options/ }).click({ timeout: 15_000 });
 }
 
 export interface Scratch {

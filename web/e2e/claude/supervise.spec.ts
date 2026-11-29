@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { Instance } from "../support/instance";
-import { apiGet, attention, cheapJobs, getJob, logSpend, makeScratch, realClaudeOnly, removeScratch, startReal, until, waitForJob, type Scratch } from "./rig";
+import { apiGet, attention, cheapJobs, getJob, logSpend, makeScratch, openJobOptions, realClaudeOnly, removeScratch, startReal, until, waitForJob, type Scratch } from "./rig";
 
 let scratch: Scratch;
 let instance: Instance;
@@ -23,7 +23,7 @@ async function giveJob(page: Page, brief: string): Promise<string> {
   await cheapJobs(page);
   await page.goto(`${instance.baseURL}/jobs?new=1`); // the New job sheet
   await page.getByLabel("What needs doing?").fill(brief);
-  await page.getByRole("button", { name: /^To / }).click();
+  await openJobOptions(page);
   await page.getByLabel(/^Where/).fill(scratch.repo);
   await page.getByLabel("Role").selectOption("tester");
   const created = page.waitForResponse((response) => response.url().endsWith("/api/v1/jobs") && response.request().method() === "POST");

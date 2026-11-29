@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Instance } from "../support/instance";
 import { dockedTray } from "../support/fixtures";
-import { apiGet, cheapJobs, getJob, logSpend, makeScratch, realClaudeOnly, removeScratch, startReal, until, type Scratch } from "./rig";
+import { apiGet, cheapJobs, getJob, logSpend, makeScratch, openJobOptions, realClaudeOnly, removeScratch, startReal, until, type Scratch } from "./rig";
 
 let scratch: Scratch;
 let instance: Instance;
@@ -37,7 +37,7 @@ async function giveJob(page: Page, brief: string): Promise<string> {
   await cheapJobs(page);
   await page.goto(`${instance.baseURL}/jobs?new=1`); // the New job sheet
   await page.getByLabel("What needs doing?").fill(brief);
-  await page.getByRole("button", { name: /^To / }).click();
+  await openJobOptions(page);
   await page.getByLabel(/^Where/).fill(scratch.repo);
   await page.getByLabel("Role").selectOption("tester");
   const created = page.waitForResponse((response) => response.url().endsWith("/api/v1/jobs") && response.request().method() === "POST");
@@ -140,7 +140,8 @@ test.describe.serial("structured approvals with real Claude", () => {
     const tray = await openTray(page);
     await tray.getByRole("button", { name: /echo second/, expanded: false }).click();
     const card = tray.locator(`[data-approval="${approval.id}"]`);
-    await card.getByLabel(/Note to the agent/).fill(note);
+    await card.getByRole("button", { name: /^Add a note/ }).click({ timeout: 15_000 });
+    await card.getByLabel("Note (sent with a deny)").fill(note, { timeout: 15_000 });
     await card.getByRole("button", { name: "Deny" }).click();
     await expect.poll(async () => (await apiGet<Approval>(page, instance, `/approvals/${approval.id}`)).status).toBe("denied");
     expect((await apiGet<Approval>(page, instance, `/approvals/${approval.id}`)).note).toBe(note);

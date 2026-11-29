@@ -100,7 +100,9 @@ test.describe.serial("a project with a lead, with real Claude", () => {
     const created = page.waitForResponse((response) => response.url().endsWith("/api/v1/jobs") && response.request().method() === "POST");
     await page.getByRole("button", { name: "Give job" }).click();
     const id = ((await (await created).json()) as { data: { id: string } }).data.id;
-    await expect(page.getByText("Given to Orchard's lead")).toBeVisible();
+    // The sheet closes on the job itself, which says who holds it.
+    await expect(page).toHaveURL(new RegExp(`job=${id}`));
+    await expect(page.getByRole("region", { name: "Selected job" }).getByText(/lead Orchard/).first()).toBeVisible();
     const finished = await waitForJob(page, instance, id, (job) => ["done", "failed", "cancelled"].includes(job.state), 5 * 60_000, "the lead finishes the job");
     expect(finished.state).toBe("done");
     expect(finished.agent_name).toBe("lead-orchard");
