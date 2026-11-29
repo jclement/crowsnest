@@ -7,7 +7,7 @@ import { FolderKanban, MessageCircleQuestion, RotateCcw, Zap } from "lucide-reac
 import { cn } from "../../lib/cn";
 import { relativeTime } from "../../lib/format";
 import { budgetChip } from "../../lib/accept";
-import { cardLine, nextOwnerText, nextStep, queuedFor, retryLabel, waitOwnerText, type Job } from "../../lib/jobs";
+import { cardLine, isFinished, nextOwnerText, nextStep, queuedFor, retryLabel, waitOwnerText, type Job } from "../../lib/jobs";
 import { LastMessage } from "./AcceptPanels";
 import { SpendChip } from "../spend/SpendChip";
 import { EngineNote } from "./EngineNote";
@@ -68,7 +68,14 @@ export function JobCard({ job, selected, onSelect, projectName, progress }: JobC
           </span>
         )}
         <span className="flex flex-wrap items-center gap-1 text-2xs text-muted">
-          <span>{job.state === "queued" ? `queued ${relativeTime(job.created_at)}` : `active ${relativeTime(active)}`}</span>
+          {/* A finished job's age is when it finished: its last activity said "1 min ago" of one that failed 5 h ago (R12). */}
+          <span>
+            {job.state === "queued"
+              ? `queued ${relativeTime(job.created_at)}`
+              : isFinished(job.state) && job.settled_at
+                ? `finished ${relativeTime(job.settled_at)}`
+                : `active ${relativeTime(active)}`}
+          </span>
           {job.open_questions > 0 && (
             <Chip tone="danger" title="Open questions">
               <MessageCircleQuestion className="h-3 w-3" aria-hidden />

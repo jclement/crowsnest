@@ -5792,6 +5792,11 @@ From `reviews/R12-fable-ux.md`, `reviews/R12-opus-ux.md` and `reviews/R12-codex.
   confirmation closes and says so; if the page has not heard yet, the server refuses the old head.
 - **The palette allows only low-risk calls** (R12-C2): an elevated one opens its card, which shows
   the whole call.
+- **Small ones**: cancelling a job that has not started says it leaves the queue (`cancelEffect`);
+  a finished card's age is when it finished; a stuck job with a last message points to it instead
+  of "without saying where it stands"; the decision screen leads with the queue's label, then the
+  kind; a landed card says "Merged into …" once; code is drawn without ligatures; theme previews
+  fit a phone; the demo's slot reason and limit reset agree with its counts and the clock.
 - **A refused signature is said in words.** When git cannot sign Land's merge commit, git leaves a
   merge in progress, which Land reported as "conflicts in unknown files". It is a conflict only
   when files conflict; otherwise the merge is aborted and the card says "git could not sign the

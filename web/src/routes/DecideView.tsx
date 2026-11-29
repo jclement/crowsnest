@@ -23,7 +23,7 @@ import { Chip } from "../components/ui/Chip";
 import { SkeletonRows } from "../components/ui/Skeleton";
 import type { Approval } from "../lib/approvals";
 import { shownFromAttachment } from "../lib/attachments";
-import { activeItems, kindLabel, labelTone, type AttentionItem } from "../lib/attention";
+import { activeItems, labelOf, labelTone, labelWords, type AttentionItem } from "../lib/attention";
 import { agentLabel } from "../lib/jobs";
 import { useAgentMessages } from "../lib/conversation-queries";
 import {
@@ -258,7 +258,9 @@ function Where({ item, jobId, since, kind, position, onSkip }: WhereProps) {
       <button type="button" onClick={back} className="inline-flex min-h-9 items-center gap-1 rounded px-1 text-muted hover:bg-hover hover:text-heading md:min-h-6" aria-label="Back">
         <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
       </button>
-      <Chip tone={item ? labelTone(item) : "neutral"}>{item ? kindLabel(item) : kindWords[kind]}</Chip>
+      {/* The queue's label first, as on every row, then what it is (R12 Opus F5). */}
+      {item && <Chip tone={labelTone(item)}>{labelWords[labelOf(item)].text}</Chip>}
+      {(!item || item.kind !== "approval") && <Chip tone="neutral">{kindWords[kind]}</Chip>}
       <span className="font-medium text-heading">{project}</span>
       {jobId && (
         <Link to="/jobs" search={{ job: jobId }} className="inline-flex min-h-9 items-center font-mono text-accent hover:underline md:min-h-6">

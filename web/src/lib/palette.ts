@@ -12,7 +12,7 @@ import { countParts } from "./counts";
 import { fuzzyMatch, PERFECT_CHAR_SCORE, queryTokens } from "./fuzzy";
 import { relaunchConfirmations } from "./conversation";
 import { cwdTail, cleanTitle } from "./fleet";
-import { cardLine, isFinished, nextStep, stateLabels, type Job } from "./jobs";
+import { cancelEffect, cardLine, isFinished, nextStep, stateLabels, type Job } from "./jobs";
 import { kindLabels, type Question } from "./questions";
 import { leadAgentName, leadChip, leadRunning, type ProjectView } from "./projects";
 import type { SearchHit } from "./manual";
@@ -237,10 +237,11 @@ export const viewKeys: Array<{ key: string; to: ViewPath; label: string }> = vie
 const themeLabels: Record<ThemeChoice, string> = { system: "System", light: "Light", dark: "Dark" };
 
 /** The wording JobDetail's cancel asks with, so cancelling from the palette asks the same. */
-export function cancelConfirmation(id: string): ConfirmSpec {
+export function cancelConfirmation(job: Pick<Job, "id" | "state" | "pane_id">): ConfirmSpec {
+  const { id } = job;
   return {
     title: `Cancel ${id}?`,
-    body: "Esc is sent to the agent; its pane stays open.",
+    body: cancelEffect(job),
     confirmLabel: "Cancel the job",
     cancelLabel: "Keep it",
     command: { kind: "jobAction", id, action: "cancel" },
@@ -269,7 +270,7 @@ function jobItem(job: Job): PaletteItem {
         command: { kind: "input", input: { title: `Reply to ${job.id}`, placeholder: "What should the agent hear?", target: { kind: "jobMessage", id: job.id } } },
       });
     }
-    actions.push({ id: "cancel", label: "Cancel job…", danger: true, command: { kind: "confirm", confirm: cancelConfirmation(job.id) } });
+    actions.push({ id: "cancel", label: "Cancel job…", danger: true, command: { kind: "confirm", confirm: cancelConfirmation(job) } });
   }
   if (readyToLand(job)) {
     // Not from here (R12-C1): a merge is confirmed beside the commit, the check and the files it

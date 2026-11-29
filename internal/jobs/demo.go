@@ -128,8 +128,9 @@ func demoStates(now time.Time, panes DemoPanes) []demoJob {
 	nudged.LastMessage, nudged.LastMessageAt = "The macOS steps are rewritten. Want me to do the Linux ones the same way?", ago(3*time.Minute)
 
 	limit := demoBase(now, panes, "Migrate the settings page to the new form kit", "Migrate the mobile app's settings page to the new form kit.", "builder", mobile, string(StateRunning), demostory.FormKit, 2*time.Hour)
-	limit.Stuck, limit.Cause, limit.CauseDetail = true, string(CauseLimit), "Usage limit reached; resets at 14:00"
+	// The reset is when the countdown beside it ends, never a fixed time that may be past.
 	limit.RetryAt, limit.RetryCount, limit.Progress, limit.LastActivityAt = now.Add(4*time.Minute), 1, "Converting the notification toggles", ago(16*time.Minute)
+	limit.Stuck, limit.Cause, limit.CauseDetail = true, string(CauseLimit), "Usage limit reached; resets at "+limit.RetryAt.Local().Format("15:04")
 
 	needsYou := demoBase(now, panes, "Decide the release date for v0.2", "Draft the v0.2 release notes and pick a date.", "lead", "", string(StateNeedsYou), OrchestratorName, 90*time.Minute)
 	needsYou.Cause, needsYou.CauseDetail, needsYou.Waiting, needsYou.Progress = string(CauseQuestions), "1 open question", true, "Waiting on the release date"

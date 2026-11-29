@@ -274,7 +274,8 @@ func seedDemoHeld(ctx context.Context, s *Service, repo string) error {
 	_, err := s.opts.Store.InsertJob(ctx, store.JobRecord{
 		Title: "Add pagination to the widget list", BriefMD: "Add pagination to the widget list\n\nTwenty per page, with next and previous links.",
 		Role: "builder", Dir: repo, Isolate: true, Engine: EngineClaude, State: string(StateQueued), CreatedAt: now.Add(-4 * 60e9),
-		Cause: string(CauseHeld), CauseDetail: "waiting for a slot: 4 of 4 in use", VerifiedJSON: "[]", NotVerifiedJSON: "[]",
+		// Without the product's "N of M in use": the board's own count beside it says slots are free.
+		Cause: string(CauseHeld), CauseDetail: "waiting for a slot", VerifiedJSON: "[]", NotVerifiedJSON: "[]",
 	})
 	return err
 }

@@ -132,7 +132,7 @@ func receiptWords(receipt string) string {
 	case questions.ReceiptReceived:
 		return "received by the agent"
 	case questions.ReceiptDelivered:
-		return "typed to the agent, not yet seen taken in"
+		return "sent; the agent has not picked it up yet"
 	case questions.ReceiptHeld:
 		return "held: the agent could not take it yet"
 	case questions.ReceiptUncertain:

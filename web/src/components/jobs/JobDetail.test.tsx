@@ -60,6 +60,13 @@ describe("JobDetail", () => {
     await waitFor(() => expect(calls.some((call) => call.path === "/jobs/j_1/nudge" && call.method === "POST")).toBe(true));
   });
 
+  it("does not say a stuck agent said nothing above what it said (R12 Fable S4, Opus F3)", async () => {
+    renderDetail(makeDetail({ stuck: true, cause: "unresponsive", cause_text: "Stopped without saying where it stands", cause_detail: "Ended its turn 4 times", last_message: "I'm not sure how to proceed without changing the event shape." }));
+    const banner = await screen.findByRole("alert");
+    expect(banner).toHaveTextContent("Stopped without declaring a state; its last message is below: Ended its turn 4 times");
+    expect(banner).not.toHaveTextContent("without saying");
+  });
+
   it("offers Retry now with the countdown for a limit", async () => {
     const calls = renderDetail(makeDetail({ stuck: true, cause: "limit", cause_text: "Hit a usage or rate limit", retry_at: new Date(Date.now() + 10 * 60_000).toISOString(), retry_count: 1 }));
     const banner = await screen.findByRole("alert");

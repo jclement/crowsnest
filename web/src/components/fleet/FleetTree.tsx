@@ -42,7 +42,7 @@ export function FleetTree({ fleet, selected, onSelect }: FleetTreeProps) {
             {fleet.workspaces.length === 1 ? "workspace" : "workspaces"}
           </span>
           {urgent > 0 && <span className="font-medium text-danger">{urgent} waiting on you</span>}
-          <span className="ml-auto font-mono">herdr {fleet.herdr_version}</span>
+          <span className="ml-auto font-mono">herdr {fleet.herdr_version.replace(/-fake$/, " (demo)")}</span>
           <HelpButton topic="how-to/terminals" what="the Fleet and the terminals" />
         </p>
       </div>

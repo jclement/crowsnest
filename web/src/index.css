@@ -288,6 +288,14 @@ body {
 .markdown blockquote {
   @apply border-l-2 border-border-strong pl-3 text-muted;
 }
+/* Code as its characters: a reviewer must see "!=" and "===", not one drawn glyph (R12 Opus P3).
+ * Terminals draw their own text and are not affected. */
+.font-mono,
+code,
+pre,
+kbd {
+  font-variant-ligatures: none;
+}
 .markdown :not(pre) > code {
   @apply rounded bg-surface-sunken px-1 py-0.5 font-mono text-[0.85em] text-heading;
 }

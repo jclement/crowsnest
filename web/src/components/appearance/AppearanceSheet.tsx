@@ -95,7 +95,10 @@ export function AppearanceBody() {
           ))}
         </div>
         <p className="text-2xs text-muted">
-          System follows this device. <kbd className="font-mono">T</kbd> cycles the theme from anywhere.
+          System follows this device.{" "}
+          <span className="hidden md:inline">
+            <kbd className="font-mono">T</kbd> cycles the theme from anywhere.
+          </span>
         </p>
       </section>
 
@@ -227,8 +230,9 @@ export function ThemePreview({ theme, dark, className }: { theme: string; dark: 
         ))}
       </span>
       <span className="flex items-center gap-1.5 border-t border-border bg-surface-raised px-2 py-1.5">
-        <span className="inline-flex h-5 items-center rounded bg-accent px-2 text-[10px] font-medium text-accent-fg">Give job</span>
-        <span className="inline-flex h-5 items-center rounded border border-border-strong px-2 text-[10px] text-heading">Nudge</span>
+        <span className="inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded bg-accent px-2 text-[10px] font-medium text-accent-fg">Give job</span>
+        {/* Two previews to a row on a phone: without this one, the rest fits whole (R12 Fable S3). */}
+        <span className="hidden h-5 items-center rounded border border-border-strong px-2 text-[10px] text-heading sm:inline-flex">Nudge</span>
         <Chip tone="danger" className="h-4 px-1 text-[10px]">
           Check failed
         </Chip>

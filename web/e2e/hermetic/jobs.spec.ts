@@ -205,8 +205,7 @@ test("each stuck cause shows its reason and the one action that fits", async ({ 
   let detail = detailRegion(page, testInfo, "Selected job");
   let banner = detail.getByRole("alert");
   await expect(banner).toContainText("Hit a usage or rate limit");
-  await expect(banner).toContainText("Usage limit reached; resets at 14:00");
-  await expect(banner).toContainText(/Retry in .* \(attempt 2\)/);
+  await expect(banner).toContainText(/Usage limit reached; resets at \d\d:\d\d/);  await expect(banner).toContainText(/Retry in .* \(attempt 2\)/);
   await banner.getByRole("button", { name: "Retry now" }).click();
   await expect(page.getByText("Retry now: done")).toBeVisible();
 

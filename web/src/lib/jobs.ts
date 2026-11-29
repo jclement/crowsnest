@@ -569,10 +569,15 @@ export function jobAnswerText(question: JobQuestion): string {
   return question.answer_note ? `${value} (note: ${question.answer_note})` : value;
 }
 
+/** What cancelling does, for its confirmation: a queued job has no agent to stop (R12 Opus F1). */
+export function cancelEffect(job: Pick<Job, "state" | "pane_id">): string {
+  return job.state === "queued" && !job.pane_id ? "It has not started; it leaves the queue." : "Esc is sent to the agent; its pane stays open.";
+}
+
 /** A card's second line: why it is stuck, else what it is doing, else how it ended. */
 export function cardLine(job: Job): string {
   if (job.state === "failed") return job.fail_reason;
-  if (job.state === "done" && job.land_state) return `${landedWord(job.land_state)}: ${job.land_detail ?? ""}`;
+  if (job.state === "done" && job.land_state) return landedLine(job.land_state, job.land_detail);
   if (job.state === "done") return firstLine(withoutVerdict(job.result_md));
   if (job.state === "in_review" && job.accept_state === "checking") return job.accept_detail || "crowsnest is running the check";
   if (job.state === "in_review") return `In review, round ${job.review_round ?? 1}`;

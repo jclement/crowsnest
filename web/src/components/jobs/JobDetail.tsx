@@ -7,7 +7,7 @@ import { ApiError } from "../../lib/api";
 import { Ban, CheckCircle2, FileDiff, CircleSlash, GitCompareArrows, MessageSquare, Play, RefreshCw, SquareTerminal, Zap } from "lucide-react";
 import { useState } from "react";
 import { relativeTime, shortPath } from "../../lib/format";
-import { actionFor, actionLabels, askedInProse, causeHelpTopic, childrenOf, hasReview, isFinished, jobAnswerText, nextStep, ownershipChain, readyToLand, retryLabel, type JobDetail as Detail, type JobEvent } from "../../lib/jobs";
+import { actionFor, actionLabels, askedInProse, cancelEffect, causeHelpTopic, childrenOf, hasReview, isFinished, jobAnswerText, nextStep, ownershipChain, readyToLand, retryLabel, type JobDetail as Detail, type JobEvent } from "../../lib/jobs";
 import { useAttention, useAttentionAction, useFleet, useJob, useJobAction, useJobGuard, useJobs, useProjects, useStartAnyway } from "../../lib/queries";
 import { offerJobDraft } from "../../lib/jobDraft";
 import { NewJobForm } from "./NewJobForm";
@@ -298,7 +298,7 @@ function Overview({ job, openTerminal, openReview }: { job: Detail; openTerminal
       )}
       <JobRulesCard jobId={job.id} finished={isFinished(job.state)} />
       <Timeline events={job.timeline} />
-      {!isFinished(job.state) && <CancelJob id={job.id} />}
+      {!isFinished(job.state) && <CancelJob id={job.id} effect={cancelEffect(job)} />}
     </>
   );
 }
@@ -368,7 +368,10 @@ function StuckBanner({ job, openTerminal, openReview }: { job: Detail; openTermi
         </>
       ) : (
         <>
-          <strong className="font-semibold">{job.cause_text}</strong>
+          {/* It did say something, below: "without saying where it stands" contradicted it (R12). */}
+          <strong className="font-semibold">
+            {job.cause === "unresponsive" && job.last_message ? "Stopped without declaring a state; its last message is below" : job.cause_text}
+          </strong>
           {job.cause_detail && <span>: {job.cause_detail.replace(/\.\s*$/, "")}</span>}
           {/* The nudges are counted in the detail above; say only what to do (R11 Opus F-new 9: one count). */}
           {reply && <span>. Say what it should do.</span>}
@@ -440,7 +443,7 @@ function Timeline({ events }: { events: JobEvent[] }) {
   );
 }
 
-function CancelJob({ id }: { id: string }) {
+function CancelJob({ id, effect }: { id: string; effect: string }) {
   const [confirming, setConfirming] = useState(false);
   const run = useJobAction(id);
   const toast = useToast();
@@ -453,7 +456,7 @@ function CancelJob({ id }: { id: string }) {
   }
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-body">
-      Cancel {id}? Esc is sent to the agent; its pane stays open.
+      Cancel {id}? {effect}
       <Button
         compact
         variant="danger"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeBoard, makeJob } from "./jobFixtures";
-import { actionFor, askedInProse, boardSections, cardLine, childrenOf, jobAnswerText, ownershipChain, retryLabel, sectionOf, stateChip, type Job } from "./jobs";
+import { actionFor, askedInProse, boardSections, cancelEffect, cardLine, childrenOf, jobAnswerText, ownershipChain, retryLabel, sectionOf, stateChip, type Job } from "./jobs";
 
 describe("the board", () => {
   const now = new Date("2026-11-26T12:00:00Z");
@@ -38,6 +38,10 @@ describe("card states", () => {
     expect(cardLine(makeJob({ stuck: true, cause: "limit", cause_text: "Hit a usage or rate limit", cause_detail: "resets at 2" }))).toBe("Hit a usage or rate limit: resets at 2");
     expect(cardLine(makeJob({ doing_now: "Running tests" }))).toBe("Running tests");
     expect(cardLine(makeJob({ state: "done", result_md: "# Fixed it\n\nmore" }))).toBe("Fixed it");
+    // Said once, as the Landed card says it (R12 Opus P1).
+    expect(cardLine(makeJob({ state: "done", land_state: "merged", land_detail: "Merged into main (merge commit, 1a2b3c4)" }))).toBe("Merged into main (merge commit, 1a2b3c4)");
+    expect(cancelEffect(makeJob({ state: "queued", pane_id: "" }))).toBe("It has not started; it leaves the queue.");
+    expect(cancelEffect(makeJob({ state: "running", pane_id: "w1:p1" }))).toContain("Esc is sent to the agent");
     expect(cardLine(makeJob({ state: "blocked", blocked_reason: "CI down" }))).toBe("Blocked: CI down");
   });
 

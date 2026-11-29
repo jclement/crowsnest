@@ -353,7 +353,8 @@ function QuestionChoices({ question, note, press, sendingKey, armed, onDone }: C
     <BarButton
       primary
       choice
-      onPress={() => submit([], label)}
+      // A written answer is named by its words, not by its button ("Sending “Send answer”…").
+      onPress={() => submit([], question.kind === "manual" ? (note.trim().length > 60 ? `${note.trim().slice(0, 59)}…` : note.trim()) : label)}
       disabled={busy || (question.kind === "manual" && !note.trim())}
       inert={!armed}
       sending={sendingKey === "submit"}

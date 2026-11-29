@@ -15,6 +15,13 @@ function renderCard(job = makeJob(), onSelect = vi.fn()) {
 }
 
 describe("JobCard", () => {
+  it("gives a finished job the age of its end, not of its last activity (R12 Opus F7)", () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    renderCard(makeJob({ state: "failed", fail_reason: "No release", settled_at: ago(5 * 60), last_activity_at: ago(1) }));
+    expect(screen.getByText("finished 5 h ago")).toBeInTheDocument();
+    expect(screen.queryByText(/^active/)).not.toBeInTheDocument();
+  });
+
   it("shows title, state, what it is doing, activity and one id, the job's", async () => {
     const onSelect = renderCard(makeJob({ last_activity_at: new Date(Date.now() - 2 * 60_000).toISOString() }));
     expect(screen.getByText("Add retry back-off to the webhook sender")).toBeInTheDocument();

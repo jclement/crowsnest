@@ -126,7 +126,7 @@ func (d *Demo) buildMobile() {
 	dir := demostory.Dir(demostory.Mobile)
 	ws, _, formKit := d.AddWorkspace(demostory.Mobile, dir)
 	d.agent(formKit, demostory.FormKit, "claude", herdr.StatusIdle, "")
-	d.idle(formKit, "API Error: Usage limit reached; resets at 14:00.")
+	d.idle(formKit, "API Error: Usage limit reached.")
 	_, refresh := d.AddTab(ws, "inbox", dir)
 	d.jobAgent(refresh, demostory.RefreshBuilder, "")
 	d.working(refresh, "Adding pull-to-refresh to the inbox screen", 8)

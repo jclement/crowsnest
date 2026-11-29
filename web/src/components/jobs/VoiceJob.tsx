@@ -104,7 +104,7 @@ export function VoiceJob({ projects, chosen }: VoiceJobProps) {
         )}
       >
         {transcribing ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : recording ? <Square className="h-5 w-5" aria-hidden /> : <Mic className="h-5 w-5" aria-hidden />}
-        {transcribing ? "Transcribing…" : recording ? "Listening… release to finish" : "Hold to give a job by voice"}
+        {transcribing ? "Transcribing…" : recording ? "Listening… release or tap to finish" : "Hold to give a job by voice"}
       </button>
       {recording && (
         <p role="status" className="flex items-center gap-1.5 text-xs text-danger">

@@ -192,7 +192,7 @@ func seedOrchestrator(w *transcriptWriter) {
 	w.text("SAY: Four things need you: a force push, a question about the homepage, the handbook's dialog, and Mobile is out of usage.\n\n" +
 		"| Project | What waits on you |\n|---|---|\n| Crowsnest | **j_13** wants to `git push --force origin main` (dangerous), and **j_11** asks whether to apply the fleet cache refactor |\n" +
 		"| Website | **j_15** needs the homepage's first sentence before it goes on |\n| Handbook | **j_5** is at a dialog: `rm -rf dist && npm run build` |\n" +
-		"| Mobile | **j_3** hit the usage limit; it retries on its own at 14:00 |\n\nInfra is quiet: **j_17** is rebuilding the devbox image.")
+		"| Mobile | **j_3** hit the usage limit; it retries on its own at the reset |\n\nInfra is quiet: **j_17** is rebuilding the devbox image.")
 	w.user("[crowsnest poke 2026-11-26T03:10Z]\n- job-5 is blocked on a dialog (10 min)\n- j_12 asked q_2: Which findings should the builder fix before merge?")
 	w.tool("Read", map[string]any{"file_path": "~/src/crowsnest/REVIEW.md"}, "# Review: fleet cache\n\n1. race: Publish reads subscribers without the lock\n2. leak: the SSE subscription is not closed\n3. names: handleX helpers\n4. docs: the 150 ms window", false)
 	w.text("SAY: The cache review found four things, and the handbook job still needs you.\n\nThe reviewer (**j_12**) found **four issues** in the fleet cache and asked you which the builder should fix before merge.\n\nThe handbook job is still waiting on you: it wants to run\n\n```sh\nrm -rf dist && npm run build\n```\n\nAnswer it from **Now** or the Inbox.")
