@@ -21,6 +21,13 @@ function card(page: Page, title: string) {
 
 test("the board says what happens next on each card (one chip), and shows waits and last words", async ({ page }, testInfo) => {
   await page.goto("/jobs?project=all");
+  // The demo's landable job finished 20 minutes before it started, so from midnight to 00:20 that
+  // was yesterday, and its card is behind "Show older". The board has loaded once a job that needs
+  // you is there; all of it renders at once.
+  await expect(card(page, "Render widgets at three sizes")).toBeVisible();
+  if (!(await card(page, "Retry widget fetches with back-off").isVisible())) {
+    await page.getByRole("main").getByRole("button", { name: /^Show \d+ older$/ }).click();
+  }
   // Accepted and done: yours to land. The check's verdict itself is the detail's (below).
   await expect(card(page, "Retry widget fetches with back-off")).toContainText("Ready to land");
   await expect(card(page, "Retry widget fetches with back-off")).not.toContainText("Accepted");

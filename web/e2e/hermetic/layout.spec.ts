@@ -42,14 +42,20 @@ test.describe("at 375 px", () => {
     test(`${view.name}: the bottom nav never covers the last row`, async ({ page }) => {
       await open(page, view.path, view.ready);
       const nav = page.getByRole("navigation", { name: "Views" }).last();
-      const navTop = (await nav.boundingBox())?.y ?? 0;
-      // Scroll the page to its end, as a reader reaching the last row does.
-      await page.locator("main").evaluate((main) => (main.scrollTop = main.scrollHeight));
-      const last = page.locator("main li").last();
-      await last.scrollIntoViewIfNeeded();
-      const box = await last.boundingBox();
-      expect(box, "a last row").not.toBeNull();
-      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(navTop + 0.5);
+      // Live rows still arrive just after the start (the demo makes its diff worktrees in the
+      // background: the fleet goes from 9 workspaces to 14), and one that lands between the scroll
+      // and the measurement is a new last row nobody has scrolled to. So the two are one step,
+      // tried again; a nav that really covers the last row fails every time.
+      await expect(async () => {
+        const navTop = (await nav.boundingBox())?.y ?? 0;
+        // Scroll the page to its end, as a reader reaching the last row does.
+        await page.locator("main").evaluate((main) => (main.scrollTop = main.scrollHeight));
+        const last = page.locator("main li").last();
+        await last.scrollIntoViewIfNeeded();
+        const box = await last.boundingBox();
+        expect(box, "a last row").not.toBeNull();
+        expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(navTop + 0.5);
+      }).toPass({ timeout: 10_000 });
     });
   }
 
