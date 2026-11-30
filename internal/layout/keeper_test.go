@@ -318,12 +318,9 @@ func TestOpenTab(t *testing.T) {
 
 	// A worktree goes after the project; its reviewer opens beside the builder.
 	path := r.dir("worktrees/j_2")
-	label := r.keeper.LabelFor(r.ctx, alpha, 2, "Add a thing")
-	created, err := r.fake.WorktreeCreate(r.ctx, herdr.WorktreeCreateParams{Cwd: r.dir("alpha"), Branch: "job/2", Path: path, Label: label})
-	if err != nil {
+	if _, err := r.keeper.OpenWorktree(r.ctx, herdr.WorktreeCreateParams{Cwd: r.dir("alpha"), Branch: "job/2", Path: path}, alpha, 2, "Add a thing"); err != nil {
 		t.Fatal(err)
 	}
-	r.keeper.WorktreeOpened(r.ctx, created, alpha, 2, label)
 	open(TabRequest{ProjectID: alpha, JobID: 3, Title: "Review j_2", Dir: path, Label: "reviewer j_3"})
 
 	// Unfiled jobs: the first opens a workspace named for it, at the top; the next in the same
@@ -331,6 +328,20 @@ func TestOpenTab(t *testing.T) {
 	open(TabRequest{JobID: 4, Title: "Tidy up", Dir: r.dir("loose"), Label: "builder j_4"})
 	open(TabRequest{JobID: 5, Title: "Tidy more", Dir: r.dir("loose"), Label: "builder j_5"})
 	r.want("Tidy up [builder j_4, builder j_5]", "mine [1]", "Alpha [terminal, tester j_1, lead]", "Alpha: Add a thing [terminal, reviewer j_3]")
+}
+
+// TestAFirstWorktreeOpensTheProjectsWorkspace: herdr would open one of its own on the repository.
+func TestAFirstWorktreeOpensTheProjectsWorkspace(t *testing.T) {
+	r := newRig(t)
+	r.fake.OpensRepoWorkspaces()
+	alpha := r.project("Alpha", "alpha")
+	if _, err := r.keeper.OpenWorktree(r.ctx, herdr.WorktreeCreateParams{Cwd: r.dir("alpha"), Branch: "job/1", Path: r.dir("tree")}, alpha, 1, "One"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.keeper.LeadPane(alpha)(r.ctx, r.dir("alpha"), nil); err != nil {
+		t.Fatal(err)
+	}
+	r.want("Alpha [terminal, lead]", "Alpha: One [terminal]")
 }
 
 func TestLeadAndJobTogetherOpenOneWorkspace(t *testing.T) {

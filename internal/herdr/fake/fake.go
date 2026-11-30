@@ -95,8 +95,11 @@ type Fake struct {
 
 	// realGit makes worktree.create and worktree.remove run git for real (RealGitWorktrees).
 	realGit bool
-	removed []string // workspace ids whose worktree was removed, in order
-	closed  []string // workspace ids closed, in order
+	// repoWorkspaces makes worktree.create open a workspace on the repository when none is open
+	// there (OpensRepoWorkspaces).
+	repoWorkspaces bool
+	removed        []string // workspace ids whose worktree was removed, in order
+	closed         []string // workspace ids closed, in order
 	// arranged is every rename and move, in order (arrange.go).
 	arranged []string
 }

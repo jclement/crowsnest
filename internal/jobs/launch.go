@@ -353,19 +353,18 @@ func (s *Service) preparePane(ctx context.Context, job Job) (preparedPane, error
 	return pane, s.waitForShell(ctx, pane.paneID)
 }
 
-// worktreePane: worktree.create, then a tab with the job env in the new workspace.
+// worktreePane: worktree.create (layout.OpenWorktree), then a tab with the job env in the new workspace.
 func (s *Service) worktreePane(ctx context.Context, job Job) (preparedPane, error) {
 	branch := branchName(job)
 	baseBranch, _ := landing.CurrentBranch(ctx, job.Dir) // "" when unknown: Land then offers no merge
-	params := herdr.WorktreeCreateParams{Cwd: job.Dir, Branch: branch, Label: s.opts.Layout.LabelFor(ctx, job.ProjectID, mustParse(job.ID), job.Title)}
+	params := herdr.WorktreeCreateParams{Cwd: job.Dir, Branch: branch}
 	if s.opts.Launch.WorktreeRoot != "" {
 		params.Path = filepath.Join(s.opts.Launch.WorktreeRoot, strings.ReplaceAll(branch, "/", "-"))
 	}
-	created, err := s.opts.Herdr.WorktreeCreate(ctx, params)
+	created, err := s.opts.Layout.OpenWorktree(ctx, params, job.ProjectID, mustParse(job.ID), job.Title)
 	if err != nil {
 		return preparedPane{}, fmt.Errorf("creating a worktree of %s on branch %s: %w", job.Dir, branch, err)
 	}
-	s.opts.Layout.WorktreeOpened(ctx, created, job.ProjectID, mustParse(job.ID), params.Label)
 	workDir := created.Worktree.Path
 	if workDir == "" {
 		workDir = created.RootPane.Cwd

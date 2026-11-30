@@ -145,12 +145,10 @@ func (k *Keeper) OpenTab(ctx context.Context, req TabRequest) (herdr.Pane, error
 		inProject = inProject && (inside(project.RootDir, req.Dir) || inside(project.Dir, req.Dir))
 	}
 	if inProject {
-		for _, space := range s.spaces {
-			if space.Kind == KindProject && space.ProjectID == project.ID {
-				return k.tabIn(ctx, space.ID, req)
-			}
+		if id := s.home(project.ID); id != "" {
+			return k.tabIn(ctx, id, req)
 		}
-		return k.openSpace(ctx, s, Space{Kind: KindProject, ProjectID: project.ID, Label: ProjectLabel(project.Name, project.Slug)}, project.Dir, req)
+		return k.openSpace(ctx, s, homeSpace(project), project.Dir, req)
 	}
 	if req.JobID == 0 {
 		return herdr.Pane{}, fmt.Errorf("no project %d to open its workspace for", req.ProjectID)
@@ -180,29 +178,20 @@ func (k *Keeper) tabIn(ctx context.Context, workspaceID string, req TabRequest) 
 	return tab.RootPane, nil
 }
 
-// openSpace opens a new workspace in dir and records it before anything else can fail. Its first
-// pane is the one asked for when that is in dir too; otherwise the first tab is a terminal there
-// and the request gets a tab of its own. herdr gives a workspace's env to its first pane only
-// (verified on 0.9.5), so no agent's token reaches another's tab.
+// openSpace opens a new workspace in dir and the pane asked for in it: its first when that is in
+// dir too; otherwise the first tab is a terminal there and the request gets a tab of its own.
 func (k *Keeper) openSpace(ctx context.Context, s *session, space Space, dir string, req TabRequest) (herdr.Pane, error) {
-	first, firstLabel := sameDir(dir, req.Dir), TabTerminal
-	params := herdr.WorkspaceCreateParams{Label: space.Label, Cwd: dir}
-	if first {
-		params.Env, firstLabel = req.Env, req.Label
-	}
-	created, err := k.opts.Herdr.WorkspaceCreate(ctx, params)
-	if err != nil {
-		return herdr.Pane{}, fmt.Errorf("opening a workspace for %s: %w", dir, err)
-	}
-	space.ID = created.Workspace.ID
-	s.spaces = append(s.spaces, space)
-	if err := k.save(ctx, s); err != nil {
-		k.opts.Logger.Warn("recording a workspace crowsnest opened", "workspace", space.ID, "err", err)
-	}
-	k.nameTab(ctx, created.Tab.ID, firstLabel)
-	pane := created.RootPane
+	first := sameDir(dir, req.Dir)
+	env, label := req.Env, req.Label
 	if !first {
-		if pane, err = k.tabIn(ctx, space.ID, req); err != nil {
+		env, label = nil, TabTerminal
+	}
+	id, pane, err := k.create(ctx, s, space, dir, env, label)
+	if err != nil {
+		return herdr.Pane{}, err
+	}
+	if !first {
+		if pane, err = k.tabIn(ctx, id, req); err != nil {
 			return herdr.Pane{}, err
 		}
 	}
@@ -210,29 +199,58 @@ func (k *Keeper) openSpace(ctx context.Context, s *session, space Space, dir str
 	return pane, nil
 }
 
-// LabelFor is the name a job's worktree workspace is opened with.
-func (k *Keeper) LabelFor(ctx context.Context, projectID, jobID int64, title string) string {
-	name := ""
-	if projectID != 0 {
-		if projects, err := k.opts.Store.ListProjects(ctx, true); err == nil {
-			for _, project := range projects {
-				if project.ID == projectID {
-					name = project.Name
-				}
-			}
-		}
+// create opens a workspace and records it before anything else can fail. herdr gives its env to
+// its first pane only (verified on 0.9.5), so no agent's token reaches another's tab.
+func (k *Keeper) create(ctx context.Context, s *session, space Space, dir string, env map[string]string, tab string) (string, herdr.Pane, error) {
+	created, err := k.opts.Herdr.WorkspaceCreate(ctx, herdr.WorkspaceCreateParams{Label: space.Label, Cwd: dir, Env: env})
+	if err != nil {
+		return "", herdr.Pane{}, fmt.Errorf("opening a workspace for %s: %w", dir, err)
 	}
-	return WorkLabel(name, title, formatJob(jobID))
+	space.ID = created.Workspace.ID
+	s.spaces = append(s.spaces, space)
+	k.record(ctx, s)
+	k.nameTab(ctx, created.Tab.ID, tab)
+	return space.ID, created.RootPane, nil
 }
 
-// WorktreeOpened records the workspace herdr opened on a job's new worktree, names its first tab
-// (a plain shell in the worktree) and puts the workspace with its project's.
-func (k *Keeper) WorktreeOpened(ctx context.Context, created herdr.WorktreeCreated, projectID, jobID int64, label string) {
-	k.Claim(ctx, Space{ID: created.Workspace.ID, Kind: KindJob, ProjectID: projectID, JobID: jobID, Label: label})
-	k.nameTab(ctx, created.Tab.ID, TabTerminal)
-	if err := k.Arrange(ctx); err != nil {
-		k.opts.Logger.Debug("arranging the herdr session", "err", err)
+// record saves the record after something was opened. A failure is logged: the pane is open.
+func (k *Keeper) record(ctx context.Context, s *session) {
+	if err := k.save(ctx, s); err != nil {
+		k.opts.Logger.Warn("recording a workspace crowsnest opened", "err", err)
 	}
+}
+
+func homeSpace(project store.ProjectRecord) Space {
+	return Space{Kind: KindProject, ProjectID: project.ID, Label: ProjectLabel(project.Name, project.Slug)}
+}
+
+// OpenWorktree makes a job's worktree (params, without its label) and opens its workspace, named
+// for the work, after its project's. The project's workspace is opened first when there is none:
+// herdr's worktree.create otherwise opens one of its own on the repository (verified on 0.9.5),
+// and the project would have two.
+func (k *Keeper) OpenWorktree(ctx context.Context, params herdr.WorktreeCreateParams, projectID, jobID int64, title string) (herdr.WorktreeCreated, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	s, err := k.read(ctx)
+	if err != nil {
+		return herdr.WorktreeCreated{}, fmt.Errorf("reading the herdr session: %w", err)
+	}
+	project, ok := s.projects[projectID]
+	if ok && s.home(projectID) == "" {
+		if _, _, err := k.create(ctx, s, homeSpace(project), project.Dir, nil, TabTerminal); err != nil {
+			return herdr.WorktreeCreated{}, err
+		}
+	}
+	params.Label = WorkLabel(project.Name, title, formatJob(jobID))
+	created, err := k.opts.Herdr.WorktreeCreate(ctx, params)
+	if err != nil {
+		return created, err
+	}
+	s.spaces = append(s.spaces, Space{ID: created.Workspace.ID, Kind: KindJob, ProjectID: projectID, JobID: jobID, Label: params.Label})
+	k.record(ctx, s)
+	k.nameTab(ctx, created.Tab.ID, TabTerminal)
+	k.settle(ctx)
+	return created, nil
 }
 
 // Claim records a workspace as crowsnest's. Only for one the caller knows crowsnest made.
@@ -241,9 +259,7 @@ func (k *Keeper) Claim(ctx context.Context, space Space) {
 	defer k.mu.Unlock()
 	s := &session{spaces: k.recorded(ctx)}
 	s.spaces = append(slices.DeleteFunc(s.spaces, func(other Space) bool { return other.ID == space.ID }), space)
-	if err := k.save(ctx, s); err != nil {
-		k.opts.Logger.Warn("recording a workspace crowsnest opened", "workspace", space.ID, "err", err)
-	}
+	k.record(ctx, s)
 }
 
 func (k *Keeper) nameTab(ctx context.Context, tabID, label string) {
@@ -390,6 +406,16 @@ func (s *session) workspace(id string) (herdr.Workspace, bool) {
 		}
 	}
 	return herdr.Workspace{}, false
+}
+
+// home is the workspace of a project, "" when it has none.
+func (s *session) home(projectID int64) string {
+	for _, space := range s.spaces {
+		if space.Kind == KindProject && space.ProjectID == projectID {
+			return space.ID
+		}
+	}
+	return ""
 }
 
 // worktreeAt is the workspace open on the linked worktree dir.

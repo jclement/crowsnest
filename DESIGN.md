@@ -933,7 +933,11 @@ Tokengesture: Fix the menu bar…
   project's workspace, opened when there is none, for a lead and for a job inside the project's
   directory; else in a workspace with a pane already in the directory; else in a new one named for
   the job. One lock covers it, so a lead and a job starting together open one workspace. It is
-  opened when first needed, not when the project is created. A lead reuses only the pane it last
+  opened when first needed (its lead, a job, or its first worktree), not when the project is
+  created. **It is opened before `worktree.create`** (`Keeper.OpenWorktree`): with nothing open on
+  a repository herdr opens a workspace of its own there, named for the directory, beside the
+  worktree's. That is how projects got a second one; a workspace left over from that holds nothing
+  that proves it and is left alone. An unfiled job's worktree still gets herdr's. A lead reuses only the pane it last
   ran in: another shell there is a job's or the human's. herdr gives `workspace.create`'s env to
   the first pane only, so no token reaches another tab (verified).
 - **Order.** herdr's CLI cannot move a workspace; its socket can (`workspace.move`, and

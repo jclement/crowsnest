@@ -60,14 +60,8 @@ func TestIntegrationArrangeAnOldSession(t *testing.T) {
 	client := startSession(t).Client
 	r.keeper = New(Options{Herdr: client, Store: r.db, OrchestratorDir: r.dir("orchestrator")})
 	tallyho, gesture := r.project("Tallyho", "tallyho"), r.project("Tokengesture", "tokengesture")
-	for _, slug := range []string{"tallyho", "tokengesture"} {
-		for _, args := range [][]string{{"init", "-q"}, {"commit", "-q", "--allow-empty", "-m", "start"}} {
-			base := []string{"-C", r.dir(slug), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}
-			if out, err := exec.Command("git", append(base, args...)...).CombinedOutput(); err != nil { //nolint:gosec // fixed arguments
-				t.Fatalf("git %v: %v %s", args, err, out)
-			}
-		}
-	}
+	gitInit(t, r.dir("tallyho"))
+	gitInit(t, r.dir("tokengesture"))
 	// Standing agents that are stopped: each is known by the pane it last ran in.
 	open := func(label, dir, kv string) {
 		t.Helper()
@@ -138,6 +132,9 @@ func TestIntegrationArrangeAnOldSession(t *testing.T) {
 	want := []string{
 		"orchestrator [orchestrator]",
 		"my notes [1]",
+		// Opened by herdr itself, for the worktree of a repository with nothing open on it. Nothing
+		// in it says so, and the human may have opened it, so it is left alone.
+		"tallyho [1]",
 		"Tokengesture [lead]",
 		"Tokengesture: Fix the menu bar redraw loop [terminal, builder j_2]",
 		"Tallyho [lead]",
@@ -168,6 +165,35 @@ func TestIntegrationArrangeAnOldSession(t *testing.T) {
 	home, homeErr := client.PaneGet(r.ctx, mustKV(t, r, "lead.tallyho.pane_id"))
 	if err != nil || homeErr != nil || got.WorkspaceID != home.WorkspaceID {
 		t.Errorf("the lead's pane is in %s, its project in %s (%v, %v)", got.WorkspaceID, home.WorkspaceID, err, homeErr)
+	}
+}
+
+// TestIntegrationAFirstWorktreeOpensOneProjectWorkspace: no second workspace for the repository.
+func TestIntegrationAFirstWorktreeOpensOneProjectWorkspace(t *testing.T) {
+	r := newRig(t)
+	client := startSession(t).Client
+	r.keeper = New(Options{Herdr: client, Store: r.db})
+	alpha := r.project("Alpha Project", "alpha")
+	gitInit(t, r.dir("alpha"))
+	if _, err := r.keeper.OpenWorktree(r.ctx, herdr.WorktreeCreateParams{Cwd: r.dir("alpha"), Branch: "job/1", Path: r.root + "/tree"}, alpha, 1, "One"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.keeper.LeadPane(alpha)(r.ctx, r.dir("alpha"), nil); err != nil {
+		t.Fatal(err)
+	}
+	list, err := client.WorkspaceList(r.ctx)
+	if err != nil || len(list) != 2 || list[0].Label != "Alpha Project" || list[0].TabCount != 2 || list[1].Label != "Alpha Project: One" {
+		t.Fatalf("workspaces %+v, %v", list, err)
+	}
+}
+
+func gitInit(t *testing.T, dir string) {
+	t.Helper()
+	for _, args := range [][]string{{"init", "-q"}, {"commit", "-q", "--allow-empty", "-m", "start"}} {
+		base := []string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}
+		if out, err := exec.Command("git", append(base, args...)...).CombinedOutput(); err != nil { //nolint:gosec // fixed arguments
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
 	}
 }
 
