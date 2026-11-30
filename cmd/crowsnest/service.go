@@ -324,9 +324,11 @@ func (d serviceDeps) alreadyServing(ctx context.Context, plan servicePlan) error
 		return nil // starting, or waiting for first-run setup: the port is its own
 	}
 	for _, listener := range plan.cfg.Listeners {
-		if err := d.listen(listener.Addr.String()); err != nil && !(listener.Optional && !strings.Contains(err.Error(), "in use")) {
-			return fmt.Errorf("cannot listen on %s (%w): stop what uses it (another crowsnest? `crowsnest doctor` can tell), or give the service another --port", listener.Addr, err)
+		err := d.listen(listener.Addr.String())
+		if err == nil || listener.Optional && !strings.Contains(err.Error(), "in use") {
+			continue // free, or ::1 on a machine without IPv6
 		}
+		return fmt.Errorf("cannot listen on %s (%w): stop what uses it (another crowsnest? `crowsnest doctor` can tell), or give the service another --port", listener.Addr, err)
 	}
 	return nil
 }
@@ -347,7 +349,7 @@ func (d serviceDeps) waitHealthy(ctx context.Context, plan servicePlan) error {
 		d.sleep(serviceStartPoll)
 	}
 	flag := sessionFlag(plan.spec.Session)
-	return fmt.Errorf("the service is installed but did not answer within %s (%v). `crowsnest service logs%s` says why; it keeps trying until `crowsnest service stop%s` or `uninstall%s`",
+	return fmt.Errorf("the service is installed but did not answer within %s (%w). `crowsnest service logs%s` says why; it keeps trying until `crowsnest service stop%s` or `uninstall%s`",
 		serviceStartTimeout, err, flag, flag, flag)
 }
 
