@@ -152,7 +152,10 @@ function VoiceForm({ saved, onSaved }: { saved: Settings; onSaved: () => void })
   return (
     <div className="flex flex-col gap-4 p-4 text-sm">
       <label className="flex flex-col gap-1">
-        <span className="font-medium text-heading">Voice</span>
+        {/* "Instance voice", not "Voice": the Agents rows below name it, and under a bare "Voice" it read
+            as a second place to choose the orchestrator's voice (Jeff). */}
+        <span className="font-medium text-heading">Instance voice</span>
+        <span className="text-xs text-muted">The voice of every agent that has none of its own below, and of job agents.</span>
         {voices.isError ? (
           <Banner tone="warning" role="status" className="rounded">
             Could not list the account's voices ({voices.error.message}). The current voice is {saved.voice_id}.
@@ -162,7 +165,7 @@ function VoiceForm({ saved, onSaved }: { saved: Settings; onSaved: () => void })
             value={voiceId}
             onChange={(event) => setVoiceId(event.target.value)}
             disabled={voices.isPending}
-            aria-label="Voice"
+            aria-label="Instance voice"
             className="min-h-11 rounded border border-border-strong bg-surface px-2 text-sm text-heading md:min-h-9"
           >
             <option value="">Default ({nameOf(voices.data, saved.default_voice_id)})</option>

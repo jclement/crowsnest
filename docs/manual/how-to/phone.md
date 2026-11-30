@@ -17,8 +17,8 @@ app to the Home Screen.
    address, and sign in.
 
 crowsnest remembers the choice and publishes again at every start, until you press **Stop
-publishing** (or turn *Publish to your tailnet* off in Settings, or start it with
-`--tailscale-serve=false`). The address lasts exactly as long as crowsnest runs: it is a
+publishing** on the card (it is on System and in Settings under Tailnet), or start it with
+`--tailscale-serve=false`. The address lasts exactly as long as crowsnest runs: it is a
 foreground `tailscale serve` that crowsnest supervises, so stopping or killing crowsnest takes it
 away, and nothing is left in Tailscale's config. It never uses Funnel: nothing goes on the public
 internet.

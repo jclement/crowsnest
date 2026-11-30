@@ -17,8 +17,11 @@ import {
   clearThemeName,
   readTheme,
   readThemeName,
+  readTerminalDark,
+  setTerminalDark,
   setTheme,
   setThemeName,
+  TERMINAL_DARK_EVENT,
   THEME_EVENT,
   THEME_NAME_EVENT,
   themeNameChosen,
@@ -28,6 +31,7 @@ import { DEFAULT_THEME, themes, type ThemeInfo } from "../../themes";
 import { Mark } from "../brand/Brand";
 import { Button } from "../ui/Button";
 import { Chip, StateMark, type WorkState } from "../ui/Chip";
+import { Switch } from "../ui/Switch";
 import { useToast } from "../ui/toast-context";
 
 /** The mode and theme now applied, following changes made anywhere (palette, shortcut, toggle). */
@@ -53,8 +57,20 @@ const modes: Array<{ mode: ThemeMode; label: string; icon: typeof Sun }> = [
 
 
 /** The sheet's content, also usable on its own (the e2e gallery renders it full-page). */
+/** Whether this browser keeps its terminals dark, following a change made in another panel. */
+function useTerminalDark(): boolean {
+  const [on, setOn] = useState(readTerminalDark);
+  useEffect(() => {
+    const follow = () => setOn(readTerminalDark());
+    window.addEventListener(TERMINAL_DARK_EVENT, follow);
+    return () => window.removeEventListener(TERMINAL_DARK_EVENT, follow);
+  }, []);
+  return on;
+}
+
 export function AppearanceBody() {
   const { mode, theme, chosen } = useAppearance();
+  const terminalDark = useTerminalDark();
   const settings = useQuery({ queryKey: systemKeys.settings, queryFn: systemEndpoints.settings });
   const serverDefault = settings.data?.settings.find((setting) => setting.name === "theme");
   const defaultTheme = serverDefault?.value || DEFAULT_THEME;
@@ -100,6 +116,13 @@ export function AppearanceBody() {
             <kbd className="font-mono">T</kbd> cycles the theme from anywhere.
           </span>
         </p>
+        <Switch
+          checked={terminalDark}
+          onChange={setTerminalDark}
+          label="Keep terminals dark"
+          text="Keep terminals dark, even in light mode"
+          className="w-fit"
+        />
       </section>
 
       <section aria-labelledby="appearance-theme" className="flex flex-col gap-2">

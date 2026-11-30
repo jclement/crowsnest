@@ -21,6 +21,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { useEffect, useRef } from "react";
 import { cn } from "../../lib/cn";
+import { readTerminalDark, TERMINAL_DARK_EVENT, terminalTokenStyle } from "../../lib/theme";
 import { loadTerminalFonts, otherSpelling, TERMINAL_FONT_FAMILY, watchFontLoads } from "../../lib/terminalFonts";
 import { TerminalSocket, type TerminalState } from "../../lib/termSocket";
 
@@ -182,6 +183,10 @@ function openTerminal(container: HTMLElement, path: string, fontSize: number, la
     terminal.options.theme = themeFromCSS();
   });
   themeWatcher.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
+  const retheme = () => {
+    terminal.options.theme = themeFromCSS();
+  };
+  window.addEventListener(TERMINAL_DARK_EVENT, retheme);
 
   latest.current.handleRef?.({
     send: (data) => socket.send(data),
@@ -198,6 +203,7 @@ function openTerminal(container: HTMLElement, path: string, fontSize: number, la
     observer.disconnect();
     stopWatchingFonts();
     themeWatcher.disconnect();
+    window.removeEventListener(TERMINAL_DARK_EVENT, retheme);
     typed.dispose();
     binary.dispose();
     container.removeEventListener("contextmenu", keepRightClickInTerminal);
@@ -213,7 +219,16 @@ function openTerminal(container: HTMLElement, path: string, fontSize: number, la
  * background: xterm's defaults assume black, which leaves yellow and white unreadable on light.
  */
 function themeFromCSS(): ITheme {
-  const style = getComputedStyle(document.documentElement);
+  // With "keep terminals dark" on (Appearance), a light page reads the theme's dark tokens.
+  const { style, done } = terminalTokenStyle(readTerminalDark());
+  try {
+    return themeFromStyle(style);
+  } finally {
+    done();
+  }
+}
+
+function themeFromStyle(style: CSSStyleDeclaration): ITheme {
   const token = (name: string) => style.getPropertyValue(`--term-${name}`).trim() || undefined;
   return {
     background: token("background"),

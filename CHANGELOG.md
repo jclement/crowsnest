@@ -2,9 +2,23 @@
 
 ## Unreleased
 
+### Fixed
+
+- With crowsnest open in two tabs or windows of one browser, a spoken reply played in both,
+  slightly out of sync. Now one of them speaks it. Two devices still both speak.
+- Switches were close to invisible on dark themes: the knob was the colour of the track.
+- Settings showed "Publish to your tailnet" twice, and the second one read Off while publishing.
+  The card is the one control.
+- Now no longer shows an empty "Unfiled" row; it appears when there is unfiled work today.
+- Voice settings: the default voice is labelled "Instance voice", so it does not read as a second
+  place to choose the orchestrator's voice.
+
+### New
+
 - **Talk to the orchestrator from any view**: hold Option+Space (Ctrl+Space off a Mac), speak, let
   go. It works while you type and in a terminal. In Chat the keys still talk to the conversation on
   screen. Needs an ElevenLabs key.
+- Appearance: "Keep terminals dark, even in light mode" (per browser, off by default).
 
 ## v0.2.0
 

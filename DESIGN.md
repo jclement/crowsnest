@@ -4361,6 +4361,18 @@ opt-in and I'd tell them apart by their voice."
   names the agent with Skip and Stop, and a line older than about two minutes when its turn comes
   is dropped rather than spoken late. The microphone talks to whichever standing agent Chat
   targets.
+- **One page per browser speaks a line** (wip/onespeaker, 2026-11-30). Every open page gets every
+  `say` event and shares the speak switches, so two tabs used to speak a line over each other. Now
+  each page that wants it claims it (`lib/voice/claims.ts`, the rules; `claimer.ts`, the browser
+  calls) and one wins, best first: the page already speaking (the line joins its queue), a page
+  whose audio is unlocked, a visible page. With Web Locks, a page waits 80 ms per rank (plus up to
+  40 ms of its own, so the same one of two equals tends to win) and takes the line's lock if it is
+  free, and keeps it (its last 64), so a late page loses. Without them (plain http off localhost)
+  pages bid over a BroadcastChannel for 250 ms; with neither, every page speaks. A line's key is
+  its kind, text id **and** `at`: the same sentence said again within the hour has the same text
+  id and must be heard again. A page also remembers its last 64 keys and ignores a repeat; chimes
+  are claimed the same way. Clicks (`playNow`) are never claimed. Claims are per origin, so two
+  devices (a phone and a laptop, both open with speaking on) still both speak.
 
 **13.6 The orchestrator's chord (wip/globalptt, 2026-11-30).** Jeff: "global ptt key for the
 orchestrator?" Holding Option+Space (Ctrl+Space off a Mac) on any view but Chat records, and

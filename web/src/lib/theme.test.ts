@@ -1,6 +1,18 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { themes } from "../themes";
-import { applyStartupTheme, clearThemeName, cycleThemeName, nextThemeName, readThemeName, setThemeName, THEME_NAME_KEY } from "./theme";
+import {
+  applyStartupTheme,
+  clearThemeName,
+  cycleThemeName,
+  nextThemeName,
+  readTerminalDark,
+  readThemeName,
+  setTerminalDark,
+  setThemeName,
+  TERMINAL_DARK_EVENT,
+  terminalTokenStyle,
+  THEME_NAME_KEY,
+} from "./theme";
 
 describe("named themes", () => {
   beforeEach(() => {
@@ -45,5 +57,42 @@ describe("named themes", () => {
     setThemeName("ember");
     window.removeEventListener("crowsnest-theme-name", follow);
     expect(seen).toBe("ember");
+  });
+});
+
+describe("terminals kept dark", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.dataset.theme = "crowsnest";
+    document.documentElement.classList.remove("dark");
+    document.head.querySelectorAll("style[data-test]").forEach((style) => style.remove());
+    const style = document.createElement("style");
+    style.dataset.test = "tokens";
+    style.textContent = '[data-theme="crowsnest"] { --term-background: #ffffff; } [data-theme="crowsnest"].dark { --term-background: #000000; }';
+    document.head.appendChild(style);
+  });
+
+  it("is off until chosen, is remembered, and tells the open terminals", () => {
+    expect(readTerminalDark()).toBe(false);
+    const heard: boolean[] = [];
+    const listen = (event: Event) => heard.push((event as CustomEvent<boolean>).detail);
+    window.addEventListener(TERMINAL_DARK_EVENT, listen);
+    setTerminalDark(true);
+    expect(readTerminalDark()).toBe(true);
+    setTerminalDark(false);
+    expect(readTerminalDark()).toBe(false);
+    window.removeEventListener(TERMINAL_DARK_EVENT, listen);
+    expect(heard).toEqual([true, false]);
+  });
+
+  it("reads the theme's dark tokens on a light page only when asked, and leaves no probe behind", () => {
+    const followed = terminalTokenStyle(false);
+    expect(followed.style.getPropertyValue("--term-background").trim()).toBe("#ffffff");
+    followed.done();
+
+    const forced = terminalTokenStyle(true);
+    expect(forced.style.getPropertyValue("--term-background").trim()).toBe("#000000");
+    forced.done();
+    expect(document.body.querySelector("div.dark")).toBeNull();
   });
 });

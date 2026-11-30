@@ -173,9 +173,11 @@ function SectionBody({ id, voice }: { id: SettingsSectionId; voice: boolean }) {
     case "tailnet":
       return (
         <>
+          {/* The server's "Tailnet" section is one switch, --tailscale-serve, and the card's
+              Publish and Stop save that same setting: drawn again as a row it was a second
+              control for one thing (and read "Off" while the card said publishing). */}
           <PublishCard />
           <TailscaleCard />
-          <Server sections={["Tailnet"]} titled="Tailnet" />
         </>
       );
     case "system":
