@@ -19,7 +19,7 @@ func TestWorkLabel(t *testing.T) {
 		{"the project is not said twice", "Tallyho", "tallyho: new scorecard", "tallyho: new scorecard"},
 		{"another name's prefix is not the project", "Tally", "Tallyho scorecard", "Tally: Tallyho scorecard"},
 		{"the project's name as a whole word is", "Tally", "Tally scorecard", "Tally scorecard"},
-		{"control and format characters go", "A\tB", "Fix\x1b[31m the\n‮bug​ now", "A B: Fix [31m the bug now"},
+		{"control and format characters go", "A\tB", "Fix\x1b[31m the\n\u202ebug\u200b now", "A B: Fix [31m the bug now"},
 		{"slashes, colons and emoji stay", "web", "api/v1: 🎉 launch", "web: api/v1: 🎉 launch"},
 		{"nothing to show", "web", " \n\x00", "web: job j_7"},
 	} {
