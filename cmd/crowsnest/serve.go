@@ -58,6 +58,19 @@ func newServeCommand() *cobra.Command {
 }
 
 func runServe(cmd *cobra.Command, _ []string) error {
+	restarted := takeRestartMarker()
+	if restarted {
+		adoptChildren() // before anything here starts a child of its own
+	}
+	var request restartRequest
+	err := runServer(cmd, restarted, &request)
+	// Only now: everything runServer deferred (the demo's files, the database, children) is done.
+	return request.finish(err, supervisor(os.LookupEnv), syscall.Exec)
+}
+
+// runServer is one run of the server, from the config to a clean stop. restarted says a
+// self-update's restart started this process; request records a restart asked for in this run.
+func runServer(cmd *cobra.Command, restarted bool, request *restartRequest) error {
 	restored, err := restoreHandedOverSecrets()
 	if err != nil {
 		return err
@@ -72,6 +85,7 @@ func runServe(cmd *cobra.Command, _ []string) error {
 	}
 	cfg, err := loadConfig(cmd.Context(), cmd.Flags())
 	secrets := config.SecretEnvSnapshot() // for the Settings reload only (system_wiring.go reloader)
+	request.secrets = secrets             // and for a restart (restart.go)
 	config.UnsetSecretEnv()               // loaded or refused, nothing after this needs them (R1 H1)
 	if err != nil {
 		return err
@@ -106,7 +120,13 @@ func runServe(cmd *cobra.Command, _ []string) error {
 	defer stop()
 	hooks := defaultServeHooks()
 	hooks.logs, hooks.reload, hooks.open = logs, reloader(cmd.Flags(), secrets), browserOpener(cfg, logger)
-	return serve(ctx, cfg, logger, hooks)
+	if restarted {
+		hooks.open = nil // the page that asked for the update reconnects by itself
+	}
+	hooks.restart = func() { request.requested.Store(true) }
+	err = serve(ctx, cfg, logger, hooks)
+	request.stopped = ctx.Err() != nil
+	return err
 }
 
 // serveHooks are the seams serve's tests use: how herdr is reached (a test passes a fake and
@@ -123,6 +143,8 @@ type serveHooks struct {
 	// doctorEnv, when set, is the machine the doctor and the start gate see (tests); nil: the
 	// real one (or --demo's scripted one).
 	doctorEnv *doctor.Env
+	// restart records that serve is ending for a self-update's restart; nil records nothing.
+	restart func()
 }
 
 func defaultServeHooks() serveHooks { return serveHooks{connect: connectHerdr} }
@@ -147,8 +169,14 @@ func noAuthWarning(cfg config.Config) string {
 // continues once an owner exists: herdr, the orchestrator and the agent socket never start
 // before then.
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks serveHooks) error {
-	ctx, restart := context.WithCancel(ctx)
-	defer restart()
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	restart := func() {
+		if hooks.restart != nil {
+			hooks.restart()
+		}
+		stop()
+	}
 	if err := prepareUpgrade(ctx, cfg, logger); err != nil {
 		return err
 	}
@@ -412,10 +440,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	if !cfg.WebDev {
 		deps.Web = web.Dist()
 	}
-	// Assigned only when non-nil: a nil *selfUpdater in the interface would not compare nil.
-	if updater := newSelfUpdater(ctx, cfg.Demo, logger, restart); updater != nil {
-		deps.Updater = updater
-	}
+	wireUpdates(ctx, &deps, logger, restart)
 	server, err := httpd.New(deps)
 	if err != nil {
 		return err

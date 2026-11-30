@@ -3,7 +3,8 @@
 // persistent on the root so `serve` and `health` resolve the same config the same way.
 //
 // Exit codes: 0 success, 1 runtime error, 2 usage error (go-cli house style), and 3 from
-// `ask --wait` when the question expired or was cancelled (DESIGN.md section 9).
+// `ask --wait` when the question expired or was cancelled (DESIGN.md section 9), and 4 from
+// `update --check` when a newer release exists (section 16.1).
 package main
 
 import (

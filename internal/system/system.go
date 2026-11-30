@@ -53,6 +53,7 @@ type Options struct {
 	Logs        *LogRing         // nil: no recent errors
 	Herdr       *herdr.Lazy      // nil: herdr counts as connected (tests, demo)
 	AgentSocket string
+	Executable  string // this binary's path, symlinks resolved
 	// Reload loads the config again with the given saved settings: config.Load with the
 	// process's own flags and environment. It validates a change before it is saved.
 	Reload func(stored map[string]string) (config.Config, error)
@@ -163,7 +164,7 @@ func (s *Service) Live(_ context.Context) doctor.Live {
 	}
 	s.mu.Unlock()
 	now := s.opts.Now()
-	live := doctor.Live{Running: true, Version: s.opts.Version, StartedAt: s.started, Uptime: humanDuration(now.Sub(s.started)), Hooks: hooks, HerdrConnected: s.herdrConnected()}
+	live := doctor.Live{Running: true, Version: s.opts.Version, StartedAt: s.started, Uptime: humanDuration(now.Sub(s.started)), Hooks: hooks, HerdrConnected: s.herdrConnected(), Executable: s.opts.Executable}
 	if orchestrator != nil {
 		status := orchestrator.Status()
 		live.Orchestrator, live.Detail = string(status.State), status.Detail

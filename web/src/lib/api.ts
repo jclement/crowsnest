@@ -154,6 +154,9 @@ export interface Health {
   /** Set with update_available: the newer release's tag and its GitHub page. */
   latest_version?: string;
   release_url?: string;
+  /** How this crowsnest is updated, and the command for it; absent under --demo. */
+  update_method?: "self" | "homebrew" | "container" | "dev";
+  update_command?: string;
 }
 
 export interface Features {

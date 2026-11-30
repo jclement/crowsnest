@@ -129,7 +129,7 @@ func newSystem(cfg config.Config, db *store.Store, events *hub.Hub, journalLog *
 	}
 	service := system.New(system.Options{
 		Config: cfg, Version: version, KV: db, Journal: journalLog, Hub: events, Logs: hooks.logs, Herdr: lazy,
-		AgentSocket: socket, Reload: hooks.reload, Apply: live.apply, Env: env, Logger: logger,
+		AgentSocket: socket, Executable: ownBinary(), Reload: hooks.reload, Apply: live.apply, Env: env, Logger: logger,
 		OnStarted: func() { live.greet() },
 	})
 	live.system.Store(service)

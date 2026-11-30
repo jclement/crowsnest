@@ -71,7 +71,7 @@ Exit 0 when nothing failed (warnings included), 1 when something did, 2 for a us
 | **Talk mode (ElevenLabs)** | A key is configured (`--deep` also checks it works). |
 | **Web Push** | The server's push keys exist. |
 | **Notify URL** | Set or not (its value is never shown). |
-| **Updates** | Whether a newer release exists. |
+| **Updates** | The version, and whether a newer release exists or the running crowsnest is still an older one. Skipped when offline. |
 
 ## Configuration
 

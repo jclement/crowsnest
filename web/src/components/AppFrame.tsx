@@ -31,6 +31,7 @@ import { useListKeys } from "../lib/listKeys";
 import { PaletteButton } from "./palette/PaletteButton";
 import { NewJobButton } from "./jobs/NewJobButton";
 import { MachineStrip } from "./system/MachineStats";
+import { UpdateNotice } from "./system/UpdateNotice";
 import { HeavyChip } from "./control/HeavySlots";
 import { PaletteProvider } from "./palette/PaletteProvider";
 import { ThemeToggle } from "./ThemeToggle";
@@ -157,6 +158,7 @@ export function AppFrame() {
         )}
         <MachineStrip className="ml-auto" />
         <HeavyChip />
+        <UpdateNotice />
         <NewJobButton className="md:hidden" />
         <PaletteButton className="sm:mr-1" />
         <div className="flex items-center">

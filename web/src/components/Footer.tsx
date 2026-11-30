@@ -23,7 +23,7 @@ export function Footer({ className = "", stacked = false }: { className?: string
               href={health.data.release_url}
               target="_blank"
               rel="noopener noreferrer"
-              title="crowsnest update installs it (signature verified)"
+              title="Release notes. The System page says how to update."
             >
               {health.data.latest_version} available
             </a>

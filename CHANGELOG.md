@@ -23,10 +23,21 @@
 
 - `crowsnest heavy` no longer hands commands to another `heavy` it finds on PATH; it uses its own
   slots. Set `CROWSNEST_HEAVY_DEFER=1` to get the old behaviour.
+- `crowsnest update --check` exits 4 when a newer release exists (it was 0); 0 means up to date.
+- The command for a Homebrew install is now `brew update && brew upgrade --cask crowsnest`, because
+  `brew upgrade` alone can miss a release on its first day.
 
 ### New
 
 - Appearance: "Keep terminals dark, even in light mode" (per browser, off by default).
+- A notice in the header when a newer crowsnest exists, and an Updates card on System. **Update and
+  restart** installs the release, after verifying it, and the page reconnects to the new version.
+  It needs no service manager: crowsnest starts its new version itself. A Homebrew install shows
+  its command instead; containers and development builds say how they are updated. You can hide
+  the notice until the next release.
+- "Check now" on the card and "Check for updates" in the command palette.
+- `crowsnest upgrade` is the same as `crowsnest update`. After an update it says if the running
+  crowsnest is still the old version. `crowsnest doctor` shows the version and any newer release.
 
 ## v0.2.0
 
