@@ -133,6 +133,10 @@ test("Settings is reachable from More or the rail and g s; Voice says how to tur
     await expect(page).toHaveURL(/\/settings#tailnet$/);
     await expect(page.locator("#settings-tailnet")).toBeInViewport();
   }
-  // A switch says what it is set to, not only where the value came from (R10 O-F11).
-  await expect(page.getByRole("region", { name: "Tailnet" }).getByText("Off (default)")).toBeVisible();
+  // Tailnet has one control for publishing, the card (tailnet.spec.ts; hidden here, where the
+  // demo has no login): the same setting is not drawn again as a switch below it, where it read
+  // "Off" while the card said publishing.
+  const tailnet = page.locator("#settings-tailnet");
+  await expect(tailnet.getByText("Sign in with Tailscale")).toBeVisible();
+  await expect(tailnet.getByRole("switch")).toHaveCount(0);
 });

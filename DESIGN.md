@@ -1439,9 +1439,10 @@ The machine hit load 63 with three agents running test suites at once. Three par
   … (job j_4)" at once and every minute; `--timeout` (1 h) then exit 75 with nothing run. The
   command runs under `nice -n 10` with the same environment caps as `heavy` (MAKEFLAGS, GOFLAGS,
   CARGO_BUILD_JOBS, VITEST_MAX_*, MSBuild's) set only when unset; reentrant through
-  `CROWSNEST_HEAVY_HOLDER`. **Deference**: when a `heavy` that is not crowsnest is on PATH
-  (Jeff's `~/.local/bin/heavy`), `crowsnest heavy` execs it instead, so a machine has one set
-  of slots; `CROWSNEST_HEAVY_DEFER=0` turns that off. serve writes the slot count to
+  `CROWSNEST_HEAVY_HOLDER`. **Deference** is opt-in: with `CROWSNEST_HEAVY_DEFER=1`, when a
+  `heavy` that is not crowsnest is on PATH, `crowsnest heavy` execs it instead, so a machine
+  that already gates its builds has one set of slots. Off by default (it was on until v0.2.0:
+  crowsnest found Jeff's own `~/.local/bin/heavy` and used it unasked). serve writes the slot count to
   `<state>/heavy/config.json` and names the directory in every agent's pane
   (`CROWSNEST_HEAVY_DIR`). The protocol tells every agent to run builds, suites and typechecks
   through it; the builder and reviewer roles repeat it. `GET /system/heavy` and the Limits

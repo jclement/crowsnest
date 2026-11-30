@@ -61,7 +61,10 @@ export function SettingsView() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-3 md:flex-row md:p-4">
-      <nav aria-label="Settings sections" className="shrink-0 md:sticky md:top-4 md:w-48 md:self-start">
+      {/* Wide enough that no section title wraps at the default size. One that still wraps (a
+          larger font) keeps its lines tight and its padding, so it reads as one entry: at w-48
+          "Budgets, upkeep and notices" wrapped with the same spacing as two entries (Jeff). */}
+      <nav aria-label="Settings sections" className="shrink-0 md:sticky md:top-4 md:w-60 md:self-start">
         <h1 className="mb-2 flex items-center gap-2 text-lg font-semibold text-heading">
           <SlidersHorizontal className="h-5 w-5 text-muted" aria-hidden />
           Settings
@@ -78,7 +81,7 @@ export function SettingsView() {
                       to="/settings"
                       hash={section.id}
                       data-current={hash === section.id || undefined}
-                      className="inline-flex min-h-7 items-center rounded px-2 text-sm text-body hover:bg-hover data-[current]:bg-selected data-[current]:font-medium data-[current]:text-heading"
+                      className="flex min-h-7 items-center rounded px-2 py-1 text-sm leading-tight text-body hover:bg-hover data-[current]:bg-selected data-[current]:font-medium data-[current]:text-heading"
                     >
                       {section.title}
                     </Link>
