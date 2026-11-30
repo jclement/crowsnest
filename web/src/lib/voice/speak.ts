@@ -15,6 +15,8 @@
 // the master mute: a line is spoken only when both are on (lib/voice/queue.ts wantsLine). Every
 // spoken line goes through the player's one queue, so two agents never talk at once.
 import { useSyncExternalStore } from "react";
+import { claimer } from "./claimer";
+import { announcementKey, pageRank, remember } from "./claims";
 import { player } from "./player";
 import { agentKey, wantsLine } from "./queue";
 
@@ -133,14 +135,44 @@ export interface SayEvent {
   pane_id?: string;
   /** "orchestrator", "lead-<slug>", or "" for a job agent's `say`. */
   agent?: string;
+  /** When the server published it. */
+  at?: string;
 }
 
-/** Handles a `say` event: queue it (or chime) when the master and that agent's switch are on. */
-export function onSayEvent(data: unknown): void {
-  if (!data || typeof data !== "object") return;
+/** The announcements this page has already taken up, so a replayed one is not spoken again. */
+let taken: readonly string[] = [];
+/** The last event's claim: lines are queued in the order they arrived, not as claims settle. */
+let previous: Promise<void> = Promise.resolve();
+
+/**
+ * Handles a `say` event: queue it (or chime) when the master and that agent's switch are on, and
+ * this is the page of the browser that speaks it (lib/voice/claims.ts). Settles once that is
+ * decided.
+ */
+export function onSayEvent(data: unknown): Promise<void> {
+  if (!data || typeof data !== "object") return Promise.resolve();
   const event = data as SayEvent;
-  if (!wantsLine(event.agent, { master: on, agents })) return;
-  if (event.kind === "speak" && event.text_id) player.enqueue({ textId: event.text_id, text: event.text ?? "", agent: event.agent ?? "" });
+  if (!wantsLine(event.agent, { master: on, agents })) return Promise.resolve();
+  const key = announcementKey(event);
+  if (key !== null) {
+    const next = remember(taken, key);
+    if (!next) return Promise.resolve();
+    taken = next;
+  }
+  const arrived = Date.now();
+  const claim = key === null ? true : claimer.claim(key, pageRank({ ...player.speakerState(), visible: document.visibilityState === "visible" }));
+  const before = previous.catch(() => {}); // one line that failed must not silence the rest
+  previous = (async () => {
+    const won = await claim;
+    await before;
+    // Asked again: speaking may have been switched off while the claim was decided.
+    if (won && wantsLine(event.agent, { master: on, agents })) speak(event, arrived);
+  })();
+  return previous;
+}
+
+function speak(event: SayEvent, at: number): void {
+  if (event.kind === "speak" && event.text_id) player.enqueue({ textId: event.text_id, text: event.text ?? "", agent: event.agent ?? "", at });
   else if (event.kind === "chime" && !player.getSnapshot().current) player.chime();
 }
 
@@ -148,6 +180,7 @@ export function onSayEvent(data: unknown): void {
 export function resetSpeakModeForTests(): void {
   on = false;
   agents = {};
+  taken = [];
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(AGENTS_KEY);

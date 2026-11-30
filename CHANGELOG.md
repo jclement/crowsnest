@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- With crowsnest open in two tabs or windows of one browser, a spoken reply played in both,
+  slightly out of sync. Now one of them speaks it. Two devices still both speak.
+
 ## v0.2.0
 
 **Run several projects from your phone, and land the work.** v0.1 gave you jobs, a chat with the

@@ -45,6 +45,8 @@ export class SpeechPlayer {
   private snapshot: PlayerSnapshot = { current: null, queued: 0, blocked: false, failed: false };
   private readonly listeners = new Set<() => void>();
   private silentUrl: string | null = null;
+  /** Something has played here, so the browser lets this page play again. */
+  private hasPlayed = false;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -52,6 +54,14 @@ export class SpeechPlayer {
   };
 
   getSnapshot = () => this.snapshot;
+
+  /** What decides whether this page or another of the browser's speaks a line (claims.ts). */
+  speakerState(): { speaking: boolean; ready: boolean } {
+    const { current, blocked } = this.snapshot;
+    // Typed as always there, but not in older browsers: those go by what has played.
+    const activation = navigator.userActivation as UserActivation | undefined;
+    return { speaking: current !== null && !blocked, ready: !blocked && (this.hasPlayed || activation?.hasBeenActive === true) };
+  }
 
   /** Call inside a user gesture: lets later plays start without one. */
   unlock(): void {
@@ -175,6 +185,9 @@ export class SpeechPlayer {
       if (!this.snapshot.current) return; // the src was cleared by stop()
       this.next();
       this.update({ failed: true });
+    });
+    audio.addEventListener("playing", () => {
+      this.hasPlayed = true;
     });
     document.body.appendChild(audio);
     this.audio = audio;

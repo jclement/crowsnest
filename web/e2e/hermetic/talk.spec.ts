@@ -13,14 +13,15 @@
 //   in WebKit.
 // - The Voice sheet: the account's voices, a preview, and a saved voice and speed used for the
 //   next reply.
+// - Two pages of one browser: a SAY line is spoken by exactly one, with Web Locks and without.
 // - Chat at 375 and 1440 px with the mic recording, photographed.
 //
 // Each test starts its own fake ElevenLabs on a free port and a demo instance pointed at it, so
 // no real ElevenLabs call is ever made. `mise run e2e:voice` runs this file alone.
 import { spawn, type ChildProcess } from "node:child_process";
 import type { Page } from "@playwright/test";
-import { expect, test as base, waitForOrchestratorSettled } from "../support/fixtures";
-import { freePort } from "../support/instance";
+import { expect, sameOriginHeaders, test as base, waitForOrchestratorSettled } from "../support/fixtures";
+import { freePort, type Instance } from "../support/instance";
 
 /** The fake's key: not a secret, it only opens the fake. */
 const FAKE_KEY = "sk_fake_e2e_key";
@@ -255,6 +256,83 @@ test("Cancel during the review sends nothing", async ({ page, browserName }) => 
   await page.getByRole("button", { name: "Cancel" }).click();
   await page.waitForTimeout(2_000);
   expect(prompts).toBe(0);
+});
+
+// ---- One browser, several pages ------------------------------------------------------------------
+
+test.describe("two pages of one browser", () => {
+  /** The text ids this page fetched speech for, in order. */
+  function speechFetches(page: Page): string[] {
+    const fetched: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === "/api/v1/voice/tts") fetched.push(url.searchParams.get("text_id") ?? "");
+    });
+    return fetched;
+  }
+
+  /** Gives the orchestrator one prompt and waits until every page shows the reply to it. */
+  async function promptOnce(pages: Page[], app: Instance, text: string) {
+    const replies = (page: Page) => page.getByRole("article", { name: "Reply" });
+    const before = await Promise.all(pages.map((page) => replies(page).count()));
+    const sent = await pages[0]!.request.post("/api/v1/agents/orchestrator/prompt", { headers: sameOriginHeaders(app), data: { text } });
+    expect(sent.ok()).toBe(true);
+    for (const [index, page] of pages.entries()) await expect(replies(page)).toHaveCount((before[index] ?? 0) + 1, { timeout: 20_000 });
+  }
+
+  /** Two pages in one context (so one localStorage), both hearing the orchestrator. */
+  async function openTwo(page: Page): Promise<[Page, Page]> {
+    await page.context().addInitScript(() => {
+      localStorage.setItem("crowsnest-speak-mode", "on");
+      localStorage.setItem("crowsnest-speak-agents", JSON.stringify({ orchestrator: true }));
+    });
+    const second = await page.context().newPage();
+    for (const each of [page, second]) await each.setViewportSize({ width: 1440, height: 900 });
+    await openChat(page);
+    await openChat(second);
+    return [page, second];
+  }
+
+  /** Long enough for every page to have spoken a line, had it been going to. */
+  const everyoneHadTheirTurn = (page: Page) => page.waitForTimeout(2_000);
+
+  for (const [name, withLocks] of [
+    ["with Web Locks", true],
+    ["over a BroadcastChannel, without Web Locks (plain http)", false],
+  ] as const) {
+    test(`a SAY line is spoken by exactly one of them, ${name}`, async ({ page, app }) => {
+      if (!withLocks) await page.context().addInitScript(() => Object.defineProperty(Navigator.prototype, "locks", { get: () => undefined }));
+      const pages = await openTwo(page);
+      expect(await Promise.all(pages.map((each) => each.evaluate(() => !!navigator.locks)))).toEqual([withLocks, withLocks]);
+      const fetched = pages.map(speechFetches);
+      await promptOnce(pages, app, "what is the status");
+      await expect.poll(() => fetched.flat().length).toBeGreaterThan(0);
+      await everyoneHadTheirTurn(page);
+      expect(fetched.map((each) => each.length).sort()).toEqual([0, 1]);
+    });
+  }
+
+  test("the visible page speaks rather than the hidden one, and a sentence said again is spoken again", async ({ page, app, browserName }) => {
+    chromiumOnly(browserName); // stopping each line relies on Chromium's autoplay switch holding it at Play
+    const [hidden, visible] = await openTwo(page);
+    // Playwright's pages all report visible, so one is told it is not. Both are untouched, so
+    // only this tells them apart.
+    await hidden.evaluate(() => Object.defineProperty(document, "visibilityState", { get: () => "hidden" }));
+    const fromHidden = speechFetches(hidden);
+    const fromVisible = speechFetches(visible);
+    // The demo has three replies, so the fourth says the first one's sentence again, under the
+    // same text id.
+    for (let i = 0; i < 4; i++) {
+      await promptOnce([hidden, visible], app, `what is the status, take ${i + 1}`);
+      await expect.poll(() => fromVisible.length + fromHidden.length, `reply ${i + 1} is spoken`).toBe(i + 1);
+      // Untouched pages may not start audio: stop the line, so the next is not queued behind it.
+      await visible.getByTestId("player-bar").getByRole("button", { name: "Stop" }).click();
+    }
+    await everyoneHadTheirTurn(visible);
+    expect(fromHidden).toEqual([]);
+    expect(fromVisible).toHaveLength(4);
+    expect(fromVisible[3]).toBe(fromVisible[0]);
+  });
 });
 
 // ---- Hold Space, with real key events ----------------------------------------------------------
