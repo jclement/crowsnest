@@ -1,16 +1,15 @@
 # Crowsnest: status
 
-Living record kept by the lead agent. Last updated: 2026-11-29 (read from the clock), at the `v0.2.0` release.
+Living record kept by the lead agent. Last updated: 2026-11-30 (read from the clock), at the `v0.3.0` release. The tables below are from `v0.2.0` and were not re-run line by line.
 
 ## In one paragraph
 
-Crowsnest is one Go binary that starts a herdr session and a Claude orchestrator and serves a phone-friendly web app for running coding agents across several projects. `v0.2.0` is cut from `main` after twelve review rounds: nine on correctness and security (R1 to R9, with R10 verifying the last fixes) and three on usability (R10 to R12), where reviewers drove the app in a browser at phone and desktop sizes. What changed for a user is in `CHANGELOG.md`. What is still true: **nobody has used it for real work or on a real phone, and no real `tailscale serve` has been run.**
+Crowsnest is one Go binary that starts a herdr session and a Claude orchestrator and serves a phone-friendly web app for running coding agents across several projects. `v0.3.0` (2026-11-30) is what came out of Jeff's first day of real use on `v0.2.0`: a Codex approval bug, doubled speech across two tabs, several things in Settings that were shown twice or could not be seen, and three things a daily tool needs: a visible update with a button, `crowsnest service install`, and push to talk from any view. What changed for a user is in `CHANGELOG.md`. **None of v0.3.0's code has been reviewed by anyone but its builders, and its update button, restart and service units are proven with fakes only.**
 
-## Released and installed
+## Still being built (not in v0.3.0)
 
-`v0.2.0` is tagged on `0bbc262` (CI green on that commit: check and e2e). The release build passed (binaries for macOS and Linux on both architectures, checksums, Sigstore signature, Homebrew cask, image); the checksums' signature verifies against the release workflow at the tag. Installed and `crowsnest doctor` reads "ready" on both machines: quark by `brew install --cask jclement/tap/crowsnest` (`/opt/homebrew/bin/crowsnest`), bedev from the Linux tarball with its checksum checked (`~/.local/bin/crowsnest`). Neither is set up as a service or left running. Not checked: the ghcr image itself, and the amd64 macOS and arm64 Linux binaries.
-
-The one change after the suites below were run is CI's time limit for the Go tests (two packages take about ten minutes each on a runner with `-race`).
+- **Layout**: the herdr session and the Agents view in one shape (orchestrator, then each project with its lead and its work, named in words). Branch `wip/layout`.
+- **Pages**: an agent publishes Markdown or HTML (tables, images, code, diffs, Mermaid) to read in the app. Branch `wip/pages`.
 
 ## Suites on the release commit, run by the lead from the main checkout
 

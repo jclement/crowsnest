@@ -1,6 +1,30 @@
 # Changelog
 
-## Unreleased
+## v0.3.0
+
+**The first week of real use.** Everything here came from Jeff using v0.2.0 for a day: what broke,
+what was confusing, and what a tool you rely on all day needs (it starts by itself, and it updates
+itself).
+
+### Upgrading from v0.2.0
+
+- v0.2.0 has neither the Update button nor the restart, so this one update is by hand: `brew
+  update && brew upgrade --cask crowsnest`, or `crowsnest update`, then stop and start crowsnest.
+  Agents keep running in herdr across it. From v0.3.0 on, the button does it.
+- If you relied on `crowsnest heavy` using another `heavy` on PATH, set `CROWSNEST_HEAVY_DEFER=1`.
+- Scripts that read `crowsnest update --check`: a newer release is now exit 4, not 0.
+
+### Not verified
+
+- **A real update from the button**, and the restart on a real installation with agents running:
+  both are proven with a faked release only, since no newer release existed to update to. Do the
+  first one on a machine where you can start crowsnest by hand.
+- **`crowsnest service` under real launchd or systemd.** Tested with fakes; the unit files have
+  not been loaded by either. On Linux, turn lingering on (`loginctl enable-linger`), or logging
+  out ends herdr and every agent.
+- Push to talk from any view with a real microphone and a real keyboard: another app that owns
+  Option+Space system-wide would take the key first.
+- None of this release's code was read by a reviewer other than its builder.
 
 ### Fixed
 
