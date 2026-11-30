@@ -1,15 +1,17 @@
 // The Agents view (DESIGN.md 12; R8 merged Fleet and Terminal into it) against `crowsnest --demo`:
-// the tree of workspaces, tabs and agents with the ones that need you first, the filter, an
+// the tree (the orchestrator, unfiled jobs, each project with its lead and its work, those that
+// need you first), at 1440 and 390 px, the filter, an
 // agent's detail with its Conversation and Terminal tabs, a plain shell pane's terminal, the
 // session terminal beside the tree (a row of its own on a phone), a link that lands on an agent,
 // and the old /fleet and /terminal links landing here.
 //
 // Demo fleet (internal/herdr/fake/demo.go, names in internal/demostory): workspace w1
-// "orchestrator"; one per project, each agent named after the job it holds: w2 "crowsnest"
+// "orchestrator"; one per project (named for it: w2 "Crowsnest" …), each agent named after the job it holds: w2 "crowsnest"
 // (job-1 in w2:p1 with a transcript, job-11, job-12, job-13 at its force-push approval's dialog,
 // job-6, a shell in tab "shell" w2:p6), w3 "website" (job-2, job-14 at a dialog, job-15), w4
 // "mobile" (job-3, job-16 at a dialog, the hand-started Codex agent "linter" in w4:p3), w5
-// "infra" (job-17), w6 "handbook" (job-5 at a terminal dialog, w6:p1); then the leads' workspaces.
+// "infra" (job-17), w6 "handbook" (job-5 at a terminal dialog, w6:p1). Leads are
+// tabs in their project's workspace; jobs in a worktree have a workspace each.
 import type { Page } from "@playwright/test";
 import { detailRegion, expect, isPhone, test } from "../support/fixtures";
 
@@ -18,39 +20,77 @@ async function openFleet(page: Page, search = "") {
   await expect(page.getByRole("list", { name: "Workspaces" })).toBeVisible();
 }
 
-/** Crowsnest's workspace row (not its lead's, "lead crowsnest"). */
-const crowsnestWorkspace = /(?<!lead )crowsnest\s*(\d+ waiting on you\s*)?\d+ agents?/;
+/** Crowsnest's group header. */
+const crowsnestGroup = /^Crowsnest\s*(\d+ waiting on you\s*)?\d+ agents?$/;
 
-/** The workspace labels in the order the tree shows them. */
-async function workspaceOrder(page: Page): Promise<string[]> {
+/** The group names in the order the tree shows them. */
+async function groupOrder(page: Page): Promise<string[]> {
   const groups = page.getByRole("list", { name: "Workspaces" }).locator(":scope > li > button");
-  return (await groups.allInnerTexts()).map((text) => text.split("\n").map((part) => part.trim()).filter(Boolean)[1] ?? text);
+  return (await groups.allInnerTexts()).map((text) => text.split("\n").map((part) => part.trim()).filter(Boolean)[0] ?? text);
 }
 
-test("the tree shows every workspace, tab and agent, with the ones that need you first", async ({ page }) => {
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  test(`the tree has the model's shape at ${size.width} px: a project, its lead, its work`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium", "sets its own size");
+    await page.setViewportSize(size);
+    await openFleet(page);
+    const order = await groupOrder(page);
+    expect(order[0]).toBe("Orchestrator");
+    expect(order).not.toContain("lead crowsnest");
+    const rows = page.getByRole("list", { name: "Agents in Crowsnest" }).getByRole("button");
+    await expect(rows.first()).toContainText("Lead");
+    await expect(rows.first()).toContainText("lead-crowsnest");
+    // A job is its title, its id and its state; one at a dialog says it waits on you.
+    const webhook = rows.filter({ hasText: "job-1 ·" });
+    await expect(webhook).toContainText("Add retry back-off");
+    await expect(webhook.getByText(/^j_1 · [a-z ]+$/)).toBeVisible();
+    await expect(rows.filter({ hasText: "job-13 ·" })).toContainText("waiting on you");
+    // Nothing runs off the side, and every id and state is whole.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    for (const meta of await page.getByText(/^j_\d+ · [a-z ]+$/).all()) {
+      const box = await meta.boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= size.width).toBeTruthy();
+    }
+    await page.screenshot({ path: testInfo.outputPath(`agents-${size.width}.png`) });
+  });
+}
+
+test("a project's page lists its terminals with the same names, and a row opens one", async ({ page }) => {
+  await page.goto("/projects/crowsnest");
+  const rows = page.getByRole("list", { name: "Agents in Crowsnest" }).getByRole("button");
+  await expect(rows.first()).toContainText("Lead");
+  await rows.filter({ hasText: "job-1 ·" }).click();
+  await expect(page).toHaveURL(/\/agents\?agent=w2(%3A|:)p1&view=terminal$/);
+  await expect(page.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("the tree shows every project and agent, with the ones that need you first", async ({ page }) => {
   await openFleet(page);
   const tree = page.getByRole("list", { name: "Workspaces" });
   for (const name of ["orchestrator", "job-1(?!\\d)", "job-12", "job-5(?!\\d)", "job-17", "linter"]) {
     await expect(tree.getByRole("button", { name: new RegExp(name) }).first()).toBeVisible();
   }
-  // The workspaces holding an agent at a dialog sort first, in herdr's order, and say so; the
-  // orchestrator's and Infra's, where nothing waits, come after them.
-  expect((await workspaceOrder(page)).slice(0, 6)).toEqual(["crowsnest", "website", "mobile", "handbook", "orchestrator", "infra"]);
-  await expect(tree.getByRole("button", { name: crowsnestWorkspace })).toContainText("1 waiting on you");
-  await expect(tree.getByRole("button", { name: /handbook\s*1 waiting on you\s*1 agent/ })).toBeVisible();
+  // After the orchestrator and unfiled work, the projects holding an agent at a dialog sort
+  // first, in herdr's order, and say so; Infra, where nothing waits, comes after them.
+  expect((await groupOrder(page)).filter((name) => name !== "Unfiled")).toEqual(["Orchestrator", "Crowsnest", "Website", "Mobile", "Handbook", "Infra"]);
+  await expect(tree.getByRole("button", { name: crowsnestGroup })).toContainText("1 waiting on you");
+  await expect(tree.getByRole("button", { name: /^Handbook\s*1 waiting on you\s*1 agent/ })).toBeVisible();
   const handbook = tree.getByRole("button", { name: /job-5(?!\d)/ });
   await expect(handbook).toHaveAttribute("data-needs-you", "true");
   await expect(handbook).toContainText("waiting on you");
   // The shell pane is listed as a pane, not an agent.
   await expect(tree.getByRole("button", { name: /^shell w2:p6/i })).toBeVisible();
 
-  // A workspace collapses and expands.
-  const crowsnest = tree.getByRole("button", { name: crowsnestWorkspace });
+  // A group collapses and expands.
+  const crowsnest = tree.getByRole("button", { name: crowsnestGroup });
   await crowsnest.click();
   await expect(crowsnest).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("list", { name: "Tabs in crowsnest" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Agents in Crowsnest" })).toHaveCount(0);
   await crowsnest.click();
-  await expect(page.getByRole("list", { name: "Tabs in crowsnest" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Agents in Crowsnest" })).toBeVisible();
 });
 
 test("the filter narrows the tree by agent, workspace or path, and clears", async ({ page }) => {

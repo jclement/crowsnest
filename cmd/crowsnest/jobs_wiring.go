@@ -23,6 +23,7 @@ import (
 	"github.com/jclement/crowsnest/internal/instructions"
 	"github.com/jclement/crowsnest/internal/jobs"
 	"github.com/jclement/crowsnest/internal/journal"
+	"github.com/jclement/crowsnest/internal/layout"
 	"github.com/jclement/crowsnest/internal/orch"
 	"github.com/jclement/crowsnest/internal/questions"
 	"github.com/jclement/crowsnest/internal/store"
@@ -44,6 +45,8 @@ type jobRefs struct {
 	notify func(text string)
 	// projects are the projects and their leads (DESIGN.md 21); nil in tests that need none.
 	projects *projectWiring
+	// layout names, orders and opens the session's workspaces (DESIGN.md 5.2); shared with leads.
+	layout *layout.Keeper
 	// instructions is the instruction layers (DESIGN.md 21.3), built before the jobs service.
 	instructions *instructions.Service
 	// guard is the guard hook's rules and approvals the tool-call approvals (DESIGN.md 8.7).
@@ -97,6 +100,7 @@ func newJobService(cfg config.Config, client herdr.Client, db *store.Store, even
 		Accept: acceptOptions(cfg, executable), Budgets: budgetOptions(cfg), Limits: fleetLimits(db, events),
 		SpendToday: spendDayLimits(meter), OnViolation: violationJournal(journalLog), OnReceived: questionsReceived,
 		Projects: projectSource,
+		Layout:   refs.layout,
 		Store:    db, Hub: events, Logger: logger, Herdr: client, Roles: roles, Notify: alert, DefaultModel: cfg.JobModel,
 		Attachments: files, Spend: meter, Instructions: jobInstructions(refs.instructions),
 		Launch: jobs.LaunchOptions{

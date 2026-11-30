@@ -47,13 +47,17 @@ var shellNames = map[string]bool{"zsh": true, "bash": true, "sh": true, "fish": 
 
 // findShellPane returns a pane at a bare shell for the orchestrator: the pane it last ran in,
 // else a shell pane of the orchestrator workspace, else a new tab there, else a new workspace.
+// With OpenPane it is the pane it last ran in, else a new one.
 func (o *Orchestrator) findShellPane(ctx context.Context) (string, error) {
 	if paneID, err := o.opts.KV.GetKV(ctx, o.kvKey(kvPaneID)); err == nil && o.atShell(ctx, paneID) {
 		return paneID, nil
 	}
-	workspaceID, err := o.findWorkspace(ctx)
-	if err != nil {
-		return "", err
+	workspaceID := ""
+	if o.opts.OpenPane == nil {
+		var err error
+		if workspaceID, err = o.findWorkspace(ctx); err != nil {
+			return "", err
+		}
 	}
 	if workspaceID != "" {
 		if paneID := o.shellPaneIn(ctx, workspaceID); paneID != "" {
@@ -111,7 +115,12 @@ func (o *Orchestrator) createPane(ctx context.Context, workspaceID string) (stri
 	ctx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
 	defer cancel()
 	var paneID string
-	if workspaceID != "" {
+	switch {
+	case o.opts.OpenPane != nil:
+		if paneID, err = o.opts.OpenPane(ctx, o.opts.Dir, env); err != nil {
+			return "", fmt.Errorf("opening a pane for %s: %w", o.agentName(), err)
+		}
+	case workspaceID != "":
 		created, err := o.opts.Client.TabCreate(ctx, herdr.TabCreateParams{
 			WorkspaceID: workspaceID, Label: o.workspaceLabel(), Cwd: o.opts.Dir, Env: env,
 		})
@@ -119,7 +128,7 @@ func (o *Orchestrator) createPane(ctx context.Context, workspaceID string) (stri
 			return "", fmt.Errorf("creating a tab for the orchestrator: %w", err)
 		}
 		paneID = created.RootPane.ID
-	} else {
+	default:
 		created, err := o.opts.Client.WorkspaceCreate(ctx, herdr.WorkspaceCreateParams{
 			Label: o.workspaceLabel(), Cwd: o.opts.Dir, Env: env,
 		})

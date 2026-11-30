@@ -18,6 +18,7 @@ import (
 
 	"github.com/jclement/crowsnest/internal/herdr"
 	"github.com/jclement/crowsnest/internal/hub"
+	"github.com/jclement/crowsnest/internal/layout"
 	"github.com/jclement/crowsnest/internal/questions"
 	"github.com/jclement/crowsnest/internal/spend"
 	"github.com/jclement/crowsnest/internal/store"
@@ -80,6 +81,9 @@ type Options struct {
 
 	// Herdr is the session's client; nil means jobs are recorded but never launched.
 	Herdr herdr.Client
+	// Layout opens the tabs and workspaces job agents run in, and names them (DESIGN.md 5.2).
+	// serve shares one with the leads; nil: the service makes its own.
+	Layout *layout.Keeper
 	// Launch is the launcher's configuration.
 	Launch LaunchOptions
 	// Orchestrator reports the orchestrator's pane; nil means no-dir jobs stay queued.
@@ -229,6 +233,9 @@ func New(opts Options) *Service {
 	}
 	if opts.Notify == nil {
 		opts.Notify = func(string) {}
+	}
+	if opts.Layout == nil {
+		opts.Layout = layout.New(layout.Options{Herdr: opts.Herdr, Store: opts.Store, Logger: opts.Logger})
 	}
 	s := &Service{opts: opts, instance: newInstance()}
 	s.checkCtx, s.checkCancel = context.WithCancel(context.Background())

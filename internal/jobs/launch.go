@@ -37,6 +37,7 @@ import (
 	"github.com/jclement/crowsnest/internal/guard"
 	"github.com/jclement/crowsnest/internal/herdr"
 	"github.com/jclement/crowsnest/internal/landing"
+	"github.com/jclement/crowsnest/internal/layout"
 	"github.com/jclement/crowsnest/internal/orch"
 	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/termtext"
@@ -356,7 +357,7 @@ func (s *Service) preparePane(ctx context.Context, job Job) (preparedPane, error
 func (s *Service) worktreePane(ctx context.Context, job Job) (preparedPane, error) {
 	branch := branchName(job)
 	baseBranch, _ := landing.CurrentBranch(ctx, job.Dir) // "" when unknown: Land then offers no merge
-	params := herdr.WorktreeCreateParams{Cwd: job.Dir, Branch: branch, Label: AgentName(job.ID)}
+	params := herdr.WorktreeCreateParams{Cwd: job.Dir, Branch: branch, Label: s.opts.Layout.LabelFor(ctx, job.ProjectID, mustParse(job.ID), job.Title)}
 	if s.opts.Launch.WorktreeRoot != "" {
 		params.Path = filepath.Join(s.opts.Launch.WorktreeRoot, strings.ReplaceAll(branch, "/", "-"))
 	}
@@ -364,6 +365,7 @@ func (s *Service) worktreePane(ctx context.Context, job Job) (preparedPane, erro
 	if err != nil {
 		return preparedPane{}, fmt.Errorf("creating a worktree of %s on branch %s: %w", job.Dir, branch, err)
 	}
+	s.opts.Layout.WorktreeOpened(ctx, created, job.ProjectID, mustParse(job.ID), params.Label)
 	workDir := created.Worktree.Path
 	if workDir == "" {
 		workDir = created.RootPane.Cwd
@@ -372,7 +374,7 @@ func (s *Service) worktreePane(ctx context.Context, job Job) (preparedPane, erro
 	if err != nil {
 		return preparedPane{}, err
 	}
-	tab, err := s.opts.Herdr.TabCreate(ctx, herdr.TabCreateParams{WorkspaceID: created.Workspace.ID, Label: AgentName(job.ID), Cwd: workDir, Env: env})
+	tab, err := s.opts.Herdr.TabCreate(ctx, herdr.TabCreateParams{WorkspaceID: created.Workspace.ID, Label: layout.TabLabel(job.Role, mustParse(job.ID)), Cwd: workDir, Env: env})
 	if err != nil {
 		return preparedPane{}, fmt.Errorf("opening a tab in the job's worktree: %w", err)
 	}
@@ -382,40 +384,23 @@ func (s *Service) worktreePane(ctx context.Context, job Job) (preparedPane, erro
 		baseBranch: baseBranch, baseCommit: baseCommit, workspaceID: created.Workspace.ID}, nil
 }
 
-// tabPane: a tab in a workspace open on job.Dir, else a new workspace there.
+// tabPane: a tab where a job without a worktree of its own belongs (layout.OpenTab): beside the
+// builder in the worktree it reviews or fixes, else in its project's workspace, else in a
+// workspace already open on its directory, else in a new one named for the job.
 func (s *Service) tabPane(ctx context.Context, job Job) (preparedPane, error) {
 	env, token, err := s.paneEnv(job.ID)
 	if err != nil {
 		return preparedPane{}, err
 	}
-	if workspaceID := s.workspaceFor(ctx, job.Dir); workspaceID != "" {
-		tab, err := s.opts.Herdr.TabCreate(ctx, herdr.TabCreateParams{WorkspaceID: workspaceID, Label: AgentName(job.ID), Cwd: job.Dir, Env: env})
-		if err != nil {
-			return preparedPane{}, fmt.Errorf("opening a tab for the job: %w", err)
-		}
-		s.bindPaneToken(ctx, token, tab.RootPane.ID, job.ID)
-		return preparedPane{paneID: tab.RootPane.ID, workDir: job.Dir}, nil
-	}
-	created, err := s.opts.Herdr.WorkspaceCreate(ctx, herdr.WorkspaceCreateParams{Label: filepath.Base(job.Dir), Cwd: job.Dir, Env: env})
+	id := mustParse(job.ID)
+	pane, err := s.opts.Layout.OpenTab(ctx, layout.TabRequest{
+		ProjectID: job.ProjectID, JobID: id, Title: job.Title, Dir: job.Dir, Label: layout.TabLabel(job.Role, id), Env: env,
+	})
 	if err != nil {
-		return preparedPane{}, fmt.Errorf("opening a workspace for %s: %w", job.Dir, err)
+		return preparedPane{}, fmt.Errorf("opening a tab for the job: %w", err)
 	}
-	s.bindPaneToken(ctx, token, created.RootPane.ID, job.ID)
-	return preparedPane{paneID: created.RootPane.ID, workDir: job.Dir}, nil
-}
-
-// workspaceFor returns a workspace that has a pane whose cwd is dir, if any.
-func (s *Service) workspaceFor(ctx context.Context, dir string) string {
-	panes, err := s.opts.Herdr.PaneList(ctx, "")
-	if err != nil {
-		return ""
-	}
-	for _, pane := range panes {
-		if filepath.Clean(pane.Cwd) == dir {
-			return pane.WorkspaceID
-		}
-	}
-	return ""
+	s.bindPaneToken(ctx, token, pane.ID, job.ID)
+	return preparedPane{paneID: pane.ID, workDir: job.Dir}, nil
 }
 
 // paneEnv is the environment of a job's pane (6.2), with a fresh agent token when there is an

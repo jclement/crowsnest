@@ -36,6 +36,7 @@ import (
 	"github.com/jclement/crowsnest/internal/instructions"
 	"github.com/jclement/crowsnest/internal/jobs"
 	"github.com/jclement/crowsnest/internal/journal"
+	"github.com/jclement/crowsnest/internal/layout"
 	"github.com/jclement/crowsnest/internal/orch"
 	"github.com/jclement/crowsnest/internal/projects"
 	"github.com/jclement/crowsnest/internal/store"
@@ -222,7 +223,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	ctl := newControls(cfg, db, events, journalLog, logger)
 	ctl.run(ctx, cfg.Demo)
 	live.ctl.Store(ctl)
-	refs := &jobRefs{ctl: ctl, guard: guardRules(cfg, logger), projects: newProjectWiring(cfg, db, events), instructions: instructions.New(instructions.Options{Store: db, RolesDir: rolesDir(cfg), Hub: events, Logger: logger})}
+	keeper := layout.New(layout.Options{Herdr: client, Store: db, OrchestratorDir: cfg.Dir, Logger: logger})
+	refs := &jobRefs{ctl: ctl, layout: keeper, guard: guardRules(cfg, logger), projects: newProjectWiring(cfg, db, events), instructions: instructions.New(instructions.Options{Store: db, RolesDir: rolesDir(cfg), Hub: events, Logger: logger})}
 	approvalLinks := &approvalWiring{journal: journalLog, projects: refs.projects.service}
 	approvalService, err := newApprovals(cfg, db, events, refs.guard, approvalLinks, logger)
 	if err != nil {
@@ -285,6 +287,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	var projectOf func(string) (int64, string)
 	if cfg.Demo {
 		projectOf = seedDemoProjects(ctx, cfg, refs.projects, logger)
+		claimDemoSpaces(ctx, client, keeper, refs.projects) // before a lead opens its pane
 	}
 	// After a restore, take stock of the agents herdr really has (DESIGN.md 4.17). The restore
 	// left the pause switch on, so nothing is dispatched meanwhile; the stock-taking can wait for
@@ -298,6 +301,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 			}
 		}
 	}
+	go keeper.Run(ctx) // names and orders the session's workspaces (DESIGN.md 5.2)
 	changeService := startChanges(ctx, cfg, db, events, jobService, refs.projects.service, logger)
 	if cfg.Demo {
 		go seedDemoComments(ctx, changeService, logger) // demo_comments.go
@@ -335,7 +339,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	refs.projects.useInstructions(refs.instructions, logger)
 	refs.projects.useUpkeep(leadUpkeep{jobs: jobService, questions: questionService, conversations: conversations, poker: poker, tender: tender})
 	leads := refs.projects.startLeads(ctx, leadDeps{
-		cfg: cfg, client: client, db: db, events: events, journal: journalLog, identity: identity, agentSocket: agentSocket, guard: refs.guard, logger: logger, ctl: ctl,
+		cfg: cfg, client: client, layout: keeper, db: db, events: events, journal: journalLog, identity: identity, agentSocket: agentSocket, guard: refs.guard, logger: logger, ctl: ctl,
 		onStatus: func(project projects.Project, status orch.Status) {
 			if status.PaneID != "" {
 				go func() { _ = conversations.Pin(ctx, status.Name) }()

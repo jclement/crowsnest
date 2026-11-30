@@ -18,8 +18,10 @@ import (
 	"github.com/jclement/crowsnest/internal/agenttrust"
 	"github.com/jclement/crowsnest/internal/config"
 	"github.com/jclement/crowsnest/internal/demostory"
+	"github.com/jclement/crowsnest/internal/herdr"
 	"github.com/jclement/crowsnest/internal/instructions"
 	"github.com/jclement/crowsnest/internal/jobs"
+	"github.com/jclement/crowsnest/internal/layout"
 	"github.com/jclement/crowsnest/internal/projects"
 	"github.com/jclement/crowsnest/internal/schedule"
 )
@@ -93,6 +95,20 @@ func seedDemoProjects(ctx context.Context, cfg config.Config, w *projectWiring, 
 			return project.ID, project.Dir
 		}
 		return 0, ""
+	}
+}
+
+// claimDemoSpaces records the fake fleet's workspaces, which are named for the demo projects'
+// slugs, as those projects' own, as if crowsnest had opened them: the leads then join them.
+func claimDemoSpaces(ctx context.Context, client herdr.Client, keeper *layout.Keeper, w *projectWiring) {
+	workspaces, err := client.WorkspaceList(ctx)
+	if err != nil {
+		return
+	}
+	for _, workspace := range workspaces {
+		if project, err := w.service.Get(ctx, workspace.Label); err == nil {
+			keeper.Claim(ctx, layout.Space{ID: workspace.ID, Kind: layout.KindProject, ProjectID: project.ID, Label: workspace.Label})
+		}
 	}
 }
 

@@ -97,6 +97,8 @@ type Fake struct {
 	realGit bool
 	removed []string // workspace ids whose worktree was removed, in order
 	closed  []string // workspace ids closed, in order
+	// arranged is every rename and move, in order (arrange.go).
+	arranged []string
 }
 
 // New returns an empty fake session.

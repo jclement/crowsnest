@@ -22,7 +22,8 @@ import { Sheet } from "../components/ui/Sheet";
 import { SkeletonRows } from "../components/ui/Skeleton";
 import { findAgent, findPane } from "../lib/fleet";
 import { DESKTOP_QUERY, useMediaQuery } from "../lib/media";
-import { useFleet } from "../lib/queries";
+import { fleetTree } from "../lib/fleetTree";
+import { useFleet, useJobs, useProjects } from "../lib/queries";
 
 /** The whole herdr session (the TUI in a PTY) in a terminal that fills down to the visible bottom. */
 function SessionTerminal() {
@@ -31,6 +32,8 @@ function SessionTerminal() {
 
 export function AgentsView() {
   const fleet = useFleet();
+  const jobs = useJobs().data;
+  const projects = useProjects(true).data?.projects;
   const { agent: selected, view, session } = useSearch({ strict: false }) as { agent?: string; view?: "conversation" | "terminal"; session?: true };
   const navigate = useNavigate();
   const desktop = useMediaQuery(DESKTOP_QUERY);
@@ -90,6 +93,12 @@ export function AgentsView() {
   const found = selected ? findAgent(fleet.data, selected) : null;
   // A plain shell pane (no agent) opens a terminal on it instead of the agent panel.
   const shell = selected && !found ? findPane(fleet.data, selected) : null;
+  // The same name as its row in the tree.
+  const name = found
+    ? (fleetTree(fleet.data, jobs ?? [], projects ?? [])
+        .flatMap((group) => (group.kind === "workspace" ? [] : group.rows))
+        .find((row) => row.pane.id === found.agent.pane_id)?.label ?? found.agent.name)
+    : "";
   const close = desktop ? () => select(undefined) : undefined;
   const sessionRow = (
     <button
@@ -110,6 +119,7 @@ export function AgentsView() {
     <AgentDetail
       key={`${found.agent.pane_id}:${view ?? ""}`}
       agent={found.agent}
+      heading={name}
       initialView={view}
       workspace={found.workspace}
       tab={found.tab}
@@ -124,7 +134,7 @@ export function AgentsView() {
     <div className="md:flex md:h-full md:min-h-0">
       <div className="md:w-[22rem] md:shrink-0 md:overflow-y-auto md:border-r md:border-border lg:w-[26rem]">
         {sessionRow}
-        <FleetTree fleet={fleet.data} selected={found?.agent.pane_id ?? shell?.pane.id} onSelect={select} />
+        <FleetTree fleet={fleet.data} jobs={jobs} projects={projects} selected={found?.agent.pane_id ?? shell?.pane.id} onSelect={select} />
       </div>
       {desktop ? (
         <div className="min-w-0 flex-1 overflow-y-auto bg-surface-raised/40">{detail ?? <SessionTerminal />}</div>
@@ -136,7 +146,7 @@ export function AgentsView() {
             found ? (
               <>
                 <StatusDot status={found.agent.status} />
-                <span className="truncate">{found.agent.name}</span>
+                <span className="truncate">{name}</span>
               </>
             ) : (
               shell && <span className="truncate font-mono">shell {shell.pane.id}</span>

@@ -21,6 +21,12 @@
 
 ### Changed
 
+- The herdr session has the same shape as the app: `orchestrator`, unfiled jobs, then each project
+  followed by its work. A project has one workspace with its name and its lead in the tab `lead`
+  (no more `lead <slug>`). A job's workspace is named for the work instead of `job-3`, and its tabs
+  for who is in them (`builder j_3`). An existing session is renamed and reordered on start without
+  stopping anything. Names and places you change stay, and your own workspaces are never touched.
+- Agents groups the same way, with the same names, and a project's page lists its terminals.
 - `crowsnest heavy` no longer hands commands to another `heavy` it finds on PATH; it uses its own
   slots. Set `CROWSNEST_HEAVY_DEFER=1` to get the old behaviour.
 

@@ -314,7 +314,7 @@ func TestLaunchInAPlainDirectoryOpensAWorkspace(t *testing.T) {
 	dir := t.TempDir() // not a git repo, so even a builder gets a plain workspace
 	job := r.create(CreateInput{Brief: "Do it", Dir: dir})
 	workspaces, _ := r.fake.WorkspaceList(context.Background())
-	if len(workspaces) != 1 || workspaces[0].Label != filepath.Base(dir) || job.State != StateRunning {
+	if len(workspaces) != 1 || workspaces[0].Label != "Do it" || job.State != StateRunning {
 		t.Fatalf("workspaces %+v job %+v", workspaces, job.Job)
 	}
 }
