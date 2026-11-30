@@ -197,6 +197,9 @@ func makeDiffWorktree(ctx context.Context, s *Service, repo string, id int64, br
 		r.PaneID, r.WorkspaceID, r.AgentName = created.RootPane.ID, created.Workspace.ID, agent
 		return nil
 	})
+	if err == nil {
+		s.demoWorktreeSpace(ctx, created, id)
+	}
 	return err
 }
 

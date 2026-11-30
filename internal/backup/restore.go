@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/jclement/crowsnest/internal/config"
+	"github.com/jclement/crowsnest/internal/layout"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -499,6 +500,10 @@ func markRestored(ctx context.Context, dbPath, file string, manifest Manifest, a
 		return err
 	}
 	if _, err := db.DeleteKVSuffix(ctx, "remote_control"); err != nil {
+		return err
+	}
+	// The record of crowsnest's workspaces names ones in the session the backup was made in.
+	if _, err := db.DeleteKVPrefix(ctx, layout.KVPrefix); err != nil {
 		return err
 	}
 	// R7-S4: the same for what crowsnest acts on by itself. A custom check command is a shell

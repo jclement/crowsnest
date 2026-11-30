@@ -7,9 +7,20 @@
 - The whole app could slide up and leave a blank band under it. The frame now clips its own
   overflow, and with a mouse the document is put straight back if anything outside the frame
   scrolls it.
+- Agents' hooks and tools pointed at crowsnest's versioned Homebrew folder, which an upgrade
+  deletes, so `brew upgrade` while agents were running left their stop hook, approvals and tools
+  pointing at nothing. They now use the stable path (`/opt/homebrew/bin/crowsnest`). This takes
+  effect for agents started after the upgrade: **upgrade from v0.3.0 or earlier with no job
+  running.**
 
 ### Changed
 
+- The herdr session has the same shape as the app: `orchestrator`, unfiled jobs, then each project
+  followed by its work. A project has one workspace with its name and its lead in the tab `lead`
+  (no more `lead <slug>`). A job's workspace is named for the work instead of `job-3`, and its tabs
+  for who is in them (`builder j_3`). An existing session is renamed and reordered on start without
+  stopping anything. Names and places you change stay, and your own workspaces are never touched.
+- Agents groups the same way, with the same names, and a project's page lists its terminals.
 - crowsnest refuses API requests that the browser says come from another site.
 - In a diff, the changed words in a line are easier to read in light mode.
 - crowsnest refuses to load inside a frame, except for HTML pages. Before, it was hidden from a

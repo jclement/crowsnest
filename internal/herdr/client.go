@@ -29,6 +29,12 @@ type Client interface {
 	WorktreeRemove(ctx context.Context, params WorktreeRemoveParams) (WorktreeRemoved, error)
 	// WorkspaceClose closes a workspace and every pane in it.
 	WorkspaceClose(ctx context.Context, workspaceID string) error
+	// WorkspaceRename, WorkspaceMove and TabRename change what herdr shows and nothing else: every
+	// id, pane and process stays as it is (verified on 0.9.5, DESIGN.md 5.2).
+	WorkspaceRename(ctx context.Context, workspaceID, label string) error
+	// WorkspaceMove puts a workspace directly before another one, or last when before is empty.
+	WorkspaceMove(ctx context.Context, workspaceID, before string) error
+	TabRename(ctx context.Context, tabID, label string) error
 
 	// PaneList lists the panes of one workspace, or all when id is empty.
 	PaneList(ctx context.Context, workspaceID string) ([]Pane, error)

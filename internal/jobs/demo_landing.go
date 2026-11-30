@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/jclement/crowsnest/internal/herdr"
+	"github.com/jclement/crowsnest/internal/layout"
 	"github.com/jclement/crowsnest/internal/scratchgit"
 	"github.com/jclement/crowsnest/internal/store"
 )
@@ -198,6 +199,17 @@ func demoInReview() demoWork {
 	}
 }
 
+// demoWorktreeSpace records a demo worktree's workspace as its job's, as a launch does, so it is
+// named and placed like a real one. The demo's job sits in the first tab.
+func (s *Service) demoWorktreeSpace(ctx context.Context, created herdr.WorktreeCreated, id int64) {
+	record, err := s.opts.Store.GetJob(ctx, id)
+	if err != nil {
+		return
+	}
+	s.opts.Layout.Claim(ctx, layout.Space{ID: created.Workspace.ID, Kind: layout.KindJob, ProjectID: record.ProjectID, JobID: id, Label: created.Workspace.Label})
+	_ = s.opts.Herdr.TabRename(ctx, created.Tab.ID, layout.TabLabel(record.Role, id))
+}
+
 // seedDemoWorktreeJob makes the worktree through herdr (real git in the demo fake), commits the
 // work in it, and stores the job.
 func seedDemoWorktreeJob(ctx context.Context, s *Service, repo string, work demoWork) (int64, error) {
@@ -232,6 +244,7 @@ func seedDemoWorktreeJob(ctx context.Context, s *Service, repo string, work demo
 	if err != nil {
 		return 0, err
 	}
+	s.demoWorktreeSpace(ctx, created, id)
 	events := []store.JobEventRecord{{Kind: EventLaunch, Summary: "Opened a worktree on " + work.branch, At: now.Add(-3 * 60 * 60e9)}}
 	if record.ReviewRound > 0 && record.ReviewVerdict != "" {
 		// Only a review that happened: never "Review round 0:" with nothing after it (R11 Fable polish).

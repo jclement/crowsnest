@@ -22,6 +22,7 @@ import (
 	"github.com/jclement/crowsnest/internal/instructions"
 	"github.com/jclement/crowsnest/internal/jobs"
 	"github.com/jclement/crowsnest/internal/journal"
+	"github.com/jclement/crowsnest/internal/layout"
 	"github.com/jclement/crowsnest/internal/orch"
 	"github.com/jclement/crowsnest/internal/projects"
 	"github.com/jclement/crowsnest/internal/questions"
@@ -139,6 +140,7 @@ func (p projectSource) GivenJob(ctx context.Context, projectID int64) {
 type leadDeps struct {
 	cfg         config.Config
 	client      herdr.Client
+	layout      *layout.Keeper // opens a lead's pane in its project's workspace
 	db          *store.Store
 	events      *hub.Hub
 	journal     *journal.Journal
@@ -177,7 +179,7 @@ func (w *projectWiring) leadFactory(deps leadDeps) projects.LeadFactory {
 			DemoRemoteControl: demoRemoteControl(deps.cfg, project.Name, "lead"+project.Slug),
 			BinDir:            binDir, Executable: executable, AgentSocket: deps.agentSocket, BasePath: os.Getenv("PATH"),
 			ClaudeConfigDir: claudeConfigDir(deps.cfg), Identity: deps.identity, Guard: deps.guard,
-			AgentName: projects.AgentName(project.Slug), Workspace: "lead " + project.Slug, KVPrefix: "lead." + project.Slug,
+			AgentName: projects.AgentName(project.Slug), OpenPane: deps.layout.LeadPane(project.ID), KVPrefix: "lead." + project.Slug,
 			Render:   func() (string, error) { return w.leadInstructions(deps.cfg.Session, project, true) },
 			Guidance: func() (string, error) { return w.leadInstructions(deps.cfg.Session, project, false) },
 			// An adopted lead started with older instructions is restarted for them (7.5).

@@ -25,12 +25,13 @@ describe("FleetTree", () => {
     expect(screen.getByRole("list", { name: "Tabs in crowsnest · wip/m3-web" })).toBeInTheDocument();
   });
 
-  it("lists the workspace with needs-you agents first, flagged", () => {
+  it("lists the orchestrator, then the workspace with needs-you agents, flagged", () => {
     render(<FleetTree fleet={makeFleet()} onSelect={() => {}} />);
     const headers = workspaceHeaders();
-    expect(headers[0]).toContain("pumpcurves · feature/head-loss");
-    expect(headers[0]).toContain("2 waiting on you");
-    const first = agentButtons()[0]!;
+    expect(headers[0]).toContain("Orchestrator");
+    expect(headers[1]).toContain("pumpcurves · feature/head-loss");
+    expect(headers[1]).toContain("2 waiting on you");
+    const first = agentButtons()[1]!;
     expect(first).toHaveTextContent("head-loss");
     expect(first).toHaveAttribute("data-needs-you", "true");
     expect(screen.getByText("2 waiting on you", { selector: "p span" })).toBeInTheDocument();
@@ -62,7 +63,7 @@ describe("FleetTree", () => {
   it("collapses and expands a workspace", async () => {
     const user = userEvent.setup();
     render(<FleetTree fleet={makeFleet()} onSelect={() => {}} />);
-    const header = screen.getByRole("button", { name: /^1\s*orchestrator/ });
+    const header = screen.getByRole("button", { name: /^Orchestrator\s*1 agent/ });
     await user.click(header);
     expect(header).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("Reviewing M2 fleet cache")).not.toBeInTheDocument();

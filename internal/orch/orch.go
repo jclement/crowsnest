@@ -177,6 +177,10 @@ type Options struct {
 	AgentName string
 	// Workspace is the label of the herdr workspace it runs in (WorkspaceLabel when empty).
 	Workspace string
+	// OpenPane, when set, opens the agent's pane in a workspace it shares with other agents (a
+	// project's, DESIGN.md 5.2) and returns its id; Workspace is then not used. Only the pane the
+	// agent last ran in is used again: any other shell there is a job's or the human's.
+	OpenPane func(ctx context.Context, dir string, env map[string]string) (string, error)
 	// KVPrefix prefixes the kv keys of its session id and pane ("orchestrator" when empty).
 	KVPrefix string
 	// Render writes the instructions file appended to its system prompt; nil renders the

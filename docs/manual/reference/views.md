@@ -83,8 +83,11 @@ header, nav or tray; **Back** or Esc returns. See [Read what agents publish](../
 
 `/agents` · `g` then `a` · [Open Agents](app:/agents)
 
-The recovery and debugging view, under **More**. At left every herdr workspace, tab and pane, with
-each agent's state (working, idle, done, blocked at a dialog), filterable with `/`. Pick an agent
+The recovery and debugging view, under **More**. At left the orchestrator, unfiled
+jobs, each project with its lead and its work (the job's title, id and state), then your own herdr
+workspaces, with each agent's state (working, idle, done, blocked at a dialog), filterable with
+`/`. The herdr session has the same names ([How it looks in
+herdr](../concepts/projects-and-leads.md#how-it-looks-in-herdr)). Pick an agent
 for its **Conversation** or **Terminal**; plain shell panes open too. With nothing picked, the
 right side is the **Session terminal**, herdr's own TUI for the whole session (on a phone, the
 **Session terminal** row at the top opens it; `/agents?session=true`). The old Fleet and Terminal

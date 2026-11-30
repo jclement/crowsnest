@@ -102,6 +102,31 @@ func TestStandingAgentLifecycle(t *testing.T) {
 	}
 }
 
+// TestLeadInASharedWorkspace: with OpenPane a lead starts in the pane it is given and restarts in
+// that same pane, and never takes another shell of the workspace (a job's, or the human's).
+func TestLeadInASharedWorkspace(t *testing.T) {
+	ctx := context.Background()
+	f := fake.New()
+	workspace, _, shell := f.AddWorkspace("lead alpha", "/w/alpha") // its old name, with a free shell
+	opened := 0
+	lead := newRig(t, f, standingKinds()[1].adjust, func(o *Options) {
+		o.OpenPane = func(ctx context.Context, dir string, env map[string]string) (string, error) {
+			opened++
+			tab, err := f.TabCreate(ctx, herdr.TabCreateParams{WorkspaceID: workspace, Label: "lead", Cwd: dir, Env: env})
+			return tab.RootPane.ID, err
+		}
+	})
+	first, err := lead.orch.Ensure(ctx)
+	if err != nil || first.PaneID == shell || f.PaneEnv(first.PaneID)["CROWSNEST"] != "1" {
+		t.Fatalf("started in %s (the free shell is %s): %v", first.PaneID, shell, err)
+	}
+	_ = f.ExitAgent(first.PaneID)
+	lead.orch.Watch(ctx)
+	if again := lead.orch.Status(); again.PaneID != first.PaneID || opened != 1 {
+		t.Fatalf("restarted in %s after %d panes, first in %s", again.PaneID, opened, first.PaneID)
+	}
+}
+
 // TestLeadAndOrchestratorCoexist: both in one session never share a pane, a name or a kv key.
 func TestLeadAndOrchestratorCoexist(t *testing.T) {
 	f := fake.New()

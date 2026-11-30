@@ -11,12 +11,14 @@ import { endpoints, queryKeys } from "../../lib/api";
 import { leadSubject } from "../../lib/instructions";
 import { boardSections, type Job } from "../../lib/jobs";
 import { relativeTime } from "../../lib/format";
+import { fleetTree } from "../../lib/fleetTree";
 import { leadRunning, type ProjectView } from "../../lib/projects";
-import { useAllowCodexConfig, useJobs, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
+import { useAllowCodexConfig, useFleet, useJobs, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
 import { nextDueText, targetOf } from "../../lib/schedule";
 import { ApprovalRulesCard } from "../approvals/ApprovalRulesCard";
 import { AgentInstructionsCard } from "../instructions/AgentInstructionsCard";
 import { LayerEditor } from "../instructions/LayerEditor";
+import { WorkRows } from "../fleet/FleetTree";
 import { JobCard } from "../jobs/JobCard";
 import { ScheduleSheet } from "../schedule/SchedulePanel";
 import { Banner } from "../ui/Banner";
@@ -97,6 +99,7 @@ function Detail({ project }: { project: ProjectView }) {
       <LeadControls project={project} />
       <ProjectChangesCard slug={project.slug} />
       <PagesCard filter={{ project: project.id }} from={`/projects/${project.slug}`} />
+      <ProjectWork project={project} />
       <ProjectJobs project={project} />
       <ProjectSchedules project={project} />
       <ApprovalRulesCard projectRef={project.slug} archived={project.archived} />
@@ -210,6 +213,26 @@ function Defaults({ project }: { project: ProjectView }) {
         <Chip key={chip}>{chip}</Chip>
       ))}
     </div>
+  );
+}
+
+/** What is open for the project in herdr, as the Agents tree lists it: its lead, its work and its
+ * shells. Each row opens that terminal. Nothing open, no card. */
+function ProjectWork({ project }: { project: ProjectView }) {
+  const fleet = useFleet();
+  const jobs = useJobs();
+  const navigate = useNavigate();
+  if (!fleet.data) return null;
+  const group = fleetTree(fleet.data, jobs.data ?? [], [project]).find((entry) => entry.kind === "project");
+  if (group?.kind !== "project") return null;
+  return (
+    <Card title="Terminals" aria-label="Project terminals" bodyClassName="p-0">
+      <WorkRows
+        label={`Agents in ${project.name}`}
+        rows={group.rows}
+        onSelect={(pane) => void navigate({ to: "/agents", search: { agent: pane, view: "terminal" } })}
+      />
+    </Card>
   );
 }
 
