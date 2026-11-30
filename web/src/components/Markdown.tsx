@@ -5,7 +5,7 @@
 // a new tab with rel="noopener noreferrer". Fenced ```mermaid blocks render as diagrams through
 // MermaidDiagram, which loads mermaid only when one appears.
 import type { Element, ElementContent } from "hast";
-import { lazy, memo, Suspense, type ComponentProps } from "react";
+import { lazy, memo, Suspense, useMemo, type ComponentProps, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components, type UrlTransform } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
@@ -21,25 +21,42 @@ function textOf(node: Element | ElementContent | undefined): string {
   return "";
 }
 
+/** Draws a fenced block of one language from its source. */
+export type Fences = Record<string, (source: string) => ReactNode>;
+
+const mermaidFence = (source: string) => (
+  <Suspense fallback={<pre className="text-muted">{source}</pre>}>
+    <MermaidDiagram source={source} />
+  </Suspense>
+);
+
+const defaultFences: Fences = { mermaid: mermaidFence };
+
+/**
+ * The <pre> that hands a fenced block to its language's renderer, when there is one. focusable: one
+ * that scrolls sideways can be reached, and so scrolled, with the keyboard.
+ */
+function preWith(fences: Fences, focusable = false): Components["pre"] {
+  return function Pre({ node, children, ...props }) {
+    const code = node?.children[0];
+    if (code?.type === "element" && code.tagName === "code" && Array.isArray(code.properties.className)) {
+      for (const name of code.properties.className) {
+        const language = /^language-(.+)$/.exec(String(name))?.[1];
+        const draw = language !== undefined && Object.hasOwn(fences, language) ? fences[language] : undefined;
+        if (draw) return <>{draw(textOf(code))}</>;
+      }
+    }
+    return (
+      <pre {...props} tabIndex={focusable ? 0 : undefined}>
+        {children}
+      </pre>
+    );
+  };
+}
+
 const components: Components = {
   a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
-  pre: ({ node, children, ...props }) => {
-    const code = node?.children[0];
-    const isMermaid =
-      code?.type === "element" &&
-      code.tagName === "code" &&
-      Array.isArray(code.properties.className) &&
-      code.properties.className.includes("language-mermaid");
-    if (isMermaid) {
-      const source = textOf(code);
-      return (
-        <Suspense fallback={<pre className="text-muted">{source}</pre>}>
-          <MermaidDiagram source={source} />
-        </Suspense>
-      );
-    }
-    return <pre {...props}>{children}</pre>;
-  },
+  pre: preWith(defaultFences),
 };
 
 // mermaid fences are left alone by the highlighter (it has no grammar for them) so their source
@@ -59,12 +76,16 @@ interface MarkdownProps {
    */
   components?: Components;
   extraRehypePlugins?: ComponentProps<typeof ReactMarkdown>["rehypePlugins"];
+  /** Languages whose fenced blocks are drawn specially (pages: diffs), beside mermaid. Keep it stable. */
+  fences?: Fences;
   /** Replaces the default link check; it should fall back to defaultUrlTransform. */
   urlTransform?: UrlTransform;
 }
 
-export const Markdown = memo(function Markdown({ children, className, components: extra, extraRehypePlugins, urlTransform }: MarkdownProps) {
-  const merged = extra ? { ...components, ...extra } : components;
+export const Markdown = memo(function Markdown({ children, className, components: extra, extraRehypePlugins, fences, urlTransform }: MarkdownProps) {
+  // The <pre> must stay one component across renders, or every block in it would remount.
+  const pre = useMemo(() => (fences ? preWith({ ...defaultFences, ...fences }, true) : components.pre), [fences]);
+  const merged = { ...components, pre, ...extra };
   const plugins = extraRehypePlugins ? [...(rehypePlugins ?? []), ...extraRehypePlugins] : rehypePlugins;
   return (
     <div className={cn("markdown", className)}>

@@ -5,9 +5,9 @@
 // in the same order. The Jobs board stays a view of its own; Agents (the herdr tree and the session
 // terminal) is the recovery and debugging tool, reachable from any agent's "Open terminal" as well. Help (the
 // manual) and Settings are last.
-import { FolderKanban, Gauge, Inbox, LifeBuoy, ListTodo, MessageSquare, Settings, Ship, type LucideIcon } from "lucide-react";
+import { BookOpenText, FolderKanban, Gauge, Inbox, LifeBuoy, ListTodo, MessageSquare, Settings, Ship, type LucideIcon } from "lucide-react";
 
-export type NavPath = "/" | "/jobs" | "/projects" | "/chat" | "/inbox" | "/agents" | "/help" | "/settings";
+export type NavPath = "/" | "/jobs" | "/projects" | "/chat" | "/inbox" | "/pages" | "/agents" | "/help" | "/settings";
 
 export interface NavItem {
   to: NavPath;
@@ -28,6 +28,8 @@ export const primaryNav: NavItem[] = [
 /** Under "More" on a phone; below the divider on the desktop rail. */
 export const moreNav: NavItem[] = [
   { to: "/jobs", label: "Jobs", icon: ListTodo },
+  // What agents published to read (DESIGN.md 24).
+  { to: "/pages", label: "Pages", icon: BookOpenText },
   // The herdr tree and the session terminal, one view (R8: Fleet and Terminal were two).
   { to: "/agents", label: "Agents", icon: Ship },
   // The built-in manual (docs/manual): how crowsnest works and how to do things with it.

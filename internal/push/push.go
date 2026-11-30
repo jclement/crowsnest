@@ -286,12 +286,13 @@ type Settings struct {
 	Kinds map[Kind]bool `json:"kinds"`
 }
 
-// DefaultSettings pushes every kind. A job finishing is the one people turn off most, and it
+// DefaultSettings pushes every kind but a published page: it asks for nothing, and the finish
+// notice and Since you left already say what there is to read. A job finishing is the one people turn off most, and it
 // is a switch away; but "it stopped and nobody told me" is the problem crowsnest exists for.
 func DefaultSettings() Settings {
 	kinds := make(map[Kind]bool, len(AllKinds))
 	for _, kind := range AllKinds {
-		kinds[kind] = true
+		kinds[kind] = kind != KindPage
 	}
 	return Settings{Kinds: kinds}
 }

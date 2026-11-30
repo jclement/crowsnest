@@ -174,6 +174,9 @@ func deleteJob(ctx context.Context, tx *sql.Tx, id int64) (bool, []string, error
 	if err != nil {
 		return false, nil, err
 	}
+	if err := deleteJobPages(ctx, tx, id); err != nil {
+		return false, nil, err
+	}
 	statements := []struct {
 		sql string
 		arg any
@@ -327,7 +330,7 @@ var inventoryTables = []struct{ table, label, at string }{
 	{"jobs", "Jobs", "created_at"}, {"job_events", "Job timeline entries", "at"},
 	{"job_archive", "Archived jobs", "archived_at"}, {"questions", "Questions", "created_at"},
 	{"approvals", "Approvals", "created_at"}, {"journal", "Journal entries", "at"},
-	{"spend_turns", "Spend detail (per call)", "at"}, {"attachments", "Attachments", "created_at"},
+	{"spend_turns", "Spend detail (per call)", "at"}, {"attachments", "Attachments", "created_at"}, {"pages", "Pages", "created_at"},
 	{"push_subscriptions", "Notification devices", "created_at"}, {"auth_sessions", "Sign-in sessions", "created_at"},
 }
 

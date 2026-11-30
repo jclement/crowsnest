@@ -31,6 +31,7 @@ import { AgentStartList } from "./AgentStartList";
 import { ProjectChangesCard } from "../changes/ProjectChanges";
 import { useDiffProgress } from "../../lib/changes-queries";
 import { countParts } from "../../lib/counts";
+import { PagesCard } from "../pages/PageList";
 import { LeadControls } from "./LeadControls";
 import { ArchiveButton, EditProjectSheet } from "./ProjectSheets";
 
@@ -95,6 +96,7 @@ function Detail({ project }: { project: ProjectView }) {
       {project.codex_config && !project.codex_config.seen && !project.archived && <CodexConfigBanner project={project} />}
       <LeadControls project={project} />
       <ProjectChangesCard slug={project.slug} />
+      <PagesCard filter={{ project: project.id }} from={`/projects/${project.slug}`} />
       <ProjectJobs project={project} />
       <ProjectSchedules project={project} />
       <ApprovalRulesCard projectRef={project.slug} archived={project.archived} />

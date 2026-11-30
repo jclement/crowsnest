@@ -29,6 +29,7 @@ import (
 	"github.com/jclement/crowsnest/internal/hub"
 	"github.com/jclement/crowsnest/internal/jobs"
 	"github.com/jclement/crowsnest/internal/orch"
+	"github.com/jclement/crowsnest/internal/pages"
 	"github.com/jclement/crowsnest/internal/questions"
 )
 
@@ -221,6 +222,11 @@ func (w *Watcher) jobChanged(ctx context.Context, event jobs.HubEvent) {
 	if ok && reason != previous {
 		w.notify(ctx, notice)
 	}
+}
+
+// PagePublished pushes a published page, when that kind is switched on.
+func (w *Watcher) PagePublished(page pages.Page) {
+	w.notify(context.Background(), PageNotice(page.ID, page.Title, page.JobID, page.Version))
 }
 
 func (w *Watcher) fleetChanged(current fleet.Fleet) {

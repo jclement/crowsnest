@@ -177,7 +177,7 @@ func backupSource(cfg config.Config, db *store.Store, reason string) backup.Sour
 	}
 	extras = append(extras, markdownExtras(filepath.Join(cfg.Dir, "tasks"), "orchestrator/tasks/")...)
 	return backup.Source{
-		DB: db, AttachmentsDir: filepath.Join(cfg.DataDir, "attachments"), Extras: extras,
+		DB: db, AttachmentsDir: filepath.Join(cfg.DataDir, "attachments"), PagesDir: pagesDir(cfg), Extras: extras,
 		Version: version, Name: cfg.Name, Session: cfg.Session, Reason: reason, TempDir: cfg.DataDir,
 	}
 }
@@ -199,7 +199,7 @@ func markdownExtras(dir, prefix string) []backup.Extra {
 
 func restoreTarget(cfg config.Config, force bool) backup.Target {
 	return backup.Target{
-		DatabasePath: cfg.DatabasePath(), AttachmentsDir: filepath.Join(cfg.DataDir, "attachments"),
+		DatabasePath: cfg.DatabasePath(), AttachmentsDir: filepath.Join(cfg.DataDir, "attachments"), PagesDir: pagesDir(cfg),
 		ConfigDir: configDir(cfg), OrchestratorDir: cfg.Dir, Force: force,
 	}
 }

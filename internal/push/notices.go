@@ -36,11 +36,12 @@ const (
 	KindJob          Kind = "job"          // a job went stuck, failed, or needs a fix only Jeff can make
 	KindDone         Kind = "done"         // a job finished
 	KindOrchestrator Kind = "orchestrator" // the orchestrator needs the terminal, or has stopped
+	KindPage         Kind = "page"         // an agent published a page (off unless switched on)
 	KindApproval     Kind = "approval"     // a tool call waits for approval (DESIGN.md 8.7)
 )
 
 // AllKinds in the order the Settings sheet lists them.
-var AllKinds = []Kind{KindApproval, KindQuestion, KindDialog, KindJob, KindDone, KindOrchestrator}
+var AllKinds = []Kind{KindApproval, KindQuestion, KindDialog, KindJob, KindDone, KindPage, KindOrchestrator}
 
 // Urgency is how soon the push service should wake the device (RFC 8030 section 5.3).
 type Urgency string
@@ -248,6 +249,20 @@ func JobNotice(id, title, state, cause string, stuck bool) (notice Notice, reaso
 		return Notice{}, "", false
 	}
 	return notice, reason, true
+}
+
+// PageNotice is the notice for a page an agent published; each version replaces the last on the
+// device.
+func PageNotice(id, title, jobID string, version int) Notice {
+	notice := Notice{Kind: KindPage, Title: "A page was published", Body: title, Tag: "page:" + id,
+		URL: "/pages/" + url.PathEscape(id), Urgency: UrgencyNormal, Source: "page:" + id, FromAgent: true}
+	if jobID != "" {
+		notice.Body, notice.Source = jobID+": "+title, "job:"+jobID
+	}
+	if version > 1 {
+		notice.Title = "A page has a new version"
+	}
+	return notice
 }
 
 // causeWords say a cause the way the job card does.

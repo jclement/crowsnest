@@ -67,6 +67,9 @@ stuck. [The supervisor](../concepts/supervisor.md)
 
 **Orchestrator**: the front-door standing Claude; holds Unfiled work, routes across projects.
 
+**Page**: something an agent published for you to read or try, kept with its job. [Read what agents
+publish](../how-to/pages.md)
+
 **Pause**: the switch that stops crowsnest's own automation without stopping any agent.
 [The pause](../concepts/budgets-limits-pause.md#the-pause)
 
@@ -87,7 +90,7 @@ orchestrator and leads. [Remote Control](../how-to/remote-control.md)
 
 **Schedule**: recurring work, an app schedule or a task file. [Schedules](../concepts/schedules-and-pokes.md)
 
-**Since you left**: what finished, failed or was asked since this browser was last here.
+**Since you left**: what finished, failed, was asked or was published since this browser was last here.
 
 **Snooze**: hide an item for ten minutes on every device; decides nothing.
 

@@ -39,6 +39,7 @@ first session.
 - [Answer questions and approvals](how-to/answer.md)
 - [Review changes with the diff viewer](how-to/review-changes.md)
 - [Review and land a job](how-to/review-and-land.md)
+- [Read what agents publish](how-to/pages.md)
 - [Rescue a stuck agent](how-to/rescue.md)
 - [Use the terminal views](how-to/terminals.md)
 - [Talk and listen](how-to/voice.md)

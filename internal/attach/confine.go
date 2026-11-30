@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // ErrOutside refuses a file that is not inside any of the caller's roots.
@@ -61,6 +62,71 @@ func openConfined(path string, roots []string, maxBytes int64) (*os.File, int64,
 	return nil, 0, fmt.Errorf("%s: %w", path, ErrOutside)
 }
 
+// OpenConfined is openConfined for the other packages that read files an agent names
+// (internal/pages).
+func OpenConfined(path string, roots []string, maxBytes int64) (*os.File, int64, error) {
+	return openConfined(path, roots, maxBytes)
+}
+
+// ListConfined lists the regular files under dir, by slash-separated path relative to it, if dir
+// lies inside (not at) one of roots: a root itself is a whole worktree, never something to list.
+// Hidden files and directories (.git, .env) and links are left out. It stops after limit files,
+// so the caller sees one more than it allows rather than reading a huge tree.
+func ListConfined(dir string, roots []string, limit int) ([]string, error) {
+	if !filepath.IsAbs(dir) || hasDotDot(dir) {
+		return nil, fmt.Errorf("%s: %w", dir, ErrOutside)
+	}
+	for _, root := range roots {
+		for _, rel := range relativeTo(root, dir) {
+			names, err := listInRoot(root, rel, limit)
+			if errors.Is(err, errNotThisRoot) {
+				continue
+			}
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", dir, err)
+			}
+			return names, nil
+		}
+	}
+	return nil, fmt.Errorf("%s: %w", dir, ErrOutside)
+}
+
+func listInRoot(root, rel string, limit int) ([]string, error) {
+	handle, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, errNotThisRoot
+	}
+	defer func() { _ = handle.Close() }()
+	sub, err := handle.OpenRoot(rel)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, errors.New("no such directory")
+	}
+	if err != nil {
+		return nil, errNotThisRoot
+	}
+	defer func() { _ = sub.Close() }()
+	var names []string
+	err = fs.WalkDir(sub.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case name != "." && strings.HasPrefix(entry.Name(), "."):
+			if entry.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		case !entry.Type().IsRegular():
+			return nil
+		}
+		names = append(names, name)
+		if len(names) >= limit {
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return names, err
+}
+
 // errNotThisRoot means the path is not under this root (try the next).
 var errNotThisRoot = errors.New("not under this root")
 
@@ -73,7 +139,9 @@ func openInRoot(root, rel string) (*os.File, error) {
 		return nil, errNotThisRoot
 	}
 	defer func() { _ = handle.Close() }()
-	file, err := handle.Open(rel)
+	// O_NONBLOCK: opening a FIFO nobody writes to would otherwise wait for a writer, before the
+	// caller can see it is not a regular file. It changes nothing for a regular file.
+	file, err := handle.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	switch {
 	case err == nil:
 		return file, nil

@@ -381,8 +381,8 @@ func TestSettingsDefaultUpdateAndRefuseUnknownKinds(t *testing.T) {
 	ctx := context.Background()
 	settings, _ := service.Settings(ctx)
 	for _, kind := range AllKinds {
-		if !settings.Kinds[kind] {
-			t.Fatalf("%s must default to on", kind)
+		if on := kind != KindPage; settings.Kinds[kind] != on { // a page asks for nothing (DESIGN.md 24.4)
+			t.Fatalf("%s must default to %v", kind, on)
 		}
 	}
 	if _, err := service.UpdateSettings(ctx, map[Kind]bool{KindDone: false}); err != nil {

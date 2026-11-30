@@ -251,10 +251,15 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		return err
 	}
 	approvalLinks.pusher.Store(pusher)
+	pageService, err := newPages(ctx, cfg, db, events, refs, jobService, logger)
+	if err != nil {
+		return err
+	}
+	pageService.pusher.Store(pusher)
 	runApprovals(ctx, approvalService, fleetCache, logger)
 	digests := &digestProxy{}
 	questionService, stopQuestions, err := startQuestions(ctx, cfg, client, db, identity, events, jobService, speakerOf(talk), pusher, agentSocket,
-		standingHooks{Context: standingContext(cfg, refs, refs.questions.Load, jobService), Ack: ackStandingContext(refs)}, files, approvalService, refs.instructions, refs.projects.subjectOf, projectReader{w: refs.projects, jobs: jobService}, sys, ctl, digests, logger)
+		standingHooks{Context: standingContext(cfg, refs, refs.questions.Load, jobService), Ack: ackStandingContext(refs)}, files, approvalService, refs.instructions, refs.projects.subjectOf, projectReader{w: refs.projects, jobs: jobService}, sys, ctl, digests, pageService, logger)
 	refs.questions.Store(questionService)
 	defer stopQuestions() // deferred after db.Close, so it runs first
 	if err != nil {
@@ -301,6 +306,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	changeService := startChanges(ctx, cfg, db, events, jobService, refs.projects.service, logger)
 	if cfg.Demo {
 		go seedDemoComments(ctx, changeService, logger) // demo_comments.go
+		if err := pageService.seedDemo(ctx, false, ""); err != nil {
+			logger.Warn("seeding the demo's pages", "err", err)
+		}
 	}
 	// "Require all files viewed before Land" (live), enforced in the jobs service's one Land path
 	// so an agent's approved land request passes it too (R7-C07).
@@ -358,7 +366,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 
 	attentionService, nowSources := startAttention(ctx, attentionDeps{
 		db: db, events: events, fleet: fleetCache, approvals: approvalService, questions: questionService, jobs: jobService,
-		projects: refs.projects.service, orchestrator: orchestrator, leads: leads, meter: meter, logger: logger,
+		projects: refs.projects.service, orchestrator: orchestrator, leads: leads, meter: meter, pages: pageService.Service, logger: logger,
 	})
 
 	digestService := startDigest(ctx, digestDeps{cfg: cfg, db: db, journal: journalLog, client: client, orchestrator: orchestrator,
@@ -377,10 +385,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		Names: db, Projects: refs.projects.service, Leads: leads, Instructions: refs.instructions, Approvals: approvalService, Actions: &actions.Tokens{Store: db},
 		System: sys, OpenShell: openShell(cfg, client), HerdrVersionNow: herdrVersionNow(client),
 		Processes: sysstat.NewProcesses(), Attention: attentionService, Now: nowSources,
+		Pages:   pageService.Service,
 		Changes: changeService, RequireViewed: func() bool { return live.config.get().RequireViewedBeforeLand },
 		FolderTrust: newFolderTrust(cfg, live.config.get), Engines: engineCatalog(cfg),
 	}
 	if cfg.Demo {
+		deps.DemoPublish = func(ctx context.Context, html string) error { return pageService.seedDemo(ctx, true, html) }
 		deps.DemoTouch = func(ctx context.Context, id string) error { return jobs.DemoDiffTouch(ctx, jobService, id) }
 	}
 	if cfg.Demo {

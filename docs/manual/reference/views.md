@@ -1,7 +1,7 @@
 # Every view
 
 On a phone the bottom bar is **Now**, **Projects**, **Inbox**, **Chat** and **More**; More holds
-**Jobs**, **Agents**, **Help**, **Settings** and **System**. On a desktop the left rail shows the
+**Jobs**, **Pages**, **Agents**, **Help**, **Settings** and **System**. On a desktop the left rail shows the
 same, with the More views under a heading. The account menu (top right) holds **System**,
 **Settings**, and two switches, **Pause automation** and **Do not disturb** (and **Sign out** with a login).
 
@@ -70,6 +70,14 @@ Changes card, the lead's **Changes** button, or the palette's **Changes: …**
 A job's or project's changes, live and syntax-highlighted, with **Viewed** marks. Full screen
 here: no header, nav or tray; **Back** or Esc returns. See [Review changes with the diff
 viewer](../how-to/review-changes.md).
+
+## Pages
+
+`/pages` · `g` then `r` · [Open Pages](app:/pages)
+
+What agents published, newest first, with a **Project** filter (`/pages?project=<id>`, or
+`project=none`). A page (`/pages/pg_4`, `?version=2` for an older one) opens full screen: no
+header, nav or tray; **Back** or Esc returns. See [Read what agents publish](../how-to/pages.md).
 
 ## Agents
 

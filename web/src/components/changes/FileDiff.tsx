@@ -411,7 +411,8 @@ function Code({ tokens, emphasis, kind }: { tokens: Token[]; emphasis?: Range[];
           <Revealed text={piece.text} />
         );
         return piece.mark ? (
-          <mark key={index} className={cn("rounded-sm text-inherit", kind === "add" ? "bg-success/30" : "bg-danger/30")}>
+          // The heading ink, not the token's colour: on this tint some token colours are too faint to read.
+          <mark key={index} className={cn("rounded-sm text-heading [&>span]:text-heading!", kind === "add" ? "bg-success/30" : "bg-danger/30")}>
             {text}
           </mark>
         ) : (

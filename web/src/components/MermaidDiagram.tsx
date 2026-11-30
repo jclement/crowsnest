@@ -7,7 +7,8 @@
 // Mermaid's "base" theme is driven by themeVariables built from the applied theme's tokens, so a
 // diagram is drawn in the theme's own surfaces, lines and accent, and redrawn when the theme or
 // the mode changes.
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type CSSProperties } from "react";
+import { cn } from "../lib/cn";
 
 type RenderState = { kind: "loading" } | { kind: "ready"; svg: string } | { kind: "error"; message: string };
 
@@ -61,7 +62,18 @@ function useThemeKey(): string {
   return key;
 }
 
-export default function MermaidDiagram({ source }: { source: string }) {
+/** The width the diagram was laid out at, from its viewBox; 0 when it says none. */
+function naturalWidth(svg: string): number {
+  return Number(/<svg[^>]*\sviewBox="[-\d.]+ [-\d.]+ ([\d.]+) /.exec(svg)?.[1] ?? 0);
+}
+
+interface MermaidDiagramProps {
+  source: string;
+  /** At least this many times its laid-out size, scrolling inside its box, instead of shrunk to fit. */
+  scale?: number;
+}
+
+export default function MermaidDiagram({ source, scale }: MermaidDiagramProps) {
   const id = "mermaid-" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const [state, setState] = useState<RenderState>({ kind: "loading" });
   const themeKey = useThemeKey();
@@ -92,9 +104,12 @@ export default function MermaidDiagram({ source }: { source: string }) {
   if (state.kind === "ready") {
     return (
       <div
-        className="mermaid-diagram overflow-x-auto rounded border border-border bg-surface p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
+        className={cn("mermaid-diagram overflow-x-auto rounded border border-border bg-surface p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full", scale !== undefined && "[&_svg]:min-w-[var(--diagram-width)]")}
         role="img"
         aria-label="Diagram"
+        // A diagram that scrolls must be reachable to scroll it with the keyboard.
+        tabIndex={scale ? 0 : undefined}
+        style={scale ? ({ "--diagram-width": `${Math.round(naturalWidth(state.svg) * scale)}px` } as CSSProperties) : undefined}
         dangerouslySetInnerHTML={{ __html: state.svg }}
       />
     );

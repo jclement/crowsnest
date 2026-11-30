@@ -56,12 +56,22 @@ func populated(t *testing.T) (Source, string) {
 	mustDo(t, os.MkdirAll(attachments, 0o700))
 	mustDo(t, os.WriteFile(filepath.Join(attachments, testBlob), []byte("blob bytes"), 0o600))
 	mustDo(t, os.WriteFile(filepath.Join(attachments, "not-a-blob.txt"), []byte("stray"), 0o600))
+	pagesDir := filepath.Join(dir, "pages")
+	mustDo(t, os.MkdirAll(pagesDir, 0o700))
+	mustDo(t, os.WriteFile(filepath.Join(pagesDir, testBlob), []byte("page bytes"), 0o600))
+	mustDo(t, os.WriteFile(filepath.Join(pagesDir, ".page-123"), []byte("half written"), 0o600))
+	if _, err := db.PublishPage(ctx, store.PageRecord{JobID: 1, Name: "report.md"}, store.PageVersionRecord{
+		Title: "The report", Kind: "markdown", Entry: "report.md", PublishedAt: now,
+		Files: []store.PageFileRecord{{Path: "report.md", Type: "text/plain", Size: 10, SHA256: testBlob}},
+	}, 10); err != nil {
+		t.Fatal(err)
+	}
 	config := filepath.Join(dir, "config")
 	mustDo(t, os.MkdirAll(filepath.Join(config, "roles"), 0o700))
 	mustDo(t, os.WriteFile(filepath.Join(config, "roles", "reviewer.md"), []byte("Review carefully."), 0o600))
 	mustDo(t, os.WriteFile(filepath.Join(config, "risk.yaml"), []byte("rules: []\n"), 0o600))
 	return Source{
-		DB: db, AttachmentsDir: attachments, Version: "v1.2.3", Name: "quark", Session: "crowsnest", Reason: "manual", TempDir: dir,
+		DB: db, AttachmentsDir: attachments, PagesDir: pagesDir, Version: "v1.2.3", Name: "quark", Session: "crowsnest", Reason: "manual", TempDir: dir,
 		Extras: []Extra{
 			{Source: filepath.Join(config, "roles", "reviewer.md"), Archive: "config/roles/reviewer.md"},
 			{Source: filepath.Join(config, "risk.yaml"), Archive: "config/risk.yaml"},
@@ -81,7 +91,7 @@ func freshTarget(t *testing.T) Target {
 	t.Helper()
 	dir := t.TempDir()
 	return Target{
-		DatabasePath: filepath.Join(dir, "data", "crowsnest.db"), AttachmentsDir: filepath.Join(dir, "data", "attachments"),
+		DatabasePath: filepath.Join(dir, "data", "crowsnest.db"), AttachmentsDir: filepath.Join(dir, "data", "attachments"), PagesDir: filepath.Join(dir, "data", "pages"),
 		ConfigDir: filepath.Join(dir, "config"), OrchestratorDir: filepath.Join(dir, "orchestrator"),
 	}
 }
@@ -104,12 +114,12 @@ func TestRoundTripCarriesTheWorkAndNoCredentials(t *testing.T) {
 	for _, file := range manifest.Files {
 		names[file.Path] = true
 	}
-	for _, want := range []string{databaseName, attachPrefix + testBlob, "config/roles/reviewer.md", "config/risk.yaml"} {
+	for _, want := range []string{databaseName, attachPrefix + testBlob, pagePrefix + testBlob, "config/roles/reviewer.md", "config/risk.yaml"} {
 		if !names[want] {
 			t.Errorf("manifest lacks %s: %v", want, names)
 		}
 	}
-	if names[attachPrefix+"not-a-blob.txt"] || names["config/tasks/missing.md"] {
+	if names[attachPrefix+"not-a-blob.txt"] || names[pagePrefix+".page-123"] || names["config/tasks/missing.md"] {
 		t.Errorf("manifest carries a stray or missing file: %v", names)
 	}
 
@@ -152,6 +162,10 @@ func TestRoundTripCarriesTheWorkAndNoCredentials(t *testing.T) {
 		t.Errorf("push subscriptions survived the backup: %+v", subs)
 	}
 	assertFile(t, filepath.Join(target.AttachmentsDir, testBlob), "blob bytes")
+	assertFile(t, filepath.Join(target.PagesDir, testBlob), "page bytes")
+	if page, err := restored.GetPageVersion(ctx, 1, 1); err != nil || len(page.Files) != 1 || page.Files[0].SHA256 != testBlob {
+		t.Errorf("the page after restore: %+v, %v", page, err)
+	}
 	assertFile(t, filepath.Join(target.ConfigDir, "roles", "reviewer.md"), "Review carefully.")
 	assertPausedAndPending(t, restored)
 }

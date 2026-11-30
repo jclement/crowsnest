@@ -65,6 +65,7 @@ type pauseState struct {
 type Target struct {
 	DatabasePath    string // <data-dir>/<session>.db
 	AttachmentsDir  string // <data-dir>/attachments
+	PagesDir        string // <data-dir>/pages
 	ConfigDir       string // where config/roles, config/tasks and config/risk.yaml go (~/.config/crowsnest)
 	OrchestratorDir string // where orchestrator/tasks goes (--dir)
 	Force           bool
@@ -317,7 +318,7 @@ func install(ctx context.Context, staging string, manifest Manifest, target Targ
 		if destination == "" {
 			continue
 		}
-		replace := target.Force || strings.HasPrefix(item.Path, attachPrefix)
+		replace := target.Force || strings.HasPrefix(item.Path, attachPrefix) || strings.HasPrefix(item.Path, pagePrefix)
 		m, err := prepareFile(filepath.Join(staging, filepath.FromSlash(item.Path)), destination, replace, at)
 		if err != nil {
 			return err
@@ -452,6 +453,8 @@ func destinationOf(name string, target Target) string {
 	switch {
 	case strings.HasPrefix(name, attachPrefix):
 		return filepath.Join(target.AttachmentsDir, strings.TrimPrefix(name, attachPrefix))
+	case strings.HasPrefix(name, pagePrefix) && target.PagesDir != "":
+		return filepath.Join(target.PagesDir, strings.TrimPrefix(name, pagePrefix))
 	case strings.HasPrefix(name, "config/") && target.ConfigDir != "":
 		return filepath.Join(target.ConfigDir, filepath.FromSlash(strings.TrimPrefix(name, "config/")))
 	case strings.HasPrefix(name, "orchestrator/") && target.OrchestratorDir != "":

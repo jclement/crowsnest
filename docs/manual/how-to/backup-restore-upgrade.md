@@ -3,7 +3,7 @@
 ## What is worth keeping
 
 crowsnest's state is one SQLite database (`~/.local/share/crowsnest/<session>.db`), the
-attachments beside it, and a few files that steer agents (`~/.config/crowsnest/roles/`,
+attachments and [pages](pages.md) beside it, and a few files that steer agents (`~/.config/crowsnest/roles/`,
 `tasks/`, `risk.yaml`, and the orchestrator's `tasks/`). herdr and your repositories are separate:
 a backup does not include Claude's transcripts, herdr's sessions and scrollback, repositories or
 worktrees, or the config file (it may hold the password).

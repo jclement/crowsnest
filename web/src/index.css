@@ -302,14 +302,16 @@ kbd {
 .markdown pre {
   @apply overflow-x-auto rounded border border-border bg-surface-sunken p-3 font-mono text-xs leading-5;
 }
-.markdown table {
+/* Not the tables the diff viewer draws its rows in (a diff inside a page): these rules are outside
+ * Tailwind's layers, so they would beat its own classes. :where() adds no specificity. */
+.markdown table:where(:not(.page-patch *)) {
   @apply block w-full overflow-x-auto border-collapse text-xs;
 }
-.markdown th,
-.markdown td {
+.markdown th:where(:not(.page-patch *)),
+.markdown td:where(:not(.page-patch *)) {
   @apply border border-border px-2 py-1 text-left;
 }
-.markdown th {
+.markdown th:where(:not(.page-patch *)) {
   @apply bg-surface-raised font-medium text-heading;
 }
 .markdown hr {
@@ -317,6 +319,76 @@ kbd {
 }
 .markdown input[type="checkbox"] {
   @apply mr-1 align-middle;
+}
+
+/* A published page (DESIGN.md 24): prose a size up, its headings a real scale, and every wide
+ * thing scrolling inside itself. */
+.page-markdown {
+  @apply text-base;
+}
+.page-markdown > * + * {
+  @apply mt-4;
+}
+.page-markdown h1 {
+  @apply text-2xl;
+}
+.page-markdown h2 {
+  @apply mt-8 text-xl;
+}
+.page-markdown h3 {
+  @apply mt-6 text-base font-semibold;
+}
+.page-markdown h1,
+.page-markdown h2,
+.page-markdown h3,
+.page-markdown h4 {
+  @apply scroll-mt-4 outline-none;
+}
+.page-table {
+  @apply overflow-x-auto text-sm;
+}
+.page-table > table {
+  display: table;
+  width: auto;
+}
+/* The prose breaks anywhere to fit; a cell keeps its words whole, so a wide table scrolls. */
+.page-table th,
+.page-table td {
+  @apply min-w-16 text-sm;
+  overflow-wrap: normal;
+}
+@media print {
+  html:has(.page-reader),
+  html:has(.page-reader) body,
+  html:has(.page-reader) #root,
+  html:has(.page-reader) #root *:has(.page-reader),
+  .page-reader,
+  .page-scroll {
+    display: block;
+    height: auto !important;
+    max-height: none;
+    overflow: visible !important;
+  }
+  .page-no-print {
+    display: none !important;
+  }
+  .page-markdown pre {
+    white-space: pre-wrap;
+  }
+  .page-table,
+  .mermaid-diagram {
+    overflow: visible;
+  }
+  .mermaid-diagram svg {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  .page-markdown :is(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+  .page-markdown :is(img, tr, .mermaid-diagram) {
+    break-inside: avoid;
+  }
 }
 
 .hljs-keyword,

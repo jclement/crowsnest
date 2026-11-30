@@ -14,6 +14,7 @@ import { relaunchConfirmations } from "./conversation";
 import { cwdTail, cleanTitle } from "./fleet";
 import { cancelEffect, cardLine, isFinished, nextStep, stateLabels, type Job } from "./jobs";
 import { kindLabels, type Question } from "./questions";
+import type { Page } from "./pages";
 import { leadAgentName, leadChip, leadRunning, type ProjectView } from "./projects";
 import type { SearchHit } from "./manual";
 import { settingsGroups, settingsKeywords, type SettingsSectionId } from "./settingsSections";
@@ -23,14 +24,14 @@ import type { ChipTone } from "../components/ui/Chip";
 
 // ---- Commands -------------------------------------------------------------------------------
 
-export type ViewPath = "/" | "/jobs" | "/projects" | "/chat" | "/inbox" | "/decide" | "/agents" | "/system" | "/settings" | "/help" | "/diff";
+export type ViewPath = "/" | "/jobs" | "/projects" | "/chat" | "/inbox" | "/decide" | "/agents" | "/system" | "/settings" | "/help" | "/diff" | "/pages";
 /** The sheets the palette (and the manual's "open" buttons) can open. */
 export const PALETTE_SHEETS = ["appearance", "journal", "notifications", "shortcuts", "voice", "schedule", "spend", "instructions", "settings", "digests", "worktrees", "limits", "pause"] as const;
 export type PaletteSheet = (typeof PALETTE_SHEETS)[number];
 
 /** What running an item does. components/palette/run.ts is the one place that does it. */
 export type PaletteCommand =
-  | { kind: "navigate"; to: ViewPath | `/projects/${string}` | `/help/${string}`; search?: Record<string, string>; hash?: string }
+  | { kind: "navigate"; to: ViewPath | `/projects/${string}` | `/help/${string}` | `/pages/${string}`; search?: Record<string, string>; hash?: string }
   /** A job for a project's lead (to: "lead"). */
   | { kind: "projectJob"; projectId: number; name: string; text: string }
   | { kind: "leadAction"; slug: string; name: string; action: "start" | "stop" }
@@ -86,7 +87,7 @@ export function completeInput(input: InputSpec, text: string): PaletteCommand {
 
 // ---- Items ----------------------------------------------------------------------------------
 
-export type PaletteGroupId = "verbs" | "recent" | "do" | "needs" | "jobs" | "projects" | "navigate" | "agents" | "actions" | "manual";
+export type PaletteGroupId = "verbs" | "recent" | "do" | "needs" | "jobs" | "projects" | "pages" | "navigate" | "agents" | "actions" | "manual";
 
 export const groupLabels: Record<PaletteGroupId, string> = {
   verbs: "Do it",
@@ -95,6 +96,7 @@ export const groupLabels: Record<PaletteGroupId, string> = {
   needs: "Needs you",
   jobs: "Jobs",
   projects: "Projects",
+  pages: "Pages",
   navigate: "Go to",
   agents: "Agents and panes",
   actions: "Actions",
@@ -105,6 +107,7 @@ export const groupLabels: Record<PaletteGroupId, string> = {
 export type PaletteIcon =
   | "now"
   | "jobs"
+  | "pages"
   | "chat"
   | "inbox"
   | "fleet"
@@ -194,6 +197,8 @@ export interface PaletteSources {
   voiceSettings: boolean;
   /** The projects (archived ones are left out of the palette). */
   projects?: ProjectView[];
+  /** What agents published, newest first. */
+  pages?: Page[];
   /** Whether the automation is paused (DESIGN.md 6.13): Pause or Resume is offered. */
   paused?: boolean;
   /** Do not disturb is on (DESIGN.md 6.14): its switch is offered either way (R10 O-F10). */
@@ -208,6 +213,7 @@ const views: Array<{ to: ViewPath; label: string; icon: PaletteIcon; keywords: s
   { to: "/projects", label: "Projects", icon: "project", keywords: ["leads", "repos", "directories"], key: "p" },
   { to: "/chat", label: "Chat", icon: "chat", keywords: ["orchestrator", "conversation"], key: "c" },
   { to: "/inbox", label: "Inbox", icon: "inbox", keywords: ["questions", "dialogs", "answer"], key: "i" },
+  { to: "/pages", label: "Pages", icon: "pages", keywords: ["published", "reports", "documents", "mock-ups", "read"], key: "r" },
   { to: "/agents", label: "Agents", icon: "fleet", keywords: ["fleet", "terminal", "workspaces", "panes", "herdr", "tui", "shell"], key: "a" },
   { to: "/help", label: "Help", icon: "help", keywords: ["manual", "docs", "documentation", "guide", "how", "concepts"], key: "m" },
   // R10 F-F8: Settings is a view with a g key, under More and on the rail, not only in the account menu.
@@ -444,6 +450,20 @@ export function changesItems(jobs: Job[], projects: ProjectView[]): PaletteItem[
   return items;
 }
 
+/** "Page: <title>" for each page, found by typing: the reader. */
+export function pageItems(pages: Page[]): PaletteItem[] {
+  return pages.map((page) => ({
+    id: `page:${page.id}`,
+    group: "pages",
+    title: page.title,
+    subtitle: ["page", page.job_id, page.name].filter(Boolean).join(" · "),
+    keywords: [page.id, page.job_id, page.name, "page", "published"].filter(Boolean),
+    icon: "pages",
+    command: { kind: "navigate", to: `/pages/${page.id}` },
+    verb: "Read",
+  }));
+}
+
 /** A project: open it; give its lead a job; chat with its lead; start or stop the lead. */
 export function projectItem(project: ProjectView): PaletteItem {
   const open: PaletteCommand = { kind: "navigate", to: `/projects/${project.slug}` };
@@ -611,6 +631,7 @@ export function buildItems(sources: PaletteSources): PaletteItem[] {
   const jobs = [...(sources.jobs ?? [])].sort((a, b) => jobRank(a) - jobRank(b) || (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at));
   items.push(...jobs.map(jobItem));
   items.push(...(sources.projects ?? []).filter((project) => !project.archived).map(projectItem));
+  items.push(...pageItems(sources.pages ?? []));
   items.push(...changesItems(jobs, (sources.projects ?? []).filter((project) => !project.archived)));
   items.push(...fleetItems(sources.fleet).filter((item) => item.group === "agents"));
 
@@ -946,7 +967,7 @@ export function verbRows(items: PaletteItem[], text: string): RankedItem[] | nul
 }
 
 /** Commands come before live items when both match well (R11 F6): the order within a tier. */
-const groupTier: Record<PaletteGroupId, number> = { verbs: 0, actions: 1, navigate: 1, recent: 2, needs: 2, jobs: 2, projects: 2, agents: 2, do: 3, manual: 4 };
+const groupTier: Record<PaletteGroupId, number> = { verbs: 0, actions: 1, navigate: 1, recent: 2, needs: 2, jobs: 2, projects: 2, pages: 2, agents: 2, do: 3, manual: 4 };
 
 /** True when a group's best row is a strong match for the query, not letters scattered about. */
 function strongGroup(group: PaletteGroup, tokens: string[]): boolean {

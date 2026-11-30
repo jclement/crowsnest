@@ -216,7 +216,7 @@ test("since you left is per browser: mark all seen here leaves another browser's
   const since = page.getByRole("list", { name: "Since you left" });
   await expect(since.getByRole("button").first()).toBeVisible();
   await page.getByRole("button", { name: "Mark all seen" }).click();
-  await expect(page.getByText("Nothing finished, failed or was asked since you were last here.")).toBeVisible();
+  await expect(page.getByText("Nothing finished, failed, was asked or was published since you were last here.")).toBeVisible();
 
   const other = await browser.newContext({ baseURL: new URL(page.url()).origin });
   const second = await other.newPage();
@@ -233,13 +233,13 @@ test("the nav: four destinations and More on a phone, the same order on the desk
     await expect(nav.getByRole("link")).toHaveText(["Now", "Projects", "Inbox", "Chat"].map((label) => new RegExp(label)));
     await nav.getByRole("button", { name: "More" }).click();
     const more = page.getByRole("dialog");
-    await expect(more.getByRole("link")).toHaveText([/Jobs/, /Agents/, /Help/, /Settings/, /System/]);
+    await expect(more.getByRole("link")).toHaveText([/Jobs/, /Pages/, /Agents/, /Help/, /Settings/, /System/]);
     await page.screenshot({ path: `screenshots/now-nav-more-${width(testInfo)}.png` });
     await more.getByRole("link", { name: /Jobs/ }).click();
     await expect(page).toHaveURL(/\/jobs/);
     await expect(nav.getByRole("button", { name: "More" })).toHaveAttribute("data-status", "active");
   } else {
-    await expect(nav.getByRole("link")).toHaveText(["Now", "Projects", "Inbox", "Chat", "Jobs", "Agents", "Help", "Settings"].map((label) => new RegExp(label)));
+    await expect(nav.getByRole("link")).toHaveText(["Now", "Projects", "Inbox", "Chat", "Jobs", "Pages", "Agents", "Help", "Settings"].map((label) => new RegExp(label)));
     await nav.getByRole("link", { name: /Jobs/ }).click();
     await expect(page).toHaveURL(/\/jobs/);
   }

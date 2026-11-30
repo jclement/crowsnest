@@ -9,6 +9,7 @@ import { queryKeys } from "./api";
 import type { ApprovalEvent } from "./approvals";
 import { isSnapshot } from "./attention";
 import { notifyQuestion } from "./notifications";
+import { pagesKeys } from "./pages-queries";
 import { onTrayArrival } from "./traySound";
 import type { QuestionEvent } from "./questions";
 import { useEventStream, type StreamState } from "./sse";
@@ -57,6 +58,8 @@ export const invalidations: Record<EventName, QueryKey[] | null> = {
   // its content hash, so only files that changed are fetched again.
   // A comment change publishes one too (comments-queries.ts): the comment lists refetch.
   changes: [["changes", "summary"], ["changes", "project"], ["changes", "progress"], ["changes", "comments"]],
+  // A page was published, viewed or deleted (24). A version's content never changes, so it stays.
+  page: [pagesKeys.lists, pagesKeys.details, queryKeys.now],
 };
 
 /**

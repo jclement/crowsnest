@@ -16,7 +16,7 @@
 // within the first two screens (R8); from lg the queue and the projects sit side by side, so the
 // first screen answers all three questions.
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Bot, CheckCheck, CheckCircle2, ChevronRight, CircleAlert, Clock, FolderKanban, Gauge, HelpCircle, Inbox, MessageSquareReply, XCircle } from "lucide-react";
+import { BookOpenText, Bot, CheckCheck, CheckCircle2, ChevronRight, CircleAlert, Clock, FolderKanban, Gauge, HelpCircle, Inbox, MessageSquareReply, XCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { NewJobForm } from "../components/jobs/NewJobForm";
 import { VoiceJob } from "../components/jobs/VoiceJob";
@@ -298,9 +298,10 @@ const sinceIcons: Record<SinceEvent["kind"], typeof CheckCircle2> = {
   cancelled: CircleAlert,
   asked: HelpCircle,
   answered: MessageSquareReply,
+  published: BookOpenText,
 };
 
-const sinceWords: Record<SinceEvent["kind"], string> = { done: "Finished", failed: "Failed", cancelled: "Cancelled", asked: "Asked", answered: "Answered" };
+const sinceWords: Record<SinceEvent["kind"], string> = { done: "Finished", failed: "Failed", cancelled: "Cancelled", asked: "Asked", answered: "Answered", published: "Published" };
 
 /** How many "since you left" entries a phone shows before "Show all" (the job box comes after). */
 const PHONE_SINCE_EVENTS = 5;
@@ -331,6 +332,7 @@ function SinceSection() {
   const shown = desktop || all ? events : events.slice(0, PHONE_SINCE_EVENTS);
   const openEvent = (event: SinceEvent) => {
     if ((event.kind === "asked" || event.kind === "answered") && event.ref) void navigate({ to: "/inbox", search: { q: event.ref } });
+    else if (event.kind === "published" && event.ref) void navigate({ to: "/pages/$id", params: { id: event.ref }, search: { version: undefined, from: "/" } });
     else if (event.job_id) void navigate({ to: "/jobs", search: { job: event.job_id } });
   };
   return (
@@ -350,7 +352,7 @@ function SinceSection() {
       {since.isPending ? (
         <SkeletonRows rows={3} label="Loading what happened" />
       ) : events.length === 0 ? (
-        <p className="px-3 py-3 text-xs text-muted">Nothing finished, failed or was asked since you were last here.</p>
+        <p className="px-3 py-3 text-xs text-muted">Nothing finished, failed, was asked or was published since you were last here.</p>
       ) : (
         <>
           <ul aria-label="Since you left" className="divide-y divide-border">
@@ -360,7 +362,7 @@ function SinceSection() {
                 <li key={`${event.kind}:${event.job_id ?? ""}:${event.ref ?? ""}:${event.at}`}>
                   <button type="button" onClick={() => openEvent(event)} className="flex w-full min-h-11 items-start gap-2 px-3 py-2 text-left hover:bg-hover">
                     <Icon
-                      className={cn("mt-0.5 h-4 w-4 shrink-0", event.kind === "done" ? "text-success" : event.kind === "failed" ? "text-danger" : event.kind === "asked" ? "text-accent" : "text-warning")}
+                      className={cn("mt-0.5 h-4 w-4 shrink-0", event.kind === "done" ? "text-success" : event.kind === "failed" ? "text-danger" : event.kind === "asked" || event.kind === "published" ? "text-accent" : "text-warning")}
                       aria-hidden
                     />
                     <span className="min-w-0 flex-1">

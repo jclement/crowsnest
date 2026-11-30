@@ -1016,3 +1016,22 @@ func TestJobQuestionsCarryTheirOptions(t *testing.T) {
 		t.Fatalf("ack options should be an empty list: %#v", got)
 	}
 }
+
+// TestProtocolNamesOneInboxAndPages: every job agent, whichever engine and tools it has, is told
+// that questions go through crowsnest only and that long reading is published (DESIGN.md 24.6).
+func TestProtocolNamesOneInboxAndPages(t *testing.T) {
+	for _, tc := range []struct {
+		mcp, codex bool
+		publish    string
+	}{{true, false, "`publish(path)`"}, {false, false, "`crowsnest publish report.md`"}, {false, true, "`crowsnest publish report.md`"}} {
+		text, err := ProtocolText("j_1", tc.mcp, tc.codex)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"Use crowsnest's ask only", tc.publish} {
+			if !strings.Contains(text, want) {
+				t.Errorf("mcp %v, codex %v: the protocol lacks %q", tc.mcp, tc.codex, want)
+			}
+		}
+	}
+}

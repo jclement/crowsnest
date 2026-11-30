@@ -18,6 +18,7 @@ import (
 	"github.com/jclement/crowsnest/internal/hub"
 	"github.com/jclement/crowsnest/internal/jobs"
 	"github.com/jclement/crowsnest/internal/orch"
+	"github.com/jclement/crowsnest/internal/pages"
 	"github.com/jclement/crowsnest/internal/projects"
 	"github.com/jclement/crowsnest/internal/questions"
 	"github.com/jclement/crowsnest/internal/spend"
@@ -36,6 +37,7 @@ type attentionDeps struct {
 	orchestrator *orch.Orchestrator
 	leads        *projects.Leads
 	meter        *spend.Meter
+	pages        *pages.Service
 	logger       *slog.Logger
 }
 
@@ -149,7 +151,10 @@ func meterLocation(meter *spend.Meter) *time.Location {
 	return meter.Location()
 }
 
-// sinceSources reads the jobs, questions and project names "since you left" lists from.
+// maxSincePages is how many of the newest pages "since you left" looks at (it shows 50 events).
+const maxSincePages = 50
+
+// sinceSources reads the jobs, questions, pages and project names "since you left" lists from.
 func sinceSources(ctx context.Context, deps attentionDeps) (attention.SinceSources, error) {
 	list, err := deps.jobs.List(ctx, nil)
 	if err != nil {
@@ -166,5 +171,9 @@ func sinceSources(ctx context.Context, deps attentionDeps) (attention.SinceSourc
 			names[project.ID] = attention.ProjectRef{ID: project.ID, Slug: project.Slug, Name: project.Name}
 		}
 	}
-	return attention.SinceSources{Jobs: list, Questions: asked, Projects: names}, nil
+	published, err := deps.pages.List(ctx, pages.ListFilter{Limit: maxSincePages})
+	if err != nil {
+		return attention.SinceSources{}, err
+	}
+	return attention.SinceSources{Jobs: list, Questions: asked, Pages: published, Projects: names}, nil
 }

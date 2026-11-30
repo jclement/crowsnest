@@ -70,6 +70,8 @@ time crowsnest starts you, so do not edit it; it is not part of any repository.
   a script, `crowsnest ask --file q.json` does the same. The question lands in the human's inbox
   with your options as buttons; `body_md` renders Markdown, fenced code and mermaid, and `files`
   shows a proposed change as a diff. Give a recommendation for confirm and choice questions.
+- Questions for the human go through crowsnest's `ask` only, even if other instructions you were
+  given name another tool for asking the human.
 - `ask` is **non-blocking** by default: it returns an id (`q_<n>`) at once. Do not stop to wait.
   Carry on with everything the answer does not block; the answer arrives later as a message (see
   below), and it wakes you if you are idle. If nothing is left that the answer does not block,
@@ -79,6 +81,8 @@ time crowsnest starts you, so do not edit it; it is not part of any repository.
 - An expired, cancelled or unanswered question is **not consent**. Never treat silence as a yes,
   and never take the step it asked about.
 - Prefer `ask` over a terminal dialog: the human may only have the web page.
+- Something worth reading at length (a report, a comparison, a mock-up) is published as a page
+  with `publish` (or `crowsnest publish <file>`), not pasted into chat: link to it in one line.
 - `crowsnest notify "text"` (or `ask` with kind `notice`) tells the human something without
   asking; `say` speaks one sentence aloud to anyone with speak mode on.
 

@@ -35,6 +35,7 @@ import (
 	"github.com/jclement/crowsnest/internal/jobs"
 	"github.com/jclement/crowsnest/internal/journal"
 	"github.com/jclement/crowsnest/internal/orch"
+	"github.com/jclement/crowsnest/internal/pages"
 	"github.com/jclement/crowsnest/internal/projects"
 	"github.com/jclement/crowsnest/internal/push"
 	"github.com/jclement/crowsnest/internal/questions"
@@ -126,6 +127,8 @@ type harnessOptions struct {
 	tender   *orch.Tender
 	// Spend (spend_test.go); nil: the /spend routes answer 503
 	spend *spend.Meter
+	// Pages (pages_test.go); nil: the routes answer 503
+	pages *pages.Service
 	// Attachments (attachments_test.go); nil: the routes answer 503
 	attachments  *attach.Service
 	attachLayout attach.Layout
@@ -234,6 +237,7 @@ func newHarness(t *testing.T, opts harnessOptions) *harness {
 		Herdr:          opts.herdr,
 		Fleet:          opts.fleet,
 		HerdrVersion:   "0.9.5-test",
+		Pages:          opts.pages,
 		Terminals:      opts.terminals,
 		TermQueueBytes: opts.termQueue,
 		MaxTerminals:   opts.maxTerminals,
@@ -744,7 +748,7 @@ func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 			"X-Content-Type-Options":  "nosniff",
 			"X-Frame-Options":         "DENY",
 			"Referrer-Policy":         "same-origin",
-			"Content-Security-Policy": contentSecurityPolicy,
+			"Content-Security-Policy": contentSecurityPolicy + framePolicy(r.Host),
 		}
 		for key, value := range want {
 			if got := response.Header().Get(key); got != value {

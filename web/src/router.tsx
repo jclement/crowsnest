@@ -3,8 +3,10 @@
 // rendering, and sends the browser to /login otherwise, or to /setup while crowsnest is locked
 // waiting for first-run setup.
 import type { QueryClient } from "@tanstack/react-query";
+import { lazy, Suspense } from "react";
 import { Outlet, createRootRouteWithContext, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import { AppFrame } from "./components/AppFrame";
+import { SkeletonRows } from "./components/ui/Skeleton";
 import { ApiError, endpoints, isSetupRequired, queryKeys, type Me } from "./lib/api";
 import { LoginPage } from "./routes/LoginPage";
 import { SetupPage } from "./routes/SetupPage";
@@ -22,6 +24,10 @@ import { HelpView } from "./routes/HelpView";
 import { DiffView } from "./routes/DiffView";
 import { validateDiffSearch } from "./lib/diffSearch";
 import { WelcomePage } from "./routes/WelcomePage";
+
+// Loaded when first opened, so the reader and its renderer stay out of the main bundle.
+const PagesView = lazy(() => import("./routes/PagesView").then((module) => ({ default: module.PagesView })));
+const PageView = lazy(() => import("./routes/PageView").then((module) => ({ default: module.PageView })));
 
 interface RouterContext {
   queryClient: QueryClient;
@@ -232,11 +238,49 @@ const diffRoute = createRoute({
   },
 });
 
+// Pages (DESIGN.md 24): the list, and the reader (full screen, as the standalone diff is).
+const pagesRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/pages",
+  validateSearch: (search: Record<string, unknown>): { project?: string } => ({
+    // The router reads ?project=2 as a number.
+    project: typeof search.project === "number" || (typeof search.project === "string" && search.project) ? String(search.project) : undefined,
+  }),
+  component: function PagesRoute() {
+    return (
+      <Suspense fallback={<SkeletonRows rows={6} label="Loading pages" />}>
+        <PagesView project={pagesRoute.useSearch().project} />
+      </Suspense>
+    );
+  },
+});
+const pageRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/pages/$id",
+  validateSearch: (search: Record<string, unknown>): { version?: number; from?: string } => {
+    const version = Number(search.version);
+    return {
+      version: Number.isInteger(version) && version > 0 ? version : undefined,
+      // An in-app path only, as the diff's (lib/diffSearch.ts).
+      from: validateDiffSearch({ from: search.from }).from,
+    };
+  },
+  component: function PageRoute() {
+    const { id } = pageRoute.useParams();
+    const { version, from } = pageRoute.useSearch();
+    return (
+      <Suspense fallback={<SkeletonRows rows={8} label="Loading the page" />}>
+        <PageView key={id} id={id} version={version} from={from} />
+      </Suspense>
+    );
+  },
+});
+
 // An unknown path inside the app keeps the header and the nav (R10: the 404 had neither, so the
 // way back was the one link on it).
 const missingRoute = createRoute({ getParentRoute: () => appRoute, path: "$", component: NotFound });
 
-const routeTree = rootRoute.addChildren([loginRoute, setupRoute, welcomeRoute, appRoute.addChildren([nowRoute, jobsRoute, projectsRoute, projectRoute, chatRoute, inboxRoute, decideRoute, agentsRoute, fleetRoute, terminalRoute, systemRoute, settingsRoute, helpRoute, helpPageRoute, diffRoute, missingRoute])]);
+const routeTree = rootRoute.addChildren([loginRoute, setupRoute, welcomeRoute, appRoute.addChildren([nowRoute, jobsRoute, projectsRoute, projectRoute, chatRoute, inboxRoute, decideRoute, agentsRoute, fleetRoute, terminalRoute, systemRoute, settingsRoute, helpRoute, helpPageRoute, diffRoute, pagesRoute, pageRoute, missingRoute])]);
 
 export function makeRouter(queryClient: QueryClient) {
   return createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent" });

@@ -26,6 +26,8 @@ the job's state declared.
   runs the project's check itself. A failure comes back as a `[crowsnest check]` message naming
   the output file: fix it, commit, and call done again.
 - `fail(reason)`: the job cannot be finished, and why.
+- `publish(path)`: something worth reading at length (a report, a comparison, a mock-up) goes up
+  as a page, never pasted into chat or a result. Publish again to make a new version.
 - `job_get()`: your job, its brief and your questions with their answers. Read it after a
   restart or when you lose track.
 - `job_create(brief, role, dir)`: delegate part of the work as a child job. Inside your own
@@ -46,6 +48,8 @@ the job's state declared.
   what was tested and not, the risk both ways. Commit first: in a git checkout crowsnest refuses
   a dirty tree and runs the project's check itself before it accepts the job.
 - `crowsnest job fail "reason"`: it cannot be finished.
+- `crowsnest publish report.md`: something worth reading at length (a report, a comparison, a
+  mock-up) goes up as a page, never pasted into chat or a result.
 - `crowsnest job get`: your job, its brief and your questions with their answers.
 {{end}}
 Heavy commands: run builds, test suites and typechecks as `crowsnest heavy -- <command>` (for
@@ -58,7 +62,8 @@ Rules:
 
 1. Never end a turn without declaring: done, fail, blocked, or waiting on questions. An
    undeclared stop is refused and you are sent back to work. A question to the human goes
-   through ask: one asked in your reply is never seen.
+   through ask: one asked in your reply is never seen. Use crowsnest's ask only, even if other
+   instructions name another tool for asking the human.
 2. An irreversible or expensive step (deleting data, pushing, deploying, spending money) needs
    approval first: {{if .MCP}}`ask` with `wait: true`{{else}}`crowsnest ask --wait --file q.json`{{end}}, which blocks until the human answers.
 3. An expired, cancelled or unanswered question is never consent.

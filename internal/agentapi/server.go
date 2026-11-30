@@ -14,6 +14,7 @@
 //	GET    /api/v1/questions?status=      list
 //	DELETE /api/v1/questions/{id}         withdraw
 //	POST   /api/v1/questions/{id}/collected  the asker read the settled answer (R1b-C06)
+//	POST   /api/v1/pages                  publish a page (pages.go)
 //	POST   /api/v1/say                    speak a sentence in talk mode (M11 voices it)
 //	GET    /api/v1/health                 liveness, for the CLI's "is crowsnest running" check
 //	…/api/v1/jobs…, /api/v1/hooks/{event}  the job protocol and the hooks (jobs.go, M7)
@@ -130,7 +131,9 @@ type Server struct {
 	asks    *ratelimit.Limiter
 	says    *ratelimit.Limiter
 	creates *ratelimit.Limiter
-	waits   *waitCounter
+	// publishes limits POST /pages (pages.go).
+	publishes *ratelimit.Limiter
+	waits     *waitCounter
 
 	attachments AgentAttacher
 	attachRoots func(ctx context.Context, caller questions.Caller) []string
@@ -143,6 +146,7 @@ type Server struct {
 	projects     ProjectReader
 	pause        *pause.Switch
 	digest       DigestSubmitter
+	pages        PagePublisher
 }
 
 // DigestSubmitter takes the orchestrator's digest (internal/digest).
@@ -199,6 +203,8 @@ type ServerOptions struct {
 	// Projects describes the projects and their leads for project_list and project_get
 	// (DESIGN.md 21.2). Nil: those routes answer 503.
 	Projects ProjectReader
+	// Pages takes `crowsnest publish` (DESIGN.md 24). Nil: that route answers 503.
+	Pages PagePublisher
 }
 
 // LoadedRecorder is what the socket needs of internal/instructions.
@@ -223,11 +229,12 @@ func NewServer(opts ServerOptions) *Server {
 		logger: opts.Logger, version: opts.Version, sessionContext: opts.SessionContext, ackSessionContext: opts.AckSessionContext,
 		attachments: opts.Attachments, attachRoots: opts.AttachRoots, approvals: opts.Approvals,
 		instructions: opts.Instructions, subjectOf: opts.SubjectOf, projects: opts.Projects,
-		pause: opts.Pause, digest: opts.Digest, onHook: opts.OnHook, live: opts.Live,
-		asks:    ratelimit.New(askBurst, askRefill, opts.Now),
-		says:    ratelimit.New(sayBurst, sayRefill, opts.Now),
-		creates: ratelimit.New(createBurst, createRefill, opts.Now),
-		waits:   &waitCounter{active: map[string]int{}},
+		pause: opts.Pause, digest: opts.Digest, pages: opts.Pages, onHook: opts.OnHook, live: opts.Live,
+		asks:      ratelimit.New(askBurst, askRefill, opts.Now),
+		says:      ratelimit.New(sayBurst, sayRefill, opts.Now),
+		creates:   ratelimit.New(createBurst, createRefill, opts.Now),
+		publishes: ratelimit.New(publishBurst, publishRefill, opts.Now),
+		waits:     &waitCounter{active: map[string]int{}},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", server.handleHealth)
@@ -238,6 +245,7 @@ func NewServer(opts ServerOptions) *Server {
 	mux.HandleFunc("DELETE /api/v1/questions/{id}", server.handleCancel)
 	mux.HandleFunc("POST /api/v1/questions/{id}/collected", server.handleCollected)
 	mux.HandleFunc("POST /api/v1/say", server.handleSay)
+	mux.HandleFunc("POST /api/v1/pages", server.handlePublish)
 	mux.HandleFunc("GET /api/v1/projects", server.handleProjects)
 	mux.HandleFunc("GET /api/v1/projects/{ref}", server.handleProject)
 	server.registerJobRoutes(mux)

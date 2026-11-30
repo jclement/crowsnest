@@ -34,6 +34,7 @@ import { Card } from "../ui/Card";
 import { Chip } from "../ui/Chip";
 import { EmptyState } from "../ui/EmptyState";
 import { SkeletonRows } from "../ui/Skeleton";
+import { PagesCard, PublishedLine } from "../pages/PageList";
 import { TabPanel, Tabs } from "../ui/Tabs";
 import { useToast } from "../ui/toast-context";
 import { HelpButton } from "../help/HelpButton";
@@ -261,6 +262,7 @@ function Overview({ job, openTerminal, openReview }: { job: Detail; openTerminal
       {job.state === "blocked" && <Banner tone="warning">Blocked: {job.blocked_reason}</Banner>}
       {/* What the agent did comes before the evidence about it (R11 Fable F2). */}
       {job.state === "done" && <Result job={job} />}
+      <PagesCard filter={{ job: job.id }} from={`/jobs?job=${job.id}`} />
       <ChangesCard job={job} />
       <EvidenceCard job={job} />
       <BudgetCard job={job} />
@@ -391,6 +393,7 @@ function Result({ job }: { job: Detail }) {
         <Evidence title="Verified (reported by the agent)" items={job.verified} empty="Nothing was verified." tone="text-success" />
         <Evidence title="Not verified (reported by the agent)" items={job.not_verified} empty="Nothing left unverified." tone="text-warning" />
       </div>
+      <PublishedLine job={job.id} />
     </Card>
   );
 }

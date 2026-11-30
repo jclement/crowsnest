@@ -12,10 +12,12 @@ import (
 	"errors"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jclement/crowsnest/internal/jobs"
+	"github.com/jclement/crowsnest/internal/pages"
 	"github.com/jclement/crowsnest/internal/questions"
 )
 
@@ -43,13 +45,13 @@ type browserRecord struct {
 
 // SinceEvent is one thing that happened in the window.
 type SinceEvent struct {
-	Kind    string      `json:"kind"` // done, failed, cancelled, asked, answered
+	Kind    string      `json:"kind"` // done, failed, cancelled, asked, answered, published
 	At      time.Time   `json:"at"`
 	Title   string      `json:"title"`
 	Detail  string      `json:"detail,omitempty"`
 	Project *ProjectRef `json:"project"`
 	JobID   string      `json:"job_id,omitempty"`
-	Ref     string      `json:"ref,omitempty"` // the question id for asked
+	Ref     string      `json:"ref,omitempty"` // the question id for asked and answered, the page id for published
 }
 
 // Since is the "since you left" panel's data.
@@ -64,6 +66,7 @@ type Since struct {
 type SinceSources struct {
 	Jobs      []jobs.Job
 	Questions []questions.Question
+	Pages     []pages.Page
 	Projects  map[int64]ProjectRef
 }
 
@@ -113,6 +116,17 @@ func SinceEvents(src SinceSources, since time.Time) []SinceEvent {
 		}
 		events = append(events, SinceEvent{Kind: "answered", At: *question.SettledAt, Title: question.Title, JobID: question.JobID,
 			Ref: question.ID, Detail: detail, Project: refOf(src.Projects, jobProject[question.JobID])})
+	}
+	for _, page := range src.Pages {
+		if !page.UpdatedAt.After(since) || page.Viewed {
+			continue // a page already read is not news
+		}
+		detail := ""
+		if page.Version > 1 {
+			detail = "version " + strconv.Itoa(page.Version)
+		}
+		events = append(events, SinceEvent{Kind: "published", At: page.UpdatedAt, Title: page.Title, Detail: detail,
+			JobID: page.JobID, Ref: page.ID, Project: refOf(src.Projects, page.ProjectID)})
 	}
 	sort.SliceStable(events, func(i, j int) bool { return events[i].At.After(events[j].At) })
 	if len(events) > maxSinceEvents {

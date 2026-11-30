@@ -20,6 +20,7 @@ Claude agents get these from `crowsnest mcp`, pre-approved (no permission prompt
 | `job_get()` | Reads its own job: brief, state, questions and answers, spend. What it reads after a compaction. |
 | `job_land(merge\|pr\|discard)` | **Asks you** to land a job; only your Allow lands it. |
 | `job_adopt(title, brief)` | Standing agents only: records work you gave in conversation as a job it holds. |
+| `publish(path, title?, name?, page_id?, include?)` | Publishes a page for you to read ([below](#publishing-a-page)). |
 | `project_list()`, `project_get(slug)` | The projects, their leads and jobs: what the orchestrator reads before handing work to one. |
 | `say(text)` | Speaks one sentence in browsers with speak mode on (talk mode only). |
 
@@ -36,6 +37,7 @@ The same verbs for agents without MCP (Codex) and for scripts, run inside an age
 | `crowsnest job create "brief" --dir … --role …` | Delegate a child job. |
 | `crowsnest job land j_N merge\|pr\|discard` | Ask you to land. |
 | `crowsnest ask --file q.json [--wait]` | Ask a question (title, body, kind, options, recommend, urgency). Exit 0 answered, 3 expired or cancelled. |
+| `crowsnest publish <file or folder>` | Publish a page: `--title`, `--name`, `--page pg_N`, `--include` (repeatable), `--job`. |
 | `crowsnest question <id>` | A question with its whole answer. |
 | `crowsnest notify "text"` | A notice: no answer needed. |
 | `crowsnest say "sentence"` | Speak (talk mode only). |
@@ -43,6 +45,45 @@ The same verbs for agents without MCP (Codex) and for scripts, run inside an age
 | `crowsnest project list`, `crowsnest project get <slug>` | Projects and their leads. |
 | `crowsnest pause`, `crowsnest pause --status` | Pause the automation, or read it. `resume` is refused to an agent: only you resume. |
 | `crowsnest hook <event>` | Claude Code's hooks call this; not for people. |
+
+## Publishing a page
+
+An agent is told to ask you through crowsnest only, whatever other tool its instructions name, and
+to publish what is worth reading at length. A page is one of:
+
+- **Markdown** (`.md`): GitHub's tables, task lists and footnotes; highlighted code; pictures by
+  relative path; and these fences:
+  - ` ```mermaid `: a diagram. One that does not parse shows its source and the error.
+  - ` ```diff ` (or ` ```patch `): a real diff, one block per file. Bare `+` and `-` lines work too.
+  - ` ```changes `: the page's own job's changes as they are when you read it. Name one file a
+    line, or nothing for all of them.
+- **HTML** (`.html`): runs in a [sandbox](../safety.md#pages) with its own files only.
+- **A diff** (`.diff` or `.patch`), such as the output of `git diff` or `git format-patch`.
+
+**What goes with it.** A file brings what it refers to by relative path, at or below its own
+folder: pictures and linked files, stylesheets and what they use, scripts and what they import. A
+file only a script loads (`fetch("data.json")`) must be named with `--include`. A folder is
+published whole; its page is `index.md`, `index.html` or `README.md`, in that order. Hidden files
+and links to files elsewhere are never taken. The agent is told about every reference left out.
+
+**Versions.** Within a job (or project, or the instance), the same name makes a new version. The
+name is the file's unless `--name` gives one; `--page pg_4` names the page itself. The title is
+`--title`, else the first heading or `<title>`.
+
+**Whose it is.** A job agent publishes only for its own job. A lead or the orchestrator publishes
+for a job it holds when it names one, else for its project or the instance. Files must be inside
+the agent's working directory or job directory.
+
+| Limit | |
+|---|---|
+| The page itself | 2 MB, text in UTF-8 |
+| Any other file | 10 MB |
+| One version | 25 MB and 200 files |
+| Versions of one page | 100 |
+| Every page together | 2 GB |
+| How often | 10 at once, then one every 20 seconds |
+
+Past a limit, nothing is published and the agent is told which limit it was.
 
 ## Limits on agents
 

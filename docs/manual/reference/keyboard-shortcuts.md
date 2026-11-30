@@ -19,6 +19,7 @@ The `g` sequences and `?` do nothing while you type in a field or a terminal, so
 | `g` then `p` | `g` then `p` | Go to Projects |
 | `g` then `c` | `g` then `c` | Go to Chat |
 | `g` then `i` | `g` then `i` | Go to Inbox |
+| `g` then `r` | `g` then `r` | Go to Pages |
 | `g` then `a` | `g` then `a` | Go to Agents |
 | `g` then `m` | `g` then `m` | Go to Help |
 | `g` then `s` | `g` then `s` | Go to Settings |

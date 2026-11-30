@@ -39,6 +39,7 @@ import (
 	"github.com/jclement/crowsnest/internal/jobs"
 	"github.com/jclement/crowsnest/internal/journal"
 	"github.com/jclement/crowsnest/internal/orch"
+	"github.com/jclement/crowsnest/internal/pages"
 	"github.com/jclement/crowsnest/internal/pause"
 	"github.com/jclement/crowsnest/internal/presence"
 	"github.com/jclement/crowsnest/internal/projects"
@@ -193,6 +194,11 @@ type Deps struct {
 	// --demo job edit a file at once (the e2e's handle on "the file changes").
 	Changes   *changes.Service
 	DemoTouch func(ctx context.Context, jobID string) error
+	// Pages serves what agents published (DESIGN.md 24, pages.go). Nil: 503.
+	Pages *pages.Service
+	// DemoPublish makes the --demo's agent publish its page again, or html when it is given (the
+	// e2e's handles on a second version and on a hostile page). Nil outside --demo.
+	DemoPublish func(ctx context.Context, html string) error
 	// RequireViewed reports Settings' "Require all files viewed before Land" now (live); the
 	// Review tab names unsent diff comments in Land's confirmation when it is on. Nil: off.
 	RequireViewed func() bool
@@ -228,6 +234,8 @@ type Server struct {
 	commentSends sendResults
 	// jobCreates remembers job creates by the browser's Idempotency-Key (job_once.go, R11 N-B4).
 	jobCreates jobCreates
+	// pageGrants are the capability URLs of HTML pages being read (pages.go).
+	pageGrants pageGrants
 
 	// stopping is closed when shutdown begins, so long-lived SSE handlers return promptly
 	// instead of holding Shutdown open until its grace period runs out.
@@ -319,6 +327,7 @@ func (s *Server) routes() http.Handler {
 	s.registerTailscaleServeRoutes(mux)
 	s.registerStatsRoutes(mux)
 	s.registerAttentionRoutes(mux)
+	s.registerPageRoutes(mux)
 	mux.Handle("GET /api/v1/term/tui", s.requireAuth(http.HandlerFunc(s.handleTermTUI)))
 	mux.Handle("GET /api/v1/term/pane/{pane_id}", s.requireAuth(http.HandlerFunc(s.handleTermPane)))
 	s.registerOpsRoutes(mux)
@@ -329,6 +338,7 @@ func (s *Server) routes() http.Handler {
 
 // middleware wraps the router in the checks every request passes, outermost first.
 func (s *Server) middleware(next http.Handler) http.Handler {
+	next = s.withPageContent(next)
 	next = s.checkOrigin(next)
 	next = s.checkHost(next)
 	next = securityHeaders(next)

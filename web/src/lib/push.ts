@@ -14,7 +14,7 @@
 // devices with an endpoint hash that endpointHash() computes the same way.
 
 /** What the server pushes, each switchable. Mirrors internal/push Kind. */
-export type PushKind = "approval" | "question" | "dialog" | "job" | "done" | "orchestrator";
+export type PushKind = "approval" | "question" | "dialog" | "job" | "done" | "page" | "orchestrator";
 
 /** A subscribed browser as the server lists it (internal/push Device). */
 export interface PushDevice {
@@ -56,6 +56,7 @@ export const kindLabels: Record<PushKind, { label: string; detail: string }> = {
   dialog: { label: "Terminal dialogs", detail: "An agent waits at a permission or question dialog" },
   job: { label: "Jobs stuck or failed", detail: "A job stopped moving, failed, or needs a login or fix" },
   done: { label: "Jobs done", detail: "A job finished" },
+  page: { label: "Pages", detail: "An agent published a page, or a new version of one (off unless you turn it on)" },
   orchestrator: { label: "Orchestrator", detail: "It needs the terminal (a start-up prompt) or has stopped" },
 };
 

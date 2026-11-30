@@ -208,7 +208,7 @@ function ContentsPanel({ manual, index, current, onNavigate }: { manual: Manual;
             </ul>
           </section>
         ) : (
-          <nav aria-label="Pages">
+          <nav aria-label="Manual pages">
             <Link
               to="/help"
               onClick={onNavigate}

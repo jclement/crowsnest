@@ -10,6 +10,7 @@ import (
 	"github.com/jclement/crowsnest/internal/approvals"
 	"github.com/jclement/crowsnest/internal/hub"
 	"github.com/jclement/crowsnest/internal/jobs"
+	"github.com/jclement/crowsnest/internal/pages"
 	"github.com/jclement/crowsnest/internal/projects"
 	"github.com/jclement/crowsnest/internal/questions"
 	"github.com/jclement/crowsnest/internal/risk"
@@ -269,5 +270,26 @@ func TestRows(t *testing.T) {
 	}
 	if rows[3].SpendTodayUSD == nil || *rows[3].SpendTodayUSD != 2 {
 		t.Errorf("orchestrator spend %+v", rows[3].SpendTodayUSD)
+	}
+}
+
+// TestSinceListsPagesPublishedAndNotViewed (DESIGN.md 24.4).
+func TestSinceListsPagesPublishedAndNotViewed(t *testing.T) {
+	since := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	later := since.Add(time.Hour)
+	events := SinceEvents(SinceSources{
+		Pages: []pages.Page{
+			{ID: "pg_1", Title: "Design comparison", JobID: "j_4", ProjectID: 2, Version: 2, UpdatedAt: later},
+			{ID: "pg_2", Title: "Read already", Version: 1, UpdatedAt: later, Viewed: true},
+			{ID: "pg_3", Title: "Before", Version: 1, UpdatedAt: since},
+		},
+		Projects: map[int64]ProjectRef{2: {ID: 2, Slug: "website", Name: "Website"}},
+	}, since)
+	if len(events) != 1 {
+		t.Fatalf("events %+v, want only pg_1", events)
+	}
+	event := events[0]
+	if event.Kind != "published" || event.Ref != "pg_1" || event.JobID != "j_4" || event.Detail != "version 2" || event.Project == nil || event.Project.Slug != "website" {
+		t.Errorf("event %+v", event)
 	}
 }

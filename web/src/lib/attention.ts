@@ -259,7 +259,7 @@ export interface NowResponse {
 }
 
 export interface SinceEvent {
-  kind: "done" | "failed" | "cancelled" | "asked" | "answered";
+  kind: "done" | "failed" | "cancelled" | "asked" | "answered" | "published";
   at: string;
   title: string;
   detail?: string;

@@ -220,3 +220,26 @@ func TestResumedConversationGetsItsNewInstructions(t *testing.T) {
 		t.Fatal("the notice was given after it was acknowledged")
 	}
 }
+
+// TestOneInboxRuleIsNewInstructions: the rule that questions go through crowsnest only, and that
+// long reading is published (DESIGN.md 24.6), is in the orchestrator's and a lead's file, and an
+// agent started without it is out of date.
+func TestOneInboxRuleIsNewInstructions(t *testing.T) {
+	rig := newRig(t, fake.New())
+	for _, project := range []string{"", "website"} {
+		text, err := RenderInstructions(InstructionData{Session: "crowsnest", Dir: "/x", Version: "v1", Project: project, ProjectName: project})
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := text
+		for _, rule := range []string{"through crowsnest's `ask` only", "is published as a page"} {
+			if !strings.Contains(text, rule) {
+				t.Fatalf("project %q: the instructions lack %q", project, rule)
+			}
+			before = strings.Replace(before, rule, "", 1)
+		}
+		if rig.orch.fingerprint(before) == rig.orch.fingerprint(text) {
+			t.Fatalf("project %q: an agent started without the rule would not be restarted for it", project)
+		}
+	}
+}

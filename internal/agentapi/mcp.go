@@ -22,7 +22,8 @@ const MCPServerName = "crowsnest"
 const mcpInstructions = "crowsnest connects you to the human who runs this session, through a web page they " +
 	"often read on a phone. Ask them things with `ask` (it does not block unless you pass wait=true) and " +
 	"keep working on whatever the answer does not block; answers arrive later as messages starting " +
-	"\"[crowsnest answer q_<n>]\". An expired or unanswered question is never consent."
+	"\"[crowsnest answer q_<n>]\". An expired or unanswered question is never consent. " +
+	"Questions for the human go through this ask only, not another ask-the-human tool. Publish long reading with `publish`."
 
 // toolRegistration adds one tool to server; client reaches the socket.
 type toolRegistration struct {

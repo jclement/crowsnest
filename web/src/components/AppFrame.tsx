@@ -115,8 +115,9 @@ function Frame() {
     }
   };
 
-  // The standalone diff is the viewer's full screen: no header, nav, tray or footer (DESIGN.md 6.21).
-  if (pathname === "/diff") {
+  // The standalone diff and a page's reader are full screen: no header, nav, tray or footer
+  // (DESIGN.md 6.21 and 24.4).
+  if (pathname === "/diff" || pathname.startsWith("/pages/")) {
     return (
       <PaletteProvider onSignOut={() => void signOut()}>
         <div className="flex h-full flex-col">

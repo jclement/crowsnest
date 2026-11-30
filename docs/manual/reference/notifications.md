@@ -16,6 +16,7 @@ Switch each on or off for every device in **Notifications** → **What to send**
 | **Terminal dialogs** | An agent waits at a permission or question dialog. |
 | **Jobs stuck or failed** | A job stopped moving, failed, or needs a login or fix. |
 | **Jobs done** | A job finished. |
+| **Pages** | An agent published a page, or a new version of one. **Off** unless you turn it on. |
 | **Orchestrator** | It needs the terminal (a start-up prompt) or has stopped. |
 
 ## What a notification says

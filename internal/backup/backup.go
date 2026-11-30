@@ -41,6 +41,7 @@ const (
 	manifestName = "manifest.json"
 	databaseName = "crowsnest.db"
 	attachPrefix = "attachments/"
+	pagePrefix   = "pages/"
 )
 
 // maxEntryBytes bounds one entry a restore will extract: past it the file is not a crowsnest
@@ -87,6 +88,7 @@ type Extra struct {
 type Source struct {
 	DB             *store.Store
 	AttachmentsDir string  // <data-dir>/attachments
+	PagesDir       string  // <data-dir>/pages
 	Extras         []Extra // role prompts, task files, risk rules
 	Version        string
 	Name           string
@@ -167,17 +169,23 @@ func Write(ctx context.Context, src Source, w io.Writer) (Manifest, error) {
 type entry struct{ source, archive string }
 
 // collect lists what goes into the archive: the database copy, every attachment blob (and
-// thumbnail), then the extras that exist.
+// thumbnail) and page blob, then the extras that exist.
 func collect(snapshot string, src Source) ([]entry, error) {
 	entries := []entry{{source: snapshot, archive: databaseName}}
-	if src.AttachmentsDir != "" {
-		names, err := os.ReadDir(src.AttachmentsDir)
+	for _, blobs := range []struct {
+		dir, prefix string
+		pattern     *regexp.Regexp
+	}{{src.AttachmentsDir, attachPrefix, blobName}, {src.PagesDir, pagePrefix, pageBlobName}} {
+		if blobs.dir == "" {
+			continue
+		}
+		names, err := os.ReadDir(blobs.dir)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("listing attachments: %w", err)
+			return nil, fmt.Errorf("listing %s: %w", blobs.dir, err)
 		}
 		for _, name := range names {
-			if name.Type().IsRegular() && blobName.MatchString(name.Name()) {
-				entries = append(entries, entry{source: filepath.Join(src.AttachmentsDir, name.Name()), archive: attachPrefix + name.Name()})
+			if name.Type().IsRegular() && blobs.pattern.MatchString(name.Name()) {
+				entries = append(entries, entry{source: filepath.Join(blobs.dir, name.Name()), archive: blobs.prefix + name.Name()})
 			}
 		}
 	}
@@ -270,6 +278,9 @@ func writeEntry(archive *tar.Writer, name string, size int64, at time.Time, body
 // blobName is an attachment blob or its thumbnail, as internal/attach names them.
 var blobName = regexp.MustCompile(`^[0-9a-f]{64}(\.thumb\.jpg)?$`)
 
+// pageBlobName is a page blob, as internal/pages names them.
+var pageBlobName = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 // extraName is what an extra may be called in the archive: a markdown file in config/roles or
 // config/tasks or orchestrator/tasks, or config/risk.yaml. Nothing else is written by a restore.
 var extraName = regexp.MustCompile(`^(config/(roles|tasks)/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.md|orchestrator/tasks/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.md|config/risk\.yaml)$`)
@@ -281,6 +292,8 @@ func validName(name string) bool {
 		return true
 	case strings.HasPrefix(name, attachPrefix):
 		return blobName.MatchString(strings.TrimPrefix(name, attachPrefix))
+	case strings.HasPrefix(name, pagePrefix):
+		return pageBlobName.MatchString(strings.TrimPrefix(name, pagePrefix))
 	default:
 		return extraName.MatchString(name)
 	}

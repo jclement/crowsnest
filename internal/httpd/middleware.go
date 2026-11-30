@@ -22,6 +22,7 @@ import (
 // worker-src and manifest-src name what default-src already allows, so a later loosening of
 // default-src cannot widen where the service worker (/sw.js, Web Push) may come from. base-uri,
 // form-action and object-src do not fall back to default-src, so they are named (R7-S14).
+// framePolicy adds frame-src, which names this host.
 const contentSecurityPolicy = "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; " +
 	"media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self'; " +
 	"manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
@@ -162,7 +163,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		header.Set("X-Content-Type-Options", "nosniff")
 		header.Set("X-Frame-Options", "DENY")
 		header.Set("Referrer-Policy", "same-origin")
-		header.Set("Content-Security-Policy", contentSecurityPolicy)
+		header.Set("Content-Security-Policy", contentSecurityPolicy+framePolicy(r.Host))
 		next.ServeHTTP(w, r)
 	})
 }
@@ -245,7 +246,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		}
 		s.deps.Logger.Info("request",
 			"method", r.Method,
-			"path", r.URL.Path,
+			"path", loggedPath(r.URL.Path),
 			"status", recorder.status,
 			"duration_ms", time.Since(started).Milliseconds(),
 			"client", clientIP(r))

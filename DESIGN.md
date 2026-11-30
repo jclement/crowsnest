@@ -483,7 +483,7 @@ rebinding against `--no-auth` on localhost); secrets leaking into logs; agent ou
 6. **Agent-side socket**: a unix socket in a `0700` directory, mode `0600`. Filesystem permissions decide who may connect (this user's processes); it serves only the agent API (ask, say, notify, job, hook), never terminals. **Who is calling** comes from a token, never from what the caller says (R1b N2, N7): crowsnest mints a random token (`cnt_…`, 32 bytes) for each agent it starts, puts it in that agent's pane environment (`CROWSNEST_TOKEN`), in its MCP server's environment (`mcp.json`) and in a 0600 `agent-token` file its hook command lines name (`--token-file`), and keeps only the token's SHA-256 in `kv`, mapped to the pane and job (`internal/agentid`). A caller with no known token is unidentified: it may ask (the answer reaches it only through `--wait`), nothing is ever typed into a pane on its behalf, and it may not withdraw questions, create jobs or act on one. Job verbs work only on the token's job or the job held in the token's pane (the orchestrator's tokens name no job). Quotas per caller cap the rate of asks, says and job creations, open questions (10 for a job agent, 30 for the orchestrator and for the shared bucket of callers without a token; 200 in all, the orchestrator not counted against it, R2-L5) and concurrent long-polls (8), and an expiry is at least five minutes. `say` needs a token (R2-I4). Tokens end with the work (R2-L1): a job's tokens are revoked when it reaches done, failed or cancelled, and a sweeper revokes, once a minute, the tokens of panes herdr no longer lists (bindings younger than two minutes are spared, and nothing is revoked while herdr cannot be read). Replacing a pane's tokens is one locked, transactional step, and a start token for a pane now held by another job is refused (R2-C15). Token files are 0600 in a 0700 per-job directory, and tokens are never logged. Since R3-L4 every file crowsnest writes there (`brief.md`, `prompt.md`, `settings.json`, `mcp.json`, `agent-token`) is removed and created afresh, exclusively and without following a link, read-only (0400), and a job directory that is a link is refused; that stops a planted link from redirecting crowsnest's write and an accidental overwrite, not a same-uid agent, which can chmod or recreate the file.
 
     **What the token is, plainly (R2-M2).** Agents in one session run as one uid, and processes of one uid are not isolated from each other. Any agent can read another agent's environment (`/proc/<pid>/environ`, `ps eww`) or its 0600 files under the state directory (`<state>/jobs/j_N/agent-token`, `<state>/agent-token`, `mcp.json`) with an ordinary file read, and then act as that agent on the socket: update, finish or fail its job, forge its hooks (and so silence its supervision), ask or `say` as it, the orchestrator included. The token stops accidents and forged environment variables (a process that merely sets `CROWSNEST_TOKEN` or names a pane gets nothing); it does not stop a hostile same-uid process. Only running crowsnest as its own uid would make the socket a hard boundary. That is a deployment change, not a code change, and is not done.
-7. **Headers**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, and a CSP of `default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'` (the last three do not fall back to `default-src`, R7-S14). (`worker-src` and `manifest-src` repeat what `default-src` allows, so loosening `default-src` later cannot widen where the service worker comes from. `unsafe-inline` styles are for xterm.js and mermaid; no inline script. That is why the no-flash theme bootstrap is a blocking `/theme-init.js` file rather than the usual inline `<script>` in `<head>`.)
+7. **Headers**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, and a CSP of `default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'` (the last three do not fall back to `default-src`, R7-S14). (`worker-src` and `manifest-src` repeat what `default-src` allows, so loosening `default-src` later cannot widen where the service worker comes from. `unsafe-inline` styles are for xterm.js and mermaid; no inline script. Since 24.3 the policy ends with `frame-src` naming this host's `/api/v1/page-content/` only, or `'none'` when `Host` cannot be written into a policy. That is why the no-flash theme bootstrap is a blocking `/theme-init.js` file rather than the usual inline `<script>` in `<head>`.)
 8. **Rendering untrusted text**: transcripts, pane text and question bodies are data. Markdown renders without raw HTML; mermaid runs with `securityLevel: 'strict'`; links open with `rel="noopener noreferrer"`; no `dangerouslySetInnerHTML` outside the sanitised mermaid SVG.
 9. **Secrets**: the password, session ids and the ElevenLabs key are never logged, never returned by any endpoint, never placed in argv or the environment of a child process. Once the config is loaded, `serve` removes `CROWSNEST_PASSWORD`, `CROWSNEST_PASSWORD_FILE`, `ELEVENLABS_API_KEY`, `CROWSNEST_NOTIFY_URL`, `CROWSNEST_NO_AUTH`, `SUPPRESS_AUTH` and `CROWSNEST_I_KNOW_THIS_IS_OPEN` from its own environment (R1 H1). That only changes the process's in-memory copy: the kernel keeps the environment a process was exec'd with, readable by the same user. So when `serve` finds any of the secret variables it re-executes itself once, with them removed from the new environment and handed over through an inherited pipe (`CROWSNEST_SECRETS_FD`); the environment the OS reports for crowsnest then holds no secret (R1b H1 residual; `cmd/crowsnest/secretenv.go`). The process that started crowsnest (a shell, tini in the devbox) keeps its own environment: pass the password as a file to keep it out of that too. Request logs record method, path, status, duration and client IP only. Error responses, the orchestrator's status detail and a terminal's start failure carry a sentence that says what to do, never herdr's or the orchestrator's own error text (which can hold paths and internals); that goes to the server log (R1 I2). A terminal's exit reason is still herdr's (`detached`, `terminal attach taken over`), because the browser acts on it. A `redact` helper scrubs token-shaped strings from anything echoed from panes into logs or notices.
 10. **Child processes** get a scrubbed environment: every `HERDR_*` variable is removed and the session is always addressed by its explicit socket path, so crowsnest started from inside a herdr pane cannot drive the pane's session. Every `CROWSNEST_*` variable except the pane variables (`CROWSNEST`, `CROWSNEST_SESSION`, `CROWSNEST_SOCKET`, `CROWSNEST_JOB`) and every `ELEVENLABS_*` one is removed too. So are the markers a running Claude Code session gives its children (`CLAUDECODE`, `CLAUDE_CODE_MESSAGING_SOCKET` and `_TOKEN`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_SESSION_ID` and the rest of `claudeSessionEnvNames`), by exact name: the user's own `CLAUDE_CODE_*` settings and sign-in (`CLAUDE_CODE_OAUTH_TOKEN`, …) stay. That covers the herdr server crowsnest starts (which spawns every pane and agent, so a prompt-injected `env` in any pane finds no secret), the TUI client and each pane-control process (R1 H1). **A herdr session crowsnest did not start keeps whatever environment its server was started with**: if that shell exported the password or the ElevenLabs key, every pane in it can read them. Start the session through crowsnest, or from a shell without them.
@@ -543,7 +543,7 @@ able to take your session.
 `internal/backup`, `cmd/crowsnest/backup.go`. **One gzipped tar**, entries in this order: `manifest.json`
 (format 1, created time, crowsnest version, schema version, instance name, session, reason
 `manual|scheduled|download`, every file's path, size and SHA-256, and the `not_included` list),
-`crowsnest.db`, `attachments/<sha256>[.thumb.jpg]`, `config/roles/*.md`, `config/tasks/*.md`,
+`crowsnest.db`, `attachments/<sha256>[.thumb.jpg]`, `pages/<sha256>`, `config/roles/*.md`, `config/tasks/*.md`,
 `config/risk.yaml`, `orchestrator/tasks/*.md`. Nothing else is ever written by a restore: names
 are matched against that pattern, so a crafted archive cannot escape its directories.
 
@@ -633,7 +633,7 @@ the run, so "Clean up now" shows exactly what it will do. Steps: archive settled
 settled before `--archive-after-days` (a row in `job_archive`; the board leaves them out, `GET
 /jobs?q=&archived=1` finds them); delete settled jobs that settled before `--delete-after-days`
 with their timeline, settled questions and approvals, agent layers and loaded instructions,
-spend turns and attachment rows (`DeleteJobs`, one transaction, at most 500 a run); sweep
+spend turns, attachment rows and pages (24.5) (`DeleteJobs`, one transaction, at most 500 a run); sweep
 settled questions and approvals of no job, journal rows and spend turns past the same time,
 expired action tokens, uploads never sent after a day, released attachments past the time
 **except evidence** (role `result` or `ask`), and devices with five or more failures and no
@@ -3450,8 +3450,9 @@ The same binary, talking to the unix socket named by `CROWSNEST_SOCKET`, identif
 | `crowsnest job land j_<n> merge\|pr\|discard [--reason]` | Ask the human to land a finished job (6.11): a question; only their Allow lands it. `job done --walkthrough-file` attaches the walkthrough |
 | `crowsnest heavy [--status] [--timeout 1h] -- <command…>` | Run a build, suite or typecheck through the heavy-command gate (6.12); defers to an outside `heavy`; exit 75 when no slot came free |
 | `crowsnest pause [--until HH:MM] [--reason] \| pause --status \| resume` | The pause switch (6.13), from an agent's pane or the human's shell (the socket of `--session`); `resume` refused to an agent; with the server down `pause` writes `~/.config/crowsnest/paused` |
+| `crowsnest publish <file or folder> [--title] [--name] [--page pg_N] [--include file] [--job j_N]` | Publish a page, or a new version of one (24.1); prints the id, the version and every reference left out |
 | `crowsnest digest submit --file f.md [--day]` | The orchestrator delivers the digest it was asked for (7.13) |
-| `crowsnest mcp` | stdio MCP server exposing `job_update`, `ask`, `get_question`, `done` (with `walkthrough_md`), `fail`, `job_land` (a request, 6.11), `job_create` (with `project` and `to` for the orchestrator, 21.2), `job_get`, `job_adopt` (standing agents: work given in conversation becomes a job they hold, 7.10.1), `project_list`, `project_get`, `say`; a thin proxy to the same socket. `ask` with `wait=true` returns the whole answer and note, as text and structured content |
+| `crowsnest mcp` | stdio MCP server exposing `job_update`, `ask`, `get_question`, `done` (with `walkthrough_md`), `fail`, `job_land` (a request, 6.11), `job_create` (with `project` and `to` for the orchestrator, 21.2), `job_get`, `job_adopt` (standing agents: work given in conversation becomes a job they hold, 7.10.1), `project_list`, `project_get`, `publish` (24.1), `say`; a thin proxy to the same socket. `ask` with `wait=true` returns the whole answer and note, as text and structured content |
 
 ## 10. HTTP API
 
@@ -3677,6 +3678,20 @@ from?}]`, strongest first) and `feedback` (`[{kind check|review|comments, count?
 since}]`). Land, a merge, a pull request, a rebase, a recheck and a fix job refuse while another of
 them holds the branch.
 
+**Added on `wip/pages`** (24): `GET /pages?job=&project=` → pages, newest publish first (`[{id,
+job_id, project_id, name, title, kind markdown|html|diff, version, agent, created_at, updated_at,
+viewed_version, viewed}]`, at most 500); `GET /pages/{id}` adds `versions`; `DELETE /pages/{id}`;
+`PUT /pages/{id}/viewed` `{version}` (0 clears) → the page; `GET /pages/{id}/versions/{n}` →
+`{version, title, kind, entry, agent, size, published_at, files: [{path, type, size}], text}`
+(`text` is empty for HTML); `GET …/versions/{n}/files/{path}` (pictures inline, the rest
+downloads, all sandboxed); `POST …/versions/{n}/open` → `201 {url}`, an HTML page's capability URL.
+`GET /page-content/{token}/{path}` takes no session: the token is the permission (24.3). `POST
+/pages/demo-publish` `{html?}` (`--demo` only). A request made to fill a frame anywhere else is `403`, and so is an API request with `Sec-Fetch-Site: cross-site`. Event
+`page` `{id, job_id?, project_id?, title, version, change published|viewed|deleted}`. `/now/since`
+events gain the kind `published` (`ref` is the page id); push kinds gain `page`, off by default. On
+the agent socket, `POST /pages` `{path, title?, name?, page_id?, include?, job_id?}` → `201 {page,
+files, skipped}`.
+
 ## 11. Data model (SQLite, `~/.local/share/crowsnest/<session>.db`)
 
 - `auth_sessions(id_hash, cred_digest, created_at, last_seen_at, expires_at, user_agent, host)` (`host` added by migration `0003_session_host.sql`, R1 M2: the `Host:port` the session is valid at)
@@ -3723,6 +3738,11 @@ them holds the branch.
   pending batch and the old column is left empty); `diff_comments` gains `version`,
   `sent_version` (backfilled 1 for sent notes), `claim`, `claim_version`, `claimed_at`,
   `uncertain_at` (R9-C5); `job_checks` gains `workspace` (an isolated check's directory, R9-C7)
+- Migration `0024_pages.sql` (24): `pages(id, job_id, project_id, name, title, kind, version,
+  created_at, updated_at)`, unique on `(job_id, project_id, name)`; `page_versions(page_id, version,
+  title, kind, entry, agent, size, published_at)`, never changed; `page_files(page_id, version,
+  path, type, size, sha256)`, the bytes in `<data-dir>/pages/<sha256>`; `page_views(page_id,
+  reviewer, version, viewed_at)`
 - `kv` `settings.<option>` (3.2): a setting changed in the app, in flag text form; only the editable options are ever read from it. `onboarding.state` (4.14.1): `pending` from setup until the checklist's Start, then `done`; no row means never asked. No migration: both live in the existing `kv` table
 
 Conversations are not stored; the transcript is the record. Migrations are numbered, embedded, and run at start.
@@ -4431,6 +4451,7 @@ internal/questions/          store, long-poll, expiry
 internal/term/               PTY bridge, pane-control bridge
 internal/voice/              ElevenLabs client
 internal/attach/             attachments: blobs, sniffing, thumbnails, quota, agents' inboxes, confined agent files (8.6)
+internal/pages/              pages: what a publish takes, its limits, versions, blobs and their sweep (24)
 internal/push/               Web Push: VAPID keys, subscriptions, SSRF-guarded sender, notice watcher
 internal/agentapi/           unix-socket server, the CLI client, the stdio MCP proxy
 internal/service/            crowsnest as a per-user service: files, captured environment, launchctl, systemctl (16.2)
@@ -4957,6 +4978,20 @@ Order of sacrifice if the night runs short: M12 first, then M11. Jobs (M7) and i
 ## 20. Known limitations (kept honest as the build proceeds)
 
 - **Publishing to the tailnet (3.5.1, `wip/tsserve`).** Verified only against a fake `tailscale`; no real `tailscale serve` has run from crowsnest, so the real CLI's foreground output, its exact error texts (matched to explain failures), and tailscaled dropping the foreground session when the CLI dies are from Tailscale's source and docs, not observed. The minimum version (1.52) is from the changelog. A session ends when tailscaled restarts; crowsnest notices the child exit and starts it again, but a tailscaled restart that keeps the CLI alive and silently drops its session is not detected (it is checked when starting, not while running). The QR code is the URL only, so the phone must already be on the tailnet. On Linux, a user who is not Tailscale's operator gets a clear refusal, not a fix.
+
+- **Pages (24, `wip/pages`).** Nothing sends a comment on a page back to its agent, though versions
+  never change, so a comment could name one safely. A page is not shared outside the instance. No
+  maths (KaTeX). WebRTC in an HTML page is blocked only where the browser implements `webrtc
+  'block'` (24.3). The session cookie is sent with a frame's first load and, in WebKit, with an HTML
+  page's own file requests; the page cannot read it and the content route ignores it. Only serving
+  pages from a second host name would keep it off the wire. `Sec-Fetch-*` exists only in a secure
+  context (HTTPS or localhost), so over plain HTTP on a tailnet name the policies alone keep a page
+  (and, in WebKit, the cookie its requests carry) off the API,
+  and a page opened by itself in a tab is not refused (its own policy still sandboxes it, but it
+  could take that tab elsewhere). At an IPv6 literal address an HTML page shows without its files.
+  A `changes` fence is live, so an old version shows today's diff, and it goes with the worktree. A
+  patch has only its own lines, so each is highlighted alone and gaps in it cannot be expanded.
+  References are found by patterns, not a parser: a path built by a script needs `include`.
 
 - **The folder picker (4.23).** A read stuck on a dead network mount holds its slot until the kernel gives up; with four stuck, the picker answers "busy" until one returns. Repositories are floated to the top of the first 500 entries only (the cap is applied in name order before git is looked at). The base-branch guess is the origin's `HEAD`, else `main`, else `master`, else the current branch: a repository whose base is `develop` without an origin `HEAD` is guessed wrong. Claude's folder trust is read from its global config only (a managed or project-level trust setting is not seen). Recent choices are per browser (`localStorage`), not per account. The home folder is refused as a project only by the projects service's own rule on the real `$HOME`; under `--demo` the picker's home is the demo tree, which the projects service does not know as home (the picker still warns).
 
@@ -5919,3 +5954,140 @@ From `reviews/R12-fable-ux.md`, `reviews/R12-opus-ux.md` and `reviews/R12-codex.
   commit is refused asks the human (the protocol's rule 6, repeated when `done` is refused for
   uncommitted work). crowsnest never turns signing off in a user's repository; its own scratch and
   demo repositories never sign (`internal/scratchgit`, `web/e2e/support/git.ts`).
+
+## 24. Pages: what an agent publishes to read (`wip/pages`)
+
+Jeff, 2026-11-30: "love it. do it. mermaid, markdown, images, tables, ..." and, the same day, code
+and diffs. An agent could hand over a diff, a reply or a file in a worktree, but had nowhere to put
+"here is the report", "here are the two designs compared" or "here is a mock-up to look at on your
+phone". `internal/pages`, `internal/agentapi/pages.go`, `internal/httpd/pages.go`,
+`internal/store/pages.go`, `cmd/crowsnest/pages.go`, migration `0024_pages.sql`;
+`web/src/components/pages/`, `web/src/lib/pages*.ts`, `web/src/routes/Page{,s}View.tsx`.
+
+**The word is "page".** In the code, `Page` already means one page of a list (`journal.Page`,
+`transcript.Page`), and the prose says "the System page", but nothing in the product was called a
+page. The one clash on screen, the manual's "Pages" list, is now labelled "Manual pages".
+
+### 24.1 Publishing
+
+- **The agent names a path; crowsnest reads the files**, as it does for attachments (8.6). Every
+  file goes through the same `os.Root` confinement, so neither a link out nor `..` is followed.
+  Files are opened with `O_NONBLOCK`, so a FIFO is refused rather than waited on (now also for
+  attachments). A publisher's directories are the job's (work, requested and state), a lead's
+  checkout and state directory, or the orchestrator's.
+- **What travels.** A file brings what it refers to at or below its own folder (`collect.go`).
+  References in Markdown, HTML, CSS and script imports are followed through the files they name.
+  `include` adds files only a script loads. A folder goes whole; its page is `index.md`,
+  `index.html` or `README.md`. A folder that is itself one of the agent's directories is refused,
+  since that is a whole worktree. Hidden files, and links found in a folder, are never taken. A
+  missing reference is left out and reported; a missing `include` refuses the publish.
+- **Why paths, not an upload**: it is what `ask` and `done` do, it works the same for Claude and
+  Codex, and crowsnest decides what is read, not the caller.
+- **Limits** (each refusal names its limit): page 2 MB of UTF-8; other file 10 MB; version 25 MB
+  and 200 files; 100 versions a page; 2 GB for all pages, with each distinct blob counted once.
+  Publishes are limited per caller: 10 at once, then one every 20 s.
+- **Identity.** A page is `(owner, name)`. The owner is a job (with its project), a project, or the
+  instance. The same name adds a version, as does `page_id`, which works only for the same owner.
+  The name is the file's, with its folder when the file is `index.*` or `README.*`.
+- **Who may publish for what**: the job verbs' rule (4.6). A job's token publishes for that job
+  only. A standing agent's token publishes for a live job its pane holds, if it names one, else for
+  its project or the instance. Without a token, nothing. Same-uid processes can act as each other,
+  as always (4.6).
+- A publish adds a `page` entry to the job's timeline, publishes a `page` event, and may be pushed.
+
+### 24.2 Rendering
+
+- **Markdown** goes through the app's untrusted renderer (4.8), and **raw HTML is dropped**, not
+  sandboxed: a page that needs HTML is an HTML page. `Markdown` gained `fences`, which maps a
+  language to a renderer. Pages add:
+  - **`diff`** and **`patch`**: `splitPatch` makes one `FileView` per file, and the diff viewer's
+    `FileDiff` draws it. The viewer's colours, highlighting, word emphasis and hidden-character
+    warnings (6.21) come with it. Hunk lines are counted from the hunk header, so content that looks
+    like a file header stays content. Bare `+` and `-` lines become one hunk numbered from 1.
+  - **`changes`**: the page's own job's "all" comparison, read live through the diff viewer's
+    queries. It names files, or none for all. The job always comes from the page's record, so a
+    page cannot show another job's diff.
+  - **`mermaid`**: at least its laid-out size, scrolling in its own box, and larger on tap.
+- A `.diff` or `.patch` file is a page of the same blocks.
+- Headings get ids prefixed `page-`, so a page cannot take the id of an app element.
+- **No new dependencies**: Mermaid, lowlight and the Markdown stack were already there. Mermaid and
+  the diff rows load only when a page uses them. **KaTeX is left out**: it is a new dependency with
+  its own fonts and stylesheet.
+- **Print** uses the theme's light mode (`beforeprint`), drops the controls and lets the whole page
+  flow. An HTML page has no Print button: its frame would print only what is on screen.
+
+### 24.3 HTML pages: the sandbox
+
+An agent wrote the page, possibly from text someone else wrote, so it is treated as hostile. The
+reader asks for a **capability URL** (`POST …/open`) and loads it in `<iframe
+sandbox="allow-scripts">`. The URL holds a random 32-byte token for one version. It is kept in
+memory only and redacted from the request log. It ends after an hour unused, and on every request
+crowsnest checks that the sign-in that asked for it is still valid.
+
+Why a capability URL: the page's origin is opaque, so its requests for its own files cannot be
+relied on to carry the cookie (Chromium sends none). And its policy must be able to name its own
+files **without** `'self'`, which would cover the whole API. `srcdoc` and `blob:` would inherit the app's policy, which forbids inline script.
+
+Each line is tested in Go (`internal/httpd/pages_test.go`), in browsers
+(`web/e2e/hermetic/pages.spec.ts`, which puts a hostile body under crowsnest's real headers) or
+both. The browser probes run without a login, where no cookie protects the API.
+
+| A page must not… | What stops it | Test |
+|---|---|---|
+| read the session, storage or the app around it | an opaque origin: the frame's `sandbox` without `allow-same-origin`, and `sandbox allow-scripts` in the response's policy, so it holds however the page is opened | both |
+| use the session cookie | it cannot read it (above) and the content route ignores it. **It is still sent**: with the frame's first load everywhere, and, in WebKit, with the page's own file requests (`SameSite=Strict` does not stop that there; found by the test). So the server also refuses any API request marked `Sec-Fetch-Site: cross-site`, as an opaque origin's is, before reading a session | both (login on; each browser's behaviour is asserted, so a change shows) |
+| call the API by fetch, image, script, WebSocket, beacon or nested frame | the policy's sources are its own token's path, on this host; never `'self'` | both (the beacon: Go, the policy only) |
+| get past those paths through a redirect (after one, a browser checks only the host) | content is served before `ServeMux`, which redirects unclean paths; the route never redirects | Go |
+| make the API act by taking its own frame there (a GET can act: `GET /projects/{ref}?open=1` starts a lead) | the app's `frame-src` allows only capability URLs; and the server refuses any other request made to fill a frame, or sent to the API from another site, before a handler runs | both (the server's refusal of a frame's `fetch` was seen in WebKit) |
+| open another capability URL | `open` is a POST, so it needs the app's `Origin` and `X-Crowsnest` | Go |
+| reach another page or version | a token names one version, and a path must match one of its rows exactly | Go |
+| send data out | no outside source in its policy; the app's `frame-src` for its own frame; no referrer; DNS prefetch off | both (referrer and DNS prefetch: the referrer header in Go, DNS prefetch not tested) |
+| move the tab, open windows, submit forms, show dialogs or start downloads | no such `sandbox` permission; `form-action 'none'` | both (dialogs and downloads: Go, the `sandbox` value) |
+| use the camera, microphone, location, screen or clipboard | `allow=""`, `Permissions-Policy` | unit (`allow`); the header is not tested |
+| outlive the sign-in, or be opened by guessing | the sign-in check, the idle limit, the random token | both |
+| run as a page of its own and then leave with what it holds | `Sec-Fetch-Dest: document` is refused | both |
+| as a file, run in the app's origin | the app's file route sends attachments' `sandbox` policy (no scripts) on every file; only pictures are inline; an HTML page's text is never sent to the app | Go |
+| as Markdown, run script | raw HTML dropped; `javascript:` and `data:` links dropped; Mermaid `strict` | unit |
+| as Markdown, make the browser fetch or follow a link to anything else on this host | a picture must be a file of the version; a link to this host, on any port, is plain text | unit |
+
+**What is left.** WebRTC is blocked only where the browser implements `webrtc 'block'`. Elsewhere a
+page could send out its own content and what is typed into it, but nothing of crowsnest's, which it
+cannot read. A page can imitate crowsnest's look; the line above it says it is sandboxed. It can
+use the processor while open. Section 20 has the plain-HTTP and IPv6 limits.
+
+### 24.4 Where a page shows
+
+- **The reader**, `/pages/pg_4?version=&from=`, is bare like `/diff`: title, job, agent, time,
+  version picker, **Viewed**, contents (from four headings), copy link, print, delete. A `page`
+  event refreshes an open reader, which moves to a new version unless one was picked.
+- **Viewed** records one version per reader, so a new one shows as **new version** until marked,
+  like a diff's file that changed.
+- **Lists**: `/pages` (newest publish first, by project), and the Pages card on a job and on a
+  project (its jobs' pages included). A done job's result ends "Published: …". The palette finds
+  pages by title, and `g r` opens the list.
+- **Since you left** has one row per page published in the window and not viewed.
+- **Push**: the kind `page`, **off by default**. A page asks nothing of anyone, and "a job is done"
+  already says there is something to look at. It counts as raised by an agent, so it uses the rate
+  limit for agents' own notices.
+
+### 24.5 Keeping, deleting, backing up
+
+Blobs are content-addressed under `<data-dir>/pages` (0600 files in a 0700 directory), apart from
+attachments, so neither clean-up can remove the other's files. **A job's pages are kept exactly as
+long as its record**: `DeleteJobs` deletes their rows in the same transaction. A project's or the
+instance's pages stay until the human deletes them. An hourly sweep removes blobs that no version
+names and that are over an hour old, since a publish writes its blobs before its rows. Backups
+carry the blobs and the rows; a restore writes only names that look like blobs. The Storage card
+counts pages.
+
+### 24.6 The instructions, and the demo
+
+The job protocol, the orchestrator's and leads' file, and the MCP server's instructions now say two
+things. Questions for the human go through crowsnest's ask only, even if other instructions name
+another tool. Something worth reading at length is published, not pasted. They name no other tool,
+because they ship to every user. The orchestrator's and leads' text is part of the start
+fingerprint (7.5), so after an update running standing agents restart on the same conversation at
+their next idle moment; there is no special case. A job agent gets the new text when it next starts.
+
+`--demo`'s running diff job has published a report that uses everything in 24.2, and an interactive
+mock-up.

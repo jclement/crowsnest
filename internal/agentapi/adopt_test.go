@@ -22,7 +22,7 @@ import (
 
 // startSocketWithOrchestrator is startSocket whose jobs service knows the orchestrator is in
 // pane w1:p1.
-func startSocketWithOrchestrator(t *testing.T) *socketFixture {
+func startSocketWithOrchestrator(t *testing.T, adjust ...func(*ServerOptions)) *socketFixture {
 	t.Helper()
 	db, err := store.OpenMemory(context.Background())
 	if err != nil {
@@ -43,7 +43,11 @@ func startSocketWithOrchestrator(t *testing.T) *socketFixture {
 	}
 	done := make(chan struct{})
 	go func() {
-		_ = NewServer(ServerOptions{Questions: service, Identity: identity, Jobs: jobService, Hub: events, Version: "test"}).Serve(ctx, listener)
+		options := ServerOptions{Questions: service, Identity: identity, Jobs: jobService, Hub: events, Version: "test"}
+		for _, change := range adjust {
+			change(&options)
+		}
+		_ = NewServer(options).Serve(ctx, listener)
 		close(done)
 	}()
 	t.Cleanup(func() { cancel(); <-done })

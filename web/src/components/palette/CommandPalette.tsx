@@ -50,6 +50,7 @@ import {
   BellRing,
   Volume2,
   FolderKanban,
+  BookOpenText,
   BookText,
   Activity,
   SlidersHorizontal,
@@ -84,6 +85,7 @@ import {
   type RankedItem,
 } from "../../lib/palette";
 import { queryTokens } from "../../lib/fuzzy";
+import { usePages } from "../../lib/pages-queries";
 import { useAttention, useFleet, useJobs, useMe, usePause, usePresence, useProjects } from "../../lib/queries";
 import { COARSE_POINTER_QUERY, useMediaQuery } from "../../lib/media";
 import { activeItems } from "../../lib/attention";
@@ -94,6 +96,7 @@ import { Chip, StatusDot } from "../ui/Chip";
 const icons: Record<PaletteIcon, LucideIcon> = {
   now: Gauge,
   jobs: ListTodo,
+  pages: BookOpenText,
   chat: MessageSquare,
   inbox: Inbox,
   fleet: Ship,
@@ -464,6 +467,7 @@ function usePaletteSources(speak: PaletteSources["speak"], voiceSettings: boolea
   const projects = useProjects();
   const pause = usePause();
   const presence = usePresence();
+  const pages = usePages();
   const [theme, setTheme] = useState<ThemeChoice>(readTheme);
   useEffect(() => {
     const follow = (event: Event) => setTheme((event as CustomEvent<ThemeChoice>).detail);
@@ -489,10 +493,11 @@ function usePaletteSources(speak: PaletteSources["speak"], voiceSettings: boolea
       speak,
       voiceSettings,
       projects: projects.data?.projects,
+      pages: pages.data,
       paused: pause.data?.paused ?? false,
       dnd: !!presence.data?.dnd_until,
     }),
-    [jobs.data, attention.data, fleet.data, orchestrator.data, me.data, theme, themeName, speak, voiceSettings, projects.data, pause.data, presence.data],
+    [jobs.data, attention.data, fleet.data, orchestrator.data, me.data, theme, themeName, speak, voiceSettings, projects.data, pages.data, pause.data, presence.data],
   );
 }
 

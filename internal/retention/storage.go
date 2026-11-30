@@ -45,20 +45,26 @@ func (s *Service) Storage(ctx context.Context) (Storage, error) {
 	if err != nil {
 		return Storage{}, err
 	}
+	pageBytes, err := s.opts.Store.PageBytes(ctx)
+	if err != nil {
+		return Storage{}, err
+	}
 	out := Storage{Tables: tables, Policy: s.policy(), LastRun: s.LastRun(ctx), Worktrees: worktreesNote}
 	out.Areas = append(out.Areas,
 		Area{Name: "database", Label: "Database", Bytes: fileSize(s.opts.DatabasePath) + fileSize(s.opts.DatabasePath+"-wal")},
-		attachmentArea(tables, attachBytes),
+		tableArea(tables, "attachments", "Attachments", attachBytes),
+		tableArea(tables, "pages", "Pages", pageBytes),
 		s.jobDirsArea(),
 		backupsArea(s.opts.BackupDir),
 	)
 	return out, nil
 }
 
-func attachmentArea(tables []store.TableUse, bytes int64) Area {
-	area := Area{Name: "attachments", Label: "Attachments", Bytes: bytes}
+// tableArea is the area of blobs whose rows are in the table called name.
+func tableArea(tables []store.TableUse, name, label string, bytes int64) Area {
+	area := Area{Name: name, Label: label, Bytes: bytes}
 	for _, table := range tables {
-		if table.Table == "attachments" {
+		if table.Table == name {
 			area.Count, area.Oldest = table.Rows, table.Oldest
 		}
 	}

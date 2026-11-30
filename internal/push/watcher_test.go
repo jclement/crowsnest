@@ -314,3 +314,21 @@ func TestNoticeURLRefusesControlCharacters(t *testing.T) {
 		t.Fatalf("a good URL changed: %q", got)
 	}
 }
+
+// TestPagesAreNotPushedUnlessSwitchedOn (DESIGN.md 24.4).
+func TestPagesAreNotPushedUnlessSwitchedOn(t *testing.T) {
+	defaults := DefaultSettings()
+	for _, kind := range AllKinds {
+		if defaults.Kinds[kind] != (kind != KindPage) {
+			t.Errorf("%s is %v by default", kind, defaults.Kinds[kind])
+		}
+	}
+	notice := PageNotice("pg_4", "Design comparison", "j_3", 2)
+	if notice.Kind != KindPage || notice.URL != "/pages/pg_4" || notice.Title != "A page has a new version" ||
+		notice.Body != "j_3: Design comparison" || !notice.FromAgent || notice.Urgency != UrgencyNormal {
+		t.Errorf("notice %+v", notice)
+	}
+	if first := PageNotice("pg_5", "Notes", "", 1); first.Title != "A page was published" || first.Body != "Notes" || first.Source != "page:pg_5" {
+		t.Errorf("notice %+v", first)
+	}
+}

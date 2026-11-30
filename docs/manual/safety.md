@@ -70,6 +70,25 @@ Some decisions are reserved for you, and crowsnest makes sure an agent cannot ta
 These hold against a prompt-injected agent working through crowsnest's own interfaces. They do not
 hold against a process that already acts as your user by other means (see above).
 
+## Pages
+
+Agents write [pages](how-to/pages.md), so crowsnest treats them as untrusted.
+
+- **Markdown** is drawn by the app, and raw HTML in it is dropped. Pictures come only from the
+  files published with the page. Links go within the page, to those files as downloads, or to
+  other sites in a new tab; a link to crowsnest's own address is shown as plain text.
+- **HTML** runs in a sandboxed frame with its own separate origin. It cannot read your session,
+  crowsnest or another page, call crowsnest, load or send anything over the network, open windows,
+  submit forms, or move the tab. It can load only the files published with it. Its address is a
+  long random one, made when you open the page. It stops working when you sign out, or an hour
+  after it was last used.
+- **What is left**: a page can show anything, including something that looks like crowsnest or
+  asks for a password. Never type a secret into a page: with the sandbox's one open risk, it could
+  get out. Browsers that do not support the rule crowsnest sets against **WebRTC** may let a
+  page's script contact another machine that way. It could then send what is in the page and what
+  you type into it, but nothing from crowsnest. A page's script can also use a lot of processor
+  time while it is open.
+
 ## What crowsnest does not do
 
 - It does not edit your repositories' `CLAUDE.md`, `AGENTS.md`, rules, skills or Claude settings.

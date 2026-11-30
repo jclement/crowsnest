@@ -21,11 +21,26 @@
 
 ### Changed
 
+- crowsnest refuses API requests that the browser says come from another site.
+- In a diff, the changed words in a line are easier to read in light mode.
+- crowsnest refuses to load inside a frame, except for HTML pages. Before, it was hidden from a
+  frame, but the request was still handled.
+- An agent that attaches a named pipe is told it is not a regular file. Before, crowsnest waited
+  for something to write to the pipe.
 - `crowsnest heavy` no longer hands commands to another `heavy` it finds on PATH; it uses its own
   slots. Set `CROWSNEST_HEAVY_DEFER=1` to get the old behaviour.
 
 ### New
 
+- **Pages**: an agent can publish a report, a comparison, a mock-up or a patch for you to read on
+  any device (`crowsnest publish`, or the `publish` tool). Markdown pages have tables, pictures,
+  highlighted code, Mermaid diagrams and real diffs, and can show their job's live changes. HTML
+  pages run in a sandbox with no network and no access to crowsnest. Publishing again makes a new
+  version, and pages outlive the worktree. They are on the job, its project, Since you left, the
+  palette and the new Pages view. Push notifications for them are off unless you turn them on.
+- Agents are told to ask you questions through crowsnest only, even if their other instructions
+  name another tool. Running leads and the orchestrator restart on the same conversation, when
+  idle, to pick this up (as for any change to their instructions).
 - **Talk to the orchestrator from any view**: hold Option+Space (Ctrl+Space off a Mac), speak, let
   go. It works while you type and in a terminal. In Chat the keys still talk to the conversation on
   screen. Needs an ElevenLabs key.
