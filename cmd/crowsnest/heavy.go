@@ -2,9 +2,9 @@
 // the instance's heavy-command gate (internal/throttle/heavy.go), so agents running suites at the
 // same time cannot take every core. Agents are told to use it in their role prompts.
 //
-// Where an outside `heavy` exists on PATH (Jeff's machines have ~/.local/bin/heavy), crowsnest
-// hands the command to it instead of wrapping twice, so a machine has one set of slots shared by
-// every tool. CROWSNEST_HEAVY_DEFER=0 turns that off. `--status` shows the slots either way.
+// crowsnest gates commands itself. With CROWSNEST_HEAVY_DEFER=1 and an outside `heavy` on PATH it
+// hands the command to that instead, so a machine that already gates its builds has one set of
+// slots shared by every tool. `--status` shows the slots either way.
 //
 // The exit status is the command's; 75 when no slot came free within --timeout (nothing ran).
 
@@ -40,8 +40,8 @@ func newHeavyCommand() *cobra.Command {
 		Long: "Runs the command when one of the instance's heavy slots is free (two by default, --heavy-slots),\n" +
 			"at low priority (nice 10) with tools' parallelism capped to a third of the cores (MAKEFLAGS,\n" +
 			"GOFLAGS, CARGO_BUILD_JOBS, VITEST_MAX_*). While every slot is busy it says whom it waits for.\n" +
-			"A `heavy` already on PATH that is not crowsnest is used instead (CROWSNEST_HEAVY_DEFER=0 turns\n" +
-			"that off). Never wrap a dev server or watcher: it would hold a slot for as long as it runs.\n\n" +
+			"With CROWSNEST_HEAVY_DEFER=1, a `heavy` already on PATH that is not crowsnest is used instead\n" +
+			"(off by default). Never wrap a dev server or watcher: it would hold a slot for as long as it runs.\n\n" +
 			"--status lists who holds and who waits for the slots.",
 		Args:               cobra.ArbitraryArgs,
 		DisableFlagParsing: false,

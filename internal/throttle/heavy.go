@@ -348,11 +348,13 @@ func NiceArgs(argv []string, lookPath func(string) (string, error)) []string {
 	return argv
 }
 
-// OutsideHeavy finds a `heavy` on PATH that is not crowsnest itself (Jeff's machines have one):
-// `crowsnest heavy` hands commands to it rather than wrapping twice, so one machine has one set
-// of slots. self is this binary's resolved path. Empty: none, or CROWSNEST_HEAVY_DEFER=0.
+// OutsideHeavy finds a `heavy` on PATH that is not crowsnest itself, when the person asked for
+// it with CROWSNEST_HEAVY_DEFER=1: `crowsnest heavy` then hands commands to it, so a machine that
+// already gates its builds has one set of slots. It is opt-in (Jeff: crowsnest does not depend on
+// a tool that happens to be on PATH; it found his own `heavy` and used it unasked). self is this
+// binary's resolved path. Empty: not asked for, or none.
 func OutsideHeavy(lookPath func(string) (string, error), self string, deferSetting string) string {
-	if deferSetting == "0" || deferSetting == "false" {
+	if deferSetting != "1" && deferSetting != "true" {
 		return ""
 	}
 	path, err := lookPath("heavy")

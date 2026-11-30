@@ -13,6 +13,11 @@
 - Voice settings: the default voice is labelled "Instance voice", so it does not read as a second
   place to choose the orchestrator's voice.
 
+### Changed
+
+- `crowsnest heavy` no longer hands commands to another `heavy` it finds on PATH; it uses its own
+  slots. Set `CROWSNEST_HEAVY_DEFER=1` to get the old behaviour.
+
 ### New
 
 - Appearance: "Keep terminals dark, even in light mode" (per browser, off by default).

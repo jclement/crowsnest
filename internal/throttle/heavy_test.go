@@ -167,10 +167,12 @@ func TestOutsideHeavy(t *testing.T) {
 		name, self, setting, want string
 		look                      func(string) (string, error)
 	}{
-		{"defers to an outside heavy", "/usr/local/bin/crowsnest", "", script, look},
-		{"none on PATH", "/usr/local/bin/crowsnest", "", "", none},
+		{"an outside heavy is left alone unless asked for", "/usr/local/bin/crowsnest", "", "", look},
 		{"turned off", "/usr/local/bin/crowsnest", "0", "", look},
-		{"heavy is crowsnest itself", resolved, "", "", look},
+		{"defers when asked", "/usr/local/bin/crowsnest", "1", script, look},
+		{"defers when asked (true)", "/usr/local/bin/crowsnest", "true", script, look},
+		{"asked, none on PATH", "/usr/local/bin/crowsnest", "1", "", none},
+		{"asked, heavy is crowsnest itself", resolved, "1", "", look},
 	}
 	for _, tc := range cases {
 		if got := OutsideHeavy(tc.look, tc.self, tc.setting); got != tc.want {
