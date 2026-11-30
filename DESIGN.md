@@ -739,7 +739,7 @@ What holds now:
   (`task_reviews`), so a backup cannot arrive with its own task files pre-approved.
 - **Low means a known-benign shape** (`internal/risk/shape.go`, R5-C03, R5-S7). A Bash call is
   read with `guard.Parse`: quotes removed, env prefixes and wrappers (`sudo`, `env`, `command`,
-  `exec`, `nohup`, `xargs`, `heavy`, …) set aside, `sh -c` and `eval` strings read as the
+  `exec`, `nohup`, `xargs`, `heavy`, `crowsnest heavy` in a form it would run, …) set aside, `sh -c` and `eval` strings read as the
   commands in them, git's global options (`-C`, `-c`, `--git-dir`, `--work-tree`) resolved,
   redirections read as such (`2>&1` is not a separator). The table's rules match the line as
   written and each command written plainly. The call stays low only if every command is on the
@@ -3183,6 +3183,15 @@ tmux session, one `-p` run):
 So the path built is the hook path, not the fallback: the hook holds, and the terminal dialog is
 the fallback that is always there.
 
+**Codex does not race** (codex-cli 0.167, checked on 2026-11-30 with real Codex jobs in a throwaway
+session). It runs the PermissionRequest hook first ("Working … • Running hook", herdr says
+`working`) and draws its dialog only once the hook ends with no decision. Held for 100 s, no dialog
+was seen; about 1 s after the approval was superseded, it was there. So reading "no dialog" as
+"answered in the terminal" released the hook and made Codex draw the dialog, and the approval
+turned into a dialog item. `fleet.Fleet.PermissionDialog` therefore answers "cannot tell" for a
+Codex pane with no dialog. Codex has nothing to answer in the terminal while the hook holds; Esc
+interrupts the turn and the hook's polls stop, so (d) below supersedes the approval.
+
 - **The hook.** Every Claude agent crowsnest starts (orchestrator and jobs) gets `PermissionRequest`
   → `crowsnest hook permission-request` with `"timeout": 86400` (`agentcfg.PermissionRequestTimeout`).
   It posts the hook's input to `POST /api/v1/approvals` on the agent socket (token-identified like
@@ -3204,8 +3213,9 @@ the fallback that is always there.
   hook running), crowsnest supersedes a pending approval when (a) the agent's Stop, StopFailure or
   SessionEnd hook fires for that pane (a "No" in the terminal ends the turn; an interrupt does
   too); (b) its PostToolUse reports the same tool with the same input (a "Yes" in the terminal);
-  (c) the pane has shown no dialog on two looks in a row, 5 s apart, once the approval is 15 s
-  old (the fleet's dialog detection, 8.2); (d) nobody has polled it for 45 s (the hook was killed
+  (c) a Claude pane has shown no dialog on two looks in a row, 5 s apart, once the approval is
+  15 s old (the fleet's dialog detection, 8.2), or the agent is gone from its pane; never for a
+  Codex agent still there, whose missing dialog says nothing (below); (d) nobody has polled it for 45 s (the hook was killed
   at its timeout, or the agent went away); (e) crowsnest restarted and its hook did not poll again
   within the restart grace (150 s from the start; since `wip/phone`, Fable R4 2.11). A restart no
   longer supersedes on its own: the hook retries failed polls every 2 s for 2 minutes, agent
@@ -5130,7 +5140,8 @@ into `~/.codex/config.toml` for any of this. A Codex job with no agent token kee
 `gpt-5.6-luna`) proves each "yes": a job ends done with its SessionStart hook on the timeline, its
 thread learned and its spend measured with no cost; an undeclared stop is refused by the Stop
 hook and the agent goes on; a write outside the workspace reaches the browser as an approval,
-allowed through the API, and runs; a protected host is refused by the guard with no approval; a
+left unanswered for 40 s it stays pending, then is allowed through the API and runs, with no
+dialog seen on the pane before or after; a protected host is refused by the guard with no approval; a
 network call reaches the browser as an approval (denied), and the job still reports done through
 its MCP server.
 

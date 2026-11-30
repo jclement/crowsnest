@@ -12,8 +12,10 @@
 //	(b) an agent told to end its turn without declaring is refused by the Stop hook (a nudge, at
 //	    once, not after the herdr backstop's idle wait) and goes on;
 //	(c) a write outside the workspace needs escalation from Codex's sandbox; the request reaches
-//	    the browser as a structured approval through the PermissionRequest hook; allowed through
-//	    the API, it runs, and the job ends done.
+//	    the browser as a structured approval through the PermissionRequest hook. Left unanswered
+//	    past the point where a missing dialog supersedes a Claude approval, it stays pending (Codex
+//	    draws no dialog while the hook holds); allowed through the API, it runs, no dialog is
+//	    ever on the pane, and the job ends done.
 //	(d) a command naming a protected host is refused by the PreToolUse guard, with no approval.
 //	(e) the sandbox's network is off (R9-S1): a command that reaches the internet needs escalation,
 //	    and the request reaches the browser as an approval instead of running; denied, the job
@@ -48,7 +50,9 @@ import (
 	"github.com/jclement/crowsnest/internal/approvals"
 	"github.com/jclement/crowsnest/internal/auth"
 	"github.com/jclement/crowsnest/internal/config"
+	"github.com/jclement/crowsnest/internal/fleet"
 	"github.com/jclement/crowsnest/internal/guard"
+	"github.com/jclement/crowsnest/internal/herdr"
 	"github.com/jclement/crowsnest/internal/httpd"
 	"github.com/jclement/crowsnest/internal/hub"
 	"github.com/jclement/crowsnest/internal/jobs"
@@ -64,6 +68,10 @@ type codexRig struct {
 	codexHome string
 	model     string
 }
+
+// codexHold is how long (c) leaves its approval unanswered: well past the age and looks after
+// which a missing dialog supersedes a Claude approval (about 20 s).
+const codexHold = 40 * time.Second
 
 func TestIntegrationCodex(t *testing.T) {
 	if os.Getenv("CROWSNEST_E2E_CODEX") != "1" {
@@ -153,7 +161,17 @@ func newCodexRig(t *testing.T) *codexRig {
 		_ = agentapi.NewServer(agentapi.ServerOptions{Questions: questionService, Jobs: jobService, Identity: identity, Hub: events, Logger: logger, Approvals: approvalService}).Serve(ctx, listener)
 	}()
 	go jobService.Run(ctx, 2*time.Second)
-	go approvalService.Run(ctx, nil)
+	cache := fleet.New(fleet.Options{Client: session.Client, Hub: events, Session: session.Name, Logger: logger})
+	go cache.Run(ctx)
+	// The same look as crowsnest's own (cmd/crowsnest runApprovals).
+	go approvalService.Run(ctx, func(ctx context.Context, paneID string) approvals.Screen {
+		snapshot, err := cache.Fleet(ctx)
+		if err != nil {
+			return approvals.Screen{}
+		}
+		dialog, known := snapshot.PermissionDialog(paneID)
+		return approvals.Screen{Known: known, Dialog: dialog}
+	})
 	go meter.Run(ctx)
 
 	authService, err := auth.New(ctx, auth.Options{NoAuth: true}, db)
@@ -333,8 +351,26 @@ func (r *codexRig) testApproval(t *testing.T) {
 	if approval.ToolName != "Bash" {
 		t.Errorf("tool = %q, want Bash", approval.ToolName)
 	}
+	noDialog := func(when string) {
+		read, err := r.client.PaneRead(context.Background(), approval.PaneID, herdr.ReadOptions{Source: herdr.SourceVisible})
+		if err == nil && fleet.DetectDialog(read.Text).Present {
+			t.Errorf("%s: Codex's own dialog is on the pane:\n%s", when, read.Text)
+		}
+	}
+	for held := time.Now(); time.Since(held) < codexHold; time.Sleep(time.Second) {
+		noDialog("while the hook holds")
+		if now, _ := r.approvals.Get(context.Background(), approval.ID); now.Status != approvals.StatusPending {
+			t.Fatalf("after %s unanswered the approval is %s (%q), want pending", time.Since(held).Round(time.Second), now.Status, now.StatusReason)
+		}
+	}
 	r.decide(t, approval.ID, "allow", "")
-	detail := r.waitFor(t, job.ID, 4*time.Minute, true, func(d jobs.Detail) bool { return d.State.Terminal() })
+	detail := r.waitFor(t, job.ID, 4*time.Minute, true, func(d jobs.Detail) bool {
+		noDialog("after the allow")
+		return d.State.Terminal()
+	})
+	if !t.Failed() {
+		t.Logf("held %s, then allowed: no dialog was seen on the pane", codexHold)
+	}
 	r.record(t, "(c) codex approval", detail)
 	if detail.State != jobs.StateDone {
 		t.Fatalf("the job did not end done after the approval: %+v", detail.Job)

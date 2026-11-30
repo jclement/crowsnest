@@ -171,12 +171,8 @@ func runApprovals(ctx context.Context, service *approvals.Service, cache *fleet.
 		if err != nil {
 			return approvals.Screen{}
 		}
-		for _, agent := range snapshot.Agents {
-			if agent.PaneID == paneID {
-				return approvals.Screen{Known: true, Dialog: agent.NeedsYou}
-			}
-		}
-		return approvals.Screen{Known: true} // the agent is gone
+		dialog, known := snapshot.PermissionDialog(paneID)
+		return approvals.Screen{Known: known, Dialog: dialog}
 	})
 }
 

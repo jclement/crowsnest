@@ -13,6 +13,9 @@
 // supersession never decide anything: the hook prints nothing, which leaves Claude's own dialog,
 // the behaviour without crowsnest.
 //
+// Codex (0.167) does not race: it draws its dialog only after the hook ends with no decision, so a
+// Codex pane with no dialog is never a reason to supersede.
+//
 // Nothing here can allow "always": the hook's decision carries no permission updates. Widening an
 // agent's permanent permissions stays a terminal action.
 package approvals
@@ -696,7 +699,9 @@ func (s *Service) Sweep(ctx context.Context) {
 	}
 }
 
-// Screen is what a look at a pane found: whether a dialog is on it, and whether the look worked.
+// Screen is what a look at a pane found: whether a dialog is on it, and whether the look can tell.
+// Known is false when the look failed, and when no dialog proves nothing: a Codex agent draws none
+// while its hook holds (fleet.Fleet.PermissionDialog).
 type Screen struct {
 	Dialog bool
 	Known  bool
@@ -704,7 +709,9 @@ type Screen struct {
 
 // ReconcileScreens supersedes a hooked approval whose pane has shown no dialog on two looks in a
 // row (once it is old enough for the dialog to have been drawn): it was answered in the terminal,
-// or the turn was interrupted.
+// or the turn was interrupted. A look that cannot tell changes nothing: superseding releases the
+// hook, which for Codex is what makes it draw its dialog. A Codex approval ends by its hook
+// instead: Codex kills it when the turn is interrupted, and Sweep notices the polls stop.
 func (s *Service) ReconcileScreens(ctx context.Context, look func(ctx context.Context, paneID string) Screen) {
 	now := s.opts.Now()
 	for _, approval := range s.pending(ctx) {

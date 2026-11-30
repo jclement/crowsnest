@@ -115,6 +115,11 @@ func commandOfSegment(words []string) Command {
 			continue
 		}
 		base := strings.ToLower(filepath.Base(word))
+		if last, isHeavy := crowsnestHeavy(base, words, i); isHeavy {
+			cmd.Wrappers = append(cmd.Wrappers, "heavy")
+			i = last
+			continue
+		}
 		if wrappers[base] {
 			cmd.Wrappers = append(cmd.Wrappers, base)
 			if base == "env" {
@@ -129,6 +134,41 @@ func commandOfSegment(words []string) Command {
 		return cmd
 	}
 	return cmd
+}
+
+// crowsnestHeavy reads `crowsnest heavy [--status] [--timeout D] [--] <command>` at words[i],
+// which runs the command as it is given (cmd/crowsnest/heavy.go), and returns the index of the
+// last word before the command. Anything else (another subcommand, an option it does not know, no
+// command) is not seen through: the program is then crowsnest, on nobody's harmless list.
+func crowsnestHeavy(base string, words []string, i int) (last int, ok bool) {
+	if base != "crowsnest" || i+1 >= len(words) || words[i+1] != "heavy" {
+		return 0, false
+	}
+	next := i + 2
+options:
+	for next < len(words) {
+		switch word := words[next]; {
+		case word == "--":
+			next++
+			break options
+		case word == "--status", strings.HasPrefix(word, "--timeout="):
+			next++
+		case word == "--timeout":
+			next += 2
+			if next-1 < len(words) && strings.HasPrefix(words[next-1], "-") {
+				return 0, false // its value is missing: what follows is not the command
+			}
+		default:
+			break options
+		}
+	}
+	if next >= len(words) || words[next] == "" || strings.HasPrefix(words[next], "-") || strings.ContainsAny(words[next], "<>") {
+		return 0, false
+	}
+	if _, _, isAssign := assignment(words[next]); isAssign {
+		return 0, false // heavy runs its argument as a program; only a shell reads an assignment
+	}
+	return next - 1, true
 }
 
 // wrappers run the command that follows them.
