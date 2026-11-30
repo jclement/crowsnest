@@ -890,7 +890,7 @@ All **(verified)** unless noted.
 - **Addressing**: a named session's socket is `~/.config/herdr/sessions/<name>/herdr.sock` (respect `HERDR_CONFIG_PATH`'s directory if set; otherwise ask `herdr session list --json`, which returns `socket_path` per session).
 - **Starting**: if the socket does not answer `ping`, run `herdr --session <name> server` detached (own session/process group, stdio to a log file) and wait up to 10 s for `ping`. Crowsnest never calls `server.stop` or `session stop`.
 - **Wire protocol**: newline-delimited JSON. Request `{"id":"1","method":"ping","params":{}}`, response `{"id":"1","result":{...}}` or `{"id":"1","error":{"code","message"}}`. One short-lived connection per call; one long-lived connection for events. `herdr api schema --json` is the authority for parameter shapes (protocol 22).
-- **Methods used**: `ping`, `session.snapshot`, `workspace.create|list`, `tab.create|list`, `pane.list|get|read|process_info|send_input|send_keys`, `agent.start|get|list|prompt|read|send_keys|wait|rename`, `events.subscribe`. (There is no `pane.run` on the socket; `herdr pane run` is a CLI convenience. The client's `PaneRun` is `pane.send_input {pane_id, text, keys:["Enter"]}`, verified in M2.)
+- **Methods used**: `ping`, `session.snapshot`, `workspace.create|list|rename|move_block`, `tab.create|list|rename`, `pane.list|get|read|process_info|send_input|send_keys`, `agent.start|get|list|prompt|read|send_keys|wait|rename`, `events.subscribe`. (There is no `pane.run` on the socket; `herdr pane run` is a CLI convenience. The client's `PaneRun` is `pane.send_input {pane_id, text, keys:["Enter"]}`, verified in M2.)
 - **Events**: `events.subscribe` with `{"subscriptions":[{"type":"pane.created"},…]}`. `pane.agent_status_changed`, `pane.output_matched` and `pane.scroll_changed` require a `pane_id`; the lifecycle types do not. Events are treated as invalidations: on any event, debounce 150 ms and refetch `session.snapshot`. A second subscription carries `pane.agent_status_changed` for every known pane and is rebuilt when the pane set changes. A 3 s snapshot poll is the fallback, and the recovery path after `events_lost` or a dropped connection.
 - **Agent states**: `idle`, `done` (both ready for input), `working`, `blocked` (a dialog), `unknown`. herdr sometimes reports a dialog as idle/done, so a dialog is also detected from the screen (section 8).
 - **Starting an agent**: `agent.start {name, kind:"claude", pane_id, args:[…], timeout_ms}` in a pane at a bare shell prompt (check `pane.process_info` foreground processes are only a shell; wait ~2 s after creating a workspace). The response carries `agent_session.value`, Claude's session id.
@@ -907,6 +907,60 @@ All **(verified)** unless noted.
 - Errors seen: `agent_not_found`, `pane_not_found`, `invalid_request` (also for an unknown method), plus the `agent_*` codes above. The client maps every error answer to a typed `*herdr.Error` matched by code.
 - The socket path comes from `herdr session list --json` (`socket_path`); a never-started session falls back to `~/.config/herdr/sessions/<name>/herdr.sock`, and the path is re-read once the server is up. A server that exits 0 during start-up is treated as possibly daemonised and the socket keeps being probed until the timeout.
 - The fleet cache coalesces events (the first event starts a 150 ms timer; later events in that window ride along) rather than resetting the timer on every event, so continuous pane output cannot starve the refetch. The 3 s poll runs always, not only while the streams are down; it is a few local socket calls.
+
+### 5.2 The session's shape (`internal/layout`)
+
+The herdr session has the shape of the model, so it reads the same as the app's Agents tree:
+
+```
+orchestrator                          its tab: orchestrator
+Tidy the downloads folder             an unfiled job
+Tallyho                               a project, by its name; its lead in the tab "lead"
+Tallyho: Build Tally Ho, an iPhone…   a job's worktree: terminal, builder j_3, reviewer j_5
+Tokengesture
+Tokengesture: Fix the menu bar…
+```
+
+- **Names.** A project's workspace has the project's name as typed. A job's is `<project>: <title>`
+  (the title alone when unfiled, or when it already starts with the project's name as whole
+  words), the title cut at a word's end to 40 characters. Control and invisible format characters
+  are dropped (an agent can write a job's title). Workspaces that would share a name all get
+  ` (j_<n>)`. A job's tab is `<role> j_<n>`: that is where the id is. The prefix is always there
+  rather than only when two jobs clash: a name that depends on the other jobs would keep changing.
+  **No label is ever a key**: agents are found by name and pane id.
+- **One workspace per project.** `Keeper.OpenTab` opens every pane that has no worktree of its own:
+  beside the builder when the directory is an open worktree (a reviewer, a fix job); else in the
+  project's workspace, opened when there is none, for a lead and for a job inside the project's
+  directory; else in a workspace with a pane already in the directory; else in a new one named for
+  the job. One lock covers it, so a lead and a job starting together open one workspace. It is
+  opened when first needed (its lead, a job, or its first worktree), not when the project is
+  created. **It is opened before `worktree.create`** (`Keeper.OpenWorktree`): with nothing open on
+  a repository herdr opens a workspace of its own there, named for the directory, beside the
+  worktree's. That is how projects got a second one; a workspace left over from that holds nothing
+  that proves it and is left alone. An unfiled job's worktree still gets herdr's. A lead reuses only the pane it last
+  ran in: another shell there is a job's or the human's. herdr gives `workspace.create`'s env to
+  the first pane only, so no token reaches another tab (verified).
+- **Order.** herdr's CLI cannot move a workspace; its socket can (`workspace.move`, and
+  `workspace.move_block {workspace_ids, before_workspace_id?}`, which crowsnest uses: it names the
+  neighbour). Verified on 0.9.5: a move or a rename changes no id and no process, worktree
+  workspaces move on their own, the order survives a server restart, and ids of closed workspaces
+  and panes were not used again, also after a restart. `layout.Moves` places each workspace
+  **once**: the orchestrator first, unfiled jobs after it, a project where it is (or before its
+  jobs, when they came first), its jobs after it by id. After that its place is the human's.
+- **`pane.move` is not used**: it gives the pane a new id (`w3:p1` became `w2:p2`) and closes the
+  workspace it empties. Tokens, jobs and leads are known by pane id, so two live workspaces of one
+  project cannot be merged; the second is named for its work and placed after the first.
+- **What is crowsnest's.** kv `layout.spaces` records each workspace crowsnest opens, when it opens
+  it, with the name it gave it. A recorded workspace counts while it has that name, or when what is
+  in it proves it (the project's lead; the job's own worktree). One with any other name was renamed
+  by the human and keeps it; tabs are renamed only from the name crowsnest gave them. A restore
+  drops the record. Workspaces older than the record are adopted on proof from their contents as
+  well as their old name (`Keeper.adopt`): the orchestrator's pane, in `--dir`; the lead's pane; the
+  job's recorded worktree; or, for one a job without a worktree opened, that job's running agent in
+  its unnamed first tab (a job that joined a workspace always got a named one). Anything else is
+  left alone.
+- `Keeper.Run` does this as soon as herdr answers, after every workspace it opens, and every 15 s
+  (a renamed project or job). With nothing to change it only reads.
 
 ## 6. Jobs: the unit of work, and why they do not stop
 
@@ -1122,10 +1176,10 @@ and Claude Code 2.1.332 (haiku) by the stop test (`mise run test:claude`).
   R2 (6.9) "changes something" is compared before and after: a `state` or `waiting` that already
   held is a heartbeat, not progress, and the PostToolUse of a crowsnest tool (`mcp__crowsnest__*`,
   or a lone `crowsnest …` shell command) is not progress either.
-- **Launch.** A builder with a git directory: `worktree.create` (branch `job/<n>-<slug>`, label
-  `job-<n>`, optional `path` under `LaunchOptions.WorktreeRoot`), then `tab.create` with the
+- **Launch.** A builder with a git directory: `worktree.create` (branch `job/<n>-<slug>`, the
+  workspace named for the work, 5.2, optional `path` under `LaunchOptions.WorktreeRoot`), then `tab.create` with the
   job's env in the new workspace, because **worktree.create takes no pane env** (protocol 22). Any
-  other directory: a tab in a workspace that already has a pane in it, else a new workspace. Agent
+  other directory: a tab where it belongs (5.2). Agent
   name `job-<n>`, Claude args `--session-id --permission-mode --model --append-system-prompt-file
   --settings --mcp-config` (files under `<state>/jobs/j_<n>/`). The brief is written to
   `<state>/jobs/j_<n>/brief.md` and the first prompt is one line naming it (6.10; until R2 the
@@ -3745,7 +3799,7 @@ with no flash, 44 px tap targets, safe-area insets, no horizontal page scroll, c
 | **Jobs** (`/jobs`) | A list: no composer (R8: jobs are given on Now, from the palette or by voice); **New job** (and `?new=1`) opens Now's form, `NewJobForm`, in a sheet. The board: needs-you and stuck first, then running, then finished today. Each card: title, one chip saying what happens next and who owns it (`lib/jobs.ts` `nextStep`, R8; it replaced the state chip, the acceptance chip and the hint explaining them, and is table-tested over every combination of state, stuck, cause, acceptance, landing and wait the API can produce; the detail keeps the state and the acceptance verdict). **A live job's strongest hold decides the chip before its state** (R9-C10; the job carries `holds`, strongest first): a blocked job waiting on a timer under the usage limit says Held: usage limit, not Waiting, and a tool call waiting for approval says Waiting on you in any state; the table test walks every hold × every state × stuck, cause, acceptance and wait. A finished job sent back with comments says Changes requested, Fix failed or Review the changes (R9-C1), the progress line, time since last activity, open-question count, agent. Tap for the job: timeline, result, questions, message box, and its Conversation and Terminal | Board at left, selected job at right |
 | **Chat** | Conversation, sticky composer, push-to-talk button when voice is on, orchestrator status chip (idle/working/blocked), "Poke now" in a menu | Same, centred column, fleet rail at left |
 | **Inbox** (badge) | The attention queue in full (approvals, questions, dialogs, stuck, failed or landable jobs, standing agents), the server's order, each with project and job; snoozed ones folded; notices apart; full-screen sheet to answer | List and detail side by side |
-| **Agents** (`/agents`; R8 merged the Fleet and Terminal views into it) | Workspaces as collapsible groups, tabs and agents with state dots; tap an agent for Conversation or Terminal; a **Session terminal** row at the top opens the herdr TUI full screen (`?session=true`) with the key bar (Esc, Tab, Ctrl, arrows, Enter, paste, font size) | Tree at left; at right the selected agent with Conversation/Terminal toggle, or with nothing selected the session terminal, full height, font size in the status line |
+| **Agents** (`/agents`; R8 merged the Fleet and Terminal views into it) | The session by the model (`lib/fleetTree.ts`, 5.2), collapsible: the orchestrator, unfiled jobs, each project with its lead and its work (title, `j_<n> · state`), then the human's own workspaces with their tabs; among projects, and a project's work, what waits on you first; tap an agent for Conversation or Terminal; a **Session terminal** row at the top opens the herdr TUI full screen (`?session=true`) with the key bar (Esc, Tab, Ctrl, arrows, Enter, paste, font size) | Tree at left; at right the selected agent with Conversation/Terminal toggle, or with nothing selected the session terminal, full height, font size in the status line |
 
 Since R4 (section 22) the nav has four primary destinations, Now, Projects, Inbox and Chat, which
 are the phone's bottom bar, plus **More** (a sheet: Jobs, Agents, Help, Settings, System); the
@@ -4417,6 +4471,7 @@ internal/httpd/              router, middleware (host, origin, auth, headers, lo
 internal/auth/               login, rate limit, session store; the stored owner (argon2id), owner.go
 internal/setup/              first-run setup: the one-time token, its limit and rotation, the one setup
 internal/herdr/              Client interface, socket client, events, types; fake/
+internal/layout/             the session's shape: names, order, whose workspace is whose, opening tabs (5.2)
 internal/fleet/              snapshot cache, dialog and draft detection, screen hash
 internal/jobs/               job service, launcher, supervisor (hooks, disposition check, recovery), roles/
 internal/agentcfg/           the --settings (hooks, allow rule) and --mcp-config files every Claude agent gets
@@ -5262,7 +5317,7 @@ project's main checkout, workers in worktrees under it, and a front door above a
 (`internal/orch` generalised, `internal/projects/leads.go`, `cmd/crowsnest/projects.go`.)
 
 - **A standing agent** is the orchestrator or a project's lead. `orch.Orchestrator` keeps either:
-  `Options.AgentName` (`lead-<slug>`), `Workspace` (`lead <slug>`), `KVPrefix` (`lead.<slug>`: its
+  `Options.AgentName` (`lead-<slug>`), `OpenPane` (a tab in the project's workspace, 5.2), `KVPrefix` (`lead.<slug>`: its
   session id and pane survive a restart under their own keys) and `Render` (its instructions file)
   default to the orchestrator's values, so the orchestrator's code path and its tests are
   unchanged (`orch_test.go` passes untouched); `standing_test.go` runs the same scenarios (create
@@ -5426,10 +5481,11 @@ jobs, questions and approvals all read, and its rules are checked end to end by
 `cmd/crowsnest`'s `TestDemoStory` (the R4 product review found a job saying one command while its
 dialog showed another):
 
-- **One workspace per project**, labelled with its slug, every agent in it working in the
-  project's made-up directory (`~/src/<slug>`, which the seeding maps to the real one), plus the
-  orchestrator's workspace and the leads' own (`lead <slug>`, agent `lead-<slug>`, started by the
-  lead manager as real leads are).
+- **One workspace per project**, made with its slug as its name and claimed for the project at
+  start (`claimDemoSpaces`), which names it as a real one (5.2), every agent in it working in the
+  project's made-up directory (`~/src/<slug>`, which the seeding maps to the real one); its lead
+  (agent `lead-<slug>`, started by the lead manager as real leads are) joins it. The orchestrator
+  has its own.
 - **A job with a pane is held by the agent of the same name** (`job-<n>` after its id, as a real
   launch names it), in its project's workspace. The board's seventeen jobs keep one of every
   state (running in a worktree, nudged, stuck on a limit, waiting on a question, at a dialog,

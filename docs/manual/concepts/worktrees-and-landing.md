@@ -2,8 +2,8 @@
 
 ## Worktrees
 
-A builder job in a git repository runs in its own **worktree**: herdr makes a new workspace with a
-fresh checkout on a new branch (`job/<n>-<words from the title>`), beside the main checkout, and
+A builder job in a git repository runs in its own **worktree**: herdr makes a new workspace, named
+for the work, with a fresh checkout on a new branch (`job/<n>-<words from the title>`), beside the main checkout, and
 the agent works there. So several agents can change the same repository at once without stepping
 on each other, and your main checkout is never touched while they work.
 

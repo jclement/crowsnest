@@ -29,8 +29,10 @@ Closing a browser tab only closes that client: never the herdr server, never an 
    its control code), arrows and **Enter**; then **^C**, **Paste**, **Copy** (the selection, or the
    visible screen when nothing is selected), and **A−** / **A+** for the font size (remembered).
 
-The Agents view ([Open Agents](app:/agents), `g` then `a`) lists every workspace, tab and pane with
-its agent's state; pick an agent for its **Conversation** or **Terminal**. `/` filters it. Plain
+The Agents view ([Open Agents](app:/agents), `g` then `a`) lists the orchestrator,
+unfiled jobs, each project with its lead and its work, then your own workspaces; a project with
+something waiting on you comes before the others. Pick an agent for its **Conversation** or
+**Terminal**. A project's page lists its own under **Terminals**. `/` filters it. Plain
 shell panes can be opened too. (It was two views, Fleet and Terminal; their old links land here.)
 
 ## Keys to know

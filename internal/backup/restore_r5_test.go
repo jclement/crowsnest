@@ -137,6 +137,7 @@ func TestRestoreRevokesRulesAndSeenMarksAndScrubsTheOld(t *testing.T) {
 	_, err := src.DB.InsertApprovalRule(ctx, store.ApprovalRuleRecord{Scope: "project", ProjectID: 1, Kind: "bash", Pattern: "python3 -c *", MaxRisk: "elevated", CreatedAt: time.Now(), CreatedVia: "browser"})
 	mustDo(t, err)
 	mustDo(t, src.DB.SetKV(ctx, "instructions.file-seen.builder", "abc123"))
+	mustDo(t, src.DB.SetKV(ctx, "layout.spaces", `[{"id":"w1","kind":"project","label":"Alpha"}]`))
 	mustDo(t, src.DB.SetKV(ctx, "orchestrator.remote_control", "https://claude.ai/code/session_abcdefghijklmnopqrstuv"))
 	path := filepath.Join(dir, "backup.tar.gz")
 	if _, err := Create(ctx, src, path); err != nil {
@@ -166,6 +167,9 @@ func TestRestoreRevokesRulesAndSeenMarksAndScrubsTheOld(t *testing.T) {
 	}
 	if seen, _ := db.GetKV(ctx, "instructions.file-seen.builder"); seen != "" {
 		t.Fatal("a restored role file arrived already marked read")
+	}
+	if spaces, _ := db.GetKV(ctx, "layout.spaces"); spaces != "" {
+		t.Errorf("the record of crowsnest's workspaces survived the restore: %s", spaces)
 	}
 	if link, _ := db.GetKV(ctx, "orchestrator.remote_control"); link != "" {
 		t.Fatal("the backup carried a Remote Control session link")

@@ -36,6 +36,17 @@ func (f *Fake) WorktreeCreate(ctx context.Context, params herdr.WorktreeCreatePa
 			return herdr.WorktreeCreated{}, &herdr.Error{Code: "worktree_failed", Message: strings.TrimSpace(string(out)), Method: "worktree.create"}
 		}
 	}
+	f.mu.Lock()
+	open := !f.repoWorkspaces
+	for _, p := range f.panes {
+		open = open || p.info.Cwd == params.Cwd
+	}
+	f.mu.Unlock()
+	if !open {
+		if _, err := f.WorkspaceCreate(ctx, herdr.WorkspaceCreateParams{Label: filepath.Base(params.Cwd), Cwd: params.Cwd}); err != nil {
+			return herdr.WorktreeCreated{}, err
+		}
+	}
 	created, err := f.WorkspaceCreate(ctx, herdr.WorkspaceCreateParams{Label: params.Label, Cwd: path})
 	if err != nil {
 		return herdr.WorktreeCreated{}, err
@@ -63,6 +74,14 @@ func (f *Fake) RealGitWorktrees() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.realGit = true
+}
+
+// OpensRepoWorkspaces makes worktree.create do what real herdr does when no workspace is open on
+// the repository: open one, named for its directory, before the worktree's. Off by default.
+func (f *Fake) OpensRepoWorkspaces() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.repoWorkspaces = true
 }
 
 // WorktreeRemove implements herdr.Client: the workspace's worktree is removed (for real with

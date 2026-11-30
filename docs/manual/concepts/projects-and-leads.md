@@ -14,8 +14,8 @@ its lead is stopped.
 
 ## Leads
 
-A **lead** is a standing Claude for one project, running in the project's directory in its own
-herdr workspace (`lead <slug>`). It is the same kind of agent as the orchestrator: same
+A **lead** is a standing Claude for one project: the project's own orchestrator. It runs in the
+project's directory, in the tab `lead` of the project's herdr workspace. It is the same kind of agent as the orchestrator: same
 instructions template (saying "you are the lead of project X"), same hooks and tools, same
 recovery, its own Remote Control session named "`<instance> <project>`".
 
@@ -44,6 +44,32 @@ crowsnest's own directory (`--dir`). It:
 - hears about a project's jobs only as **outcomes of work it handed over** and as
   **escalations**: a project with no lead running, a job stuck or needing you for 30 minutes with
   no change, a lead that failed.
+
+## How it looks in herdr
+
+The herdr session has the same shape as the app's [Agents](../how-to/terminals.md) list:
+
+```
+orchestrator
+Tidy the downloads folder             an unfiled job
+Tallyho                               a project: its lead is in the tab "lead"
+Tallyho: Build Tally Ho, an iPhone…   its work, one workspace per worktree
+Tokengesture
+Tokengesture: Fix the menu bar…
+```
+
+- Each project has one workspace with its name, opened when its lead or a job first needs it. Jobs
+  that work in the project's folder, without a worktree, are tabs in it.
+- Each job with a worktree has its own workspace, named for the work and placed after its
+  project's. Its tabs say who is in them: `builder j_3`, `reviewer j_5`, and `terminal`, a shell
+  for you. Crowsnest's own check is not a tab: its output is on the job's page.
+- A session from an older crowsnest is renamed and reordered when crowsnest starts. No agent
+  stops. If a project had two workspaces, both stay. Crowsnest names the second for its work, or
+  leaves it alone when it cannot tell that it opened it. One named after the folder with only a
+  shell in it is usually such a leftover: close it if you do not use it.
+- **Your names and order stay.** Crowsnest puts a workspace in its place once; move it and it stays
+  where you put it. Rename a workspace or a tab and it keeps your name. A workspace crowsnest did
+  not open is never renamed, moved or closed.
 
 ## Who gets poked for what
 
