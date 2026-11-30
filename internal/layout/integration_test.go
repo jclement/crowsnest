@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/jclement/crowsnest/internal/herdr"
+	"github.com/jclement/crowsnest/internal/scratchgit"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -189,11 +190,11 @@ func TestIntegrationAFirstWorktreeOpensOneProjectWorkspace(t *testing.T) {
 
 func gitInit(t *testing.T, dir string) {
 	t.Helper()
-	for _, args := range [][]string{{"init", "-q"}, {"commit", "-q", "--allow-empty", "-m", "start"}} {
-		base := []string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}
-		if out, err := exec.Command("git", append(base, args...)...).CombinedOutput(); err != nil { //nolint:gosec // fixed arguments
-			t.Fatalf("git %v: %v %s", args, err, out)
-		}
+	if err := scratchgit.Init(dir); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", dir, "commit", "-q", "--allow-empty", "-m", "start").CombinedOutput(); err != nil { //nolint:gosec // fixed arguments
+		t.Fatalf("git commit: %v %s", err, out)
 	}
 }
 
