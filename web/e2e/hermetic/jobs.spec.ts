@@ -300,7 +300,9 @@ test("a job that does not exist says so", async ({ page }, testInfo) => {
 
 test("an unknown page keeps the header and the nav, and leads back to Now (R10)", async ({ page }) => {
   await page.goto("/nope");
-  await expect(page.getByText("Nothing on the horizon")).toBeVisible();
+  // Exact: the footer's random tagline can be "Nothing on the horizon but merge conflicts.", and a
+  // loose match then finds two elements (a service-branch run failed on exactly that).
+  await expect(page.getByText("Nothing on the horizon", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Search or run…" })).toBeVisible();
   await page.getByRole("link", { name: "Back to Now" }).click();
   await expect(page).toHaveURL(/\/$/);
