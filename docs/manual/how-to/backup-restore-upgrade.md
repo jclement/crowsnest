@@ -51,7 +51,8 @@ own roles, tasks and risk rules.
 
 ## Upgrade
 
-- **Homebrew**: `brew upgrade crowsnest`, then restart it.
+- **Homebrew**: `brew upgrade crowsnest`, then restart it (`crowsnest service restart` when it is
+  [a service](service.md)).
 - **A downloaded binary**: `crowsnest update --check` reports; `crowsnest update` downloads the
   newest release, verifies its signature and checksum, and replaces the binary. Restart it.
 - **The container**: pull the new image and recreate the container; keep the volume.

@@ -108,9 +108,19 @@ on `checksums.txt` (Sigstore's TUF root, a Fulcio certificate for exactly this r
 release workflow on a `v*` tag, its Rekor entry) and the archive's sha256 before replacing
 anything, and refuses a release without a signature. `crowsnest update --check` only reports.
 Signed in to the web app, `POST /api/v1/admin/update` does the same and then exits, so run
-crowsnest under something that restarts it (launchd `KeepAlive`, systemd `Restart=always`), or
+crowsnest as a service (below), or
 start it again; herdr and every agent keep running across the restart. Installed with Homebrew:
 `brew upgrade crowsnest`. In a container: pull a new image.
+
+**Start at login.** `crowsnest service install [flags]` runs crowsnest as a service of your own
+user, with no root: a LaunchAgent on macOS, a systemd user unit on Linux. It starts at login and
+comes back after a crash or an update, with the flags you gave `install`. It copies `PATH` and a
+short list of other variables from that shell, never a secret, and names what it left out; run it
+again, with the same flags, to refresh the copy. `--dry-run` prints the file and changes nothing. It refuses while a
+crowsnest started by hand serves the same session or port. On Linux, turn on lingering
+(`loginctl enable-linger "$USER"`), or the service, and herdr if the service started it, stop when
+you log out. The manual has the rest: [Start at login, and after a
+crash](docs/manual/how-to/service.md).
 
 ## From source
 
@@ -626,6 +636,7 @@ workflow does the same on every `v*` tag.
 | `crowsnest pause [--until HH:MM] [--reason …]` / `crowsnest resume` / `crowsnest pause --status` | Pause or resume crowsnest's own automation (no pokes, nudges, scheduled tasks, new starts or restarts; agents keep running). Works from your shell with the `--session` in effect; with the server down `pause` writes `~/.config/crowsnest/paused` |
 | `crowsnest heavy [--status] -- <command…>` | Run a build or test suite through the heavy-command gate (two at a time by default, niced, parallelism capped). With `CROWSNEST_HEAVY_DEFER=1` it hands commands to an outside `heavy` on PATH instead (off by default). Exit 75: no slot came free |
 | `crowsnest doctor [--json] [--deep]` | Check this machine can run crowsnest and print the fix for anything missing (Doctor, System and Settings). Read-only; `--deep` makes one tiny real call per agent. Exit 0 nothing failed, 1 something did |
+| `crowsnest service <install\|uninstall\|status\|start\|stop\|restart\|logs>` | Run crowsnest at login and after a crash, as your own user (see Start at login). `install` takes the flags to start with, `--env NAME` to copy another variable, and `--dry-run`; `logs` takes `-f` and `-n`. `status` exits 1 when it is not running. `--session` picks another session's service |
 | `crowsnest open` | Open the running crowsnest in your browser (the same opener rule as `--open`); prints the URL either way |
 | `crowsnest backup [--out FILE]` | Write a backup (see Backup and restore): safe beside a running crowsnest |
 | `crowsnest restore FILE [--force] [--verify]` | Check a backup and put it in this machine's data directory; it starts paused. Refused over existing data or a running crowsnest unless `--force`; `--verify` only checks |

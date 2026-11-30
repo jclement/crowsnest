@@ -4411,6 +4411,7 @@ internal/voice/              ElevenLabs client
 internal/attach/             attachments: blobs, sniffing, thumbnails, quota, agents' inboxes, confined agent files (8.6)
 internal/push/               Web Push: VAPID keys, subscriptions, SSRF-guarded sender, notice watcher
 internal/agentapi/           unix-socket server, the CLI client, the stdio MCP proxy
+internal/service/            crowsnest as a per-user service: files, captured environment, launchctl, systemctl (16.2)
 internal/update/             self-update: GitHub release check, Sigstore + checksum verification, install
 internal/backup/             backup and restore archives, the pre-migration copy (4.17, 4.18)
 internal/retention/          archive, delete settled history, the Storage card, the nightly run (4.19)
@@ -4494,6 +4495,58 @@ contract), in `internal/update`, `cmd/crowsnest/update.go` and `internal/httpd/u
 - **Applying** (`crowsnest update`, `POST /api/v1/admin/update`): ask GitHub again; refuse (a `Refusal`, worded to be shown) in a container, for a development build, for a binary under Homebrew's `Caskroom`/`Cellar` (`brew upgrade`), and when already current. Then download `checksums.txt` and its bundle and verify the bundle with `sigstore-go` against the public-good TUF root (Fulcio chain, SCT, Rekor entry, observer timestamp) with the certificate identity pinned to this repository's `release.yml` on a `v*` tag; only then trust the archive's line in `checksums.txt` and compare its SHA-256; only then extract `crowsnest` and rename it over the running binary (temporary file in the same directory). A release with no bundle is refused, never installed unverified (drillbit's updater falls back to an unverified install and accepts the legacy cosign bundle; neither was copied).
 - **The HTTP route** is behind the session (one user, so "admin" is the user) and the usual Origin and `X-Crowsnest` checks. On success it answers `{updated, version, restarting: true}` and half a second later cancels `serve`'s context, so the process exits 0 for a supervisor to restart; herdr and the agents carry on, as across any restart. Without a supervisor, crowsnest stays stopped until started again. Refusals are `409` with the reason; a failed download or verification is `502` with a sentence, the detail in the log (4.9).
 - **Tests**: unit tests against a fake GitHub (an install, a bad signature, a checksum mismatch, a checksum file that does not list the archive, an unsigned release, the signer pattern) and, under `-tags integration`, the real Sigstore chain over a real cosign-v3 bundle (cosign's own `cosign_checksums.txt`; crowsnest had no signed release when this was written): it verifies for its signer, is refused under crowsnest's identity, and fails on a changed artifact.
+
+### 16.2 Running as a service (`wip/service`)
+
+`crowsnest service` (`internal/service`, `cmd/crowsnest/service.go`) runs crowsnest as the user: a
+LaunchAgent (`app.crowsnest.serve`) or a systemd user unit (`crowsnest.service`), with the session
+in the name when it is not the default. It refuses root, containers and other systems.
+
+- **The environment is copied at install, from a list of what to keep.** A service has no login
+  shell's `PATH`. Running a login shell at each start was rejected: profiles are slow, can prompt
+  or fail, and export credentials. `install` copies `PATH` (absolute entries only, since a relative
+  one would let a repository supply its own `git`), the variables that decide which config,
+  database and agent files are used, proxy and locale settings, and the option table's variables.
+  `--env` adds one by name. Never copied, and named in the output: `config.SecretEnvNames` (so a
+  stray `SUPPRESS_AUTH` cannot turn a service's login off for good), names that look like a
+  secret's, and URLs with a password. `CROWSNEST_TLS_KEY` is a path but is left out by its name;
+  `tls-key` in the config file or as a flag replaces it. `CROWSNEST_JOB_BUDGET_TOKENS` is the one
+  exception: it is a count, and dropping it would lift a budget. Flags that hold a secret's value
+  are refused, and relative paths are made absolute. The copy is stale once the shell changes;
+  `status` reads it back from the file, and `install` again refreshes it.
+- **`install` loads the config as the service will see it** (`loadConfigFrom` with the captured
+  environment, saved settings included), so a login that depended on a withheld password is
+  refused with its config key rather than left to fail at every start. After starting the service
+  it waits for the health endpoint. The other commands resolve only the session
+  (`config.SessionState`): they must work while `--bind tailnet` cannot resolve.
+- **It always restarts** (`KeepAlive`, `Restart=always`), because a self-update exits 0 on purpose;
+  `on-failure` would leave crowsnest stopped after each one. `ThrottleInterval` (10 s) and
+  `RestartSec` (5 s) keep a crash loop from spinning, and `StartLimitIntervalSec=0` keeps systemd
+  from giving up while Tailscale comes up.
+- **herdr must outlive it.** `Setsid` takes herdr out of launchd's process group but not out of
+  systemd's cgroup, where the default `KillMode` would kill every agent at each restart. So the
+  unit has `KillMode=process`, and `OOMPolicy=continue` because an agent's build running out of
+  memory would otherwise stop the unit. The plist has `AbandonProcessGroup`. Without lingering,
+  systemd still ends the whole user manager at the last logout, so `install`, `status` and doctor
+  say so and print the command, which crowsnest never runs. An already running herdr keeps the
+  environment it was started with, and so do its agents.
+- **The path survives upgrades** (`StableBinary`): Homebrew's `bin` link, then `PATH`, then the
+  path crowsnest was started by, whichever leads to the running file, and never one under
+  `Caskroom`, `Cellar` or mise's `installs`.
+- **It never competes with another crowsnest.** `install` refuses when the agent socket answers
+  and that instance is not the service (its live view has no `supervised`), or when the port is
+  taken. `start` and `restart` refuse while the service is stopped and the socket answers.
+- **`CROWSNEST_SUPERVISED=launchd|systemd`** is set in the file. `service.Supervisor(os.LookupEnv)`
+  reads it: self-update must exit when it returns a name, and may re-exec only when it returns "".
+  `herdr.ScrubEnv` keeps it from children. It is in the live view (`live.supervised`), the System
+  page's "Runs as a service" and doctor, whose `machine.service` check asks the service manager
+  through `doctor.Env`.
+- **launchctl details.** launchd keeps the plist it read at load, so a refresh is `bootout`, a wait
+  until `print` no longer finds the agent (an earlier `bootstrap` fails), `enable`, then
+  `bootstrap`. `stop` is `bootout`, since `KeepAlive` would undo anything less. `restart` sends
+  SIGTERM, for a clean stop. Nothing rotates `service.log`.
+- **Tests** use golden files and a fake runner, in temporary homes. A real load on either system
+  is not covered.
 
 ## 17. Key decisions and why
 
