@@ -55,13 +55,7 @@ type orchGate struct {
 // itself disabled and the conversations of other agents still work.
 func startOrchestrator(ctx context.Context, cfg config.Config, client herdr.Client, db *store.Store, identity *agentid.Registry, events *hub.Hub, agentSocket string, talk *voice.Service, journalLog *journal.Journal, guardRules *guard.Rules, layers *instructions.Service, gate orchGate, ctl *controls, logger *slog.Logger) (*orch.Orchestrator, *transcript.Manager) {
 	claudeDir := claudeConfigDir(cfg)
-	binDir, executable := "", ""
-	if path, err := os.Executable(); err == nil {
-		if resolved, err := filepath.EvalSymlinks(path); err == nil {
-			path = resolved
-		}
-		binDir, executable = filepath.Dir(path), path
-	}
+	binDir, executable := executablePaths()
 	var manager *transcript.Manager
 	var replies *voice.ReplyWatcher // talk mode: speaks the orchestrator's SAY lines
 	// The orchestrator's CROWSNEST.md, then the human's global instruction layer (DESIGN.md 21.3),

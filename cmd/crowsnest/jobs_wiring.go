@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync/atomic"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"github.com/jclement/crowsnest/internal/journal"
 	"github.com/jclement/crowsnest/internal/orch"
 	"github.com/jclement/crowsnest/internal/questions"
+	"github.com/jclement/crowsnest/internal/service"
 	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/transcript"
 )
@@ -183,11 +185,20 @@ func lastTool(ctx context.Context, conversations *transcript.Manager, paneID str
 	return ""
 }
 
-// executablePaths is the running binary and its directory, symlinks resolved.
+// executablePaths is the path agents are told to run crowsnest by (their hooks, their MCP server,
+// the directory put on their PATH) and its directory. It is a path that survives an upgrade when
+// there is one: an installed crowsnest's own path is in a directory its package manager replaces
+// (Homebrew's Caskroom/<version>), and every running agent's hooks pointed there, so a
+// `brew upgrade` under running agents would have left their stop hook, approvals and tools
+// pointing at nothing (found before upgrading Jeff's machine to v0.3.0). Otherwise the running
+// binary, symlinks resolved.
 func executablePaths() (binDir, executable string) {
 	path, err := os.Executable()
 	if err != nil {
 		return "", ""
+	}
+	if stable, err := service.StableBinary(service.BinaryLookup{Executable: path, LookPath: exec.LookPath, EvalSymlinks: filepath.EvalSymlinks}); err == nil {
+		return filepath.Dir(stable), stable
 	}
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved

@@ -7,6 +7,11 @@
 - The whole app could slide up and leave a blank band under it. The frame now clips its own
   overflow, and with a mouse the document is put straight back if anything outside the frame
   scrolls it.
+- Agents' hooks and tools pointed at crowsnest's versioned Homebrew folder, which an upgrade
+  deletes, so `brew upgrade` while agents were running left their stop hook, approvals and tools
+  pointing at nothing. They now use the stable path (`/opt/homebrew/bin/crowsnest`). This takes
+  effect for agents started after the upgrade: **upgrade from v0.3.0 or earlier with no job
+  running.**
 
 ## v0.3.0
 
