@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The whole app could slide up and leave a blank band under it. The frame now clips its own
+  overflow, and with a mouse the document is put straight back if anything outside the frame
+  scrolls it.
+
 ## v0.3.0
 
 **The first week of real use.** Everything here came from Jeff using v0.2.0 for a day: what broke,

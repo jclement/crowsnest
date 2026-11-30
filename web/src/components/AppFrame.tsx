@@ -51,9 +51,31 @@ export function AppFrame() {
   );
 }
 
+/**
+ * The document never stays scrolled while the frame is up. The frame fills the window and its
+ * views scroll inside it, so a scrolled document only ever means the whole app slid up and left a
+ * blank band under it (Jeff, v0.2.0). The frame clips its own overflow; this catches what sits
+ * outside it (a portal, a measuring element) and whatever comes next. Only with a mouse: on a
+ * phone the browser scrolls the document to keep a focused field above the keyboard, and putting
+ * it back would hide the field.
+ */
+function useDocumentStaysPut() {
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function" || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    const putBack = () => {
+      const root = document.scrollingElement;
+      if (root && (root.scrollTop !== 0 || root.scrollLeft !== 0)) root.scrollTo(0, 0);
+    };
+    window.addEventListener("scroll", putBack, { passive: true });
+    putBack();
+    return () => window.removeEventListener("scroll", putBack);
+  }, []);
+}
+
 function Frame() {
   useNoStrayFileDrops();
   usePresenceHeartbeat();
+  useDocumentStaysPut();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -120,7 +142,7 @@ function Frame() {
   if (pathname === "/diff") {
     return (
       <PaletteProvider onSignOut={() => void signOut()}>
-        <div className="flex h-full flex-col">
+        <div className="flex h-full flex-col overflow-clip">
           <ConnectionBanner stream={stream} />
           <main className="relative min-h-0 flex-1">
             <Outlet />
@@ -132,7 +154,11 @@ function Frame() {
 
   return (
     <PaletteProvider onSignOut={() => void signOut()}>
-    <div className="flex h-full flex-col">
+    {/* overflow-clip: nothing inside the frame can make the document taller than the window, so
+        the document cannot scroll and the whole app cannot slide up and leave a blank band under
+        it (Jeff, v0.2.0; twice patched one cause at a time before: R10 F-B1, R11 N-B1). clip, not
+        hidden: a hidden box can still be scrolled by scrollIntoView and by focus. */}
+    <div className="flex h-full flex-col overflow-clip">
       {/* R10 O-F22: ten tab stops of chrome came before the view's first item. */}
       <a
         href="#main"
