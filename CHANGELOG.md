@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- A Codex approval left unanswered for about 20 seconds turned into a raw "Terminal dialog" item.
+  It now stays an approval until you answer it or Codex stops waiting. Codex shows its own dialog
+  only after crowsnest's hook lets go, so crowsnest no longer takes "no dialog" to mean "answered".
+- Approvals rate `crowsnest heavy -- <command>` by the command it runs. Before, every wrapped build
+  was elevated because crowsnest was "not on the list of harmless commands". The guard reads the
+  wrapped command too.
 - With crowsnest open in two tabs or windows of one browser, a spoken reply played in both,
   slightly out of sync. Now one of them speaks it. Two devices still both speak.
 - Switches were close to invisible on dark themes: the knob was the colour of the track.

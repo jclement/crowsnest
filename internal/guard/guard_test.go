@@ -36,6 +36,7 @@ func TestCheck(t *testing.T) {
 		{"commit on a feature branch", "git commit -am wip", onFeature, ""},
 		{"merge on a protected branch", "git -C repo merge feature/x", onDevelop, RuleProtectedBranch},
 		{"push to a protected branch", "git push origin develop", onFeature, RuleProtectedBranch},
+		{"push to a protected branch through crowsnest heavy", "crowsnest heavy -- git push origin develop", onFeature, RuleProtectedBranch},
 		{"push HEAD to a protected branch", "git push origin HEAD:refs/heads/staging", onFeature, RuleProtectedBranch},
 		{"push current protected branch", "git push", onDevelop, RuleProtectedBranch},
 		{"push a feature branch", "git push -u origin feature/x", onFeature, ""},

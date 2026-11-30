@@ -113,6 +113,23 @@ func (f Fleet) HasPane(paneID string) bool {
 	return false
 }
 
+// codexKind is herdr's name for a Codex agent.
+const codexKind = "codex"
+
+// PermissionDialog reports whether the agent in paneID shows a dialog while a permission request
+// of its waits on crowsnest's hook. known is false when the screen cannot say whether the request
+// is still waiting. Claude draws its dialog beside the hook, so no dialog means the request was
+// answered. Codex (0.167) runs the hook first and draws its dialog only if the hook decides
+// nothing: while the hook holds there is never one, so its absence says nothing (DESIGN.md 8.7).
+func (f Fleet) PermissionDialog(paneID string) (dialog, known bool) {
+	for _, agent := range f.Agents {
+		if agent.PaneID == paneID {
+			return agent.NeedsYou, agent.NeedsYou || agent.Kind != codexKind
+		}
+	}
+	return false, true // the agent is gone
+}
+
 // buildFleet reshapes a snapshot. dialogs says which panes show a dialog on screen.
 func buildFleet(session string, snapshot herdr.Snapshot, dialogs map[string]paneDialog) Fleet {
 	agentsByPane := make(map[string]herdr.Agent, len(snapshot.Agents))

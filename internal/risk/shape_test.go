@@ -3,6 +3,7 @@ package risk
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -181,6 +182,32 @@ func TestRespellingsAndUnknownShapes(t *testing.T) {
 		}
 		if got.Level != Low && len(got.Reasons) == 0 {
 			t.Errorf("%q: %s with no reason", c.command, got.Level)
+		}
+	}
+}
+
+// crowsnest tells agents to wrap builds in `crowsnest heavy`, so a call is rated by what heavy
+// runs, as if it were not there. Only heavy, and only in a form it would run.
+func TestCrowsnestHeavyIsRatedByWhatItRuns(t *testing.T) {
+	classify := func(command string) Result {
+		return Default().Classify("Bash", input(t, map[string]any{"command": command}), Context{})
+	}
+	for _, inner := range []string{"mise run test", "go test ./... 2>&1 | tail -20", "git push origin x", "git -C . reset --hard",
+		"python3 x.py", "sudo ls", "sh -c 'rm -rf x'", "crowsnest job done", "ls > ~/.zshrc"} {
+		want := classify(inner)
+		for _, wrapper := range []string{"crowsnest heavy -- ", "crowsnest heavy ", "crowsnest heavy --timeout 10m -- ",
+			"crowsnest heavy --timeout=10m -- ", "/usr/local/bin/crowsnest heavy -- ", "heavy -- ", "heavy "} {
+			if got := classify(wrapper + inner); got.Level != want.Level || !slices.Equal(got.Reasons, want.Reasons) {
+				t.Errorf("%q: %s %v, want %q's %s %v", wrapper+inner, got.Level, got.Reasons, inner, want.Level, want.Reasons)
+			}
+		}
+	}
+	for _, command := range []string{"crowsnest", "crowsnest heavy", "crowsnest heavy --", "crowsnest heavy --status", "crowsnest heavy --timeout",
+		"crowsnest heavy --timeout 10m", "crowsnest heavy --timeout -- ls", "crowsnest heavy --unknown -- ls", "crowsnest heavy -- -- ls",
+		"crowsnest heavy -- CI=1 ls", "crowsnest heavy >/tmp/ls", "crowsnest --session x heavy -- ls", "crowsnest job heavy -- ls",
+		"crowsnest job done", "crowsnest backup", "PATH=/tmp crowsnest heavy -- ls"} {
+		if got := classify(command); got.Level != Elevated {
+			t.Errorf("%q: %s %v, want elevated", command, got.Level, got.Reasons)
 		}
 	}
 }

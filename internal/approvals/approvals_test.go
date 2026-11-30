@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jclement/crowsnest/internal/fleet"
 	"github.com/jclement/crowsnest/internal/risk"
 	"github.com/jclement/crowsnest/internal/store"
 )
@@ -247,6 +250,58 @@ func TestReconcileScreens(t *testing.T) {
 	h.service.ReconcileScreens(context.Background(), noDialog)
 	if got, _ := h.service.Get(context.Background(), approval.ID); got.Status != StatusSuperseded {
 		t.Fatalf("two misses in a row: %s", got.Status)
+	}
+}
+
+// What each agent's screen says about its pending approval, with screens captured from the real
+// CLIs. Codex runs the hook first and draws its dialog only once the hook has answered nothing, so
+// a Codex pane with no dialog is one still waiting on the hook: superseding then is what made its
+// dialog appear and the approval turn into a dialog item.
+func TestReconcileScreensByAgent(t *testing.T) {
+	screen := func(name string) string {
+		body, err := os.ReadFile(filepath.Join("..", "fleet", "testdata", "screens", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fleet.StripANSI(string(body))
+	}
+	cases := []struct {
+		name   string
+		kind   string // "" for a pane with no agent left
+		screen string
+		dialog bool
+		want   Status
+	}{
+		{"codex holding the hook, no dialog drawn yet", "codex", "real_codex_0.167_hook_held.txt", false, StatusPending},
+		{"codex at its own dialog", "codex", "real_codex_0.167_approval.ansi", true, StatusPending},
+		{"claude at its dialog", "claude", "claude_permission_bash.txt", true, StatusPending},
+		{"claude, the dialog answered", "claude", "real_claude_2.1.332_idle.ansi", false, StatusSuperseded},
+		{"the agent is gone", "", "", false, StatusSuperseded},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			approval := h.request(t, "Bash", "ls")
+			var snapshot fleet.Fleet
+			if c.kind != "" {
+				present := fleet.DetectDialog(screen(c.screen)).Present
+				if present != c.dialog {
+					t.Fatalf("DetectDialog(%s) = %v, want %v", c.screen, present, c.dialog)
+				}
+				snapshot.Agents = []fleet.AgentEntry{{Agent: fleet.Agent{Kind: c.kind, HasDialog: present}, PaneID: "p1", NeedsYou: present}}
+			}
+			look := func(_ context.Context, paneID string) Screen {
+				dialog, known := snapshot.PermissionDialog(paneID)
+				return Screen{Known: known, Dialog: dialog}
+			}
+			h.clock.add(screenGrace)
+			for range screenMisses + 1 {
+				h.service.ReconcileScreens(context.Background(), look)
+			}
+			if got, _ := h.service.Get(context.Background(), approval.ID); got.Status != c.want {
+				t.Fatalf("the approval is %s (%q), want %s", got.Status, got.StatusReason, c.want)
+			}
+		})
 	}
 }
 
