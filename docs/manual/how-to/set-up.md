@@ -55,9 +55,9 @@ Exit 0 when nothing failed (warnings included), 1 when something did. Every chec
 
 crowsnest is one process. herdr and every agent keep running when it stops, and it adopts them
 again when it starts. To start it at login and after a crash, stop the one in your terminal and
-run `crowsnest service install` ([Start at login, and after a crash](service.md)). An update
-installed from the app's API exits afterwards and expects to be started again, which the service
-does ([Back up, restore and upgrade](backup-restore-upgrade.md)).
+run `crowsnest service install` ([Start at login, and after a crash](service.md)). After
+**Update and restart** crowsnest starts its new version by itself, with or without a service
+([Back up, restore and upgrade](backup-restore-upgrade.md)).
 
 ## Set it up unattended
 

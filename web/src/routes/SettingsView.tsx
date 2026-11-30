@@ -240,6 +240,9 @@ function SystemLink() {
       <Link to="/system" className="inline-flex min-h-11 items-center gap-1 font-medium text-accent hover:underline md:min-h-0">
         Open System <ChevronRight className="h-3.5 w-3.5" aria-hidden />
       </Link>
+      <Link to="/system" hash="update" className="inline-flex min-h-11 items-center gap-1 font-medium text-accent hover:underline md:min-h-0">
+        Updates <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+      </Link>
     </p>
   );
 }

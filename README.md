@@ -102,15 +102,18 @@ without them and tells you what is missing.
 
 **Updating.** A release build checks GitHub for a newer release once at start and then daily
 (in the background, 10 s timeout, never blocking; not for a development build, `--demo` or a
-container). When it finds one, `/api/v1/health` reports `update_available` and the footer links
-to it. `crowsnest update` installs it over the running binary: it verifies the cosign signature
+container). When it finds one, the header shows a notice in every view. It opens the Updates card
+on System, which has **Update and restart**, or the command to run for a Homebrew install.
+`crowsnest update` (or `upgrade`) installs it over the running binary: it verifies the cosign signature
 on `checksums.txt` (Sigstore's TUF root, a Fulcio certificate for exactly this repository's
 release workflow on a `v*` tag, its Rekor entry) and the archive's sha256 before replacing
-anything, and refuses a release without a signature. `crowsnest update --check` only reports.
-Signed in to the web app, `POST /api/v1/admin/update` does the same and then exits, so run
-crowsnest as a service (below), or
-start it again; herdr and every agent keep running across the restart. Installed with Homebrew:
-`brew upgrade crowsnest`. In a container: pull a new image.
+anything, and refuses a release without a signature. `crowsnest update --check` only reports: it
+exits 0 when up to date and 4 when a newer release exists. **Update and restart** does the same
+and then starts the new version in place (the same process, arguments and login), so the page
+reconnects by itself; under `crowsnest service` it exits and the service manager starts it. After
+a CLI update, restart a running crowsnest yourself. herdr and every agent keep running either way.
+Installed with Homebrew: `brew update && brew upgrade --cask crowsnest`, then restart it. In a
+container: pull a new image.
 
 **Start at login.** `crowsnest service install [flags]` runs crowsnest as a service of your own
 user, with no root: a LaunchAgent on macOS, a systemd user unit on Linux. It starts at login and
@@ -640,9 +643,9 @@ workflow does the same on every `v*` tag.
 | `crowsnest open` | Open the running crowsnest in your browser (the same opener rule as `--open`); prints the URL either way |
 | `crowsnest backup [--out FILE]` | Write a backup (see Backup and restore): safe beside a running crowsnest |
 | `crowsnest restore FILE [--force] [--verify]` | Check a backup and put it in this machine's data directory; it starts paused. Refused over existing data or a running crowsnest unless `--force`; `--verify` only checks |
-| `crowsnest update [--check]` | Install the latest release over this binary after verifying its signature and checksum (see Install, Updating); `--check` only reports. Refused for a development build, in a container and for a Homebrew install |
+| `crowsnest update [--check]` (or `upgrade`) | Install the latest release over this binary after verifying its signature and checksum (see Install, Updating); `--check` only reports (exit 0: up to date, 4: a newer release exists, 1: could not tell). Refused for a development build, in a container and for a Homebrew install |
 
-Exit codes: `0` success, `1` runtime error, `2` usage error.
+Exit codes: `0` success, `1` runtime error, `2` usage error, `4` from `update --check` when a newer release exists.
 
 ### Agent side
 
@@ -1101,7 +1104,7 @@ Routes under `/api/v1`. Responses are `{"data": …}` (lists add `"meta"`), erro
 
 | Route | Auth | Purpose |
 |---|---|---|
-| `GET /health` | none | `{status, version, setup_required, update_available}`, plus `latest_version` and `release_url` when a newer release was found |
+| `GET /health` | none | `{status, version, setup_required, update_available}`, plus `latest_version` and `release_url` when a newer release was found, and `update_method` (`self`, `homebrew`, `container` or `dev`) and `update_command` (not under `--demo`) |
 | `GET /setup` | none | `{required, default_name?, min_password_length}`: whether first-run setup is waiting |
 | `POST /setup` | none (the setup token) | `{token, username, password, name}` → `201` and a session cookie; `403 BAD_TOKEN`, `400` for a field to fix, `429` with `Retry-After` (about five tries a minute, for everyone), `410` once setup is done. While setup waits, every other API route answers `403 SETUP_REQUIRED` and every page redirects to `/setup` |
 | `GET /jobs/{id}/review`, `GET /jobs/{id}/review/diff?path=` | session | The Review tab: what a worktree job produced, the files in reading order, the review rounds, the land actions open (and why not), and one file's diff |
@@ -1129,7 +1132,8 @@ Routes under `/api/v1`. Responses are `{"data": …}` (lists add `"meta"`), erro
 | `GET /account` | session | `{username, source: database\|config\|none, name, name_managed, min_password_length}` |
 | `POST /account/password` | session | `{current_password, new_password}` → signs every other session out and re-issues this browser's cookie; `403 WRONG_PASSWORD` (counted like a failed sign-in), `409` when the login comes from flags or the environment |
 | `PUT /account/name` | session | `{name}` → the instance name, stored; `409` when `--name`/`CROWSNEST_NAME` sets it |
-| `POST /admin/update` | session | Verify and install the newer release (as `crowsnest update`), answer `{updated, version, restarting}`, then exit for a supervisor to restart. `409 REFUSED` with the reason (container, development build, Homebrew install, already current), `409 UNSUPPORTED` when self-update is off (development build, `--demo`, container), `502 UPDATE_FAILED` when a download or check failed (nothing changed; the log says why) |
+| `POST /admin/update` | session | Verify and install the newer release (as `crowsnest update`), answer `{updated, version, restarting}`, then restart into it (in place, or by exiting under `crowsnest service`). `409 IN_PROGRESS` while another is being installed, `409 REFUSED` with the reason (container, development build, Homebrew install, already current), `409 UNSUPPORTED` when self-update is off (development build, `--demo`, container), `502 UPDATE_FAILED` when a download or check failed (nothing changed; the log says why) |
+| `POST /admin/update/check` | session | Ask GitHub for a newer release now (within 2 minutes of the last check, repeats its outcome): `/health`'s body plus `checked_at`. `409 UNSUPPORTED` as above, `502 CHECK_FAILED` when GitHub could not be asked |
 | `POST /auth/login` | none | `{username, password}` → session cookie; `429` with `Retry-After` after 5 failures a minute per IP or 20 overall |
 | `POST /auth/logout` | none | Deletes the session and clears the cookie |
 | `GET /auth/me` | session | `{username, features: {auth, voice, demo, session, herdr_version, name, attachments, onboarding}}` (`onboarding` true while the first-run checklist is unfinished: the app opens `/welcome`); `name` is this instance's (`--name`, else the one chosen at setup or in the Account sheet, else the short hostname); `attachments` is `{max_bytes, max_files}` |

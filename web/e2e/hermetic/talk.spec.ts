@@ -311,7 +311,9 @@ test.describe("two pages of one browser", () => {
       await promptOnce(pages, app, "what is the status");
       await expect.poll(() => fetched.flat().length).toBeGreaterThan(0);
       await everyoneHadTheirTurn(page);
-      expect(fetched.map((each) => each.length).sort()).toEqual([0, 1]);
+      // Distinct lines per page, not requests: a media element may ask for the same URL more than
+      // once (WebKit on Linux did, on CI: one page made two requests and the other none).
+      expect(fetched.map((each) => new Set(each).size).sort()).toEqual([0, 1]);
     });
   }
 

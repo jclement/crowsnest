@@ -51,14 +51,30 @@ own roles, tasks and risk rules.
 
 ## Upgrade
 
-- **Homebrew**: `brew upgrade crowsnest`, then restart it (`crowsnest service restart` when it is
-  [a service](service.md)).
-- **A downloaded binary**: `crowsnest update --check` reports; `crowsnest update` downloads the
-  newest release, verifies its signature and checksum, and replaces the binary. Restart it.
-- **The container**: pull the new image and recreate the container; keep the volume.
+When a newer release exists, the header shows an update notice in every view. It opens the
+**Updates** card on **System**, which has the release notes and what to do for your installation:
 
-The footer links to a newer release when one exists. herdr and every agent keep running while
-crowsnest restarts.
+- **A downloaded binary**: press **Update and restart…** and confirm. crowsnest downloads the
+  release, verifies its signature and checksum, replaces its binary and restarts. The page
+  reconnects and says **Now running** the new version; reload it to get the new web app. If
+  anything fails before the binary is replaced, the card says why and nothing has changed. From a shell:
+  `crowsnest update` (or `crowsnest upgrade`), then restart crowsnest yourself
+  (`crowsnest service restart` when it is [a service](service.md)).
+- **Homebrew**: run `brew update && brew upgrade --cask crowsnest`, then restart crowsnest
+  (`crowsnest service restart` when it is [a service](service.md)). Without `brew update`,
+  Homebrew can miss a release on its first day.
+- **The container**: pull the new image and recreate the container; keep the volume.
+- **Built from source**: `git pull && mise run build`, then start it again.
+
+crowsnest looks for a release when it starts and once a day. **Check now** on the card, or "Check
+for updates" in the command palette, looks at once; within two minutes of the last look it repeats
+that answer. Containers and builds from source do not look. **Hide the header notice** hides it in
+that browser until the next release.
+
+In a script, `crowsnest update --check` installs nothing. It exits 0 when crowsnest is up to date, 4
+when a newer release exists, and 1 when it could not tell.
+
+herdr and every agent keep running while crowsnest restarts.
 
 Before a start that changes the database's schema, or the first start of a different version,
 crowsnest copies the database to `backups/pre-migration-…db` (the newest three are kept).

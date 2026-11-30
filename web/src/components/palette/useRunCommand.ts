@@ -12,6 +12,7 @@ import { randomKey } from "../../lib/giveJob";
 import { offerJobDraft } from "../../lib/jobDraft";
 import { pokeToast } from "../../lib/journal";
 import type { PaletteCommand, PaletteSheet, ViewPath } from "../../lib/palette";
+import { checkForUpdates, checkSummary } from "../../lib/update";
 import { cycleThemeName, setTheme, setThemeName } from "../../lib/theme";
 import { findTheme } from "../../themes";
 import { useToast } from "../ui/toast-context";
@@ -51,6 +52,12 @@ export function useRunCommand(context: RunContext): (command: PaletteCommand) =>
           toast.show({ title: `Theme: ${findTheme(id)?.name ?? id}`, key: "theme" });
           return;
         }
+        case "checkUpdates":
+          go("/system", {}, "update");
+          checkForUpdates(queryClient)
+            .then((health) => toast.show({ key: "update-check", title: checkSummary(health) }))
+            .catch(failed("Could not check for updates"));
+          return;
         case "signOut":
           signOut();
           return;

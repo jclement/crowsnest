@@ -206,3 +206,39 @@ test.describe("the login page", () => {
     await expectAccessible(page, testInfo, "login");
   });
 });
+
+// The frame never slides away (Jeff, v0.2.0: the whole app scrolled up and left a blank band under
+// it). Two causes were patched one at a time before (R10 F-B1, R11 N-B1); this proves the class.
+// Inside the frame: something far below the fold, scrolled into view and focused, moves the view
+// and never the document. Outside it (a portal, a measuring element appended to <body>): the
+// document may become scrollable, and with a mouse it is put straight back.
+for (const view of [views[0], views[1], views[3], views[7]]) {
+  test(`${view.name}: nothing can scroll the app's frame away`, async ({ page }, testInfo) => {
+    await open(page, view.path, view.ready);
+    await page.evaluate(() => {
+      const inside = document.createElement("button");
+      inside.textContent = "far below";
+      inside.style.cssText = "position:absolute;top:4000px;left:0;height:40px";
+      document.getElementById("main")!.appendChild(inside);
+      inside.scrollIntoView();
+      inside.focus();
+    });
+    const within = await page.evaluate(() => ({
+      scrolled: document.scrollingElement!.scrollTop,
+      header: document.querySelector("header")!.getBoundingClientRect().top,
+    }));
+    expect(within).toEqual({ scrolled: 0, header: 0 });
+    if (isPhone(testInfo)) return; // on a phone the document is left to the browser (the keyboard)
+
+    await page.evaluate(() => {
+      const outside = document.createElement("button");
+      outside.textContent = "outside the frame";
+      outside.style.cssText = "position:absolute;top:3000px;left:0;height:40px";
+      document.body.appendChild(outside);
+      outside.scrollIntoView();
+      outside.focus();
+    });
+    await expect.poll(() => page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
+    expect(await page.locator("header").first().evaluate((header) => header.getBoundingClientRect().top)).toBe(0);
+  });
+}

@@ -84,7 +84,7 @@ agents use, rely on each tool's own sign-in or config file.
 |---|---|
 | `crowsnest service status` | State, whether it starts at login, command, environment. Exit 1 when it is not running |
 | `crowsnest service logs` | The last 100 lines; `-n 500` for more, `-f` to follow |
-| `crowsnest service restart` | Restart it, for example after `brew upgrade crowsnest` |
+| `crowsnest service restart` | Restart it, for example after a Homebrew upgrade |
 | `crowsnest service stop` | Stop it until you start it or next log in |
 | `crowsnest service start` | Start it again |
 | `crowsnest service uninstall` | Stop it and remove its file. Your data, logs, herdr and agents stay |
@@ -103,8 +103,8 @@ crowsnest service status --session work
 ## Upgrades
 
 The service starts crowsnest by a path that survives an upgrade: with Homebrew, the link in
-Homebrew's `bin` directory. After `brew upgrade crowsnest`, or `crowsnest update` in a terminal,
-run `crowsnest service restart`. An update installed through the web app's API restarts by itself.
+Homebrew's `bin` directory. After a Homebrew upgrade, or `crowsnest update` in a terminal,
+run `crowsnest service restart`. **Update and restart** in the app restarts it for you.
 
 ## Linux: lingering
 

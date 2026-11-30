@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jclement/crowsnest/internal/auth"
+	"github.com/jclement/crowsnest/internal/update"
 )
 
 // Error codes, shared with the web client.
@@ -183,16 +184,25 @@ type HealthResponse struct {
 	UpdateAvailable bool   `json:"update_available"`
 	LatestVersion   string `json:"latest_version,omitempty"`
 	ReleaseURL      string `json:"release_url,omitempty"`
+	// UpdateMethod is how this crowsnest is updated (self, homebrew, container or dev) and
+	// UpdateCommand the command for it; both empty under --demo.
+	UpdateMethod  update.Method `json:"update_method,omitempty"`
+	UpdateCommand string        `json:"update_command,omitempty"`
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
-	health := HealthResponse{Status: "ok", Version: s.deps.Version, SetupRequired: s.deps.Setup != nil && s.deps.Setup.Required()}
+	writeData(w, http.StatusOK, s.health())
+}
+
+func (s *Server) health() HealthResponse {
+	health := HealthResponse{Status: "ok", Version: s.deps.Version, SetupRequired: s.deps.Setup != nil && s.deps.Setup.Required(),
+		UpdateMethod: s.deps.Install.Method, UpdateCommand: s.deps.Install.Command}
 	if s.deps.Updater != nil {
 		if latest, ok := s.deps.Updater.Available(); ok {
 			health.UpdateAvailable, health.LatestVersion, health.ReleaseURL = true, latest.TagName, latest.URL
 		}
 	}
-	writeData(w, http.StatusOK, health)
+	return health
 }
 
 // MeResponse is GET /api/v1/auth/me and the body of a successful login.

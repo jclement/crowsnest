@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jclement/crowsnest/internal/config"
+	"github.com/jclement/crowsnest/internal/update"
 )
 
 // Status is one check's outcome.
@@ -140,6 +141,9 @@ type Live struct {
 	Hooks          map[string]string `json:"hooks,omitempty"` // hook event → when it last fired (RFC 3339)
 	LastErrors     []LogLine         `json:"last_errors,omitempty"`
 	UpdateLatest   string            `json:"update_latest,omitempty"`
+	// Executable is the running binary with its symlinks resolved: after `crowsnest update`, it
+	// tells whether this instance runs the binary that was replaced.
+	Executable string `json:"executable,omitempty"`
 	// Supervised is what restarts the instance when it exits: "launchd", "systemd" or "".
 	Supervised string `json:"supervised,omitempty"`
 }
@@ -153,11 +157,12 @@ type LogLine struct {
 
 // Inputs are what Run checks.
 type Inputs struct {
-	Config      config.Config // the resolved configuration (zero when LoadErr is set)
-	LoadErr     error         // the config did not load: reported, and checks that need it skip
-	Version     string        // crowsnest's own version
-	AgentSocket string        // the agent socket path serve would use
-	Deep        bool          // also make one tiny real call per agent (and ElevenLabs)
+	Config      config.Config  // the resolved configuration (zero when LoadErr is set)
+	LoadErr     error          // the config did not load: reported, and checks that need it skip
+	Version     string         // crowsnest's own version
+	Install     update.Install // how it is updated (the update check's command)
+	AgentSocket string         // the agent socket path serve would use
+	Deep        bool           // also make one tiny real call per agent (and ElevenLabs)
 	// Running is true when the caller is the server itself (the System page): the port is ours
 	// and the database is open, so those checks say so instead of probing.
 	Running bool

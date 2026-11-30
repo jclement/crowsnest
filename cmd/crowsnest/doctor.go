@@ -24,6 +24,7 @@ import (
 	"github.com/jclement/crowsnest/internal/doctor"
 	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/tailscale"
+	"github.com/jclement/crowsnest/internal/update"
 )
 
 // settingsPrefix is the kv prefix of settings saved in the app: settings.<option name>.
@@ -59,7 +60,10 @@ func runDoctor(cmd *cobra.Command, asJSON, deep bool) error {
 	ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
 	defer cancel()
 	cfg, loadErr := loadConfig(ctx, cmd.Flags())
-	inputs := doctor.Inputs{Config: cfg, LoadErr: loadErr, Version: version, Deep: deep}
+	inputs := doctor.Inputs{Config: cfg, LoadErr: loadErr, Version: version, Deep: deep, Install: update.DetectInstall(version)}
+	if !cfg.Demo && update.Unsupported(version) == nil {
+		inputs.Env.LatestRelease = update.NewClient(version).Latest
+	}
 	if loadErr == nil {
 		inputs.AgentSocket = agentSocketPath(cfg)
 	}

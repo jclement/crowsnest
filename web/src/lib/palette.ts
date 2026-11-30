@@ -53,6 +53,7 @@ export type PaletteCommand =
   | { kind: "digestNow" }
   | { kind: "relaunch"; action: "restart" | "new" }
   | { kind: "pushTest" }
+  | { kind: "checkUpdates" }
   | { kind: "theme"; choice: ThemeChoice }
   /** Switch to a named theme (src/themes); "next" cycles. */
   | { kind: "themeName"; id: string | "next" }
@@ -660,6 +661,7 @@ export function buildItems(sources: PaletteSources): PaletteItem[] {
       ? { id: "action:pause", group: "actions", title: "Resume automation", subtitle: "Pokes, nudges, scheduled tasks and new starts again", keywords: ["pause", "resume", "unpause"], icon: "pause", command: { kind: "resume" }, verb: "Resume" }
       : { id: "action:pause", group: "actions", title: "Pause automation…", subtitle: "Agents keep running; crowsnest stops acting by itself", keywords: ["pause", "stop", "quiet", "hold"], icon: "pause", command: { kind: "sheet", sheet: "pause" }, verb: "Pause" },
   );
+  items.push({ id: "action:updates", group: "actions", title: "Check for updates", subtitle: "Ask GitHub for a newer crowsnest", keywords: ["update", "upgrade", "version", "release"], icon: "system", command: { kind: "checkUpdates" }, verb: "Check" });
   items.push({ id: "action:digest", group: "actions", title: "Digest now", subtitle: "Write today's digest into the Inbox", keywords: ["summary", "daily", "report"], icon: "digest", command: { kind: "digestNow" }, verb: "Write" });
   items.push({ id: "sheet:digests", group: "actions", title: "Digests", subtitle: "Past daily digests", keywords: ["summary", "daily", "history"], icon: "digest", command: { kind: "sheet", sheet: "digests" }, verb: "Open" });
   items.push({ id: "sheet:worktrees", group: "actions", title: "Worktrees to land", subtitle: "Finished jobs whose worktrees are still around", keywords: ["sweep", "land", "merge", "discard", "branches"], icon: "worktrees", command: { kind: "sheet", sheet: "worktrees" }, verb: "Open" });

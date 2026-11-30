@@ -53,6 +53,7 @@ import (
 	"github.com/jclement/crowsnest/internal/term"
 	"github.com/jclement/crowsnest/internal/throttle"
 	"github.com/jclement/crowsnest/internal/transcript"
+	"github.com/jclement/crowsnest/internal/update"
 	"github.com/jclement/crowsnest/internal/voice"
 )
 
@@ -153,6 +154,9 @@ type Deps struct {
 	// it. Nil (dev builds, --demo, containers): update_available stays false and the route
 	// answers 409 with the reason.
 	Updater Updater
+	// Install is how this crowsnest is updated, for /health (the app's update card). Zero under
+	// --demo, where the card offers nothing.
+	Install update.Install
 	// System serves /system, /settings and /onboarding (doctor, Settings, the first run). Nil:
 	// they answer 503.
 	System System
@@ -230,6 +234,8 @@ type Server struct {
 	terminalSlots chan struct{}
 	// pushTests limits POST /push/test (internal/httpd/push.go).
 	pushTests *ratelimit.Limiter
+	// updating is held while POST /admin/update works, and for good once it has (update.go).
+	updating atomic.Bool
 	// commentSends remembers recent comment sends by the browser's id (comments.go, R9-C5).
 	commentSends sendResults
 	// jobCreates remembers job creates by the browser's Idempotency-Key (job_once.go, R11 N-B4).
@@ -295,6 +301,7 @@ func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", s.handleHealth)
 	mux.Handle("POST /api/v1/admin/update", s.requireAuth(http.HandlerFunc(s.handleAdminUpdate)))
+	mux.Handle("POST /api/v1/admin/update/check", s.requireAuth(http.HandlerFunc(s.handleUpdateCheck)))
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
 	mux.Handle("GET /api/v1/auth/me", s.requireAuth(http.HandlerFunc(s.handleMe)))

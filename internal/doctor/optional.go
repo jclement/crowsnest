@@ -11,10 +11,12 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jclement/crowsnest/internal/config"
 	"github.com/jclement/crowsnest/internal/service"
 	"github.com/jclement/crowsnest/internal/store"
+	"github.com/jclement/crowsnest/internal/update"
 )
 
 func (r *runner) optionalChecks(ctx context.Context) {
@@ -32,7 +34,7 @@ func (r *runner) optionalChecks(ctx context.Context) {
 		notify.Fix = "Optional: an ntfy-style URL in Settings → Notices, or CROWSNEST_NOTIFY_URL"
 	}
 	r.add(notify)
-	r.updateCheck()
+	r.updateCheck(ctx)
 }
 
 func (r *runner) voiceCheck(ctx context.Context) {
@@ -77,17 +79,46 @@ func (r *runner) pushCheck(ctx context.Context) {
 	r.add(check)
 }
 
-func (r *runner) updateCheck() {
-	check := Check{ID: "optional.update", Group: GroupOptional, Title: "Updates"}
-	live := r.report.Live
+// updateTimeout bounds asking GitHub: being offline must not hold the report up.
+const updateTimeout = 5 * time.Second
+
+// updateCheck shows the version and whether a newer release exists. GitHub not answering (being
+// offline) is no finding: the running instance's own daily check is used instead, or nothing.
+func (r *runner) updateCheck(ctx context.Context) {
+	current, live := r.in.Version, r.report.Live
+	check := Check{ID: "optional.update", Group: GroupOptional, Title: "Updates", Detail: "crowsnest " + current}
+	latest, asked := "", false
+	if r.env.LatestRelease != nil {
+		askCtx, cancel := context.WithTimeout(ctx, updateTimeout)
+		defer cancel()
+		if release, err := r.env.LatestRelease(askCtx); err == nil {
+			latest, asked = release.TagName, true
+		}
+	}
+	if !asked && live != nil {
+		latest = live.UpdateLatest
+	}
 	switch {
-	case live != nil && live.UpdateLatest != "":
-		check.Status, check.Detail = StatusInfo, "crowsnest "+live.UpdateLatest+" is available"
-		check.Fix, check.Command = "Update from the app's banner, or `crowsnest update`", "crowsnest update"
-	case live != nil:
-		check.Status, check.Detail = StatusOK, "the running instance knows of no newer release"
+	case update.Newer(latest, current):
+		check.Status = StatusInfo
+		check.Detail += "; " + latest + " is available"
+		check.Fix, check.Command = "Update it, then restart crowsnest if it is running", r.in.Install.Command
+		if r.in.Install.Method == update.MethodSelf {
+			check.Fix = "Update from the app's System page, or with the command and then a restart"
+		}
+	case live != nil && update.Newer(current, live.Version):
+		check.Status = StatusInfo
+		check.Detail += "; the running crowsnest is still " + live.Version
+		check.Fix = "Restart the running crowsnest to use this version; herdr and the agents keep running"
+	case asked:
+		check.Status = StatusOK
+		check.Detail += "; the latest release is " + latest
+	case live != nil && live.UpdateLatest == "":
+		check.Status = StatusOK
+		check.Detail += "; the running instance knows of no newer release"
 	default:
-		check.Status, check.Detail = StatusSkip, "checked by the running server (or `crowsnest update --check`)"
+		check.Status = StatusSkip
+		check.Detail += "; not compared with the latest release"
 	}
 	r.add(check)
 }
@@ -97,7 +128,7 @@ func (r *runner) updateCheck() {
 // paneVariables are CROWSNEST_* variables that are not options: crowsnest sets them in agents'
 // panes and its own re-exec, so seeing them is normal.
 var paneVariables = []string{"CROWSNEST", "CROWSNEST_SESSION", "CROWSNEST_SOCKET", "CROWSNEST_JOB", "CROWSNEST_TOKEN",
-	"CROWSNEST_SECRETS_FD", service.EnvSupervised, "CROWSNEST_HEAVY_DEFER", "CROWSNEST_MISE_WAIT", "CROWSNEST_DEV_SESSION", "CROWSNEST_DEV_CONTAINER_PORT", "CROWSNEST_DEMO_DOCTOR", "CROWSNEST_DEMO_TAILSCALE", "CROWSNEST_DEMO_PARALLEL", "CROWSNEST_E2E_MODEL", "CROWSNEST_E2E_CLAUDE", "CROWSNEST_E2E_PERMISSION_MODE"}
+	"CROWSNEST_SECRETS_FD", service.EnvSupervised, "CROWSNEST_HEAVY_DEFER", "CROWSNEST_MISE_WAIT", "CROWSNEST_DEV_SESSION", "CROWSNEST_DEV_CONTAINER_PORT", "CROWSNEST_DEMO_DOCTOR", "CROWSNEST_DEMO_TAILSCALE", "CROWSNEST_DEMO_UPDATE", "CROWSNEST_DEMO_PARALLEL", "CROWSNEST_E2E_MODEL", "CROWSNEST_E2E_CLAUDE", "CROWSNEST_E2E_PERMISSION_MODE"}
 
 func (r *runner) configChecks() {
 	if r.in.LoadErr != nil {

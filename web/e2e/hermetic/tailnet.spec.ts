@@ -41,6 +41,9 @@ for (const size of [
   { name: "1440", width: 1440, height: 900 },
 ]) {
   test(`publish from Settings → Tailnet at ${size.name}, see the address and QR, stop`, async ({ page, app, tsDir }, testInfo) => {
+    // Two axe scans, two screenshots and a publish and stop: on a slow CI runner WebKit ran out of
+    // the default 45 s while waiting for "stopped", twice in one run.
+    test.slow();
     await page.setViewportSize({ width: size.width, height: size.height });
     const login = await page.request.post(`${app.baseURL}/api/v1/auth/login`, { headers: sameOriginHeaders(app), data: TEST_LOGIN });
     expect(login.ok()).toBe(true);

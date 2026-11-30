@@ -72,6 +72,16 @@ func reexecWithoutSecrets() error {
 	if strings.HasSuffix(executable, ".test") {
 		return nil // `go test` running serve in-process; re-executing would rerun the tests
 	}
+	return execWithSecrets(executable, clean, secrets, syscall.Exec)
+}
+
+// execWithSecrets replaces this process with executable, run with this process's arguments and
+// environ, handing it secrets through an inherited pipe (none: no pipe). environ must not hold
+// them. It returns only on failure.
+func execWithSecrets(executable string, environ []string, secrets map[string]string, execve execFunc) error {
+	if len(secrets) == 0 {
+		return execve(executable, os.Args, environ)
+	}
 	payload, err := json.Marshal(secrets)
 	if err != nil || len(payload) > maxSecretsPayload {
 		return errors.New("the secrets in the environment are too large to hand over")
@@ -90,8 +100,8 @@ func reexecWithoutSecrets() error {
 	if _, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_SETFD, 0); errno != 0 {
 		return fmt.Errorf("letting the secret handover pipe survive exec: %w", errno)
 	}
-	clean = append(clean, secretsFDEnv+"="+strconv.Itoa(fd))
-	return syscall.Exec(executable, os.Args, clean) //nolint:gosec // this binary, its own arguments
+	environ = append(environ, secretsFDEnv+"="+strconv.Itoa(fd))
+	return execve(executable, os.Args, environ)
 }
 
 // restoreHandedOverSecrets reads the secrets a re-exec handed over, if this process is the

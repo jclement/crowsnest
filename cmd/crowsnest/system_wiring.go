@@ -130,7 +130,7 @@ func newSystem(cfg config.Config, db *store.Store, events *hub.Hub, journalLog *
 	}
 	sys := system.New(system.Options{
 		Config: cfg, Version: version, KV: db, Journal: journalLog, Hub: events, Logs: hooks.logs, Herdr: lazy,
-		AgentSocket: socket, Supervised: service.Supervisor(os.LookupEnv), Reload: hooks.reload, Apply: live.apply, Env: env, Logger: logger,
+		AgentSocket: socket, Executable: ownBinary(), Supervised: service.Supervisor(os.LookupEnv), Reload: hooks.reload, Apply: live.apply, Env: env, Logger: logger,
 		OnStarted: func() { live.greet() },
 	})
 	live.system.Store(sys)

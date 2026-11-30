@@ -44,6 +44,7 @@ import (
 	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/term"
 	"github.com/jclement/crowsnest/internal/transcript"
+	"github.com/jclement/crowsnest/internal/update"
 	"github.com/jclement/crowsnest/internal/voice"
 )
 
@@ -101,6 +102,7 @@ type harness struct {
 
 type harnessOptions struct {
 	updater   Updater // nil: no self-update (update_available false, /admin/update 409)
+	install   update.Install
 	noAuth    bool
 	heartbeat time.Duration
 	herdr     herdr.Client // nil: the herdr routes answer 503
@@ -255,6 +257,7 @@ func newHarness(t *testing.T, opts harnessOptions) *harness {
 		Poker:         opts.poker,
 		Push:          opts.push,
 		Updater:       opts.updater,
+		Install:       opts.install,
 		Schedule:      opts.schedule,
 		Tender:        opts.tender,
 		Attachments:   opts.attachments,
