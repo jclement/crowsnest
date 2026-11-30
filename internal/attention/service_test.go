@@ -236,9 +236,16 @@ func TestRows(t *testing.T) {
 	stuck := job("j_4", 2, "w2:p1", jobs.StateRunning, true, jobs.CauseLimit)
 	// R10 Opus B4: a job waiting for a slot is queued, not running.
 	queued := job("j_5", 1, "", jobs.StateQueued, false, "")
+	loose := job("j_6", 0, "w3:p1", jobs.StateRunning, false, "")
+	// With no unfiled work today there is no Unfiled row: it is a bucket, not a project.
+	for _, row := range Rows(OverviewSources{Projects: []projects.Project{site, crow}, Jobs: []jobs.Job{running}, Now: testNow, Location: time.UTC}) {
+		if row.Kind == "unfiled" {
+			t.Fatalf("an empty Unfiled row was drawn: %+v", row)
+		}
+	}
 	rows := Rows(OverviewSources{
 		Projects: []projects.Project{site, crow},
-		Jobs:     []jobs.Job{running, finished, old, stuck, queued},
+		Jobs:     []jobs.Job{running, finished, old, stuck, queued, loose},
 		Standing: []StandingAgent{{Name: "lead-crowsnest", State: "idle", ProjectID: 1}, {Name: "orchestrator", State: "working"}},
 		Spend:    map[string]float64{"j_1": 1.5, "lead:crowsnest": 0.5, "orchestrator": 2},
 		Waiting:  map[string]int{"2": 1},

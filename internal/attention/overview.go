@@ -111,7 +111,12 @@ func Rows(src OverviewSources) []Row {
 	}
 	unfiled := Row{Kind: "unfiled", Owner: OwnerUnfiled}
 	fillRow(&unfiled, byProject[0], src, midnight, "0", "")
-	rows = append(rows, unfiled)
+	// Unfiled is a bucket, not a project: a row reading "Quiet, 0 running, 0 done" between a real
+	// project and the orchestrator only raised the question of what it was (Jeff, on a fresh
+	// install). It is drawn when it has something to say today.
+	if unfiled.Counts != (RowCounts{}) {
+		rows = append(rows, unfiled)
+	}
 	if orchestrator, ok := standing["orchestrator"]; ok {
 		row := Row{Kind: "orchestrator", Owner: OwnerOrchestrator,
 			Lead: &LeadInfo{Name: orchestrator.Name, State: orchestrator.State, Detail: orchestrator.Detail, PaneID: orchestrator.PaneID}}

@@ -197,9 +197,9 @@ function SettingInput({ id, setting, value, disabled, onChange, onToggle }: Sett
         aria-checked={on}
         disabled={disabled}
         onClick={() => onToggle(setting.invert ? String(on) : String(!on))}
-        className="inline-flex h-7 w-12 shrink-0 items-center rounded-full border border-border bg-surface-sunken p-0.5 aria-checked:border-accent aria-checked:bg-accent disabled:opacity-50"
+        className="inline-flex h-7 w-12 shrink-0 items-center rounded-full border border-border-strong bg-surface-sunken p-0.5 aria-checked:border-accent aria-checked:bg-accent disabled:opacity-50"
       >
-        <span className={"h-5.5 w-5.5 rounded-full bg-surface shadow transition-transform " + (on ? "translate-x-5" : "")} />
+        <span className={"h-5.5 w-5.5 rounded-full shadow transition-transform " + (on ? "translate-x-5 bg-accent-fg" : "bg-muted")} />
         <span className="sr-only">{on ? "On" : "Off"}</span>
       </button>
     );

@@ -218,8 +218,8 @@ function Kinds({ settings }: { settings: PushSettings }) {
                   on ? "border-accent bg-selected" : "border-border-strong bg-surface hover:bg-hover",
                 )}
               >
-                <span aria-hidden className={cn("mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors", on ? "bg-accent" : "bg-border-strong")}>
-                  <span className={cn("h-4 w-4 rounded-full bg-surface shadow transition-transform", on && "translate-x-4")} />
+                <span aria-hidden className={cn("mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors", on ? "bg-accent" : "bg-surface-sunken ring-1 ring-inset ring-border-strong")}>
+                  <span className={cn("h-4 w-4 rounded-full shadow transition-transform", on ? "translate-x-4 bg-accent-fg" : "bg-muted")} />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium text-heading">{kindLabels[kind]?.label ?? kind}</span>

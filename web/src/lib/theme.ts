@@ -153,3 +153,50 @@ export function syncThemeColor(): void {
   const chrome = getComputedStyle(document.documentElement).getPropertyValue("--color-chrome").trim();
   if (chrome) meta.content = chrome;
 }
+
+// ---- The terminal's own mode ------------------------------------------------------------
+
+/** localStorage key for "terminals stay dark": "on" or absent. */
+export const TERMINAL_DARK_KEY = "crowsnest-terminal-dark";
+/** The event setTerminalDark fires, so open terminals and the Appearance switch follow. */
+export const TERMINAL_DARK_EVENT = "crowsnest-terminal-dark";
+
+/**
+ * True when this browser keeps its terminals in the theme's dark colours whatever the mode (Jeff:
+ * a light app around a dark terminal). Off by default: terminals follow the mode.
+ */
+export function readTerminalDark(): boolean {
+  try {
+    return localStorage.getItem(TERMINAL_DARK_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+/** Saves the choice for this browser and tells the open terminals. */
+export function setTerminalDark(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(TERMINAL_DARK_KEY, "on");
+    else localStorage.removeItem(TERMINAL_DARK_KEY);
+  } catch {
+    /* storage blocked: the open terminals still follow the event */
+  }
+  window.dispatchEvent(new CustomEvent<boolean>(TERMINAL_DARK_EVENT, { detail: on }));
+}
+
+/**
+ * The computed style to read the terminal's tokens (--term-*) from: the page's own, or, when
+ * terminals stay dark and the page is light, the applied theme's dark half. A theme's dark tokens
+ * are declared under [data-theme="<id>"].dark, which matches any element carrying both, so a
+ * hidden probe with the theme's id and the dark class resolves them. `done` removes the probe.
+ */
+export function terminalTokenStyle(forceDark: boolean): { style: CSSStyleDeclaration; done: () => void } {
+  const root = document.documentElement;
+  if (!forceDark || isDark()) return { style: getComputedStyle(root), done: () => {} };
+  const probe = document.createElement("div");
+  probe.dataset.theme = root.dataset.theme ?? DEFAULT_THEME;
+  probe.className = "dark";
+  probe.hidden = true;
+  document.body.appendChild(probe);
+  return { style: getComputedStyle(probe), done: () => probe.remove() };
+}

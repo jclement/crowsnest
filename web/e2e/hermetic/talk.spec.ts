@@ -359,7 +359,7 @@ test("Voice sheet: the account's voices, a preview, and a saved voice and speed 
   await page.goto("/settings#voice");
   const sheet = page.getByRole("region", { name: "Voice", exact: true });
   await expect(sheet.getByTestId("voice-source")).toContainText("stock voice");
-  const select = sheet.getByRole("combobox", { name: "Voice", exact: true });
+  const select = sheet.getByRole("combobox", { name: "Instance voice", exact: true });
   await expect(select.locator("option")).toHaveCount(3); // default + two voices
   await select.selectOption({ label: "Brian (american, male, middle aged)" });
   await sheet.getByRole("slider", { name: "Speed" }).fill("1.5");
@@ -433,7 +433,7 @@ test("the palette turns speak mode on and off and opens the Voice sheet", async 
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await palette("voice settings");
   await expect(page).toHaveURL(/\/settings#voice$/);
-  await expect(page.getByRole("region", { name: "Voice", exact: true }).getByRole("combobox", { name: "Voice", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Voice", exact: true }).getByRole("combobox", { name: "Instance voice", exact: true })).toBeVisible();
 });
 
 // ---- Screenshots -------------------------------------------------------------------------------

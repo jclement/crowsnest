@@ -92,7 +92,8 @@ func TestAttentionRoutes(t *testing.T) {
 		t.Fatalf("per browser: phone %d events, desk %d", len(after.Events), len(other.Events))
 	}
 	now := decodeData[nowResponse](t, h.do(withCookie(request(http.MethodGet, "/api/v1/now", ""), cookie)).Body.Bytes())
-	if len(now.Rows) != 1 || now.Rows[0].Kind != "unfiled" {
+	// No project, no orchestrator and no unfiled job today: no rows (an empty Unfiled row is not drawn).
+	if len(now.Rows) != 0 {
 		t.Fatalf("now rows %+v", now.Rows)
 	}
 }
