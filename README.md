@@ -102,15 +102,28 @@ without them and tells you what is missing.
 
 **Updating.** A release build checks GitHub for a newer release once at start and then daily
 (in the background, 10 s timeout, never blocking; not for a development build, `--demo` or a
-container). When it finds one, `/api/v1/health` reports `update_available` and the footer links
-to it. `crowsnest update` installs it over the running binary: it verifies the cosign signature
+container). When it finds one, the header shows a notice in every view. It opens the Updates card
+on System, which has **Update and restart**, or the command to run for a Homebrew install.
+`crowsnest update` (or `upgrade`) installs it over the running binary: it verifies the cosign signature
 on `checksums.txt` (Sigstore's TUF root, a Fulcio certificate for exactly this repository's
 release workflow on a `v*` tag, its Rekor entry) and the archive's sha256 before replacing
-anything, and refuses a release without a signature. `crowsnest update --check` only reports.
-Signed in to the web app, `POST /api/v1/admin/update` does the same and then exits, so run
-crowsnest under something that restarts it (launchd `KeepAlive`, systemd `Restart=always`), or
-start it again; herdr and every agent keep running across the restart. Installed with Homebrew:
-`brew upgrade crowsnest`. In a container: pull a new image.
+anything, and refuses a release without a signature. `crowsnest update --check` only reports: it
+exits 0 when up to date and 4 when a newer release exists. **Update and restart** does the same
+and then starts the new version in place (the same process, arguments and login), so the page
+reconnects by itself; under `crowsnest service` it exits and the service manager starts it. After
+a CLI update, restart a running crowsnest yourself. herdr and every agent keep running either way.
+Installed with Homebrew: `brew update && brew upgrade --cask crowsnest`, then restart it. In a
+container: pull a new image.
+
+**Start at login.** `crowsnest service install [flags]` runs crowsnest as a service of your own
+user, with no root: a LaunchAgent on macOS, a systemd user unit on Linux. It starts at login and
+comes back after a crash or an update, with the flags you gave `install`. It copies `PATH` and a
+short list of other variables from that shell, never a secret, and names what it left out; run it
+again, with the same flags, to refresh the copy. `--dry-run` prints the file and changes nothing. It refuses while a
+crowsnest started by hand serves the same session or port. On Linux, turn on lingering
+(`loginctl enable-linger "$USER"`), or the service, and herdr if the service started it, stop when
+you log out. The manual has the rest: [Start at login, and after a
+crash](docs/manual/how-to/service.md).
 
 ## From source
 
@@ -626,12 +639,13 @@ workflow does the same on every `v*` tag.
 | `crowsnest pause [--until HH:MM] [--reason …]` / `crowsnest resume` / `crowsnest pause --status` | Pause or resume crowsnest's own automation (no pokes, nudges, scheduled tasks, new starts or restarts; agents keep running). Works from your shell with the `--session` in effect; with the server down `pause` writes `~/.config/crowsnest/paused` |
 | `crowsnest heavy [--status] -- <command…>` | Run a build or test suite through the heavy-command gate (two at a time by default, niced, parallelism capped). With `CROWSNEST_HEAVY_DEFER=1` it hands commands to an outside `heavy` on PATH instead (off by default). Exit 75: no slot came free |
 | `crowsnest doctor [--json] [--deep]` | Check this machine can run crowsnest and print the fix for anything missing (Doctor, System and Settings). Read-only; `--deep` makes one tiny real call per agent. Exit 0 nothing failed, 1 something did |
+| `crowsnest service <install\|uninstall\|status\|start\|stop\|restart\|logs>` | Run crowsnest at login and after a crash, as your own user (see Start at login). `install` takes the flags to start with, `--env NAME` to copy another variable, and `--dry-run`; `logs` takes `-f` and `-n`. `status` exits 1 when it is not running. `--session` picks another session's service |
 | `crowsnest open` | Open the running crowsnest in your browser (the same opener rule as `--open`); prints the URL either way |
 | `crowsnest backup [--out FILE]` | Write a backup (see Backup and restore): safe beside a running crowsnest |
 | `crowsnest restore FILE [--force] [--verify]` | Check a backup and put it in this machine's data directory; it starts paused. Refused over existing data or a running crowsnest unless `--force`; `--verify` only checks |
-| `crowsnest update [--check]` | Install the latest release over this binary after verifying its signature and checksum (see Install, Updating); `--check` only reports. Refused for a development build, in a container and for a Homebrew install |
+| `crowsnest update [--check]` (or `upgrade`) | Install the latest release over this binary after verifying its signature and checksum (see Install, Updating); `--check` only reports (exit 0: up to date, 4: a newer release exists, 1: could not tell). Refused for a development build, in a container and for a Homebrew install |
 
-Exit codes: `0` success, `1` runtime error, `2` usage error.
+Exit codes: `0` success, `1` runtime error, `2` usage error, `4` from `update --check` when a newer release exists.
 
 ### Agent side
 
@@ -1090,7 +1104,7 @@ Routes under `/api/v1`. Responses are `{"data": …}` (lists add `"meta"`), erro
 
 | Route | Auth | Purpose |
 |---|---|---|
-| `GET /health` | none | `{status, version, setup_required, update_available}`, plus `latest_version` and `release_url` when a newer release was found |
+| `GET /health` | none | `{status, version, setup_required, update_available}`, plus `latest_version` and `release_url` when a newer release was found, and `update_method` (`self`, `homebrew`, `container` or `dev`) and `update_command` (not under `--demo`) |
 | `GET /setup` | none | `{required, default_name?, min_password_length}`: whether first-run setup is waiting |
 | `POST /setup` | none (the setup token) | `{token, username, password, name}` → `201` and a session cookie; `403 BAD_TOKEN`, `400` for a field to fix, `429` with `Retry-After` (about five tries a minute, for everyone), `410` once setup is done. While setup waits, every other API route answers `403 SETUP_REQUIRED` and every page redirects to `/setup` |
 | `GET /jobs/{id}/review`, `GET /jobs/{id}/review/diff?path=` | session | The Review tab: what a worktree job produced, the files in reading order, the review rounds, the land actions open (and why not), and one file's diff |
@@ -1118,7 +1132,8 @@ Routes under `/api/v1`. Responses are `{"data": …}` (lists add `"meta"`), erro
 | `GET /account` | session | `{username, source: database\|config\|none, name, name_managed, min_password_length}` |
 | `POST /account/password` | session | `{current_password, new_password}` → signs every other session out and re-issues this browser's cookie; `403 WRONG_PASSWORD` (counted like a failed sign-in), `409` when the login comes from flags or the environment |
 | `PUT /account/name` | session | `{name}` → the instance name, stored; `409` when `--name`/`CROWSNEST_NAME` sets it |
-| `POST /admin/update` | session | Verify and install the newer release (as `crowsnest update`), answer `{updated, version, restarting}`, then exit for a supervisor to restart. `409 REFUSED` with the reason (container, development build, Homebrew install, already current), `409 UNSUPPORTED` when self-update is off (development build, `--demo`, container), `502 UPDATE_FAILED` when a download or check failed (nothing changed; the log says why) |
+| `POST /admin/update` | session | Verify and install the newer release (as `crowsnest update`), answer `{updated, version, restarting}`, then restart into it (in place, or by exiting under `crowsnest service`). `409 IN_PROGRESS` while another is being installed, `409 REFUSED` with the reason (container, development build, Homebrew install, already current), `409 UNSUPPORTED` when self-update is off (development build, `--demo`, container), `502 UPDATE_FAILED` when a download or check failed (nothing changed; the log says why) |
+| `POST /admin/update/check` | session | Ask GitHub for a newer release now (within 2 minutes of the last check, repeats its outcome): `/health`'s body plus `checked_at`. `409 UNSUPPORTED` as above, `502 CHECK_FAILED` when GitHub could not be asked |
 | `POST /auth/login` | none | `{username, password}` → session cookie; `429` with `Retry-After` after 5 failures a minute per IP or 20 overall |
 | `POST /auth/logout` | none | Deletes the session and clears the cookie |
 | `GET /auth/me` | session | `{username, features: {auth, voice, demo, session, herdr_version, name, attachments, onboarding}}` (`onboarding` true while the first-run checklist is unfinished: the app opens `/welcome`); `name` is this instance's (`--name`, else the one chosen at setup or in the Account sheet, else the short hostname); `attachments` is `{max_bytes, max_files}` |
@@ -1247,7 +1262,7 @@ Routes under `/api/v1`. Responses are `{"data": …}` (lists add `"meta"`), erro
 | `mise run screenshots:manual` | Builds, then Playwright against `./bin/crowsnest --demo`: the built-in manual's pictures (`docs/manual/img`, light theme, 1x, JPEG): Now at 1440 and 390, the board, a project, a decision packet and rescue on a phone, the Land tab, the Schedule sheet and Chat. Run it after a UI change the manual's pictures show |
 | `mise run screenshots:themes` | Builds, then Playwright against `./bin/crowsnest --demo`: Now in every theme, light and dark, at 1440 and 390, as one contact sheet per theme (`web/screenshots/themes-<id>.png`) and one of them all (`themes-all.png`), plus the Settings → Appearance gallery |
 | `mise run screenshots:chat` | Builds, then Playwright against `./bin/crowsnest --demo`: a real prompt round trip in Chat, screenshots at 375×812 and 1440×900, light and dark |
-| `mise run e2e:voice` | Talk mode alone (also part of `e2e`). Builds, then Playwright against `./bin/crowsnest --demo` with talk mode on and a fake ElevenLabs (`web/e2e/support/fake-elevenlabs.mjs`, never the real API), Chromium's fake microphone (and WebKit's mock device for the keyboard cases): the mic, the transcript sent, the SAY reply fetched from `/voice/tts` and played with speak mode on and not synthesised with it off, the play button; hold Space with real key events (3 s and 30 s with auto-repeat, a focused button, a quick tap, Option+Space in the composer, blur mid-hold); the Voice sheet (voices, preview, a saved voice and speed); screenshots of Chat recording at 375×812 and 1440×900 |
+| `mise run e2e:voice` | Talk mode alone (also part of `e2e`). Builds, then Playwright against `./bin/crowsnest --demo` with talk mode on and a fake ElevenLabs (`web/e2e/support/fake-elevenlabs.mjs`, never the real API), Chromium's fake microphone (and WebKit's mock device for the keyboard cases): the mic, the transcript sent, the SAY reply fetched from `/voice/tts` and played with speak mode on and not synthesised with it off, the play button; hold Space with real key events (3 s and 30 s with auto-repeat, a focused button, a quick tap, Option+Space in the composer, blur mid-hold); the orchestrator's chord from other views (Jobs, a text field, a terminal, a change of view, 390 px); the Voice sheet (voices, preview, a saved voice and speed); screenshots of Chat recording at 375×812 and 1440×900 |
 | `mise run snapshot` | GoReleaser snapshot into `dist/`: the four archives, `checksums.txt` and the Homebrew cask (`dist/homebrew/Casks/crowsnest.rb`); nothing signed, nothing published |
 | `mise run image` | Build the devbox image (`deploy/Dockerfile`) for this machine's architecture as `crowsnest:dev`. Needs Docker |
 | `mise run publish` | Build the devbox image for amd64 and arm64 and push `ghcr.io/jclement/crowsnest:<version>` and `:latest`. Jeff's step |

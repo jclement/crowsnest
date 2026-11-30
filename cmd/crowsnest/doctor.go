@@ -24,6 +24,7 @@ import (
 	"github.com/jclement/crowsnest/internal/doctor"
 	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/tailscale"
+	"github.com/jclement/crowsnest/internal/update"
 )
 
 // settingsPrefix is the kv prefix of settings saved in the app: settings.<option name>.
@@ -59,7 +60,10 @@ func runDoctor(cmd *cobra.Command, asJSON, deep bool) error {
 	ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
 	defer cancel()
 	cfg, loadErr := loadConfig(ctx, cmd.Flags())
-	inputs := doctor.Inputs{Config: cfg, LoadErr: loadErr, Version: version, Deep: deep}
+	inputs := doctor.Inputs{Config: cfg, LoadErr: loadErr, Version: version, Deep: deep, Install: update.DetectInstall(version)}
+	if !cfg.Demo && update.Unsupported(version) == nil {
+		inputs.Env.LatestRelease = update.NewClient(version).Latest
+	}
 	if loadErr == nil {
 		inputs.AgentSocket = agentSocketPath(cfg)
 	}
@@ -88,13 +92,19 @@ func runDoctor(cmd *cobra.Command, asJSON, deep bool) error {
 // settings are read read-only and the config is loaded again with them. The startup refusals
 // are applied last.
 func loadConfig(ctx context.Context, flags *pflag.FlagSet) (config.Config, error) {
+	return loadConfigFrom(ctx, flags, os.LookupEnv)
+}
+
+// loadConfigFrom is loadConfig with another environment: `crowsnest service install` loads the
+// config as the service will see it.
+func loadConfigFrom(ctx context.Context, flags *pflag.FlagSet, getenv func(string) (string, bool)) (config.Config, error) {
 	var once sync.Once
 	var tailnetName string
 	detect := func() string { // at most once per start: Load runs twice when settings are saved
 		once.Do(func() { tailnetName = tailscale.Status(ctx, tailscale.CLI).DNSName })
 		return tailnetName
 	}
-	cfg, err := config.Load(flags, config.Options{TailnetName: detect})
+	cfg, err := config.Load(flags, config.Options{Getenv: getenv, TailnetName: detect})
 	if err != nil {
 		return config.Config{}, err
 	}
@@ -104,7 +114,7 @@ func loadConfig(ctx context.Context, flags *pflag.FlagSet) (config.Config, error
 			return config.Config{}, fmt.Errorf("reading the settings saved in the app: %w", err)
 		}
 		if len(stored) > 0 {
-			if cfg, err = config.Load(flags, config.Options{Stored: stored, TailnetName: detect}); err != nil {
+			if cfg, err = config.Load(flags, config.Options{Getenv: getenv, Stored: stored, TailnetName: detect}); err != nil {
 				return config.Config{}, fmt.Errorf("%w (a value saved in the app's Settings; clear it there or override it with its flag or variable)", err)
 			}
 		}

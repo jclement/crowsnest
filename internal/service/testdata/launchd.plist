@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Written by `crowsnest service install`; run it again to change this file. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>app.crowsnest.serve.work</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/opt/homebrew/bin/crowsnest</string>
+		<string>serve</string>
+		<string>--bind=tailnet</string>
+		<string>--bind=localhost</string>
+		<string>--session=work</string>
+		<string>--name=a &#34;b&#34; &amp; &lt;c&gt; 100% $HOME \x</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>CROWSNEST_SUPERVISED</key>
+		<string>launchd</string>
+		<key>LANG</key>
+		<string>en_CA.UTF-8</string>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/bin:/home/u/100% &#34;mine&#34; &amp; $x\y</string>
+	</dict>
+	<key>WorkingDirectory</key>
+	<string>/home/u</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>AbandonProcessGroup</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>/home/u/.local/state/crowsnest/work/service.log</string>
+	<key>StandardErrorPath</key>
+	<string>/home/u/.local/state/crowsnest/work/service.log</string>
+</dict>
+</plist>

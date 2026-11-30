@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -64,10 +65,10 @@ type Refusal struct{ Reason string }
 func (r *Refusal) Error() string { return r.Reason }
 
 // ErrDocker is returned when crowsnest runs in a container: update by pulling a new image.
-var ErrDocker = &Refusal{"crowsnest is running in a container; pull a new image (docker compose pull && docker compose up -d) instead of updating in place"}
+var ErrDocker = &Refusal{"crowsnest is running in a container; pull a new image (" + ContainerCommand + ") instead of updating in place"}
 
 // ErrDevBuild is returned for a build without a release version (`dev`, `git describe` output).
-var ErrDevBuild = &Refusal{"this is a development build, not a release; rebuild it from source (git pull && mise run build)"}
+var ErrDevBuild = &Refusal{"this is a development build, not a release; rebuild it from source (" + DevCommand + ")"}
 
 // Release is the newest published release and the files Apply needs for this platform.
 type Release struct {
@@ -284,15 +285,19 @@ func Executable() (string, error) {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}
-	if managedByHomebrew(path) {
-		return "", &Refusal{path + " was installed by Homebrew; update it with: brew upgrade crowsnest"}
+	if err := refuseManaged(path); err != nil {
+		return "", err
 	}
 	return path, nil
 }
 
-// managedByHomebrew reports whether path lies in a Homebrew cask or formula directory.
-func managedByHomebrew(path string) bool {
-	return strings.Contains(path, "/Caskroom/") || strings.Contains(path, "/Cellar/")
+// refuseManaged is the refusal for a binary Homebrew owns, with the command that does update it;
+// nil for any other path. (The version plays no part: Unsupported has judged it already.)
+func refuseManaged(path string) error {
+	if install := installFor("1.0.0", false, path); install.Method == MethodHomebrew {
+		return &Refusal{path + " was installed by Homebrew; update it with: " + install.Command}
+	}
+	return nil
 }
 
 // checksumFor finds name's SHA-256 in a checksums.txt ("<hex>  <name>" per line).
@@ -332,6 +337,9 @@ func extractBinary(archive []byte) ([]byte, error) {
 // old binary or the new one, never half of one. A running process keeps its old inode.
 func replaceFile(path string, data []byte) error {
 	temp, err := os.CreateTemp(filepath.Dir(path), "."+binaryName+"-update-*")
+	if errors.Is(err, fs.ErrPermission) {
+		return &Refusal{"crowsnest may not write to " + filepath.Dir(path) + ", where its binary is; run `" + SelfCommand + "` there as a user who may. Nothing was changed"}
+	}
 	if err != nil {
 		return fmt.Errorf("writing the new binary beside %s: %w", path, err)
 	}

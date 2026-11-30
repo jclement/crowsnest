@@ -22,6 +22,7 @@ import (
 
 	"github.com/jclement/crowsnest/internal/herdr"
 	"github.com/jclement/crowsnest/internal/tailscale"
+	"github.com/jclement/crowsnest/internal/update"
 )
 
 // commandTimeout bounds every `--version`, `auth status` or `--help` call: a hung agent CLI
@@ -61,6 +62,9 @@ type Env struct {
 	// TailscaleVersion finds the CLI (PATH, then the macOS app bundle) and returns its path and
 	// what `tailscale version` printed ("" when it is not there or did not answer).
 	TailscaleVersion func(ctx context.Context) (path, output string)
+	// LatestRelease asks GitHub for the newest release. Nil, the default, never asks: only
+	// `crowsnest doctor` sets it (the server has its own daily check).
+	LatestRelease func(ctx context.Context) (update.Release, error)
 }
 
 func (e Env) withDefaults() Env {
@@ -86,7 +90,7 @@ func (e Env) withDefaults() Env {
 		e.Now = time.Now
 	}
 	if e.Listen == nil {
-		e.Listen = tryListen
+		e.Listen = TryListen
 	}
 	if e.HTTPGet == nil {
 		e.HTTPGet = httpGet
@@ -167,7 +171,8 @@ func runCommand(ctx context.Context, timeout time.Duration, name string, args ..
 	return output.String(), err
 }
 
-func tryListen(addr string) error {
+// TryListen binds addr for a moment, to find out whether crowsnest could.
+func TryListen(addr string) error {
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err

@@ -18,6 +18,7 @@ import (
 	"github.com/jclement/crowsnest/internal/config"
 	"github.com/jclement/crowsnest/internal/herdr"
 	"github.com/jclement/crowsnest/internal/tailscale"
+	"github.com/jclement/crowsnest/internal/update"
 )
 
 // fakeMachine describes the machine a test wants.
@@ -615,5 +616,50 @@ func TestTailscaleAuthWithPublishingFails(t *testing.T) {
 	}
 	if _, ok := run(t, machine, func(in *Inputs) { in.Config.TailscaleAuth = true }).Find("tailscale.auth-with-serve"); ok {
 		t.Error("failed without publishing")
+	}
+}
+
+func TestUpdateCheck(t *testing.T) {
+	released := func(tag string) func(context.Context) (update.Release, error) {
+		return func(context.Context) (update.Release, error) { return update.Release{TagName: tag}, nil }
+	}
+	offline := func(context.Context) (update.Release, error) { return update.Release{}, errors.New("no network") }
+	cases := []struct {
+		name    string
+		latest  func(context.Context) (update.Release, error)
+		install update.Install
+		status  Status
+		detail  string
+		command string
+	}{
+		{"up to date", released("v1.0.0"), update.Install{}, StatusOK, "crowsnest v1.0.0; the latest release is v1.0.0", ""},
+		{"a newer release, self-updatable", released("v1.1.0"), update.Install{Method: update.MethodSelf, Command: update.SelfCommand},
+			StatusInfo, "crowsnest v1.0.0; v1.1.0 is available", update.SelfCommand},
+		{"a newer release, Homebrew", released("v1.1.0"), update.Install{Method: update.MethodHomebrew, Command: update.HomebrewCommand},
+			StatusInfo, "crowsnest v1.0.0; v1.1.0 is available", update.HomebrewCommand},
+		{"offline", offline, update.Install{}, StatusSkip, "crowsnest v1.0.0; not compared", ""},
+		{"never asks by default", nil, update.Install{}, StatusSkip, "crowsnest v1.0.0; not compared", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			report := run(t, healthyMachine(), func(in *Inputs) {
+				in.Version, in.Install, in.Env.LatestRelease = "v1.0.0", tc.install, tc.latest
+			})
+			check, ok := report.Find("optional.update")
+			if !ok || check.Status != tc.status || !strings.HasPrefix(check.Detail, tc.detail) || check.Command != tc.command {
+				t.Fatalf("check %+v", check)
+			}
+		})
+	}
+}
+
+// TestUpdateCheckSeesAnOldInstanceRunning: updated on disk, not restarted.
+func TestUpdateCheckSeesAnOldInstanceRunning(t *testing.T) {
+	machine := healthyMachine()
+	machine.portTaken, machine.ours = true, true // it answers as v9.9.9
+	report := run(t, machine, func(in *Inputs) { in.Version = "v10.0.0" })
+	check, _ := report.Find("optional.update")
+	if check.Status != StatusInfo || !strings.Contains(check.Detail, "the running crowsnest is still v9.9.9") {
+		t.Fatalf("check %+v", check)
 	}
 }

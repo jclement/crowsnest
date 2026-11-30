@@ -51,6 +51,7 @@ Exit 0 when nothing failed (warnings included), 1 when something did, 2 for a us
 | **Listens on** | What the bind resolves to, and a tailnet address. | See [Reach it from your phone](../how-to/phone.md). |
 | **Secure context (voice, push)** | Whether browsers will get HTTPS or localhost. | `tailscale serve`, or `--tls-cert` and `--tls-key`. |
 | **Disk space** | Warn under 2 GiB free, fail under 200 MiB. | Free space; **System → Storage → Clean up now…**. |
+| **Service (starts at login)** | Whether `crowsnest service` is installed, running, and starts at login; on Linux, whether lingering is on. Not installed is only information. | `crowsnest service install`; see [Start at login, and after a crash](../how-to/service.md). |
 | **git** | Installed. | Install git. |
 | **Clock** | Not wildly off. | Fix the system clock (sign-in and push depend on it). |
 
@@ -71,7 +72,7 @@ Exit 0 when nothing failed (warnings included), 1 when something did, 2 for a us
 | **Talk mode (ElevenLabs)** | A key is configured (`--deep` also checks it works). |
 | **Web Push** | The server's push keys exist. |
 | **Notify URL** | Set or not (its value is never shown). |
-| **Updates** | Whether a newer release exists. |
+| **Updates** | The version, and whether a newer release exists or the running crowsnest is still an older one. Skipped when offline. |
 
 ## Configuration
 

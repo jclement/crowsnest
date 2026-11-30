@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNewer(t *testing.T) {
@@ -102,12 +103,106 @@ func asset(name string) struct {
 	}{name, "https://example.invalid/" + name}
 }
 
-func TestManagedByHomebrew(t *testing.T) {
-	if !managedByHomebrew("/opt/homebrew/Caskroom/crowsnest/1.2.3/crowsnest") {
-		t.Error("a cask's binary must count as Homebrew's")
+func TestInstallFor(t *testing.T) {
+	const own = "/Users/jeff/.local/bin/crowsnest"
+	cask := Install{MethodHomebrew, "brew update && brew upgrade --cask crowsnest"}
+	cases := []struct {
+		name, version, path string
+		container           bool
+		want                Install
+	}{
+		{"a downloaded binary", "v1.2.3", own, false, Install{MethodSelf, "crowsnest update"}},
+		{"a cask on Apple silicon", "v1.2.3", "/opt/homebrew/Caskroom/crowsnest/1.2.3/crowsnest", false, cask},
+		{"a cask on Linux", "v1.2.3", "/home/linuxbrew/.linuxbrew/Caskroom/crowsnest/1.2.3/crowsnest", false, cask},
+		{"a formula", "v1.2.3", "/usr/local/Cellar/crowsnest/1.2.3/bin/crowsnest", false, Install{MethodHomebrew, "brew update && brew upgrade --formula crowsnest"}},
+		{"a container", "v1.2.3", "/usr/local/bin/crowsnest", true, Install{MethodContainer, ContainerCommand}},
+		{"a development build", "v1.2.3-4-gabc1234", own, false, Install{MethodDev, DevCommand}},
+		{"a development image", "dev", "/usr/local/bin/crowsnest", true, Install{MethodDev, DevCommand}},
 	}
-	if managedByHomebrew("/Users/jeff/.local/bin/crowsnest") {
-		t.Error("~/.local/bin is not Homebrew's")
+	for _, tc := range cases {
+		if got := installFor(tc.version, tc.container, tc.path); got != tc.want {
+			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestHomebrewRefusalNamesTheCardsCommand: the CLI's refusal and the app's card say the same.
+func TestHomebrewRefusalNamesTheCardsCommand(t *testing.T) {
+	err := refuseManaged("/opt/homebrew/Caskroom/crowsnest/1.2.3/crowsnest")
+	var refusal *Refusal
+	if !errors.As(err, &refusal) || !strings.HasSuffix(refusal.Reason, HomebrewCommand) {
+		t.Fatalf("refusal %v", err)
+	}
+	if err := refuseManaged("/Users/jeff/.local/bin/crowsnest"); err != nil {
+		t.Fatalf("refused a binary of our own: %v", err)
+	}
+}
+
+func TestReplaceFileInAReadOnlyDirectoryIsARefusal(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may write anywhere")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "crowsnest")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o500); err != nil { //nolint:gosec // a directory needs its search bit
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) }) //nolint:gosec // so TempDir can be removed
+	var refusal *Refusal
+	if err := replaceFile(path, []byte("new")); !errors.As(err, &refusal) || !strings.Contains(refusal.Reason, dir) {
+		t.Fatalf("want a refusal naming %s, got %v", dir, err)
+	}
+	if body, _ := os.ReadFile(path); string(body) != "old" { //nolint:gosec // the test's own file
+		t.Fatalf("the binary changed to %q", body)
+	}
+}
+
+// TestCheckNowAsksGitHubAtMostOncePerCooldown covers success and failure: both are remembered.
+func TestCheckNowAsksGitHubAtMostOncePerCooldown(t *testing.T) {
+	asked, answer, status := 0, "v1.2.3", http.StatusOK
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked++
+		w.WriteHeader(status)
+		_, _ = fmt.Fprintf(w, `{"tag_name":%q,"assets":[{"name":"crowsnest_%s_%s_%s.tar.gz","browser_download_url":"x"},
+			{"name":"checksums.txt","browser_download_url":"x"},{"name":"checksums.txt.sigstore.json","browser_download_url":"x"}]}`,
+			answer, strings.TrimPrefix(answer, "v"), runtime.GOOS, runtime.GOARCH)
+	}))
+	defer server.Close()
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	checker := NewChecker(&Client{API: server.URL, HTTP: server.Client()}, "v1.0.0", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	checker.now = func() time.Time { return now }
+	ctx := context.Background()
+
+	for range 3 {
+		if at, err := checker.CheckNow(ctx); err != nil || !at.Equal(now) {
+			t.Fatalf("checked at %v, %v", at, err)
+		}
+	}
+	if release, ok := checker.Available(); asked != 1 || !ok || release.TagName != "v1.2.3" {
+		t.Fatalf("asked %d times, found %+v %v", asked, release, ok)
+	}
+
+	status = http.StatusForbidden // GitHub's rate limit
+	now = now.Add(CheckCooldown)
+	for range 2 {
+		if _, err := checker.CheckNow(ctx); err == nil {
+			t.Fatal("a failed check reported success")
+		}
+	}
+	if _, ok := checker.Available(); asked != 2 || !ok {
+		t.Fatalf("asked %d times; the release seen earlier is known: %v", asked, ok)
+	}
+
+	status, answer = http.StatusOK, "v1.0.0" // v1.2.3 was withdrawn
+	now = now.Add(CheckCooldown)
+	if _, err := checker.CheckNow(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if release, ok := checker.Available(); ok {
+		t.Fatalf("still offering the withdrawn %s", release.TagName)
 	}
 }
 

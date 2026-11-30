@@ -3538,8 +3538,9 @@ times under one page.
 
 | Route | Purpose |
 |---|---|
-| `GET /health` | Unauthenticated: `{status, version, setup_required, update_available, latest_version?, release_url?}` (16.1; `setup_required`, 4.14) |
-| `POST /admin/update` | Self-update from the browser (16.1): verify, install, answer, exit for a supervisor to restart |
+| `GET /health` | Unauthenticated: `{status, version, setup_required, update_available, latest_version?, release_url?, update_method?, update_command?}` (16.1; `setup_required`, 4.14) |
+| `POST /admin/update` | Self-update from the browser (16.1): verify, install, answer, restart into the new version |
+| `POST /admin/update/check` | Ask GitHub for a newer release now, at most every 2 minutes (16.1) |
 | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | Session; `me` also returns feature flags (`auth`, `voice`, `demo`, session name, `herdr_version`, and the instance's `name`, 7.10) |
 | `GET /setup/open/{id}` | Setup mode only: the browser opener's one-time handoff (3.3), loopback peers only, `303` to the relative `/setup#token=…` (else to `/setup`) |
 | `GET /setup`, `POST /setup` | First-run setup (4.14), unauthenticated: `{required, default_name?, min_password_length}`; `{token, username, password, name}` → `201` + session cookie, `403 BAD_TOKEN`, `400`, `429` + `Retry-After`, `410` once done. While setup waits every other `/api/` path is `403 SETUP_REQUIRED` (`503 STARTING` between completion and the full server) |
@@ -4328,7 +4329,8 @@ Enabled only when an ElevenLabs key is configured; the key stays on the server.
   mic button a press shorter than 300 ms locks recording on and the next press stops it; a longer
   hold sends on release. A key press never tap-locks: shorter than 300 ms it does nothing but say
   "hold the key down". A recording under 0.5 s is never sent. Escape cancels. The keyboard side
-  (`useSpaceToTalk` in `components/voice/VoiceComposer.tsx`, desktop widths, while Chat is open):
+  (`useHoldToTalk` in `lib/voice/holdToTalk.ts`, its keys in `talkKeys.ts`; in Chat, at desktop
+  widths; for the orchestrator's chord on the other views see 13.6):
   Space held anywhere outside a text field records until it is released; inside one, Space types
   and Option+Space (Ctrl+Space) talks; auto-repeat is ignored; its default action is prevented on
   keydown and keyup (capture phase), so it never scrolls or presses a focused button; inside a
@@ -4438,6 +4440,27 @@ opt-in and I'd tell them apart by their voice."
   are claimed the same way. Clicks (`playNow`) are never claimed. Claims are per origin, so two
   devices (a phone and a laptop, both open with speaking on) still both speak.
 
+**13.6 The orchestrator's chord (wip/globalptt, 2026-11-30).** Jeff: "global ptt key for the
+orchestrator?" Holding Option+Space (Ctrl+Space off a Mac) on any view but Chat records, and
+letting go sends to the orchestrator (`components/voice/OrchestratorTalk.tsx`). It is 13.1's state
+machine, recorder, hold listeners (`useHoldToTalk`) and status (`VoiceStatus`) with a fixed target.
+
+- **Which keys**: exactly the chord, wherever focus is, sheets and text fields included, at any
+  width. On Chat it is off: the composer's own keys keep the conversation on screen as their target.
+  "Global" means inside the page: a web page gets no keys while the browser is not focused.
+- **Terminals**: the chord wins. xterm would send NUL for Ctrl+Space and type a no-break space for
+  Option+Space; herdr 0.9.5 and Claude Code 2.1.332 bind neither (a shell's or Emacs's set-mark on
+  Ctrl+Space is lost in crowsnest's terminals when voice is on). xterm acts on a key whose default
+  is prevented, so the listener also stops its propagation (`exclusive`), and does the same for the
+  Escape that cancels a recording, which would interrupt the agent. While a hold lasts every Space
+  is swallowed (in Chat too): with the modifier let go first, auto-repeat sends plain Spaces, which
+  Claude Code binds to `confirm:toggle` and `select:accept`.
+- **The strip** floats at the bottom of the window, above sheets: a row in the layout would resize
+  an open terminal on every press. It is mounted beside the frame, so changing view, the
+  full-screen diff included, does not drop what was said. A toast says Sent or Queued, with Open
+  Chat. With no microphone, or an orchestrator that is off, failed or waiting at a dialog, a press
+  says so instead of recording.
+
 ## 14. Project layout
 
 ```
@@ -4466,6 +4489,7 @@ internal/voice/              ElevenLabs client
 internal/attach/             attachments: blobs, sniffing, thumbnails, quota, agents' inboxes, confined agent files (8.6)
 internal/push/               Web Push: VAPID keys, subscriptions, SSRF-guarded sender, notice watcher
 internal/agentapi/           unix-socket server, the CLI client, the stdio MCP proxy
+internal/service/            crowsnest as a per-user service: files, captured environment, launchctl, systemctl (16.2)
 internal/update/             self-update: GitHub release check, Sigstore + checksum verification, install
 internal/backup/             backup and restore archives, the pre-migration copy (4.17, 4.18)
 internal/retention/          archive, delete settled history, the Storage card, the nightly run (4.19)
@@ -4545,10 +4569,71 @@ Every distributed build tells its user it is stale and can fix itself (the shipp
 contract), in `internal/update`, `cmd/crowsnest/update.go` and `internal/httpd/update.go`:
 
 - **Checking.** `serve` starts a goroutine that asks `GET https://api.github.com/repos/jclement/crowsnest/releases/latest` (10 s timeout) once at start and then every 24 h, and compares `tag_name` by semver (a prerelease sorts before its release; `/releases/latest` never returns prereleases). Skipped entirely, with no request made, when the version is not a release (`dev`, `git describe` output such as `16fad2e-dirty` or `v1.2.3-4-gabc…`, a snapshot), under `--demo` (hermetic), and in a container (`/.dockerenv` or `/run/.containerenv`). A failure is logged at debug and changes nothing.
-- **Surfacing.** `/health` adds `update_available: true`, `latest_version` and `release_url`; the footer shows "vX available" linking to the release page. The CLI has `crowsnest update --check`.
+- **How it was installed** (`update.DetectInstall`) decides how it is updated: `self`, `homebrew` (the resolved path is under `Caskroom` or `Cellar`), `container` or `dev`, each with its command. `/health` carries them as `update_method` and `update_command`, and the CLI's refusal takes the command from the same place, so the two never disagree. Homebrew's is `brew update && brew upgrade --cask crowsnest`: the tap ships a cask, and brew refreshes its taps by itself at most once a day (`HOMEBREW_AUTO_UPDATE_SECS`), so a bare `brew upgrade` can miss a release on its first day.
+- **Surfacing.** `/health` adds `update_available: true`, `latest_version` and `release_url`. The header shows a notice in every view (an icon below `lg`, a chip above; the full-screen `/diff` has no header) that opens the Updates card on System, which Settings, System also links to. Hiding the notice is kept in the browser, for that release only. The page reads `/health` again every 10 minutes, so one left open hears of a release. The card has one action, set by the method: **Update and restart** (with a confirmation) for `self`, a command to copy for `homebrew`, and an explanation with its command for `container` and `dev`. Plain `--demo` sends no method and has no card. The footer still links to the release, and the palette has "Check for updates".
+- **Checking on demand.** `POST /api/v1/admin/update/check` (the card's **Check now**) asks GitHub unless the last check, background ones included, was under 2 minutes ago; then it repeats that check's outcome, a failure too. That is at most half of GitHub's 60 unauthenticated requests an hour. A release that has been withdrawn stops being offered.
+- **CLI.** `crowsnest upgrade` is `crowsnest update`. `update --check` exits 0 when up to date, 4 when a newer release exists (3 is `ask --wait`'s) and 1 when it could not tell. After an update the CLI asks the running instance, over the agent socket, which binary it runs (`live.executable`; one too old to say is judged by its version) and says if it is still the old version. `doctor`'s Updates check shows the version and asks GitHub for 5 s at most; offline, it uses what the running instance knows, or is skipped. Only the CLI's doctor asks: the server has its own check.
 - **Applying** (`crowsnest update`, `POST /api/v1/admin/update`): ask GitHub again; refuse (a `Refusal`, worded to be shown) in a container, for a development build, for a binary under Homebrew's `Caskroom`/`Cellar` (`brew upgrade`), and when already current. Then download `checksums.txt` and its bundle and verify the bundle with `sigstore-go` against the public-good TUF root (Fulcio chain, SCT, Rekor entry, observer timestamp) with the certificate identity pinned to this repository's `release.yml` on a `v*` tag; only then trust the archive's line in `checksums.txt` and compare its SHA-256; only then extract `crowsnest` and rename it over the running binary (temporary file in the same directory). A release with no bundle is refused, never installed unverified (drillbit's updater falls back to an unverified install and accepts the legacy cosign bundle; neither was copied).
-- **The HTTP route** is behind the session (one user, so "admin" is the user) and the usual Origin and `X-Crowsnest` checks. On success it answers `{updated, version, restarting: true}` and half a second later cancels `serve`'s context, so the process exits 0 for a supervisor to restart; herdr and the agents carry on, as across any restart. Without a supervisor, crowsnest stays stopped until started again. Refusals are `409` with the reason; a failed download or verification is `502` with a sentence, the detail in the log (4.9).
-- **Tests**: unit tests against a fake GitHub (an install, a bad signature, a checksum mismatch, a checksum file that does not list the archive, an unsigned release, the signer pattern) and, under `-tags integration`, the real Sigstore chain over a real cosign-v3 bundle (cosign's own `cosign_checksums.txt`; crowsnest had no signed release when this was written): it verifies for its signer, is refused under crowsnest's identity, and fails on a changed artifact.
+- **The HTTP routes** are behind the session (one user, so "admin" is the user) and the usual Origin and `X-Crowsnest` checks. `POST /admin/update` answers `{updated, version, restarting: true}` and restarts half a second later. One update runs at a time, and none follows one that worked: `409 IN_PROGRESS`. Refusals are `409` with the reason, which now includes a directory crowsnest may not write to; a failed download or verification is `502` with a sentence, the detail in the log (4.9). The page then polls `/health` until it reports the new version, for up to 90 s. It does the same when the response is lost or a proxy answers with its own 5xx, since the restart can beat the response. It ends with "Now running vX" and a reload button, because the loaded page is still the old web app.
+- **Restarting** (`cmd/crowsnest/restart.go`). serve first stops as it does for SIGTERM: the HTTP server shuts down, acceptance checks and the tailnet child are stopped and waited for, and every deferred clean-up runs, the database's included. Only then, back in `runServe`, does it `execve` the binary at its own path with the same arguments. If the shutdown was not clean it still does, with a warning: everything has been stopped by then, `execve` closes the remaining descriptors, and staying down would be worse. If `execve` fails, the log says so and the process exits, as before. A SIGINT or SIGTERM that arrives while serve stops wins: it exits.
+  - **Why exec in place.** Started by hand, nothing would start crowsnest again. `execve` keeps the process id, so a supervisor sees no exit and starts no second copy. That makes it safe under one that did not say it is there (a hand-written launchd agent or unit, tmux), and nothing has to be guessed from variables like `INVOCATION_ID`, which every process in a login session can inherit. A spawned replacement would race the old process for the port, lose the terminal, and look like a crash to a supervisor.
+  - **Under a supervisor that says so** (`CROWSNEST_SUPERVISED` is `launchd` or `systemd`, set by `crowsnest service`), it exits and is started again. Any other value counts as unset.
+  - **Secrets.** serve has removed them from its environment, so the same environment alone would lose the login and start the setup page. They go through the pipe of the start-up re-exec (4.9), never the environment. Here the two ends are different versions: a newer crowsnest must keep reading `CROWSNEST_SECRETS_FD`.
+  - **Children.** After `execve` they are still this process's children. The tailnet child and the acceptance checks have been stopped; were one left, its lifeline pipe is close-on-exec, so its watchdog ends it. Terminal bridges lose their pipe or PTY the same way. A herdr server that crowsnest started (in its own session) is meant to live on and is not touched. But nobody would wait for it, so once it exited it would stay a zombie that still looks alive to `kill(pid, 0)`. `CROWSNEST_RESTARTED` marks the new process, which removes it at once, lists the children it inherited with `ps` before it starts any of its own, and waits for each by process id. `--open` opens nothing after a restart.
+  - **Not covered.** With `--port 0` the new process gets another port, so the page cannot find it. Windows is not supported.
+- **Tests**: unit tests against a fake GitHub (an install, a bad signature, a checksum mismatch, a checksum file that does not list the archive, an unsigned release, the signer pattern) and, under `-tags integration`, the real Sigstore chain over a real cosign-v3 bundle (cosign's own `cosign_checksums.txt`; crowsnest had no signed release when this was written): it verifies for its signer, is refused under crowsnest's identity, and fails on a changed artifact. The restart's decision, arguments, environment and secret handover are tested with an injected exec. The hermetic browser suite fakes the update (`CROWSNEST_DEMO_UPDATE`, read only under `--demo`: no request to GitHub, no file written) but really restarts: the demo process execs its own unchanged binary, which then reports the new version. No test installs a release.
+
+### 16.2 Running as a service (`wip/service`)
+
+`crowsnest service` (`internal/service`, `cmd/crowsnest/service.go`) runs crowsnest as the user: a
+LaunchAgent (`app.crowsnest.serve`) or a systemd user unit (`crowsnest.service`), with the session
+in the name when it is not the default. It refuses root, containers and other systems.
+
+- **The environment is copied at install, from a list of what to keep.** A service has no login
+  shell's `PATH`. Running a login shell at each start was rejected: profiles are slow, can prompt
+  or fail, and export credentials. `install` copies `PATH` (absolute entries only, since a relative
+  one would let a repository supply its own `git`), the variables that decide which config,
+  database and agent files are used, proxy and locale settings, and the option table's variables.
+  `--env` adds one by name. Never copied, and named in the output: `config.SecretEnvNames` (so a
+  stray `SUPPRESS_AUTH` cannot turn a service's login off for good), names that look like a
+  secret's, and URLs with a password. `CROWSNEST_TLS_KEY` is a path but is left out by its name;
+  `tls-key` in the config file or as a flag replaces it. `CROWSNEST_JOB_BUDGET_TOKENS` is the one
+  exception: it is a count, and dropping it would lift a budget. Flags that hold a secret's value
+  are refused, and relative paths are made absolute. The copy is stale once the shell changes;
+  `status` reads it back from the file, and `install` again refreshes it.
+- **`install` loads the config as the service will see it** (`loadConfigFrom` with the captured
+  environment, saved settings included), so a login that depended on a withheld password is
+  refused with its config key rather than left to fail at every start. After starting the service
+  it waits for the health endpoint. The other commands resolve only the session
+  (`config.SessionState`): they must work while `--bind tailnet` cannot resolve.
+- **It always restarts** (`KeepAlive`, `Restart=always`), because a self-update exits 0 on purpose;
+  `on-failure` would leave crowsnest stopped after each one. `ThrottleInterval` (10 s) and
+  `RestartSec` (5 s) keep a crash loop from spinning, and `StartLimitIntervalSec=0` keeps systemd
+  from giving up while Tailscale comes up.
+- **herdr must outlive it.** `Setsid` takes herdr out of launchd's process group but not out of
+  systemd's cgroup, where the default `KillMode` would kill every agent at each restart. So the
+  unit has `KillMode=process`, and `OOMPolicy=continue` because an agent's build running out of
+  memory would otherwise stop the unit. The plist has `AbandonProcessGroup`. Without lingering,
+  systemd still ends the whole user manager at the last logout, so `install`, `status` and doctor
+  say so and print the command, which crowsnest never runs. An already running herdr keeps the
+  environment it was started with, and so do its agents.
+- **The path survives upgrades** (`StableBinary`): Homebrew's `bin` link, then `PATH`, then the
+  path crowsnest was started by, whichever leads to the running file, and never one under
+  `Caskroom`, `Cellar` or mise's `installs`.
+- **It never competes with another crowsnest.** `install` refuses when the agent socket answers
+  and that instance is not the service (its live view has no `supervised`), or when the port is
+  taken. `start` and `restart` refuse while the service is stopped and the socket answers.
+- **`CROWSNEST_SUPERVISED=launchd|systemd`** is set in the file. `service.Supervisor(os.LookupEnv)`
+  reads it: self-update must exit when it returns a name, and may re-exec only when it returns "".
+  `herdr.ScrubEnv` keeps it from children. It is in the live view (`live.supervised`), the System
+  page's "Runs as a service" and doctor, whose `machine.service` check asks the service manager
+  through `doctor.Env`.
+- **launchctl details.** launchd keeps the plist it read at load, so a refresh is `bootout`, a wait
+  until `print` no longer finds the agent (an earlier `bootstrap` fails), `enable`, then
+  `bootstrap`. `stop` is `bootout`, since `KeepAlive` would undo anything less. `restart` sends
+  SIGTERM, for a clean stop. Nothing rotates `service.log`.
+- **Tests** use golden files and a fake runner, in temporary homes. A real load on either system
+  is not covered.
 
 ## 17. Key decisions and why
 
@@ -4991,7 +5076,8 @@ Order of sacrifice if the night runs short: M12 first, then M11. Jobs (M7) and i
   reload with speak mode remembered) is checked only in Playwright's WebKit. The recording length
   is enforced in the browser; the server caps size and upload time. Only one sentence per reply
   is spoken; a reply without a SAY line is not summarised. Hold Space works only while Chat is
-  open (it sends to the orchestrator), and only at desktop widths.
+  open (it talks to the conversation on screen), and only at desktop widths; the orchestrator's
+  chord (13.6) covers the other views, only while the browser has focus.
 - **Terminal font**: xterm's DOM renderer draws box drawing from the font, so DejaVu's vertical
   lines leave small gaps between rows (they did with the system fallback too); the WebGL renderer
   draws box drawing and powerline itself and would close them, at the cost of a GPU context per

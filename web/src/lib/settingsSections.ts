@@ -80,7 +80,7 @@ export const settingsKeywords: Partial<Record<SettingsSectionId, string[]>> = {
   instance: ["budget", "upkeep", "compact", "attachments", "notices", "bind", "acceptance"],
   backups: ["backup", "restore", "storage", "disk", "retention"],
   tailnet: ["tailscale", "publish", "serve", "remote", "phone"],
-  system: ["doctor", "health"],
+  system: ["doctor", "health", "update", "upgrade", "version"],
   agents: ["model", "engine", "codex", "claude", "permission", "remote control"],
   schedules: ["cron", "every"],
   approvals: ["rules", "allow", "permissions"],

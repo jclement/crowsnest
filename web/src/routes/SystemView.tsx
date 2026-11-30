@@ -13,6 +13,7 @@ import { CheckList, StatusMark } from "../components/system/CheckList";
 import { MachineDetail } from "../components/system/MachineStats";
 import { WaitsCard } from "../components/system/WaitsCard";
 import { MachinesCard, UpdatedNotice } from "../components/system/OpsCards";
+import { UpdateCard } from "../components/system/UpdateCard";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Chip } from "../components/ui/Chip";
@@ -64,6 +65,7 @@ export function SystemView() {
         </Button>
       </header>
       <UpdatedNotice />
+      <UpdateCard />
       {report.isPending && <p className="text-xs text-muted">Running the checks…</p>}
       {report.isError && <p className="text-xs text-danger">Could not load the system report. {(report.error as Error).message}</p>}
       {report.data && <SystemBody report={report.data} />}
@@ -117,6 +119,7 @@ function SystemBody({ report }: { report: SystemReport }) {
             <Facts
               rows={[
                 ["Uptime", live.uptime ?? "-"],
+                ["Runs as a service", live.supervised ? `yes, ${live.supervised}` : "no"],
                 ["Orchestrator", (live.orchestrator ?? "-") + (live.detail ? ` (${live.detail})` : "")],
                 ["herdr", live.herdr_connected ? "connected" : "not connected"],
                 ["Hooks seen", live.hooks && Object.keys(live.hooks).length > 0 ? Object.keys(live.hooks).sort().join(", ") : "none yet"],

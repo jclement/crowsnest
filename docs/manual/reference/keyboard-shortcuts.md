@@ -11,6 +11,7 @@ The `g` sequences and `?` do nothing while you type in a field or a terminal, so
 | On a Mac | Elsewhere | What it does |
 |---|---|---|
 | `⌘ K` | `Ctrl K` | Command palette (also from inside a terminal) (elsewhere: Command palette (not inside a terminal, where Ctrl K is the shell's)) |
+| `⌥ Space` | `Ctrl Space` | Hold to talk to the orchestrator, let go to send (also while typing or in a terminal; in Chat, to the conversation on screen). Needs voice |
 | `?` | `?` | Keyboard shortcuts (this sheet), with the way into the manual |
 | `T` | `T` | Next theme (Settings → Appearance has them all) |
 | `g` then `h` | `g` then `h` | Go to Now |

@@ -1,0 +1,19 @@
+# Written by `crowsnest service install`; run it again to change this file.
+[Unit]
+Description=crowsnest (herdr session work)
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart="/opt/homebrew/bin/crowsnest" "serve" "--bind=tailnet" "--bind=localhost" "--session=work" "--name=a \"b\" & <c> 100%% $$HOME \\x"
+WorkingDirectory=~
+Environment="CROWSNEST_SUPERVISED=systemd"
+Environment="LANG=en_CA.UTF-8"
+Environment="PATH=/opt/homebrew/bin:/usr/bin:/home/u/100%% \"mine\" & $x\\y"
+Restart=always
+RestartSec=5
+KillMode=process
+OOMPolicy=continue
+
+[Install]
+WantedBy=default.target

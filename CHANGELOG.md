@@ -4,6 +4,38 @@
 
 ### Fixed
 
+- The whole app could slide up and leave a blank band under it. The frame now clips its own
+  overflow, and with a mouse the document is put straight back if anything outside the frame
+  scrolls it.
+
+## v0.3.0
+
+**The first week of real use.** Everything here came from Jeff using v0.2.0 for a day: what broke,
+what was confusing, and what a tool you rely on all day needs (it starts by itself, and it updates
+itself).
+
+### Upgrading from v0.2.0
+
+- v0.2.0 has neither the Update button nor the restart, so this one update is by hand: `brew
+  update && brew upgrade --cask crowsnest`, or `crowsnest update`, then stop and start crowsnest.
+  Agents keep running in herdr across it. From v0.3.0 on, the button does it.
+- If you relied on `crowsnest heavy` using another `heavy` on PATH, set `CROWSNEST_HEAVY_DEFER=1`.
+- Scripts that read `crowsnest update --check`: a newer release is now exit 4, not 0.
+
+### Not verified
+
+- **A real update from the button**, and the restart on a real installation with agents running:
+  both are proven with a faked release only, since no newer release existed to update to. Do the
+  first one on a machine where you can start crowsnest by hand.
+- **`crowsnest service` under real launchd or systemd.** Tested with fakes; the unit files have
+  not been loaded by either. On Linux, turn lingering on (`loginctl enable-linger`), or logging
+  out ends herdr and every agent.
+- Push to talk from any view with a real microphone and a real keyboard: another app that owns
+  Option+Space system-wide would take the key first.
+- None of this release's code was read by a reviewer other than its builder.
+
+### Fixed
+
 - A Codex approval left unanswered for about 20 seconds turned into a raw "Terminal dialog" item.
   It now stays an approval until you answer it or Codex stops waiting. Codex shows its own dialog
   only after crowsnest's hook lets go, so crowsnest no longer takes "no dialog" to mean "answered".
@@ -29,10 +61,28 @@
 - Agents groups the same way, with the same names, and a project's page lists its terminals.
 - `crowsnest heavy` no longer hands commands to another `heavy` it finds on PATH; it uses its own
   slots. Set `CROWSNEST_HEAVY_DEFER=1` to get the old behaviour.
+- `crowsnest update --check` exits 4 when a newer release exists (it was 0); 0 means up to date.
+- The command for a Homebrew install is now `brew update && brew upgrade --cask crowsnest`, because
+  `brew upgrade` alone can miss a release on its first day.
 
 ### New
 
+- **Talk to the orchestrator from any view**: hold Option+Space (Ctrl+Space off a Mac), speak, let
+  go. It works while you type and in a terminal. In Chat the keys still talk to the conversation on
+  screen. Needs an ElevenLabs key.
 - Appearance: "Keep terminals dark, even in light mode" (per browser, off by default).
+- A notice in the header when a newer crowsnest exists, and an Updates card on System. **Update and
+  restart** installs the release, after verifying it, and the page reconnects to the new version.
+  It needs no service manager: crowsnest starts its new version itself. A Homebrew install shows
+  its command instead; containers and development builds say how they are updated. You can hide
+  the notice until the next release.
+- "Check now" on the card and "Check for updates" in the command palette.
+- `crowsnest upgrade` is the same as `crowsnest update`. After an update it says if the running
+  crowsnest is still the old version. `crowsnest doctor` shows the version and any newer release.
+- `crowsnest service install` starts crowsnest at login and after a crash, as your own user
+  (launchd on macOS, systemd on Linux). It copies `PATH` and a few other settings from your shell,
+  never a secret. `status`, `start`, `stop`, `restart`, `logs` and `uninstall` go with it, and
+  doctor and the System page show whether crowsnest runs as a service.
 
 ## v0.2.0
 

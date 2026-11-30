@@ -26,6 +26,7 @@ import (
 	"github.com/jclement/crowsnest/internal/journal"
 	"github.com/jclement/crowsnest/internal/opener"
 	"github.com/jclement/crowsnest/internal/orch"
+	"github.com/jclement/crowsnest/internal/service"
 	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/sysstat"
 	"github.com/jclement/crowsnest/internal/system"
@@ -127,13 +128,13 @@ func newSystem(cfg config.Config, db *store.Store, events *hub.Hub, journalLog *
 	if hooks.doctorEnv != nil {
 		env = *hooks.doctorEnv
 	}
-	service := system.New(system.Options{
+	sys := system.New(system.Options{
 		Config: cfg, Version: version, KV: db, Journal: journalLog, Hub: events, Logs: hooks.logs, Herdr: lazy,
-		AgentSocket: socket, Reload: hooks.reload, Apply: live.apply, Env: env, Logger: logger,
+		AgentSocket: socket, Executable: ownBinary(), Supervised: service.Supervisor(os.LookupEnv), Reload: hooks.reload, Apply: live.apply, Env: env, Logger: logger,
 		OnStarted: func() { live.greet() },
 	})
-	live.system.Store(service)
-	return service
+	live.system.Store(sys)
+	return sys
 }
 
 // herdrVersionNow reports the connected herdr's version for /auth/me.
