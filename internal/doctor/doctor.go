@@ -140,6 +140,8 @@ type Live struct {
 	Hooks          map[string]string `json:"hooks,omitempty"` // hook event → when it last fired (RFC 3339)
 	LastErrors     []LogLine         `json:"last_errors,omitempty"`
 	UpdateLatest   string            `json:"update_latest,omitempty"`
+	// Supervised is what restarts the instance when it exits: "launchd", "systemd" or "".
+	Supervised string `json:"supervised,omitempty"`
 }
 
 // LogLine is one recent warning or error from the server log, already redacted.
@@ -171,6 +173,7 @@ func Run(ctx context.Context, in Inputs) Report {
 	r.agentChecks(ctx)
 	r.claudeChecks(ctx)
 	r.machineChecks(ctx)
+	r.serviceCheck(ctx)
 	r.optionalChecks(ctx)
 	r.tailscaleChecks(ctx)
 	r.report.Verdict = Verdict(r.report.Checks)

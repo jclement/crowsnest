@@ -152,6 +152,11 @@ func withLive(report Report) []Check {
 	if live.Uptime != "" {
 		extra = append(extra, Check{ID: "live.uptime", Group: GroupLive, Title: "Uptime", Status: StatusOK, Detail: live.Uptime})
 	}
+	runsAs := "no: nothing starts it again when it exits"
+	if live.Supervised != "" {
+		runsAs = "yes, " + live.Supervised
+	}
+	extra = append(extra, Check{ID: "live.supervised", Group: GroupLive, Title: "Runs as a service", Status: StatusOK, Detail: runsAs})
 	if len(live.Hooks) > 0 {
 		var names []string
 		for name := range live.Hooks {

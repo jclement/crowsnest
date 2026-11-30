@@ -30,6 +30,10 @@
   go. It works while you type and in a terminal. In Chat the keys still talk to the conversation on
   screen. Needs an ElevenLabs key.
 - Appearance: "Keep terminals dark, even in light mode" (per browser, off by default).
+- `crowsnest service install` starts crowsnest at login and after a crash, as your own user
+  (launchd on macOS, systemd on Linux). It copies `PATH` and a few other settings from your shell,
+  never a secret. `status`, `start`, `stop`, `restart`, `logs` and `uninstall` go with it, and
+  doctor and the System page show whether crowsnest runs as a service.
 
 ## v0.2.0
 
