@@ -22,6 +22,7 @@ export function shortcutSections(mac: boolean): ShortcutSection[] {
       title: "Anywhere",
       shortcuts: [
         { keys: [`${mod} K`], what: mac ? "Command palette (also from inside a terminal)" : "Command palette (not inside a terminal, where Ctrl K is the shell's)" },
+        { keys: [`${talkChord} Space`], what: "Hold to talk to the orchestrator, let go to send (also while typing or in a terminal; in Chat, to the conversation on screen). Needs voice" },
         { keys: ["?"], what: "Keyboard shortcuts (this sheet), with the way into the manual" },
         { keys: ["T"], what: "Next theme (Settings → Appearance has them all)" },
         ...viewKeys.map((view) => ({ keys: ["g", view.key], what: `Go to ${view.label}` })),

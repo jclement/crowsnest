@@ -73,7 +73,7 @@ func newRootCommand() *cobra.Command {
 	root.AddCommand(newServeCommand(), newVersionCommand(), newHealthCommand(),
 		newAskCommand(), newQuestionCommand(), newNotifyCommand(), newSayCommand(), newMCPCommand(), newJobCommand(), newProjectCommand(), newHookCommand(), newUpdateCommand(),
 		newResetPasswordCommand(), newResetSetupCommand(), newDoctorCommand(), newOpenCommand(), newHeavyCommand(), newPauseCommand(), newResumeCommand(), newDigestCommand(), newBackupCommand(), newRestoreCommand(),
-		newTailscaleServeChildCommand(), newCheckChildCommand(), newForgetScratchCommand())
+		newTailscaleServeChildCommand(), newCheckChildCommand(), newForgetScratchCommand(), newServiceCommand(realServiceDeps()))
 	return root
 }
 

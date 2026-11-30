@@ -29,6 +29,9 @@
 
 ### New
 
+- **Talk to the orchestrator from any view**: hold Option+Space (Ctrl+Space off a Mac), speak, let
+  go. It works while you type and in a terminal. In Chat the keys still talk to the conversation on
+  screen. Needs an ElevenLabs key.
 - Appearance: "Keep terminals dark, even in light mode" (per browser, off by default).
 - A notice in the header when a newer crowsnest exists, and an Updates card on System. **Update and
   restart** installs the release, after verifying it, and the page reconnects to the new version.
@@ -38,6 +41,10 @@
 - "Check now" on the card and "Check for updates" in the command palette.
 - `crowsnest upgrade` is the same as `crowsnest update`. After an update it says if the running
   crowsnest is still the old version. `crowsnest doctor` shows the version and any newer release.
+- `crowsnest service install` starts crowsnest at login and after a crash, as your own user
+  (launchd on macOS, systemd on Linux). It copies `PATH` and a few other settings from your shell,
+  never a secret. `status`, `start`, `stop`, `restart`, `logs` and `uninstall` go with it, and
+  doctor and the System page show whether crowsnest runs as a service.
 
 ## v0.2.0
 

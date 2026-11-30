@@ -4275,7 +4275,8 @@ Enabled only when an ElevenLabs key is configured; the key stays on the server.
   mic button a press shorter than 300 ms locks recording on and the next press stops it; a longer
   hold sends on release. A key press never tap-locks: shorter than 300 ms it does nothing but say
   "hold the key down". A recording under 0.5 s is never sent. Escape cancels. The keyboard side
-  (`useSpaceToTalk` in `components/voice/VoiceComposer.tsx`, desktop widths, while Chat is open):
+  (`useHoldToTalk` in `lib/voice/holdToTalk.ts`, its keys in `talkKeys.ts`; in Chat, at desktop
+  widths; for the orchestrator's chord on the other views see 13.6):
   Space held anywhere outside a text field records until it is released; inside one, Space types
   and Option+Space (Ctrl+Space) talks; auto-repeat is ignored; its default action is prevented on
   keydown and keyup (capture phase), so it never scrolls or presses a focused button; inside a
@@ -4385,6 +4386,27 @@ opt-in and I'd tell them apart by their voice."
   are claimed the same way. Clicks (`playNow`) are never claimed. Claims are per origin, so two
   devices (a phone and a laptop, both open with speaking on) still both speak.
 
+**13.6 The orchestrator's chord (wip/globalptt, 2026-11-30).** Jeff: "global ptt key for the
+orchestrator?" Holding Option+Space (Ctrl+Space off a Mac) on any view but Chat records, and
+letting go sends to the orchestrator (`components/voice/OrchestratorTalk.tsx`). It is 13.1's state
+machine, recorder, hold listeners (`useHoldToTalk`) and status (`VoiceStatus`) with a fixed target.
+
+- **Which keys**: exactly the chord, wherever focus is, sheets and text fields included, at any
+  width. On Chat it is off: the composer's own keys keep the conversation on screen as their target.
+  "Global" means inside the page: a web page gets no keys while the browser is not focused.
+- **Terminals**: the chord wins. xterm would send NUL for Ctrl+Space and type a no-break space for
+  Option+Space; herdr 0.9.5 and Claude Code 2.1.332 bind neither (a shell's or Emacs's set-mark on
+  Ctrl+Space is lost in crowsnest's terminals when voice is on). xterm acts on a key whose default
+  is prevented, so the listener also stops its propagation (`exclusive`), and does the same for the
+  Escape that cancels a recording, which would interrupt the agent. While a hold lasts every Space
+  is swallowed (in Chat too): with the modifier let go first, auto-repeat sends plain Spaces, which
+  Claude Code binds to `confirm:toggle` and `select:accept`.
+- **The strip** floats at the bottom of the window, above sheets: a row in the layout would resize
+  an open terminal on every press. It is mounted beside the frame, so changing view, the
+  full-screen diff included, does not drop what was said. A toast says Sent or Queued, with Open
+  Chat. With no microphone, or an orchestrator that is off, failed or waiting at a dialog, a press
+  says so instead of recording.
+
 ## 14. Project layout
 
 ```
@@ -4412,6 +4434,7 @@ internal/voice/              ElevenLabs client
 internal/attach/             attachments: blobs, sniffing, thumbnails, quota, agents' inboxes, confined agent files (8.6)
 internal/push/               Web Push: VAPID keys, subscriptions, SSRF-guarded sender, notice watcher
 internal/agentapi/           unix-socket server, the CLI client, the stdio MCP proxy
+internal/service/            crowsnest as a per-user service: files, captured environment, launchctl, systemctl (16.2)
 internal/update/             self-update: GitHub release check, Sigstore + checksum verification, install
 internal/backup/             backup and restore archives, the pre-migration copy (4.17, 4.18)
 internal/retention/          archive, delete settled history, the Storage card, the nightly run (4.19)
@@ -4504,6 +4527,58 @@ contract), in `internal/update`, `cmd/crowsnest/update.go` and `internal/httpd/u
   - **Children.** After `execve` they are still this process's children. The tailnet child and the acceptance checks have been stopped; were one left, its lifeline pipe is close-on-exec, so its watchdog ends it. Terminal bridges lose their pipe or PTY the same way. A herdr server that crowsnest started (in its own session) is meant to live on and is not touched. But nobody would wait for it, so once it exited it would stay a zombie that still looks alive to `kill(pid, 0)`. `CROWSNEST_RESTARTED` marks the new process, which removes it at once, lists the children it inherited with `ps` before it starts any of its own, and waits for each by process id. `--open` opens nothing after a restart.
   - **Not covered.** With `--port 0` the new process gets another port, so the page cannot find it. Windows is not supported.
 - **Tests**: unit tests against a fake GitHub (an install, a bad signature, a checksum mismatch, a checksum file that does not list the archive, an unsigned release, the signer pattern) and, under `-tags integration`, the real Sigstore chain over a real cosign-v3 bundle (cosign's own `cosign_checksums.txt`; crowsnest had no signed release when this was written): it verifies for its signer, is refused under crowsnest's identity, and fails on a changed artifact. The restart's decision, arguments, environment and secret handover are tested with an injected exec. The hermetic browser suite fakes the update (`CROWSNEST_DEMO_UPDATE`, read only under `--demo`: no request to GitHub, no file written) but really restarts: the demo process execs its own unchanged binary, which then reports the new version. No test installs a release.
+
+### 16.2 Running as a service (`wip/service`)
+
+`crowsnest service` (`internal/service`, `cmd/crowsnest/service.go`) runs crowsnest as the user: a
+LaunchAgent (`app.crowsnest.serve`) or a systemd user unit (`crowsnest.service`), with the session
+in the name when it is not the default. It refuses root, containers and other systems.
+
+- **The environment is copied at install, from a list of what to keep.** A service has no login
+  shell's `PATH`. Running a login shell at each start was rejected: profiles are slow, can prompt
+  or fail, and export credentials. `install` copies `PATH` (absolute entries only, since a relative
+  one would let a repository supply its own `git`), the variables that decide which config,
+  database and agent files are used, proxy and locale settings, and the option table's variables.
+  `--env` adds one by name. Never copied, and named in the output: `config.SecretEnvNames` (so a
+  stray `SUPPRESS_AUTH` cannot turn a service's login off for good), names that look like a
+  secret's, and URLs with a password. `CROWSNEST_TLS_KEY` is a path but is left out by its name;
+  `tls-key` in the config file or as a flag replaces it. `CROWSNEST_JOB_BUDGET_TOKENS` is the one
+  exception: it is a count, and dropping it would lift a budget. Flags that hold a secret's value
+  are refused, and relative paths are made absolute. The copy is stale once the shell changes;
+  `status` reads it back from the file, and `install` again refreshes it.
+- **`install` loads the config as the service will see it** (`loadConfigFrom` with the captured
+  environment, saved settings included), so a login that depended on a withheld password is
+  refused with its config key rather than left to fail at every start. After starting the service
+  it waits for the health endpoint. The other commands resolve only the session
+  (`config.SessionState`): they must work while `--bind tailnet` cannot resolve.
+- **It always restarts** (`KeepAlive`, `Restart=always`), because a self-update exits 0 on purpose;
+  `on-failure` would leave crowsnest stopped after each one. `ThrottleInterval` (10 s) and
+  `RestartSec` (5 s) keep a crash loop from spinning, and `StartLimitIntervalSec=0` keeps systemd
+  from giving up while Tailscale comes up.
+- **herdr must outlive it.** `Setsid` takes herdr out of launchd's process group but not out of
+  systemd's cgroup, where the default `KillMode` would kill every agent at each restart. So the
+  unit has `KillMode=process`, and `OOMPolicy=continue` because an agent's build running out of
+  memory would otherwise stop the unit. The plist has `AbandonProcessGroup`. Without lingering,
+  systemd still ends the whole user manager at the last logout, so `install`, `status` and doctor
+  say so and print the command, which crowsnest never runs. An already running herdr keeps the
+  environment it was started with, and so do its agents.
+- **The path survives upgrades** (`StableBinary`): Homebrew's `bin` link, then `PATH`, then the
+  path crowsnest was started by, whichever leads to the running file, and never one under
+  `Caskroom`, `Cellar` or mise's `installs`.
+- **It never competes with another crowsnest.** `install` refuses when the agent socket answers
+  and that instance is not the service (its live view has no `supervised`), or when the port is
+  taken. `start` and `restart` refuse while the service is stopped and the socket answers.
+- **`CROWSNEST_SUPERVISED=launchd|systemd`** is set in the file. `service.Supervisor(os.LookupEnv)`
+  reads it: self-update must exit when it returns a name, and may re-exec only when it returns "".
+  `herdr.ScrubEnv` keeps it from children. It is in the live view (`live.supervised`), the System
+  page's "Runs as a service" and doctor, whose `machine.service` check asks the service manager
+  through `doctor.Env`.
+- **launchctl details.** launchd keeps the plist it read at load, so a refresh is `bootout`, a wait
+  until `print` no longer finds the agent (an earlier `bootstrap` fails), `enable`, then
+  `bootstrap`. `stop` is `bootout`, since `KeepAlive` would undo anything less. `restart` sends
+  SIGTERM, for a clean stop. Nothing rotates `service.log`.
+- **Tests** use golden files and a fake runner, in temporary homes. A real load on either system
+  is not covered.
 
 ## 17. Key decisions and why
 
@@ -4946,7 +5021,8 @@ Order of sacrifice if the night runs short: M12 first, then M11. Jobs (M7) and i
   reload with speak mode remembered) is checked only in Playwright's WebKit. The recording length
   is enforced in the browser; the server caps size and upload time. Only one sentence per reply
   is spoken; a reply without a SAY line is not summarised. Hold Space works only while Chat is
-  open (it sends to the orchestrator), and only at desktop widths.
+  open (it talks to the conversation on screen), and only at desktop widths; the orchestrator's
+  chord (13.6) covers the other views, only while the browser has focus.
 - **Terminal font**: xterm's DOM renderer draws box drawing from the font, so DejaVu's vertical
   lines leave small gaps between rows (they did with the system fallback too); the WebGL renderer
   draws box drawing and powerline itself and would close them, at the cost of a GPU context per

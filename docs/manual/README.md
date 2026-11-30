@@ -32,6 +32,7 @@ first session.
 ## How to
 
 - [Set up on a new machine](how-to/set-up.md)
+- [Start at login, and after a crash](how-to/service.md)
 - [Reach it from your phone](how-to/phone.md)
 - [Create a project and tune its lead](how-to/projects.md)
 - [Give a job and write a good brief](how-to/give-a-job.md)

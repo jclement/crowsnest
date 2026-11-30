@@ -144,6 +144,8 @@ type Live struct {
 	// Executable is the running binary with its symlinks resolved: after `crowsnest update`, it
 	// tells whether this instance runs the binary that was replaced.
 	Executable string `json:"executable,omitempty"`
+	// Supervised is what restarts the instance when it exits: "launchd", "systemd" or "".
+	Supervised string `json:"supervised,omitempty"`
 }
 
 // LogLine is one recent warning or error from the server log, already redacted.
@@ -176,6 +178,7 @@ func Run(ctx context.Context, in Inputs) Report {
 	r.agentChecks(ctx)
 	r.claudeChecks(ctx)
 	r.machineChecks(ctx)
+	r.serviceCheck(ctx)
 	r.optionalChecks(ctx)
 	r.tailscaleChecks(ctx)
 	r.report.Verdict = Verdict(r.report.Checks)

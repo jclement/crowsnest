@@ -57,6 +57,8 @@ export interface LiveInfo {
   hooks?: Record<string, string>;
   last_errors?: LogLine[];
   update_latest?: string;
+  /** What restarts crowsnest when it exits; absent when nothing does. */
+  supervised?: "launchd" | "systemd";
 }
 
 export interface SettingSource {

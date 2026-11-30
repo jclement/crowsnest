@@ -119,6 +119,7 @@ function SystemBody({ report }: { report: SystemReport }) {
             <Facts
               rows={[
                 ["Uptime", live.uptime ?? "-"],
+                ["Runs as a service", live.supervised ? `yes, ${live.supervised}` : "no"],
                 ["Orchestrator", (live.orchestrator ?? "-") + (live.detail ? ` (${live.detail})` : "")],
                 ["herdr", live.herdr_connected ? "connected" : "not connected"],
                 ["Hooks seen", live.hooks && Object.keys(live.hooks).length > 0 ? Object.keys(live.hooks).sort().join(", ") : "none yet"],

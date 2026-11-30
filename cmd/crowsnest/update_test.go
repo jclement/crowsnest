@@ -105,6 +105,10 @@ func TestRestartAdvice(t *testing.T) {
 			t.Errorf("%s: %q", tc.name, advice)
 		}
 	}
+	service := restartAdvice(&doctor.Live{Version: old, Executable: binary, Supervised: "launchd"}, binary, old)
+	if !strings.Contains(service, "crowsnest service restart") {
+		t.Errorf("a service: %q", service)
+	}
 }
 
 // TestDemoUpdateNeedsItsVariable: --demo alone has no updater and nothing for the card to offer,

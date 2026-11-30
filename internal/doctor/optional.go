@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jclement/crowsnest/internal/config"
+	"github.com/jclement/crowsnest/internal/service"
 	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/update"
 )
@@ -127,7 +128,7 @@ func (r *runner) updateCheck(ctx context.Context) {
 // paneVariables are CROWSNEST_* variables that are not options: crowsnest sets them in agents'
 // panes and its own re-exec, so seeing them is normal.
 var paneVariables = []string{"CROWSNEST", "CROWSNEST_SESSION", "CROWSNEST_SOCKET", "CROWSNEST_JOB", "CROWSNEST_TOKEN",
-	"CROWSNEST_SECRETS_FD", "CROWSNEST_MISE_WAIT", "CROWSNEST_DEV_SESSION", "CROWSNEST_DEV_CONTAINER_PORT", "CROWSNEST_DEMO_DOCTOR", "CROWSNEST_DEMO_TAILSCALE", "CROWSNEST_DEMO_UPDATE", "CROWSNEST_DEMO_PARALLEL", "CROWSNEST_E2E_MODEL", "CROWSNEST_E2E_CLAUDE", "CROWSNEST_E2E_PERMISSION_MODE"}
+	"CROWSNEST_SECRETS_FD", service.EnvSupervised, "CROWSNEST_HEAVY_DEFER", "CROWSNEST_MISE_WAIT", "CROWSNEST_DEV_SESSION", "CROWSNEST_DEV_CONTAINER_PORT", "CROWSNEST_DEMO_DOCTOR", "CROWSNEST_DEMO_TAILSCALE", "CROWSNEST_DEMO_UPDATE", "CROWSNEST_DEMO_PARALLEL", "CROWSNEST_E2E_MODEL", "CROWSNEST_E2E_CLAUDE", "CROWSNEST_E2E_PERMISSION_MODE"}
 
 func (r *runner) configChecks() {
 	if r.in.LoadErr != nil {

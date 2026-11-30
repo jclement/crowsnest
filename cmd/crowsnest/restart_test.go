@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/jclement/crowsnest/internal/service"
 )
 
 // recordedExec stands in for syscall.Exec, which a test must never reach. Like a failed exec it
@@ -70,8 +72,8 @@ func TestFinishDecidesWhetherToReexec(t *testing.T) {
 		{name: "serve failed, no update", serveErr: failure},
 		{name: "an update, run by hand", requested: true, wantExec: 1},
 		{name: "an update, but the shutdown was not clean", requested: true, serveErr: failure, wantExec: 1},
-		{name: "an update under launchd", requested: true, supervisedBy: "launchd"},
-		{name: "an update under systemd", requested: true, supervisedBy: "systemd"},
+		{name: "an update under launchd", requested: true, supervisedBy: service.Launchd},
+		{name: "an update under systemd", requested: true, supervisedBy: service.Systemd},
 		{name: "stopped by a signal during the restart", requested: true, stopped: true},
 	}
 	for _, tc := range cases {
@@ -143,11 +145,15 @@ func TestAFailedExecExitsAsBefore(t *testing.T) {
 	}
 }
 
-func TestSupervisor(t *testing.T) {
-	for value, want := range map[string]string{"launchd": "launchd", "systemd": "systemd", "": "", "yes": ""} {
-		getenv := func(name string) (string, bool) { return value, name == supervisedEnv }
-		if got := supervisor(getenv); got != want {
-			t.Errorf("%s=%q: supervisor %q, want %q", supervisedEnv, value, got, want)
+// TestOnlyAKnownSupervisorStopsTheReexec joins service.Supervisor to finish, as runServe does.
+func TestOnlyAKnownSupervisorStopsTheReexec(t *testing.T) {
+	for value, wantExec := range map[string]int{service.Launchd: 0, service.Systemd: 0, "": 1, "yes": 1} {
+		getenv := func(name string) (string, bool) { return value, name == service.EnvSupervised }
+		var request restartRequest
+		request.requested.Store(true)
+		recorded := &recordedExec{t: t}
+		if err := request.finish(nil, service.Supervisor(getenv), recorded.exec); err != nil || recorded.calls != wantExec {
+			t.Errorf("%s=%q: %d execs (%v), want %d", service.EnvSupervised, value, recorded.calls, err, wantExec)
 		}
 	}
 }

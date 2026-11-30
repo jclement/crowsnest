@@ -58,9 +58,11 @@ When a newer release exists, the header shows an update notice in every view. It
   release, verifies its signature and checksum, replaces its binary and restarts. The page
   reconnects and says **Now running** the new version; reload it to get the new web app. If
   anything fails before the binary is replaced, the card says why and nothing has changed. From a shell:
-  `crowsnest update` (or `crowsnest upgrade`), then restart crowsnest yourself.
-- **Homebrew**: run `brew update && brew upgrade --cask crowsnest`, then restart crowsnest. Without
-  `brew update`, Homebrew can miss a release on its first day.
+  `crowsnest update` (or `crowsnest upgrade`), then restart crowsnest yourself
+  (`crowsnest service restart` when it is [a service](service.md)).
+- **Homebrew**: run `brew update && brew upgrade --cask crowsnest`, then restart crowsnest
+  (`crowsnest service restart` when it is [a service](service.md)). Without `brew update`,
+  Homebrew can miss a release on its first day.
 - **The container**: pull the new image and recreate the container; keep the volume.
 - **Built from source**: `git pull && mise run build`, then start it again.
 

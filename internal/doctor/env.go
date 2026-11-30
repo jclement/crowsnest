@@ -90,7 +90,7 @@ func (e Env) withDefaults() Env {
 		e.Now = time.Now
 	}
 	if e.Listen == nil {
-		e.Listen = tryListen
+		e.Listen = TryListen
 	}
 	if e.HTTPGet == nil {
 		e.HTTPGet = httpGet
@@ -171,7 +171,8 @@ func runCommand(ctx context.Context, timeout time.Duration, name string, args ..
 	return output.String(), err
 }
 
-func tryListen(addr string) error {
+// TryListen binds addr for a moment, to find out whether crowsnest could.
+func TryListen(addr string) error {
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err

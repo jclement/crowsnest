@@ -54,8 +54,8 @@ Exit 0 when nothing failed (warnings included), 1 when something did. Every chec
 ## Keep it running
 
 crowsnest is one process. herdr and every agent keep running when it stops, and it adopts them
-again when it starts. To run it at login, use whatever you use for services (a launchd agent with
-`KeepAlive` on macOS, a systemd user unit with `Restart=always` on Linux). After
+again when it starts. To start it at login and after a crash, stop the one in your terminal and
+run `crowsnest service install` ([Start at login, and after a crash](service.md)). After
 **Update and restart** crowsnest starts its new version by itself, with or without a service
 ([Back up, restore and upgrade](backup-restore-upgrade.md)).
 

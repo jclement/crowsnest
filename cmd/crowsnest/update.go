@@ -175,8 +175,12 @@ func restartAdvice(live *doctor.Live, binary, old string) string {
 	if !same {
 		return "a `crowsnest serve` started before this update runs the old version until you restart it"
 	}
-	return "the crowsnest that is running is still " + live.Version + ". Restart it to use the new version: stop it\n" +
-		"(Ctrl+C) and start it again, or restart its service. herdr and your agents keep running."
+	how := "stop it (Ctrl+C) and start it again"
+	if live.Supervised != "" {
+		how = "crowsnest service restart"
+	}
+	return "the crowsnest that is running is still " + live.Version + ". Restart it to use the new version: " + how + "\n" +
+		"herdr and your agents keep running"
 }
 
 // runningCrowsnest is the running crowsnest these flags would reach, or nil.

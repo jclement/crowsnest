@@ -35,12 +35,8 @@ import (
 	"time"
 )
 
-const (
-	// restartedEnv marks the process a restart exec'd. It is removed at once, so no child sees it.
-	restartedEnv = "CROWSNEST_RESTARTED"
-	// supervisedEnv is set by the service file `crowsnest service install` writes.
-	supervisedEnv = "CROWSNEST_SUPERVISED"
-)
+// restartedEnv marks the process a restart exec'd. It is removed at once, so no child sees it.
+const restartedEnv = "CROWSNEST_RESTARTED"
 
 // execFunc is syscall.Exec, which returns only when it failed. Tests pass their own.
 type execFunc func(path string, argv, environ []string) error
@@ -55,16 +51,8 @@ type restartRequest struct {
 	secrets map[string]string
 }
 
-// supervisor names what starts crowsnest again when it exits, or "" when nothing said it does.
-func supervisor(getenv func(string) (string, bool)) string {
-	switch value, _ := getenv(supervisedEnv); value {
-	case "launchd", "systemd":
-		return value
-	}
-	return ""
-}
-
-// finish ends runServe. serveErr is how serve ended. After an update it replaces this process
+// finish ends runServe. serveErr is how serve ended, and supervisedBy is service.Supervisor's
+// answer: what starts crowsnest again when it exits, or "". After an update it replaces this process
 // through execve and does not return; otherwise, or when that fails, it returns serveErr and the
 // process exits.
 func (r *restartRequest) finish(serveErr error, supervisedBy string, execve execFunc) error {

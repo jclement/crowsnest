@@ -115,6 +115,16 @@ a CLI update, restart a running crowsnest yourself. herdr and every agent keep r
 Installed with Homebrew: `brew update && brew upgrade --cask crowsnest`, then restart it. In a
 container: pull a new image.
 
+**Start at login.** `crowsnest service install [flags]` runs crowsnest as a service of your own
+user, with no root: a LaunchAgent on macOS, a systemd user unit on Linux. It starts at login and
+comes back after a crash or an update, with the flags you gave `install`. It copies `PATH` and a
+short list of other variables from that shell, never a secret, and names what it left out; run it
+again, with the same flags, to refresh the copy. `--dry-run` prints the file and changes nothing. It refuses while a
+crowsnest started by hand serves the same session or port. On Linux, turn on lingering
+(`loginctl enable-linger "$USER"`), or the service, and herdr if the service started it, stop when
+you log out. The manual has the rest: [Start at login, and after a
+crash](docs/manual/how-to/service.md).
+
 ## From source
 
 ```sh
@@ -629,6 +639,7 @@ workflow does the same on every `v*` tag.
 | `crowsnest pause [--until HH:MM] [--reason …]` / `crowsnest resume` / `crowsnest pause --status` | Pause or resume crowsnest's own automation (no pokes, nudges, scheduled tasks, new starts or restarts; agents keep running). Works from your shell with the `--session` in effect; with the server down `pause` writes `~/.config/crowsnest/paused` |
 | `crowsnest heavy [--status] -- <command…>` | Run a build or test suite through the heavy-command gate (two at a time by default, niced, parallelism capped). With `CROWSNEST_HEAVY_DEFER=1` it hands commands to an outside `heavy` on PATH instead (off by default). Exit 75: no slot came free |
 | `crowsnest doctor [--json] [--deep]` | Check this machine can run crowsnest and print the fix for anything missing (Doctor, System and Settings). Read-only; `--deep` makes one tiny real call per agent. Exit 0 nothing failed, 1 something did |
+| `crowsnest service <install\|uninstall\|status\|start\|stop\|restart\|logs>` | Run crowsnest at login and after a crash, as your own user (see Start at login). `install` takes the flags to start with, `--env NAME` to copy another variable, and `--dry-run`; `logs` takes `-f` and `-n`. `status` exits 1 when it is not running. `--session` picks another session's service |
 | `crowsnest open` | Open the running crowsnest in your browser (the same opener rule as `--open`); prints the URL either way |
 | `crowsnest backup [--out FILE]` | Write a backup (see Backup and restore): safe beside a running crowsnest |
 | `crowsnest restore FILE [--force] [--verify]` | Check a backup and put it in this machine's data directory; it starts paused. Refused over existing data or a running crowsnest unless `--force`; `--verify` only checks |
@@ -1251,7 +1262,7 @@ Routes under `/api/v1`. Responses are `{"data": …}` (lists add `"meta"`), erro
 | `mise run screenshots:manual` | Builds, then Playwright against `./bin/crowsnest --demo`: the built-in manual's pictures (`docs/manual/img`, light theme, 1x, JPEG): Now at 1440 and 390, the board, a project, a decision packet and rescue on a phone, the Land tab, the Schedule sheet and Chat. Run it after a UI change the manual's pictures show |
 | `mise run screenshots:themes` | Builds, then Playwright against `./bin/crowsnest --demo`: Now in every theme, light and dark, at 1440 and 390, as one contact sheet per theme (`web/screenshots/themes-<id>.png`) and one of them all (`themes-all.png`), plus the Settings → Appearance gallery |
 | `mise run screenshots:chat` | Builds, then Playwright against `./bin/crowsnest --demo`: a real prompt round trip in Chat, screenshots at 375×812 and 1440×900, light and dark |
-| `mise run e2e:voice` | Talk mode alone (also part of `e2e`). Builds, then Playwright against `./bin/crowsnest --demo` with talk mode on and a fake ElevenLabs (`web/e2e/support/fake-elevenlabs.mjs`, never the real API), Chromium's fake microphone (and WebKit's mock device for the keyboard cases): the mic, the transcript sent, the SAY reply fetched from `/voice/tts` and played with speak mode on and not synthesised with it off, the play button; hold Space with real key events (3 s and 30 s with auto-repeat, a focused button, a quick tap, Option+Space in the composer, blur mid-hold); the Voice sheet (voices, preview, a saved voice and speed); screenshots of Chat recording at 375×812 and 1440×900 |
+| `mise run e2e:voice` | Talk mode alone (also part of `e2e`). Builds, then Playwright against `./bin/crowsnest --demo` with talk mode on and a fake ElevenLabs (`web/e2e/support/fake-elevenlabs.mjs`, never the real API), Chromium's fake microphone (and WebKit's mock device for the keyboard cases): the mic, the transcript sent, the SAY reply fetched from `/voice/tts` and played with speak mode on and not synthesised with it off, the play button; hold Space with real key events (3 s and 30 s with auto-repeat, a focused button, a quick tap, Option+Space in the composer, blur mid-hold); the orchestrator's chord from other views (Jobs, a text field, a terminal, a change of view, 390 px); the Voice sheet (voices, preview, a saved voice and speed); screenshots of Chat recording at 375×812 and 1440×900 |
 | `mise run snapshot` | GoReleaser snapshot into `dist/`: the four archives, `checksums.txt` and the Homebrew cask (`dist/homebrew/Casks/crowsnest.rb`); nothing signed, nothing published |
 | `mise run image` | Build the devbox image (`deploy/Dockerfile`) for this machine's architecture as `crowsnest:dev`. Needs Docker |
 | `mise run publish` | Build the devbox image for amd64 and arm64 and push `ghcr.io/jclement/crowsnest:<version>` and `:latest`. Jeff's step |

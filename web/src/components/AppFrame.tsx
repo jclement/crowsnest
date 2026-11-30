@@ -37,10 +37,21 @@ import { PaletteProvider } from "./palette/PaletteProvider";
 import { ThemeToggle } from "./ThemeToggle";
 import { TrayBar, TrayPanel } from "./tray/NeedsYouTray";
 import { UserMenu } from "./UserMenu";
+import { OrchestratorTalk } from "./voice/OrchestratorTalk";
 import { NowPlaying, SpeakToggle } from "./voice/SpeakMode";
 import { useSyncPlaybackRate } from "../lib/voice/settings";
 
+/** The frame, and push to talk to the orchestrator beside it, so no change of view unmounts that. */
 export function AppFrame() {
+  return (
+    <>
+      <Frame />
+      <OrchestratorTalk />
+    </>
+  );
+}
+
+function Frame() {
   useNoStrayFileDrops();
   usePresenceHeartbeat();
   const queryClient = useQueryClient();

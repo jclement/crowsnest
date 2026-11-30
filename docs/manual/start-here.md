@@ -91,4 +91,6 @@ everything away when it exits. On a real install, run `crowsnest` and follow its
   supervisor](concepts/supervisor.md).
 - Running many projects from a phone: [Reach it from your phone](how-to/phone.md) and [Answer
   questions and approvals](how-to/answer.md).
+- Keeping it running: `crowsnest service install` starts it at login and after a crash ([how
+  to](how-to/service.md)).
 - Something looks stuck: [The agent stopped: what now?](troubleshooting/agent-stopped.md)

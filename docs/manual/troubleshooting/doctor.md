@@ -51,6 +51,7 @@ Exit 0 when nothing failed (warnings included), 1 when something did, 2 for a us
 | **Listens on** | What the bind resolves to, and a tailnet address. | See [Reach it from your phone](../how-to/phone.md). |
 | **Secure context (voice, push)** | Whether browsers will get HTTPS or localhost. | `tailscale serve`, or `--tls-cert` and `--tls-key`. |
 | **Disk space** | Warn under 2 GiB free, fail under 200 MiB. | Free space; **System → Storage → Clean up now…**. |
+| **Service (starts at login)** | Whether `crowsnest service` is installed, running, and starts at login; on Linux, whether lingering is on. Not installed is only information. | `crowsnest service install`; see [Start at login, and after a crash](../how-to/service.md). |
 | **git** | Installed. | Install git. |
 | **Clock** | Not wildly off. | Fix the system clock (sign-in and push depend on it). |
 

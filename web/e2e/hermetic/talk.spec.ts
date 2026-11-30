@@ -11,6 +11,9 @@
 //   mic on or send; Option/Ctrl+Space from the composer while plain Space types; blur mid-hold.
 //   These are the cases that were broken (see the voice-fix report); they run in Chromium and
 //   in WebKit.
+// - The orchestrator's chord (Option+Space, Ctrl+Space off a Mac) from views that are not Chat: the
+//   message arrives in its conversation; nothing is typed in a text field or a terminal; a change
+//   of view keeps it; Chat on a lead keeps its own target; 390 px; nothing without voice.
 // - The Voice sheet: the account's voices, a preview, and a saved voice and speed used for the
 //   next reply.
 // - Two pages of one browser: a SAY line is spoken by exactly one, with Web Locks and without.
@@ -20,7 +23,7 @@
 // no real ElevenLabs call is ever made. `mise run e2e:voice` runs this file alone.
 import { spawn, type ChildProcess } from "node:child_process";
 import type { Page } from "@playwright/test";
-import { expect, sameOriginHeaders, test as base, waitForOrchestratorSettled } from "../support/fixtures";
+import { expect, expectNoSidewaysScroll, sameOriginHeaders, test as base, waitForOrchestratorSettled } from "../support/fixtures";
 import { freePort, type Instance } from "../support/instance";
 
 /** The fake's key: not a secret, it only opens the fake. */
@@ -425,6 +428,199 @@ test.describe("hold Space", () => {
     await page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await expect(page.getByTestId("voice-transcript")).toBeVisible();
     await page.keyboard.up("Space");
+  });
+});
+
+// ---- The orchestrator's chord, from any view ----------------------------------------------------
+
+test.describe("the orchestrator's chord", () => {
+  test.skip(({ browserName }) => browserName === "webkit" && process.platform === "linux", "Playwright's WebKit has no mock microphone on Linux");
+  const strip = (page: Page) => page.getByTestId("orchestrator-talk");
+
+  /** Pins what lib/hotkeys.ts sees as the platform, which decides the chord. */
+  const pinPlatform = (page: Page, mac: boolean) =>
+    page.addInitScript((value) => {
+      Object.defineProperty(Navigator.prototype, "platform", { get: () => (value ? "MacIntel" : "Linux x86_64") });
+      Object.defineProperty(Navigator.prototype, "userAgentData", { get: () => undefined });
+    }, mac);
+
+  /** The prompts this page sends, as "<target>: <text>". */
+  function recordPrompts(page: Page): string[] {
+    const prompts: string[] = [];
+    page.on("request", (request) => {
+      const target = /\/api\/v1\/agents\/([^/]+)\/prompt$/.exec(request.url())?.[1];
+      if (target) prompts.push(`${decodeURIComponent(target)}: ${(request.postDataJSON() as { text: string }).text}`);
+    });
+    return prompts;
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  test("held on Jobs: records, shows the text, and the message arrives in the orchestrator's conversation", async ({ page }) => {
+    await pinPlatform(page, true);
+    const prompts = recordPrompts(page);
+    await page.goto("/jobs");
+    await expect(page.getByRole("region", { name: "Needs you or stuck" })).toBeVisible();
+    await page.keyboard.down("Alt");
+    await page.keyboard.down("Space");
+    await expect(strip(page)).toHaveAttribute("data-phase", "recording");
+    await expect(strip(page)).toContainText("To the orchestrator");
+    await page.waitForTimeout(1_500);
+    await page.keyboard.up("Space");
+    await page.keyboard.up("Alt");
+    await expect(strip(page).getByTestId("voice-transcript")).toHaveText("what is the status");
+    await expect(strip(page).getByRole("button", { name: "Cancel" })).toBeVisible();
+    // Sent, or Queued when the demo orchestrator is in a turn of its own.
+    await expect(page.getByText(/^(Sent to|Queued for) the orchestrator$/)).toBeVisible({ timeout: 15_000 });
+    await expect(strip(page)).toBeHidden();
+    expect(prompts).toEqual(["orchestrator: what is the status"]);
+    await page.getByRole("button", { name: "Open Chat" }).click();
+    await expect(page.getByRole("list", { name: "Conversation" }).getByText("what is the status", { exact: true })).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("in a text field it types nothing, even when the modifier is let go first", async ({ page }) => {
+    await pinPlatform(page, false);
+    await page.goto("/");
+    const box = page.getByRole("main").getByRole("textbox").first();
+    await box.fill("draft");
+    await page.keyboard.down("Control");
+    await page.keyboard.down("Space");
+    await expect(strip(page)).toHaveAttribute("data-phase", "recording");
+    await page.keyboard.up("Control");
+    for (let i = 0; i < 10; i++) {
+      await page.waitForTimeout(100);
+      await page.keyboard.down("Space"); // auto-repeat, now without the modifier
+    }
+    await page.keyboard.up("Space");
+    await expect(strip(page).getByTestId("voice-transcript")).toBeVisible();
+    await expect(box).toHaveValue("draft");
+  });
+
+  for (const mac of [true, false]) {
+    test(`in a terminal (${mac ? "mac" : "other"}) neither the chord nor the Escape that cancels it reaches the pane`, async ({ page, browserName }) => {
+      chromiumOnly(browserName);
+      await pinPlatform(page, mac);
+      const sent: string[] = [];
+      page.on("websocket", (ws) =>
+        ws.on("framesent", ({ payload }) => {
+          if (typeof payload !== "string") sent.push(payload.toString("utf8"));
+          else if (!payload.startsWith("{")) sent.push(payload);
+        }),
+      );
+      await page.goto("/agents?session=true");
+      await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
+      await page.locator("[data-terminal]").click();
+      await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
+      await page.waitForTimeout(500);
+      sent.length = 0;
+      const modifier = mac ? "Alt" : "Control";
+      await page.keyboard.down(modifier);
+      await page.keyboard.down("Space");
+      await expect(strip(page)).toHaveAttribute("data-phase", "recording");
+      await page.keyboard.up(modifier);
+      await page.keyboard.down("Space");
+      await page.keyboard.press("Escape");
+      await expect(strip(page)).toBeHidden();
+      await page.keyboard.down("Space");
+      await page.keyboard.up("Space");
+      await page.waitForTimeout(500);
+      expect(sent).toEqual([]);
+      // The terminal kept focus, and ordinary keys (Space too) still reach it.
+      await page.keyboard.type("a b", { delay: 10 });
+      await expect.poll(() => sent.join("")).toBe("a b");
+    });
+  }
+
+  test("moving to another view while the text is shown does not drop it", async ({ page, browserName }) => {
+    chromiumOnly(browserName);
+    await pinPlatform(page, true);
+    // Holds the transcription until the view has changed, so the order is certain.
+    let answer: () => void = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/api/v1/voice/stt", async (route) => {
+      await held;
+      await route.continue();
+    });
+    const prompts = recordPrompts(page);
+    await page.goto("/diff?project=crowsnest");
+    await expect(page.getByRole("main")).toBeVisible();
+    await page.keyboard.down("Alt");
+    await page.keyboard.down("Space");
+    await expect(strip(page)).toHaveAttribute("data-phase", "recording");
+    await page.waitForTimeout(1_200);
+    await page.keyboard.up("Space");
+    await page.keyboard.up("Alt");
+    await expect(strip(page)).toHaveAttribute("data-phase", "uploading");
+    // A move inside the app (not a reload): the full-screen diff's frame gives way to the usual one.
+    await page.keyboard.press("g");
+    await page.keyboard.press("j");
+    await expect(page).toHaveURL(/\/jobs/);
+    await expect(strip(page)).toHaveAttribute("data-phase", "uploading");
+    answer();
+    await expect.poll(() => prompts, { timeout: 15_000 }).toEqual(["orchestrator: what is the status"]);
+  });
+
+  test("on a lead's Chat the chord still talks to that lead", async ({ page, browserName }) => {
+    chromiumOnly(browserName);
+    await pinPlatform(page, true);
+    const prompts = recordPrompts(page);
+    await page.goto("/chat?target=lead-crowsnest");
+    await expect(page.getByTestId("mic-button")).toBeVisible({ timeout: 15_000 });
+    await page.keyboard.down("Alt");
+    await page.keyboard.down("Space");
+    await expect(page.getByTestId("mic-button")).toHaveAttribute("data-phase", "recording");
+    await expect(strip(page)).toBeHidden();
+    await page.waitForTimeout(1_200);
+    await page.keyboard.up("Space");
+    await page.keyboard.up("Alt");
+    await expect.poll(() => prompts.length, { timeout: 15_000 }).toBe(1);
+    expect(prompts[0]).toMatch(/: what is the status$/);
+    expect(prompts[0]).not.toMatch(/^orchestrator:/);
+  });
+
+  test("the strip fits 390 px, and its Cancel sends nothing", async ({ page, browserName }) => {
+    chromiumOnly(browserName);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await pinPlatform(page, true);
+    const prompts = recordPrompts(page);
+    await page.goto("/settings");
+    await expect(page.getByRole("region", { name: "Voice", exact: true })).toBeVisible();
+    await page.keyboard.down("Alt");
+    await page.keyboard.down("Space");
+    await expect(strip(page)).toHaveAttribute("data-phase", "recording");
+    const box = await strip(page).boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
+    await expectNoSidewaysScroll(page);
+    await page.waitForTimeout(1_200);
+    await page.screenshot({ path: "screenshots/orchestrator-talk-390x844.png", animations: "disabled", caret: "hide" });
+    await page.keyboard.up("Space");
+    await page.keyboard.up("Alt");
+    await expect(strip(page).getByTestId("voice-transcript")).toBeVisible();
+    await strip(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(strip(page)).toBeHidden();
+    await page.waitForTimeout(2_000);
+    expect(prompts).toEqual([]);
+  });
+
+  test.describe("without voice", () => {
+    test.use({ appOptions: async ({}, use) => use({ demo: true }) });
+    test("the chord does nothing", async ({ page, browserName }) => {
+      chromiumOnly(browserName);
+      await pinPlatform(page, true);
+      await page.goto("/jobs");
+      await expect(page.getByRole("region", { name: "Needs you or stuck" })).toBeVisible();
+      const me = await (await page.request.get("/api/v1/auth/me")).json();
+      expect(me.data.features.voice).toBe(false);
+      await page.keyboard.down("Alt");
+      await page.keyboard.down("Space");
+      await page.waitForTimeout(1_000);
+      await expect(strip(page)).toBeHidden();
+      await page.keyboard.up("Space");
+      await page.keyboard.up("Alt");
+    });
   });
 });
 

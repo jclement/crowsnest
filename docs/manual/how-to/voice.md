@@ -39,6 +39,13 @@ You can use either without the other: dictate with speak mode off, or listen wit
 The first press asks for microphone permission. Giving a job by voice from Now is described in
 [Give a job](give-a-job.md#by-voice).
 
+**From any other view**, hold **Option+Space** (Ctrl+Space off a Mac) to talk to the orchestrator,
+even while typing or in a terminal. A strip at the bottom shows the recording, then the transcript
+with **Cancel**; a message says when it was sent. In Chat the same keys talk to the conversation on
+screen. A terminal never gets this chord (there, Ctrl+Space would be a shell's or Emacs's set-mark).
+The browser must have focus on crowsnest: a web page cannot hear keys while you are in another app,
+or a chord that another app or the system (a launcher, an input-source switch) takes first.
+
 ## Listening: speak mode
 
 Every reply from a standing agent starts with `SAY: <one sentence>`; Chat shows that sentence as

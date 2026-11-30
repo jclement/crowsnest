@@ -38,6 +38,7 @@ import (
 	"github.com/jclement/crowsnest/internal/journal"
 	"github.com/jclement/crowsnest/internal/orch"
 	"github.com/jclement/crowsnest/internal/projects"
+	"github.com/jclement/crowsnest/internal/service"
 	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/sysstat"
 	"github.com/jclement/crowsnest/internal/system"
@@ -65,7 +66,7 @@ func runServe(cmd *cobra.Command, _ []string) error {
 	var request restartRequest
 	err := runServer(cmd, restarted, &request)
 	// Only now: everything runServer deferred (the demo's files, the database, children) is done.
-	return request.finish(err, supervisor(os.LookupEnv), syscall.Exec)
+	return request.finish(err, service.Supervisor(os.LookupEnv), syscall.Exec)
 }
 
 // runServer is one run of the server, from the config to a clean stop. restarted says a
