@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Talk to the orchestrator from any view**: hold Option+Space (Ctrl+Space off a Mac), speak, let
+  go. It works while you type and in a terminal. In Chat the keys still talk to the conversation on
+  screen. Needs an ElevenLabs key.
+
 ## v0.2.0
 
 **Run several projects from your phone, and land the work.** v0.1 gave you jobs, a chat with the

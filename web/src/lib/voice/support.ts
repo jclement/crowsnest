@@ -1,6 +1,16 @@
 // Can this page use the microphone, and what to tell the human when it cannot. Browsers give
 // getUserMedia only to a secure context (HTTPS, or localhost): plain HTTP on a tailnet address
-// has no microphone at all, and the fix is `tailscale serve` (DESIGN.md 4.13, 13).
+// has no microphone at all, and the fix is `tailscale serve` (DESIGN.md 4.13, 13). Also whether
+// the agent at the other end can take a message.
+import type { ChatState } from "../conversation";
+
+/** States in which nothing can be sent to the agent, so the microphone is off too. */
+const unavailable = new Set<ChatState>(["blocked", "needs_terminal", "off", "failed"]);
+
+/** Whether an agent in this state can be talked to. */
+export function canTalkTo(state: ChatState): boolean {
+  return !unavailable.has(state);
+}
 
 export type MicSupport = "ok" | "insecure" | "unsupported";
 

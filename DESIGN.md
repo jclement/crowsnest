@@ -4263,7 +4263,8 @@ Enabled only when an ElevenLabs key is configured; the key stays on the server.
   mic button a press shorter than 300 ms locks recording on and the next press stops it; a longer
   hold sends on release. A key press never tap-locks: shorter than 300 ms it does nothing but say
   "hold the key down". A recording under 0.5 s is never sent. Escape cancels. The keyboard side
-  (`useSpaceToTalk` in `components/voice/VoiceComposer.tsx`, desktop widths, while Chat is open):
+  (`useHoldToTalk` in `lib/voice/holdToTalk.ts`, its keys in `talkKeys.ts`; in Chat, at desktop
+  widths; for the orchestrator's chord on the other views see 13.6):
   Space held anywhere outside a text field records until it is released; inside one, Space types
   and Option+Space (Ctrl+Space) talks; auto-repeat is ignored; its default action is prevented on
   keydown and keyup (capture phase), so it never scrolls or presses a focused button; inside a
@@ -4360,6 +4361,27 @@ opt-in and I'd tell them apart by their voice."
   names the agent with Skip and Stop, and a line older than about two minutes when its turn comes
   is dropped rather than spoken late. The microphone talks to whichever standing agent Chat
   targets.
+
+**13.6 The orchestrator's chord (wip/globalptt, 2026-11-30).** Jeff: "global ptt key for the
+orchestrator?" Holding Option+Space (Ctrl+Space off a Mac) on any view but Chat records, and
+letting go sends to the orchestrator (`components/voice/OrchestratorTalk.tsx`). It is 13.1's state
+machine, recorder, hold listeners (`useHoldToTalk`) and status (`VoiceStatus`) with a fixed target.
+
+- **Which keys**: exactly the chord, wherever focus is, sheets and text fields included, at any
+  width. On Chat it is off: the composer's own keys keep the conversation on screen as their target.
+  "Global" means inside the page: a web page gets no keys while the browser is not focused.
+- **Terminals**: the chord wins. xterm would send NUL for Ctrl+Space and type a no-break space for
+  Option+Space; herdr 0.9.5 and Claude Code 2.1.332 bind neither (a shell's or Emacs's set-mark on
+  Ctrl+Space is lost in crowsnest's terminals when voice is on). xterm acts on a key whose default
+  is prevented, so the listener also stops its propagation (`exclusive`), and does the same for the
+  Escape that cancels a recording, which would interrupt the agent. While a hold lasts every Space
+  is swallowed (in Chat too): with the modifier let go first, auto-repeat sends plain Spaces, which
+  Claude Code binds to `confirm:toggle` and `select:accept`.
+- **The strip** floats at the bottom of the window, above sheets: a row in the layout would resize
+  an open terminal on every press. It is mounted beside the frame, so changing view, the
+  full-screen diff included, does not drop what was said. A toast says Sent or Queued, with Open
+  Chat. With no microphone, or an orchestrator that is off, failed or waiting at a dialog, a press
+  says so instead of recording.
 
 ## 14. Project layout
 
@@ -4913,7 +4935,8 @@ Order of sacrifice if the night runs short: M12 first, then M11. Jobs (M7) and i
   reload with speak mode remembered) is checked only in Playwright's WebKit. The recording length
   is enforced in the browser; the server caps size and upload time. Only one sentence per reply
   is spoken; a reply without a SAY line is not summarised. Hold Space works only while Chat is
-  open (it sends to the orchestrator), and only at desktop widths.
+  open (it talks to the conversation on screen), and only at desktop widths; the orchestrator's
+  chord (13.6) covers the other views, only while the browser has focus.
 - **Terminal font**: xterm's DOM renderer draws box drawing from the font, so DejaVu's vertical
   lines leave small gaps between rows (they did with the system fallback too); the WebGL renderer
   draws box drawing and powerline itself and would close them, at the cost of a GPU context per
