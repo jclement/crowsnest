@@ -8,6 +8,15 @@
   overflow, and with a mouse the document is put straight back if anything outside the frame
   scrolls it.
 
+### Changed
+
+- The herdr session has the same shape as the app: `orchestrator`, unfiled jobs, then each project
+  followed by its work. A project has one workspace with its name and its lead in the tab `lead`
+  (no more `lead <slug>`). A job's workspace is named for the work instead of `job-3`, and its tabs
+  for who is in them (`builder j_3`). An existing session is renamed and reordered on start without
+  stopping anything. Names and places you change stay, and your own workspaces are never touched.
+- Agents groups the same way, with the same names, and a project's page lists its terminals.
+
 ## v0.3.0
 
 **The first week of real use.** Everything here came from Jeff using v0.2.0 for a day: what broke,
@@ -53,12 +62,6 @@ itself).
 
 ### Changed
 
-- The herdr session has the same shape as the app: `orchestrator`, unfiled jobs, then each project
-  followed by its work. A project has one workspace with its name and its lead in the tab `lead`
-  (no more `lead <slug>`). A job's workspace is named for the work instead of `job-3`, and its tabs
-  for who is in them (`builder j_3`). An existing session is renamed and reordered on start without
-  stopping anything. Names and places you change stay, and your own workspaces are never touched.
-- Agents groups the same way, with the same names, and a project's page lists its terminals.
 - `crowsnest heavy` no longer hands commands to another `heavy` it finds on PATH; it uses its own
   slots. Set `CROWSNEST_HEAVY_DEFER=1` to get the old behaviour.
 - `crowsnest update --check` exits 4 when a newer release exists (it was 0); 0 means up to date.
