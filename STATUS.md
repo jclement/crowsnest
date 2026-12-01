@@ -1,10 +1,10 @@
 # Crowsnest: status
 
-Living record kept by the lead agent. Last updated: 2026-12-01 (read from the clock), at the `v0.3.1` release. The tables below are from `v0.2.0` and were not re-run line by line.
+Living record kept by the lead agent. Last updated: 2026-12-01 (read from the clock), at the `v0.3.2` release. The tables below are from `v0.2.0` and were not re-run line by line.
 
 ## In one paragraph
 
-Crowsnest is one Go binary that starts a herdr session and a Claude orchestrator and serves a phone-friendly web app for running coding agents across several projects. `v0.3.0` (2026-11-30) came out of Jeff's first day of real use: a Codex approval bug, doubled speech across two tabs, Settings fixes, a visible update with a button, `crowsnest service install`, and push to talk from any view. `v0.3.1` (2026-12-01) adds Pages (agents publish Markdown or HTML to read in the app), a herdr session and Agents view in one shape, a fix for the app sliding off the bottom, and hook paths that survive a Homebrew upgrade. What changed for a user is in `CHANGELOG.md`. **None of v0.3.0's or v0.3.1's code has been reviewed by anyone but its builders, and the update button, restart and service units are proven with fakes only.**
+Crowsnest is one Go binary that starts a herdr session and a Claude orchestrator and serves a phone-friendly web app for running coding agents across several projects. `v0.3.0` (2026-11-30) came out of Jeff's first day of real use: a Codex approval bug, doubled speech across two tabs, Settings fixes, a visible update with a button, `crowsnest service install`, and push to talk from any view. `v0.3.1` (2026-12-01) adds Pages (agents publish Markdown or HTML to read in the app), a herdr session and Agents view in one shape, a fix for the app sliding off the bottom, and hook paths that survive a Homebrew upgrade. `v0.3.2` (2026-12-01) fixes four faults seen that day: a restart stuck at Claude's feedback dialog, a repeated alert, a compaction loop, and failed jobs that did not say what they left behind. What changed for a user is in `CHANGELOG.md`. **None of v0.3.0's or v0.3.1's code has been reviewed by anyone but its builders, and the update button, restart and service units are proven with fakes only.**
 
 ## Suites for v0.3.1
 
@@ -30,7 +30,7 @@ A real bug found on the last day, by the real-Claude suites: with `claude` insta
 ## Try it
 
 ```sh
-brew install jclement/tap/crowsnest      # v0.3.1
+brew install jclement/tap/crowsnest      # v0.3.2
 # or, from the repo, the current main:
 mise run setup && mise run dev           # builds one binary, runs it on http://localhost:2769 against herdr session crowsnest-dev
 mise run dev:demo                        # scripted five-project demo, no herdr or Claude needed

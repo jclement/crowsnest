@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.3.2
+
+**Four faults from the first day on v0.3.1.** Reviewed by nobody but their builder.
 
 ### Fixed
 
