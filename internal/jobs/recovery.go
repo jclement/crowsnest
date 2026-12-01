@@ -619,8 +619,12 @@ func (s *Service) renotifyQuestions(ctx context.Context, r store.JobRecord) {
 
 // ---- Helpers -------------------------------------------------------------------------------
 
-// hasDialog reads the pane's screen for a dialog (herdr sometimes reports one as idle).
+// hasDialog reads the pane's screen for a dialog (herdr sometimes reports one as idle). An agent
+// that would not exit counts as at one, recognised or not, until its input box is back.
 func (s *Service) hasDialog(ctx context.Context, paneID string) bool {
+	if orch.ExitStuck(ctx, s.opts.Herdr, paneID) {
+		return true
+	}
 	ctx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
 	defer cancel()
 	read, err := s.opts.Herdr.PaneRead(ctx, paneID, herdr.ReadOptions{Source: herdr.SourceVisible})

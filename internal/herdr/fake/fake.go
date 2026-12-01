@@ -83,8 +83,9 @@ type Fake struct {
 	streams  map[*stream]struct{}
 	failures map[string][]error // method → errors to return on the next calls
 
-	onKeys   KeysHook
-	onPrompt PromptHook
+	onKeys      KeysHook
+	exitScreens map[string]string // pane → what /exit leaves it at (HoldExit)
+	onPrompt    PromptHook
 
 	starts        []herdr.AgentStartParams // every agent.start accepted, in order
 	worktrees     []herdr.WorktreeCreateParams
@@ -130,6 +131,17 @@ func (f *Fake) OnKeys(hook KeysHook) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.onKeys = hook
+}
+
+// HoldExit makes /exit in a pane leave its agent running at screen, as real Claude does when it
+// puts up a dialog on its way out. ExitAgent still ends it.
+func (f *Fake) HoldExit(paneID, screen string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.exitScreens == nil {
+		f.exitScreens = map[string]string{}
+	}
+	f.exitScreens[paneID] = screen
 }
 
 // OnPrompt installs a hook run after every accepted prompt.

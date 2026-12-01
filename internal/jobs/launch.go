@@ -199,6 +199,7 @@ func (s *Service) startInPane(ctx context.Context, cl claim, job Job, resume boo
 		return err
 	}
 	params := herdr.AgentStartParams{Name: AgentName(job.ID), Kind: job.Engine, PaneID: job.PaneID, Args: s.agentArgs(job, files, resume), TimeoutMS: startTimeoutMS}
+	orch.ClearExitStuck(s.opts.Herdr, job.PaneID) // whatever would not exit here is gone
 	var agent herdr.Agent
 	if claimErr := s.effect(ctx, cl, job.PaneID, func(ctx context.Context) { agent, err = s.startAgent(ctx, params) }); claimErr != nil {
 		return claimErr

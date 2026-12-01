@@ -17,7 +17,7 @@ Switch each on or off for every device in **Notifications** → **What to send**
 | **Jobs stuck or failed** | A job stopped moving, failed, or needs a login or fix. |
 | **Jobs done** | A job finished. |
 | **Pages** | An agent published a page, or a new version of one. **Off** unless you turn it on. |
-| **Orchestrator** | It needs the terminal (a start-up prompt) or has stopped. |
+| **Orchestrator** | It needs the terminal (a start-up prompt, or it did not exit for a restart) or has stopped. |
 
 ## What a notification says
 

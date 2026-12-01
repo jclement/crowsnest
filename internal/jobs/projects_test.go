@@ -6,12 +6,17 @@ package jobs
 
 import (
 	"context"
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jclement/crowsnest/internal/herdr"
+	"github.com/jclement/crowsnest/internal/herdr/fake"
+	"github.com/jclement/crowsnest/internal/orch"
 )
 
 // fakeProjects is a ProjectSource over fixed projects and leads.
@@ -229,4 +234,48 @@ func TestRestartAgentResumesWithFreshFiles(t *testing.T) {
 	if _, err := r.svc.RestartAgent(context.Background(), "j_999"); err == nil {
 		t.Fatal("a missing job restarted")
 	}
+}
+
+// TestRestartAgentThatDoesNotExit: Claude's feedback dialog is answered "Not now" and the restart
+// goes on; at anything else the job needs the terminal, says why, stays so, and nothing is typed.
+func TestRestartAgentThatDoesNotExit(t *testing.T) {
+	ctx := context.Background()
+	t.Run("the feedback dialog", func(t *testing.T) {
+		r := newRig(t, nil)
+		job := r.create(CreateInput{Brief: "Restart me", Dir: t.TempDir()})
+		screen, err := os.ReadFile("../fleet/testdata/screens/claude_2.1.332_feedback_drafts.txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.fake.HoldExit(job.PaneID, string(screen))
+		var pressed []string
+		r.fake.OnKeys(func(f *fake.Fake, pane string, keys []string) {
+			pressed = append(pressed, keys...)
+			_ = f.ExitAgent(pane)
+		})
+		starts := len(r.fake.Starts())
+		if _, err := r.svc.RestartAgent(ctx, job.ID); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Join(pressed, " ") != "Enter" || len(r.fake.Starts()) != starts+1 {
+			t.Fatalf("pressed %q, %d starts", pressed, len(r.fake.Starts())-starts)
+		}
+	})
+	t.Run("something unknown", func(t *testing.T) {
+		r := newRig(t, func(o *Options) { o.Now = time.Now }) // the wait has to run out
+		job := r.create(CreateInput{Brief: "Restart me", Dir: t.TempDir()})
+		_ = r.fake.SetStatus(job.PaneID, herdr.StatusIdle)
+		r.fake.HoldExit(job.PaneID, "  Before you go\n\n  ❯ Share everything\n    Leave\n")
+		if _, err := r.svc.RestartAgent(ctx, job.ID); !errors.Is(err, orch.ErrStillRunning) {
+			t.Fatalf("restart: %v", err)
+		}
+		typed := len(r.fake.Prompts())
+		r.svc.Tick(ctx)
+		if d := r.get(job.ID); d.State != StateNeedsYou || d.Cause != CauseDialog || !strings.Contains(d.CauseDetail, "asked the agent to exit") {
+			t.Fatalf("job %s/%s: %s", d.State, d.Cause, d.CauseDetail)
+		}
+		if _, err := orch.Prompt(ctx, r.fake, job.PaneID, orch.PromptRequest{Text: "hello"}); err == nil || len(r.fake.Prompts()) != typed {
+			t.Fatalf("typed into an unknown dialog (%v)", err)
+		}
+	})
 }

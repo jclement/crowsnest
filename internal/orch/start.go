@@ -217,6 +217,8 @@ func (o *Orchestrator) start(ctx context.Context, paneID string, resume bool) (S
 	o.launching = paneID
 	o.rcLook = rcLook{}
 	o.mu.Unlock()
+	o.forgetExit(ctx) // the agent that was exiting is gone
+	ClearExitStuck(o.opts.Client, paneID)
 	// Every start forgets the last Remote Control link: it is captured again from this start.
 	o.update(func(s *Status) { s.RemoteControl, s.RemoteControlNote, s.RemoteControlURL = "", "", "" })
 	files, err := o.writeFiles(ctx, paneID)

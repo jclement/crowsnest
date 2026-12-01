@@ -354,6 +354,13 @@ func (f *Fake) AgentPrompt(_ context.Context, target, text string, _ *herdr.Prom
 	f.prompts = append(f.prompts, Prompt{Target: target, PaneID: p.info.ID, Text: text})
 	if strings.TrimSpace(text) == "/exit" {
 		exiting := *p.agent
+		if screen, held := f.exitScreens[p.info.ID]; held {
+			// Claude put something up on its way out and waits there; herdr still calls it idle.
+			p.screen, p.ansi = screen, ""
+			f.bumpLocked(p)
+			f.mu.Unlock()
+			return exiting, nil
+		}
 		f.mu.Unlock()
 		return exiting, f.ExitAgent(exiting.PaneID)
 	}

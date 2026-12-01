@@ -8,9 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
-	"github.com/jclement/crowsnest/internal/herdr"
 	"github.com/jclement/crowsnest/internal/journal"
 )
 
@@ -24,6 +22,9 @@ func (o *Orchestrator) Watch(ctx context.Context) {
 	agent, alive, err := o.liveAgent(ctx)
 	if err != nil {
 		o.opts.Logger.Debug("orchestrator watch: herdr not answering", "err", err)
+		return
+	}
+	if alive && o.followExit(ctx, agent) {
 		return
 	}
 	if alive {
@@ -149,33 +150,6 @@ func (o *Orchestrator) relaunchLocked(ctx context.Context, resume bool) (Status,
 		o.update(func(s *Status) { s.SessionID = "" })
 	}
 	return o.ensureLocked(ctx, resume)
-}
-
-// stop ends a running Claude and waits for its pane to show a shell: Esc to dismiss a dialog,
-// then /exit, then Ctrl+C twice if it is still there (an /exit typed into a busy or wedged
-// session may never be read).
-func (o *Orchestrator) stop(ctx context.Context, agent herdr.Agent) error {
-	callCtx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
-	defer cancel()
-	if agent.AgentStatus == herdr.StatusBlocked {
-		_ = o.opts.Client.AgentSendKeys(callCtx, agent.PaneID, []string{"esc"})
-	}
-	if _, err := o.opts.Client.AgentPrompt(callCtx, agent.PaneID, "/exit", nil); err != nil && !herdr.IsNotFound(err) {
-		o.opts.Logger.Warn("typing /exit into the orchestrator", "err", err)
-	}
-	if o.waitForShell(ctx, agent.PaneID) == nil {
-		return nil
-	}
-	interruptCtx, cancelInterrupt := context.WithTimeout(ctx, herdrCallTimeout)
-	defer cancelInterrupt()
-	for range 2 {
-		_ = o.opts.Client.PaneSendKeys(interruptCtx, agent.PaneID, []string{"ctrl+c"})
-		time.Sleep(300 * time.Millisecond)
-	}
-	if err := o.waitForShell(ctx, agent.PaneID); err != nil {
-		return fmt.Errorf("stopping the orchestrator: Claude did not exit; open its terminal: %w", err)
-	}
-	return nil
 }
 
 // ---- Stopping a standing agent -------------------------------------------------------------

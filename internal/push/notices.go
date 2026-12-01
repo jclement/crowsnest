@@ -279,13 +279,16 @@ var causeWords = map[string]string{
 }
 
 // OrchestratorNotice is the notice for the orchestrator's state; ok is false for a state that is
-// not pushed. Only a start-up prompt (needs_terminal) and failed are: a dialog while it runs is a
+// not pushed. Only needs_terminal (a start-up prompt, or an exit that did not finish) and failed are: a dialog while it runs is a
 // terminal dialog like any other agent's, pushed as KindDialog.
 func OrchestratorNotice(state, detail string) (Notice, bool) {
 	notice := Notice{Kind: KindOrchestrator, Tag: "orchestrator", URL: "/chat", Urgency: UrgencyHigh, Source: "orchestrator"}
 	switch state {
 	case "needs_terminal":
 		notice.Title, notice.Body = "The orchestrator needs the terminal", "It stopped at a start-up prompt (folder trust or login)"
+		if detail != "" {
+			notice.Body = detail // it may instead be an exit that did not finish
+		}
 	case "failed":
 		notice.Title, notice.Body = "The orchestrator stopped", "It could not start or kept exiting"
 		if detail != "" {

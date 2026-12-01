@@ -352,6 +352,14 @@ func (s *Service) RestartAgent(ctx context.Context, id string) (Job, error) {
 		return Job{}, invalid("%s", engines.RescueRefusal(detail.Engine, engines.RescueRestart))
 	}
 	if err := s.stopAgent(ctx, detail.PaneID, detail.AgentName); err != nil {
+		if errors.Is(err, orch.ErrStillRunning) {
+			// The card says so until the agent has left (the tick then restarts it) or is back at
+			// its input box (hasDialog).
+			_, _ = s.mutate(context.WithoutCancel(ctx), id, func(r *store.JobRecord, c *change) error {
+				markDialogLocked(r, c, "crowsnest asked the agent to exit so it could restart it, and it did not. Open its terminal and answer what it is waiting at; crowsnest restarts it once it has exited.")
+				return nil
+			})
+		}
 		return Job{}, err
 	}
 	_ = s.Journal(ctx, id, EventRestart, "Restarting the agent with the instructions as they are now", nil)
@@ -366,25 +374,19 @@ func (s *Service) RestartAgent(ctx context.Context, id string) (Job, error) {
 
 // stopAgent ends the agent in paneID and waits for its shell, as the orchestrator's Restart does.
 func (s *Service) stopAgent(ctx context.Context, paneID, agentName string) error {
-	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if agent, err := s.opts.Herdr.AgentGet(callCtx, paneID); err == nil {
-		if agent.Name != agentName {
-			return invalid("the pane now holds %q, not this job's agent; nothing was stopped", agent.Name)
-		}
-		if agent.AgentStatus == herdr.StatusBlocked {
-			_ = s.opts.Herdr.AgentSendKeys(callCtx, paneID, []string{"esc"})
-		}
+	callCtx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
+	agent, err := s.opts.Herdr.AgentGet(callCtx, paneID)
+	cancel()
+	if err == nil && agent.Name != agentName {
+		return invalid("the pane now holds %q, not this job's agent; nothing was stopped", agent.Name)
 	}
-	_, _ = s.opts.Herdr.AgentPrompt(callCtx, paneID, "/exit", nil)
-	if s.waitForShell(ctx, paneID) == nil {
-		return nil
-	}
-	for range 2 {
-		_ = s.opts.Herdr.PaneSendKeys(callCtx, paneID, []string{"ctrl+c"})
-	}
-	if err := s.waitForShell(ctx, paneID); err != nil {
-		return invalid("the agent did not exit; open its terminal: %v", err)
+	err = orch.EndAgent(ctx, orch.Ending{
+		Client: s.opts.Herdr, PaneID: paneID, Blocked: err == nil && agent.AgentStatus == herdr.StatusBlocked,
+		AtShell: func(ctx context.Context) bool { return s.atShell(ctx, paneID) },
+		Wait:    s.opts.Launch.shellWait(), Logger: s.opts.Logger, Now: s.opts.Now,
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %w", invalid("the agent did not exit; something in its terminal is waiting for an answer. Open its terminal"), err)
 	}
 	return nil
 }

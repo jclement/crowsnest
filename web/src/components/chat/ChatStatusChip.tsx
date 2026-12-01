@@ -9,7 +9,7 @@ const chatStates: Record<ChatState, { label: string; tone: ChipTone; dot?: Agent
   idle: { label: "Idle", tone: "neutral", dot: "idle", hint: "Ready for a message" },
   working: { label: "Working", tone: "accent", dot: "working", hint: "Running a turn; messages are queued" },
   blocked: { label: "Blocked", tone: "danger", dot: "blocked", hint: "Waiting at a dialog: needs you" },
-  needs_terminal: { label: "Needs terminal", tone: "warning", dot: "blocked", hint: "Stopped at a start-up prompt; answer it in the terminal" },
+  needs_terminal: { label: "Needs terminal", tone: "warning", dot: "blocked", hint: "Waiting at something in its terminal; answer it there" },
   starting: { label: "Starting", tone: "neutral", dot: "unknown", hint: "Crowsnest is starting Claude" },
   failed: { label: "Not running", tone: "danger", hint: "Claude is not running; restart it from the menu" },
   off: { label: "Off", tone: "neutral", hint: "Started with --no-orchestrator" },

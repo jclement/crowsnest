@@ -187,7 +187,7 @@ export function Composer({ target, agentName, state, onSent, onOpenTerminal, acc
 
 const notices: Record<"blocked" | "needs_terminal" | "off" | "failed", (name: string) => string> = {
   blocked: (name) => `${name} is waiting at a dialog, so nothing can be typed. Answer the dialog first.`,
-  needs_terminal: (name) => `${name} stopped at a start-up prompt (folder trust or login). Answer it in the terminal.`,
+  needs_terminal: (name) => `${name} is waiting at something in its terminal, so nothing can be typed here. Answer it in the terminal.`,
   off: () => "The orchestrator is off in this server (--no-orchestrator).",
   failed: (name) => `${name} is not running. Restart it from the menu.`,
 };

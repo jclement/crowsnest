@@ -60,6 +60,8 @@ type Dialog struct {
 	// Trust is set when the dialog is a folder-trust question (trust.go): whose, which folder,
 	// and which option trusts it.
 	Trust *TrustPrompt `json:"trust,omitempty"`
+	// Feedback is set when it is Claude's "Feedback drafts" dialog (feedback.go).
+	Feedback bool `json:"feedback,omitempty"`
 }
 
 // DialogOption is one choice. Key is the digit to send for a numbered option; an option of an
@@ -114,6 +116,9 @@ func DetectDialog(text string) Dialog {
 	lines := contentLines(text)
 	if atKeyPrompt(lines) {
 		return Dialog{Present: true, Form: true, Options: []DialogOption{}, Warnings: warningsIn(lines)}
+	}
+	if dialog, ok := feedbackDialog(lines); ok {
+		return dialog // it has no footer
 	}
 	if !footerNearEnd(lines) {
 		return none
@@ -240,6 +245,12 @@ func arrowMenu(lines []string) ([]DialogOption, int) {
 	if selected < 0 {
 		return nil, -1
 	}
+	return menuOptions(labels, selected), end
+}
+
+// menuOptions are an arrow-key menu's options: each one's Keys move the cursor from selected to
+// it and press Enter.
+func menuOptions(labels []string, selected int) []DialogOption {
 	options := make([]DialogOption, 0, len(labels))
 	for i, label := range labels {
 		var keys []string
@@ -252,7 +263,7 @@ func arrowMenu(lines []string) ([]DialogOption, int) {
 		keys = append(keys, "Enter")
 		options = append(options, DialogOption{Label: label, Keys: keys, Selected: i == selected, Warning: riskyLabel(label)})
 	}
-	return options, end
+	return options
 }
 
 func isForm(lines []string) bool {

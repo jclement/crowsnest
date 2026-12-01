@@ -254,6 +254,8 @@ type Orchestrator struct {
 	// instructionsAt is the last comparison of its instructions, instructionsRestartAt the last
 	// restart for new ones (freshness.go).
 	instructionsAt, instructionsRestartAt time.Time
+	// exitAnswers is the watch's last key to the feedback dialog (exit.go; lifecycle held).
+	exitAnswers feedbackAnswers
 }
 
 // Pane is the pane the agent runs in, or the one it is being launched in right now.
@@ -441,6 +443,9 @@ func (o *Orchestrator) ensureLocked(ctx context.Context, resume bool) (Status, e
 // adopt takes over a live agent: its pane and session id become the orchestrator's.
 func (o *Orchestrator) adopt(ctx context.Context, agent herdr.Agent) Status {
 	o.remember(ctx, agent.PaneID, sessionOf(agent, ""))
+	if o.followExit(ctx, agent) {
+		return o.Status()
+	}
 	status := o.follow(agent)
 	o.restoreRemoteControl(ctx, status.SessionID)
 	o.checkInstructions(ctx, agent, false) // marked now; the watch restarts it when idle
@@ -584,6 +589,10 @@ func (o *Orchestrator) publish(status Status) {
 // (R1 I2).
 func (o *Orchestrator) fail(err error) (Status, error) {
 	o.opts.Logger.Warn("orchestrator failed", "err", err)
+	if errors.Is(err, ErrStillRunning) {
+		// Not failed: the human answers what it waits at, and the watch then restarts it.
+		return o.update(func(s *Status) { s.State, s.Detail = StateNeedsTerminal, o.exitDetail() }), err
+	}
 	status := o.update(func(s *Status) { s.State, s.Detail = StateFailed, failureDetail(err) })
 	return status, err
 }

@@ -183,7 +183,8 @@ func checkInput(ctx context.Context, client herdr.Client, agent herdr.Agent, for
 	if err != nil {
 		return notTyped(fmt.Errorf("reading the agent's screen: %w", err))
 	}
-	if agent.AgentStatus == herdr.StatusBlocked || screen.dialog.Present {
+	// stillStuck: an agent that would not exit is at something crowsnest may not recognise.
+	if agent.AgentStatus == herdr.StatusBlocked || screen.dialog.Present || stillStuck(client, agent.PaneID, screen) {
 		return &BlockedError{PaneID: agent.PaneID, ScreenHash: screen.hash, Dialog: screen.dialog}
 	}
 	if screen.draft.Present && !force {

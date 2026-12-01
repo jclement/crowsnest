@@ -57,7 +57,7 @@ export const kindLabels: Record<PushKind, { label: string; detail: string }> = {
   job: { label: "Jobs stuck or failed", detail: "A job stopped moving, failed, or needs a login or fix" },
   done: { label: "Jobs done", detail: "A job finished" },
   page: { label: "Pages", detail: "An agent published a page, or a new version of one (off unless you turn it on)" },
-  orchestrator: { label: "Orchestrator", detail: "It needs the terminal (a start-up prompt) or has stopped" },
+  orchestrator: { label: "Orchestrator", detail: "It needs the terminal (a start-up prompt, or it did not exit for a restart) or has stopped" },
 };
 
 /**
