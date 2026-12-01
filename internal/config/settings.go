@@ -120,7 +120,7 @@ var editable = []Setting{
 	{Name: optPokeInterval, Label: "Poke interval", Section: "Orchestrator upkeep", Kind: "duration", Apply: ApplyLive,
 		Help: "how often the timer considers poking the orchestrator; 0 turns timer pokes off"},
 	{Name: optCompactAt, Label: "Compact past (tokens)", Section: "Orchestrator upkeep", Kind: "int", Apply: ApplyLive,
-		Help: "compact the orchestrator once its context passes this size; 0 off"},
+		Help: "compact the orchestrator once its context passes this size, then again only after it grows by half as much; 0 off"},
 	{Name: optFreshAt, Label: "Fresh conversation at", Section: "Orchestrator upkeep", Kind: "text", Apply: ApplyLive,
 		Help: "HH:MM local time: a daily hand-over and new conversation; empty off"},
 	{Name: optAttachmentMaxMB, Label: "Largest attachment (MB)", Section: "Attachments", Kind: "int", Apply: ApplyRestart,
