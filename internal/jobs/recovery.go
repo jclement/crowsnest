@@ -558,7 +558,10 @@ func (s *Service) checkActivity(ctx context.Context, r store.JobRecord, now time
 		if State(rec.State) != StateRunning {
 			return nil
 		}
-		if lastAppend.After(rec.LastActivityAt) {
+		// At the stored precision: last_activity_at is kept in whole seconds, and against it a
+		// file's mtime (10:04:05.7) is newer than itself (10:04:05) on every tick, which ended the
+		// silent or idle episode and began, and alerted, another each time.
+		if lastAppend.Truncate(time.Second).After(rec.LastActivityAt) {
 			rec.LastActivityAt = lastAppend
 			if lastTool != "" {
 				rec.LastTool = oneLine(lastTool, maxProgressRunes)

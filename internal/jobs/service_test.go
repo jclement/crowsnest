@@ -810,6 +810,51 @@ func TestSilentAndIdleDetection(t *testing.T) {
 	}
 }
 
+// TestSilentJobIsAlertedOncePerEpisode: a file's mtime has a fraction of a second and the stored
+// last_activity_at has none, so one unchanged write read as new activity on every tick: the job
+// was unstuck, flagged and alerted again every 10 s (Jeff, 2026-12-01: six alerts in a minute).
+func TestSilentJobIsAlertedOncePerEpisode(t *testing.T) {
+	var activityAt time.Time
+	alerts := 0
+	r := newRig(t, func(o *Options) {
+		o.Activity = func(context.Context, Job) (time.Time, string) { return activityAt, "" }
+		notify := o.Notify
+		o.Notify = func(text string) {
+			if strings.Contains(text, "has been silent") {
+				alerts++
+			}
+			if notify != nil {
+				notify(text)
+			}
+		}
+	})
+	ctx := context.Background()
+	job := r.create(CreateInput{Brief: "Quiet one", Dir: t.TempDir()})
+	_ = r.fake.SetStatus(job.PaneID, herdr.StatusWorking)
+	silentEpisode := func() {
+		t.Helper()
+		r.clock.Advance(time.Minute)
+		activityAt = r.clock.Now().Truncate(time.Second).Add(700 * time.Millisecond)
+		r.svc.Tick(ctx)
+		r.clock.Advance(silentAfter + time.Second)
+		for range 6 {
+			r.svc.Tick(ctx)
+			r.clock.Advance(DefaultTickInterval)
+		}
+		if d := r.get(job.ID); !d.Stuck || d.Cause != CauseSilent {
+			t.Fatalf("not flagged silent: %+v", d.Job)
+		}
+	}
+	silentEpisode()
+	if alerts != 1 {
+		t.Fatalf("%d alerts for one silent episode, want 1", alerts)
+	}
+	silentEpisode() // it really moved, then went quiet again: a new episode
+	if alerts != 2 {
+		t.Fatalf("%d alerts after two episodes, want 2", alerts)
+	}
+}
+
 func TestTranscriptActivityIsTheHeartbeat(t *testing.T) {
 	var activityAt time.Time
 	r := newRig(t, func(o *Options) {
