@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## v0.3.1
+
+**Pages, a tidier herdr session, and an upgrade that no longer strands running agents.**
+
+### Upgrading
+
+- From v0.3.0 or earlier, upgrade with no job mid-run. Agents started by the old version keep
+  running, but their hooks point at a folder the upgrade deletes; restart them afterwards. From
+  v0.3.1 on, this no longer happens.
+- Leads and the orchestrator restart once, when idle, on the same conversation.
+
+### Not verified
+
+- Nothing here has been reviewed by anyone but its builder.
+- No real Claude or Codex agent has published a page. Real Safari, a phone, and printing a page
+  are untested.
+- A sandboxed HTML page in Safari sends the session cookie with requests for its own files. The
+  page cannot read it and the route ignores it. Whether a page can send its own content out over
+  WebRTC is untested: do not type a secret into a page.
+- The cause of the app sliding off the bottom was not reproduced; the fix covers the ways found.
 
 ### Fixed
 

@@ -1,15 +1,14 @@
 # Crowsnest: status
 
-Living record kept by the lead agent. Last updated: 2026-11-30 (read from the clock), at the `v0.3.0` release. The tables below are from `v0.2.0` and were not re-run line by line.
+Living record kept by the lead agent. Last updated: 2026-12-01 (read from the clock), at the `v0.3.1` release. The tables below are from `v0.2.0` and were not re-run line by line.
 
 ## In one paragraph
 
-Crowsnest is one Go binary that starts a herdr session and a Claude orchestrator and serves a phone-friendly web app for running coding agents across several projects. `v0.3.0` (2026-11-30) is what came out of Jeff's first day of real use on `v0.2.0`: a Codex approval bug, doubled speech across two tabs, several things in Settings that were shown twice or could not be seen, and three things a daily tool needs: a visible update with a button, `crowsnest service install`, and push to talk from any view. What changed for a user is in `CHANGELOG.md`. **None of v0.3.0's code has been reviewed by anyone but its builders, and its update button, restart and service units are proven with fakes only.**
+Crowsnest is one Go binary that starts a herdr session and a Claude orchestrator and serves a phone-friendly web app for running coding agents across several projects. `v0.3.0` (2026-11-30) came out of Jeff's first day of real use: a Codex approval bug, doubled speech across two tabs, Settings fixes, a visible update with a button, `crowsnest service install`, and push to talk from any view. `v0.3.1` (2026-12-01) adds Pages (agents publish Markdown or HTML to read in the app), a herdr session and Agents view in one shape, a fix for the app sliding off the bottom, and hook paths that survive a Homebrew upgrade. What changed for a user is in `CHANGELOG.md`. **None of v0.3.0's or v0.3.1's code has been reviewed by anyone but its builders, and the update button, restart and service units are proven with fakes only.**
 
-## Still being built (not in v0.3.0)
+## Suites for v0.3.1
 
-- **Layout**: the herdr session and the Agents view in one shape (orchestrator, then each project with its lead and its work, named in words). Branch `wip/layout`.
-- **Pages**: an agent publishes Markdown or HTML (tables, images, code, diffs, Mermaid) to read in the app. Branch `wip/pages`.
+Lead ran on merged main: `check` (999 web unit tests) and the hermetic browser suite (783 passed) on the release code; `test:integration` and `e2e:real` on the layout merge. CI green on `3af66d0`. The real-Claude and real-Codex suites were not re-run for v0.3.1. The table below is from `v0.2.0`.
 
 ## Suites on the release commit, run by the lead from the main checkout
 
@@ -31,7 +30,7 @@ A real bug found on the last day, by the real-Claude suites: with `claude` insta
 ## Try it
 
 ```sh
-brew install jclement/tap/crowsnest      # v0.2.0
+brew install jclement/tap/crowsnest      # v0.3.1
 # or, from the repo, the current main:
 mise run setup && mise run dev           # builds one binary, runs it on http://localhost:2769 against herdr session crowsnest-dev
 mise run dev:demo                        # scripted five-project demo, no herdr or Claude needed
