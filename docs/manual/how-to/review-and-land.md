@@ -107,5 +107,8 @@ forced.
 - **A conflict**: the merge is aborted and the files named. **Ask an agent to rebase**.
 - **"Landed, not torn down"**: a teardown step failed (often uncommitted files in the worktree).
   Fix it and press **Tear down again**.
+- **A failed or cancelled job's agent and worktree are still there**: crowsnest never removes
+  unfinished work by itself. Press **Review or discard** on the job, look at what it did, then
+  **Discard**. That deletes the branch and its commits; uncommitted changes are refused.
 - **The pull request was not opened**: the remote is not on GitHub, or `gh` is not signed in. The
   branch was pushed; open the request on your host.

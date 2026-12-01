@@ -83,7 +83,7 @@ export function JobsView() {
             </Button>
           )}
           {lingering > 0 && (
-            <Button compact variant="ghost" icon={FolderGit2} onClick={() => setSweepOpen(true)} title="Finished jobs whose worktrees are still around">
+            <Button compact variant="ghost" icon={FolderGit2} onClick={() => setSweepOpen(true)} title="Finished, failed and cancelled jobs whose agents and worktrees are still around: land or discard them">
               {lingering} to land
             </Button>
           )}

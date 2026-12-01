@@ -39,6 +39,23 @@ describe("JobDetail", () => {
     expect(within(form).getByLabelText("What needs doing?")).toHaveValue("Port the TUI to Bubble Tea v2.");
   });
 
+  it.each(["failed", "cancelled"] as const)("says a %s job's agent and worktree are kept, and leads to Discard", async (state) => {
+    renderDetail(makeDetail({ state, fail_reason: "superseded by j_32", worktree_branch: "crowsnest/j_1", pane_id: "w3:p1", torn_down_at: null, land_state: "" }));
+    expect(await screen.findByText(/agent, worktree and branch are still here/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Review or discard" }));
+    expect(await screen.findByRole("tab", { name: /Review|Land/, selected: true })).toBeInTheDocument();
+  });
+
+  it.each([
+    { state: "failed", worktree_branch: "crowsnest/j_1", torn_down_at: "2026-12-01T10:00:00Z", land_state: "discarded" },
+    { state: "failed", worktree_branch: "" },
+    { state: "running", worktree_branch: "crowsnest/j_1" },
+  ] as const)("says nothing is kept for %o", async (job) => {
+    renderDetail(makeDetail(job));
+    await screen.findByRole("tab", { name: "Overview" });
+    expect(screen.queryByText(/are still here/)).not.toBeInTheDocument();
+  });
+
   it("shows the timeline, the brief and a message box for a running job", async () => {
     const calls = renderDetail(makeDetail());
     expect(await screen.findByRole("heading", { name: "Add retry back-off to the webhook sender" })).toBeInTheDocument();

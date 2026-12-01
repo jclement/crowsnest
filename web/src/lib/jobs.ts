@@ -654,6 +654,14 @@ export function hasReview(job: Pick<Job, "worktree_branch" | "review_of">): bool
 }
 
 /**
+ * A job that ended without a result (failed or cancelled) whose agent, worktree and branch are
+ * still there: crowsnest never removes unfinished work, so it waits for the human's Discard.
+ */
+export function keepsUnfinishedWork(job: Pick<Job, "state" | "worktree_branch" | "review_of" | "land_state" | "torn_down_at">): boolean {
+  return (job.state === "failed" || job.state === "cancelled") && hasReview(job) && !job.land_state && !job.torn_down_at;
+}
+
+/**
  * True when an agent's last message asks something in prose (a question mark ends its last
  * sentence, or a line near its end): a stuck job that did this "said why", so the answer is a
  * reply from the human, not another nudge (R10 Fable F2, Opus F3).

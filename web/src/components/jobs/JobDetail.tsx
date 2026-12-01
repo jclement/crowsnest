@@ -4,10 +4,10 @@
 // timeline, its estimated spend, and the agent's Conversation and Terminal (the Fleet view's slots).
 import { useNavigate, Link } from "@tanstack/react-router";
 import { ApiError } from "../../lib/api";
-import { Ban, CheckCircle2, FileDiff, CircleSlash, GitCompareArrows, MessageSquare, Play, RefreshCw, SquareTerminal, Zap } from "lucide-react";
+import { Ban, CheckCircle2, FileDiff, CircleSlash, FolderGit2, GitCompareArrows, MessageSquare, Play, RefreshCw, SquareTerminal, Zap } from "lucide-react";
 import { useState } from "react";
 import { relativeTime, shortPath } from "../../lib/format";
-import { actionFor, actionLabels, askedInProse, cancelEffect, causeHelpTopic, childrenOf, hasReview, isFinished, jobAnswerText, nextStep, ownershipChain, readyToLand, retryLabel, type JobDetail as Detail, type JobEvent } from "../../lib/jobs";
+import { actionFor, actionLabels, askedInProse, cancelEffect, causeHelpTopic, childrenOf, hasReview, isFinished, jobAnswerText, keepsUnfinishedWork, nextStep, ownershipChain, readyToLand, retryLabel, type JobDetail as Detail, type JobEvent } from "../../lib/jobs";
 import { useAttention, useAttentionAction, useFleet, useJob, useJobAction, useJobGuard, useJobs, useProjects, useStartAnyway } from "../../lib/queries";
 import { offerJobDraft } from "../../lib/jobDraft";
 import { NewJobForm } from "./NewJobForm";
@@ -272,6 +272,20 @@ function Overview({ job, openTerminal, openReview }: { job: Detail; openTerminal
         </Card>
       )}
       {job.state === "failed" && <FailedBanner job={job} />}
+      {keepsUnfinishedWork(job) && (
+        <Banner
+          tone="warning"
+          icon={FolderGit2}
+          action={
+            <Button compact icon={GitCompareArrows} onClick={openReview}>
+              Review or discard
+            </Button>
+          }
+        >
+          This job's agent, worktree and branch are still here. Crowsnest never removes unfinished work by itself: look at it, then discard it to
+          stop the agent and remove all three.
+        </Banner>
+      )}
       {open.map((question) => (
         <Card key={question.id} title={`Question ${question.id}`} tone="danger" bodyClassName="p-0">
           <QuestionDetail id={question.id} />

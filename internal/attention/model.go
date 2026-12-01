@@ -626,7 +626,13 @@ func (b *builder) jobDisposition(job jobs.Job) (Urgency, int, Action, bool) {
 // readyToLand: a finished builder's worktree waits to be merged, opened as a pull request or
 // discarded (DESIGN.md 6.11). It stays in the queue until the human lands or discards it.
 func readyToLand(job jobs.Job) bool {
-	return job.State == jobs.StateDone && job.WorktreeBranch != "" && job.ReviewOf == "" && job.LandState == "" && job.TornDownAt == nil
+	return job.State == jobs.StateDone && keepsWorktree(job)
+}
+
+// keepsWorktree: a job's worktree is still there with nothing decided about it. Crowsnest never
+// removes unfinished work, so on a failed job it stays until the human discards it (6.11).
+func keepsWorktree(job jobs.Job) bool {
+	return job.WorktreeBranch != "" && job.ReviewOf == "" && job.LandState == "" && job.TornDownAt == nil
 }
 
 // LandStep is where a finished job with a worktree stands on its way to landing: the server's mirror
@@ -697,6 +703,9 @@ func jobDetail(job jobs.Job) string {
 	case job.State == jobs.StateNeedsYou && job.Cause == jobs.CauseReview:
 		return "Reviewer still objects: " + job.CauseDetail
 	case job.State == jobs.StateFailed:
+		if keepsWorktree(job) {
+			return "Failed (its agent and worktree are kept until you discard them): " + job.FailReason
+		}
 		return "Failed: " + job.FailReason
 	case job.State == jobs.StateQueued && job.Cause == jobs.CauseApproval:
 		return "Waiting for your approval to start"

@@ -1079,14 +1079,14 @@ is running; an idle agent is woken by it), and a job in `needs_you` returns to `
 | Cause | Detected by | Response |
 |---|---|---|
 | Turn ended with nothing declared | Stop hook; herdr idle backstop | Refuse or nudge, three tries, then `stuck: unresponsive` and tell Jeff |
-| Permission or question dialog | Notification hook; herdr `blocked`; the screen | Needs-you dialog card with the options (section 8.2). Never answered automatically |
+| Permission or question dialog | Notification hook; herdr `blocked`; the screen | Needs-you dialog card with the options (section 8.2). Never answered automatically, but for "Not now" to Claude's feedback dialog during an exit crowsnest asked for (7.5) |
 | Auto-mode classifier blocks | PermissionDenied hook | Journal; repeated blocks become `stuck: permissions` with the last denial shown |
 | Usage or rate limit | StopFailure `rate_limit`; limit text on screen | `stuck: limit`; retry with "continue" at 5, 15 and 30 minutes, then hourly; the card shows the next retry |
 | API or server error | StopFailure `server_error` | Retry with "continue" after 1, 5 and 15 minutes, then tell Jeff |
 | Auth or billing error | StopFailure | Needs-you at once; no retries |
 | Context full | Claude compacts by itself | SessionStart(`compact`) re-injects the job so the thread is not lost |
 | Process died or `/exit` | SessionEnd; pane back at a shell | Restart with `--resume <session>` and the nudge; at most 3 restarts an hour, then `failed` and tell Jeff |
-| Silent while "working" | No transcript activity for 20 minutes while herdr says working | `stuck: silent` on the card; Jeff decides (interrupt, open terminal) |
+| Silent while "working" | No transcript activity for 20 minutes while herdr says working | `stuck: silent` on the card and one alert per episode; Jeff decides (interrupt, open terminal) |
 | Waiting on Jeff, unanswered | Open question older than its urgency allows | Re-notify once; the job stays `needs_you` and says so. Expiry is never consent |
 
 ### 6.5 Heartbeat
@@ -1095,6 +1095,9 @@ is running; an idle agent is woken by it), and a job in `needs_you` returns to `
 state, the progress line, time since last activity, open questions, nudges and spend. "Doing now"
 falls back to the last tool call's summary when the agent has not called `job_update` lately.
 A `running` job with no activity for 10 minutes whose agent is not `working` is `stuck`.
+`last_activity_at` is stored in whole seconds, so a transcript's mtime is compared with it in whole
+seconds too: with its fraction kept, one old write was "new activity" on every tick, which ended
+the silent or idle episode, began another and alerted again every 10 s.
 
 ### 6.6 Roles
 
@@ -1402,7 +1405,7 @@ all through `termtext.Block`, unless noted):
 | `jobs/actions.go` Nudge, NudgeIfDue; `recovery.go` retry | fixed nudge / "continue" text, `Decide`'s fixed reasons | fixed |
 | `questions/herdr.go` (the Deliverer) | the answer line | every field `Clean`; title and option labels `Quote` |
 | `orch/poker.go` send | the poke | every reason `Clean`ed and capped; agent titles and names `Quote` |
-| `orch/upkeep.go` | `/exit` (agent.prompt directly) and Esc / Ctrl+C keys | fixed |
+| `orch/exit.go` | `/exit` (agent.prompt directly) and Esc / Ctrl+C keys | fixed |
 | `httpd/agents.go` keys, `jobs/actions.go` Cancel | `agent.send_keys` / `pane.send_keys` | allowlisted key names only (R1 I3) |
 
 ### 6.11 Landing a finished job (built on `wip/landing`)
@@ -1463,6 +1466,11 @@ last mile is now crowsnest's (`internal/landing`, `internal/jobs/land.go`, `revi
   (`GET /sweep`), oldest first with their age and whether the tree is dirty, behind an "N to
   land" button above the board and "Worktrees to land" in the palette; bulk discard after one
   confirmation (`POST /sweep/discard`), each refused dirty tree reported, never forced.
+- **A failed or cancelled job keeps everything** (its agent, pane, workspace, worktree and branch),
+  whatever the reason, "superseded" included: the branch may hold unmerged work, so only the human
+  discards it. The job's page says so, with "Review or discard", until it is torn down, and a failed
+  job's Needs you item says it too (that item leaves after 72 hours or a Dismiss; the page and the
+  sweep do not). A job with no worktree of its own has no teardown.
 
 ### 6.12 Throttling (built on `wip/landing`)
 
@@ -2277,6 +2285,27 @@ also covers a manual Restart and the automatic restart after a crash. Job agents
 by themselves (a restart mid-job loses the turn); their "changed since start" banner and Restart
 are the human's.
 
+**Ending an agent** (`internal/orch/exit.go`, `EndAgent`): every exit crowsnest asks for, a standing
+agent's and a job agent's (restart, stop, teardown), goes through it, under the pane's typing lock.
+Claude Code 2.1.332 can draw a "Feedback drafts" dialog as it exits (Not now; Send feedback, report
+only; Send feedback with transcript) and wait there, so no shell ever comes back; it has no footer
+hint, so nothing saw it (2026-12-01: a lead's restart failed, the watch called it idle 2 s later
+because herdr did, and messages were typed into the dialog). Now:
+
+- `fleet.DetectDialog` recognises it (`internal/fleet/feedback.go`, `Dialog.Feedback`), so it is a
+  dialog card and refuses sends; its Send options carry the warning "sends to Anthropic".
+- **An exit crowsnest asked for answers it "Not now"**, each draft in turn, and goes on. Enter is
+  pressed only on a screen that shows Not now selected; otherwise the cursor moves one option and
+  the screen is read again. A dialog the human's own `/exit` brought up is left to them: sending is
+  their decision.
+- `/exit` is typed only after the screen was read and shows no dialog (after one Esc if it did).
+- **An agent that still does not exit** is `needs_terminal` (a job: `needs_you`, cause `dialog`)
+  with the reason, and `Prompt` types nothing into its pane, forced or not, until Claude's input
+  box is back. For a standing agent that outlives a crowsnest restart (kv
+  `orchestrator.exiting` / `lead.<slug>.exiting`: the pane, written before `/exit`), and the watch
+  follows it instead of herdr's state. Once Claude exits it is started again on the same
+  conversation. For a job agent the mark is in memory only.
+
 **7.6 As built in M4** (`internal/orch`, `internal/transcript`; checked against herdr 0.9.5 and
 Claude Code 2.1.332 by `mise run test:claude`):
 
@@ -2506,9 +2535,14 @@ door's `frontdoor-poke`, with its lessons:
   when something is possibly due, so the common check costs nothing.
 - **Compaction** (`DecideCompact`): over `--compact-at` (150000, `0` off, at least 20000) on a
   known reading; the orchestrator idle, screen read, no dialog, empty input box; no job it holds
-  with a lifecycle step in flight (a brief, a nudge or a retry being typed, 6.9); and not again
-  without growth since the last attempt unless a compaction boundary has appeared since (which
-  settles it). It types `/compact <focus>` through `orch.Prompt` (so the dialog and draft
+  with a lifecycle step in flight (a brief, a nudge or a retry being typed, 6.9). **It does not
+  loop**: after any compaction (crowsnest's, the human's or Claude's own) the next waits until the
+  context is half the threshold past its **floor**, the first call's context after the boundary
+  (`Usage.Floor`; not `postTokens`, which may leave out the system prompt and tools), and is not
+  considered before that call. A lead with a threshold of 100000 and a floor of 131548 was
+  compacted five times in 25 minutes; it now waits for 181548. **It is never doubled**: a
+  `/compact` with no boundary since counts as running for 15 minutes ("Compact now" answers 409
+  too); past that it did not take, and is tried again only after growth. It types `/compact <focus>` through `orch.Prompt` (so the dialog and draft
   re-checks and the wait for the turn to start apply); the focus keeps every open job with its id
   and state, unanswered questions, unfinished requests, standing instructions, today's decisions
   and the reply contract. Journalled as `upkeep`. "Compact now" (`POST /orchestrator/compact`)

@@ -29,7 +29,7 @@ These appear in the **Settings** view (More, the rail, `g s` or the account menu
 |---|---|---|---|
 | Restart for new instructions (on is `--no-instruction-restart` off) | `--no-instruction-restart` | at once | when the orchestrator's or a lead's instructions changed since it started, restart it on the same conversation at its next idle moment |
 | Poke interval | `--poke-interval` | at once | how often the timer considers poking the orchestrator; 0 turns timer pokes off |
-| Compact past (tokens) | `--compact-at` | at once | compact the orchestrator once its context passes this size; 0 off |
+| Compact past (tokens) | `--compact-at` | at once | compact the orchestrator once its context passes this size, then again only after it grows by half as much; 0 off |
 | Fresh conversation at | `--fresh-at` | at once | HH:MM local time: a daily hand-over and new conversation; empty off |
 
 ### Attachments

@@ -87,3 +87,27 @@ func TestLandStepOf(t *testing.T) {
 		}
 	}
 }
+
+// A failed job keeps its agent and worktree until the human discards them (6.11); its item says
+// so, and stops saying it once they are gone or when it never had a worktree.
+func TestFailedJobSaysWhatItKeeps(t *testing.T) {
+	failed := func(id, branch, landed string) jobs.Job {
+		settled := testNow
+		j := job(id, 1, "", jobs.StateFailed, false, "")
+		j.WorktreeBranch, j.LandState, j.FailReason, j.SettledAt = branch, landed, "superseded by j_32", &settled
+		return j
+	}
+	src := Sources{Projects: []projects.Project{crow}, Jobs: []jobs.Job{
+		failed("j_1", "job/1-x", ""), failed("j_2", "job/2-x", jobs.LandedDiscarded), failed("j_3", "", ""),
+	}}
+	kept := map[string]bool{}
+	for _, item := range Build(src, testNow) {
+		if !strings.HasSuffix(item.Detail, "superseded by j_32") {
+			t.Errorf("%s lost its reason: %q", item.ID, item.Detail)
+		}
+		kept[item.ID] = strings.Contains(item.Detail, "kept until you discard them")
+	}
+	if len(kept) != 3 || !kept["job:j_1"] || kept["job:j_2"] || kept["job:j_3"] {
+		t.Fatalf("kept = %v", kept)
+	}
+}

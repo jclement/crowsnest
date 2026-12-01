@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A restart could fail because Claude Code was waiting at its "Feedback drafts" dialog. crowsnest
+  now answers **Not now** when its own restart or stop brought the dialog up, and carries on. It
+  never sends feedback. If you exit Claude yourself, the dialog is left for you.
+- An agent that will not exit now stays **Needs terminal**, with the reason. Before, it went back
+  to Idle after two seconds and messages were typed into whatever it was showing. Nothing is typed
+  there until Claude is back at its input box. When Claude exits, crowsnest restarts it. Restart
+  no longer types `/exit` into a dialog.
+- A silent or idle job sends one alert each time it goes quiet, not one every 10 seconds.
+- A lead or the orchestrator is no longer compacted over and over when compacting leaves it above
+  the limit. The next one waits until the context has grown by half the limit. A second
+  compaction never starts while one may still be running, and that includes **Compact now**.
+- A failed or cancelled job now says that its agent, worktree and branch are still there, with a
+  **Review or discard** button. crowsnest still never removes unfinished work by itself.
+
+### Not verified
+
+- No real Claude has been seen getting past the feedback dialog. The fix is tested with a made-up
+  screen in the shape of a real one.
+
 ## v0.3.1
 
 **Pages, a tidier herdr session, and an upgrade that no longer strands running agents.**
