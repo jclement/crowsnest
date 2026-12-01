@@ -39,21 +39,42 @@ func TestDecideCompact(t *testing.T) {
 		{"held job mid-step", CompactInput{Threshold: 150_000, Usage: known(200_000), Readiness: ready, HeldJobBusy: true}, false, true},
 		{
 			"no growth since an attempt that did not take",
-			CompactInput{Threshold: 150_000, Usage: known(200_000), Last: CompactAttempt{At: t0.Add(-time.Minute), Tokens: 200_000}, Readiness: ready},
+			CompactInput{Threshold: 150_000, Usage: known(200_000), Last: CompactAttempt{At: t0.Add(-time.Hour), Tokens: 200_000}, Readiness: ready},
 			false, false,
 		},
 		{
 			"growth since the attempt",
-			CompactInput{Threshold: 150_000, Usage: known(210_000), Last: CompactAttempt{At: t0.Add(-time.Minute), Tokens: 200_000}, Readiness: ready},
+			CompactInput{Threshold: 150_000, Usage: known(210_000), Last: CompactAttempt{At: t0.Add(-time.Hour), Tokens: 200_000}, Readiness: ready},
 			true, false,
 		},
 		{
 			"a compaction happened since the attempt and it grew back",
-			CompactInput{Threshold: 150_000, Usage: transcript.Usage{Tokens: 160_000, Known: true, CompactedAt: t0.Add(-30 * time.Second)}, Last: CompactAttempt{At: t0.Add(-time.Hour), Tokens: 200_000}, Readiness: ready},
+			CompactInput{Threshold: 150_000, Usage: transcript.Usage{Tokens: 160_000, Known: true, CompactedAt: t0.Add(-30 * time.Minute), Floor: 30_000}, Last: CompactAttempt{At: t0.Add(-time.Hour), Tokens: 200_000}, Readiness: ready},
+			true, false,
+		},
+		{
+			"still running: never doubled, even when the context grew",
+			CompactInput{Threshold: 150_000, Usage: known(250_000), Last: CompactAttempt{At: t0.Add(-compactSettle + time.Second), Tokens: 200_000}, Readiness: ready},
+			false, false,
+		},
+		{
+			"compacted, but nothing said since: postTokens is not the floor",
+			CompactInput{Threshold: 150_000, Usage: transcript.Usage{Tokens: 160_000, Known: true, CompactedAt: t0}, Readiness: ready},
+			false, false,
+		},
+		{
+			"Claude's own compaction left it over the threshold",
+			CompactInput{Threshold: 100_000, Usage: transcript.Usage{Tokens: 181_547, Known: true, CompactedAt: t0, Floor: 131_548}, Readiness: ready},
+			false, false,
+		},
+		{
+			"grown half the threshold past what it left",
+			CompactInput{Threshold: 100_000, Usage: transcript.Usage{Tokens: 181_548, Known: true, CompactedAt: t0, Floor: 131_548}, Readiness: ready},
 			true, false,
 		},
 	}
 	for _, tc := range cases {
+		tc.in.Now = t0
 		got := DecideCompact(tc.in)
 		if got.Compact != tc.compact || got.Wait != tc.wait || (!got.Compact && got.Reason == "") {
 			t.Errorf("%s: %+v, want compact=%v wait=%v", tc.name, got, tc.compact, tc.wait)
@@ -168,6 +189,36 @@ func TestTenderCompactsOnceUntilGrowth(t *testing.T) {
 	}
 }
 
+// TestTenderDoesNotLoopAboveTheThreshold replays a lead on 2026-12-01 (threshold 100000): each
+// compaction left it over the threshold, and each next check compacted it again, five times in
+// 25 minutes.
+func TestTenderDoesNotLoopAboveTheThreshold(t *testing.T) {
+	r := newTenderRig(t, -1)
+	r.tender.SetThresholds(100_000, -1)
+	r.usage = transcript.Usage{Tokens: 235_970, Known: true}
+	if !r.tend() {
+		t.Fatal("did not compact at 235970")
+	}
+	r.settleOrchestrator()
+	r.clock.Advance(5 * time.Minute)
+	r.usage = transcript.Usage{Tokens: 131_548, Known: true, CompactedAt: r.clock.Now(), Floor: 131_548}
+	for _, tokens := range []int{131_548, 118_902, 137_824, 135_598, 181_547} {
+		r.clock.Advance(5 * time.Minute)
+		r.usage.Tokens = tokens
+		if r.tend() {
+			t.Fatalf("compacted again at %d, %d past what the last one left", tokens, tokens-r.usage.Floor)
+		}
+	}
+	// The bookkeeping that matters is the transcript's, so a restart does not start the loop.
+	if NewTender(r.tender.opts).Tend(context.Background(), r.clock.Now(), r.status()) {
+		t.Fatal("a restarted tender compacted again")
+	}
+	r.usage.Tokens = 181_548
+	if !r.tend() || len(r.pokes()) != 2 {
+		t.Fatalf("did not compact after real growth: %d typed", len(r.pokes()))
+	}
+}
+
 func TestTenderCompactNow(t *testing.T) {
 	r := newTenderRig(t, -1)
 	r.usage = transcript.Usage{Tokens: 5_000, Known: true}
@@ -178,6 +229,15 @@ func TestTenderCompactNow(t *testing.T) {
 	r.settleOrchestrator()
 	if err := r.tender.CompactNow(context.Background(), r.status()); err != nil || len(r.pokes()) != 1 {
 		t.Fatalf("idle: %v %q", err, r.pokes())
+	}
+	// herdr can call it idle while it still summarises: a second press must not double it.
+	r.settleOrchestrator()
+	if err := r.tender.CompactNow(context.Background(), r.status()); !errors.Is(err, ErrCompacting) || len(r.pokes()) != 1 {
+		t.Fatalf("still running: %v, %d typed", err, len(r.pokes()))
+	}
+	r.usage.CompactedAt = r.clock.Now().Add(time.Second)
+	if err := r.tender.CompactNow(context.Background(), r.status()); err != nil || len(r.pokes()) != 2 {
+		t.Fatalf("after it finished: %v, %d typed", err, len(r.pokes()))
 	}
 }
 

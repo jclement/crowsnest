@@ -29,7 +29,17 @@ const (
 	// handoffSettle is the least time between the hand-over prompt and the restart, so the
 	// hand-over turn has really ended and not merely paused between tool calls.
 	handoffSettle = 30 * time.Second
+	// compactSettle is how long a typed /compact with no compaction boundary in the transcript
+	// counts as still running. A large context takes minutes to summarise, and herdr can call
+	// the agent idle meanwhile; past this, the command did not take.
+	compactSettle = 15 * time.Minute
 )
+
+// compactGrowth is how far past what the last compaction left (Usage.Floor) the context must
+// grow before another is worth it: half the threshold. A context whose floor (system prompt,
+// tools, the summary and the re-sent context) is near or over the threshold would otherwise be
+// compacted at every check, each time losing detail and gaining nothing.
+func compactGrowth(threshold int) int { return threshold / 2 }
 
 // CompactFocus is what /compact is told to keep: the orchestrator's work in flight and the
 // contract it answers with.
@@ -63,8 +73,19 @@ type CompactAttempt struct {
 	Tokens int       `json:"tokens,omitempty"`
 }
 
+// unsettled reports whether no compaction has been recorded since the attempt.
+func (a CompactAttempt) unsettled(usage transcript.Usage) bool {
+	return !a.At.IsZero() && !usage.CompactedAt.After(a.At)
+}
+
+// inProgress reports whether the attempt may still be running, so another must not be typed.
+func (a CompactAttempt) inProgress(now time.Time, usage transcript.Usage) bool {
+	return a.unsettled(usage) && now.Sub(a.At) < compactSettle
+}
+
 // CompactInput is what the compaction decision reads.
 type CompactInput struct {
+	Now       time.Time
 	Threshold int // tokens; 0 disables
 	Usage     transcript.Usage
 	Last      CompactAttempt
@@ -82,10 +103,13 @@ type CompactDecision struct {
 	Reason string
 }
 
-// DecideCompact applies the rules (pure): over the threshold on a known reading; not again
-// without growth since the last attempt (unless a compaction happened since, which settles it);
-// only into a ready orchestrator; never while a held job's step is in flight.
+// DecideCompact applies the rules (pure): over the threshold on a known reading; never while the
+// last /compact may still be running; after a compaction (crowsnest's, the human's or Claude's
+// own), only once the context has grown compactGrowth past what it left; after a /compact that
+// never took, only once it has grown since; only into a ready orchestrator; never while a held
+// job's step is in flight.
 func DecideCompact(in CompactInput) CompactDecision {
+	unsettled := in.Last.unsettled(in.Usage)
 	switch {
 	case in.Threshold <= 0:
 		return CompactDecision{Reason: "compaction is off (--compact-at 0)"}
@@ -93,8 +117,14 @@ func DecideCompact(in CompactInput) CompactDecision {
 		return CompactDecision{Reason: "the context size is not known yet"}
 	case in.Usage.Tokens < in.Threshold:
 		return CompactDecision{Reason: fmt.Sprintf("the context is %d tokens, under %d", in.Usage.Tokens, in.Threshold)}
-	case !in.Last.At.IsZero() && !in.Usage.CompactedAt.After(in.Last.At) && in.Usage.Tokens <= in.Last.Tokens:
+	case in.Last.inProgress(in.Now, in.Usage):
+		return CompactDecision{Reason: "the last /compact may still be running"}
+	case unsettled && in.Usage.Tokens <= in.Last.Tokens:
 		return CompactDecision{Reason: "no growth since the last /compact, which has not taken effect"}
+	case !in.Usage.CompactedAt.IsZero() && in.Usage.Floor == 0:
+		return CompactDecision{Reason: "nothing has been said since the last compaction, so what it left is not known yet"}
+	case !in.Usage.CompactedAt.IsZero() && in.Usage.Tokens < in.Usage.Floor+compactGrowth(in.Threshold):
+		return CompactDecision{Reason: fmt.Sprintf("the last compaction left %d tokens; the next waits for %d", in.Usage.Floor, in.Usage.Floor+compactGrowth(in.Threshold))}
 	case !in.Readiness.Ready():
 		return CompactDecision{Wait: true, Reason: "the orchestrator is busy or its input box is not empty"}
 	case in.HeldJobBusy:

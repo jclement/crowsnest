@@ -83,6 +83,10 @@ type Usage struct {
 	At     time.Time `json:"at,omitzero"` // when Tokens was read
 	// CompactedAt is the last compaction boundary (automatic or /compact).
 	CompactedAt time.Time `json:"compacted_at,omitzero"`
+	// Floor is the first call's context after the last compaction: what that compaction really
+	// left, with the system prompt, the tools and the re-sent context that postTokens may leave
+	// out. 0 until that call reports, and before any compaction.
+	Floor int `json:"floor,omitempty"`
 	// HumanAt is when someone last typed to the agent: a Chat prompt or a voice message, not a
 	// poke, an answer, a command or anything else crowsnest typed.
 	HumanAt time.Time `json:"human_at,omitzero"`
@@ -126,7 +130,7 @@ func (n *Normaliser) Line(line []byte) []Message {
 func (n *Normaliser) track(rec record) {
 	switch {
 	case rec.Type == "system" && rec.Subtype == "compact_boundary":
-		n.usage.CompactedAt = rec.Timestamp
+		n.usage.CompactedAt, n.usage.Floor = rec.Timestamp, 0
 		n.usage.Tokens, n.usage.Known, n.usage.At = 0, false, rec.Timestamp
 		if rec.CompactMetadata != nil && rec.CompactMetadata.PostTokens > 0 {
 			n.usage.Tokens, n.usage.Known = rec.CompactMetadata.PostTokens, true
@@ -135,6 +139,9 @@ func (n *Normaliser) track(rec record) {
 		u := rec.Message.Usage
 		n.usage.Tokens = u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens
 		n.usage.Known, n.usage.At = true, rec.Timestamp
+		if n.usage.Floor == 0 && !n.usage.CompactedAt.IsZero() {
+			n.usage.Floor = n.usage.Tokens
+		}
 	}
 }
 

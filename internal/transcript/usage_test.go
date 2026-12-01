@@ -57,4 +57,16 @@ func TestUsageTracking(t *testing.T) {
 	if !usage.Known || usage.Tokens != 21000 || !usage.HumanAt.Equal(time.Date(2026, 11, 26, 10, 10, 0, 0, time.UTC)) {
 		t.Fatalf("after a compaction with postTokens and a voice message: %+v", usage)
 	}
+	if usage.Floor != 0 {
+		t.Fatalf("postTokens was taken for the floor: %+v", usage)
+	}
+	// The floor is the first call after the boundary; later calls do not move it.
+	write(`{"type":"assistant","uuid":"a2","timestamp":"2026-11-26T10:10:05Z","message":{"id":"m2","content":[],"usage":{"input_tokens":48,"cache_read_input_tokens":131500}}}`,
+		`{"type":"assistant","uuid":"a3","timestamp":"2026-11-26T10:11:05Z","message":{"id":"m3","content":[],"usage":{"input_tokens":140000}}}`)
+	if _, err := tailer.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	if usage = conv.Usage(); usage.Floor != 131548 || usage.Tokens != 140000 {
+		t.Fatalf("after two calls: %+v", usage)
+	}
 }

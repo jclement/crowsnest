@@ -121,7 +121,7 @@ func (t *Tender) Tend(ctx context.Context, now time.Time, status Status) bool {
 		}
 	}
 	decision := DecideCompact(CompactInput{
-		Threshold: t.compactAt(), Usage: usage, Last: state.Compact, Readiness: readiness, HeldJobBusy: t.heldJobBusy(ctx),
+		Now: now, Threshold: t.compactAt(), Usage: usage, Last: state.Compact, Readiness: readiness, HeldJobBusy: t.heldJobBusy(ctx),
 	})
 	if !decision.Compact {
 		return false
@@ -142,13 +142,20 @@ func (t *Tender) readiness(ctx context.Context, status Status) Readiness {
 // ErrNotReady is CompactNow's answer when the orchestrator cannot take a command now.
 var ErrNotReady = errors.New("the orchestrator is not idle with an empty input box")
 
+// ErrCompacting is CompactNow's answer while the last /compact may still be running.
+var ErrCompacting = errors.New("a compaction of the orchestrator is still running")
+
 // CompactNow is the menu's "Compact now": /compact at any size, still only into a ready
-// orchestrator.
+// orchestrator, and never on top of one that may still be running.
 func (t *Tender) CompactNow(ctx context.Context, status Status) error {
 	if status.State != StateIdle || !t.readiness(ctx, status).Ready() {
 		return ErrNotReady
 	}
-	usage, _ := t.opts.Usage(ctx)
+	usage, err := t.opts.Usage(ctx)
+	// Without a reading nothing shows whether the last one finished; the human may go ahead.
+	if err == nil && t.load(ctx).Compact.inProgress(t.opts.Now(), usage) {
+		return ErrCompacting
+	}
 	if !t.compact(ctx, t.opts.Now(), status, usage, "manual") {
 		return ErrNotReady
 	}

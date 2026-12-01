@@ -234,6 +234,10 @@ func (s *Server) handleCompact(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, codeConflict, "The orchestrator is busy, at a dialog, or has a draft in its input box; try again when it is idle.")
 		return
 	}
+	if errors.Is(err, orch.ErrCompacting) {
+		writeError(w, http.StatusConflict, codeConflict, "The last compaction may still be running, so another was not started. If it never finishes, try again in 15 minutes.")
+		return
+	}
 	if err != nil {
 		s.internalError(w, r, "compacting the orchestrator", err)
 		return
