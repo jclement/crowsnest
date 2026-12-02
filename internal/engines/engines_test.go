@@ -55,8 +55,11 @@ func TestEveryEngineListsTheSameRows(t *testing.T) {
 		}
 	}
 	agy := table[2]
-	if !strings.Contains(strings.Join(agy.Without, "|"), "Approvals from the browser") {
-		t.Errorf("agy has no permission hook, so its card must say it runs without browser approvals: %v", agy.Without)
+	// agy has no permission hook: its own prompt is read off the screen and answered from a card,
+	// allow once or deny only, so the row is partial and says the widening answer stays in the
+	// terminal.
+	if approvals := agy.Capabilities[1]; approvals.ID != CapApprovals || !approvals.Partial || !strings.Contains(approvals.Note, "never offered or sent") {
+		t.Errorf("agy's approvals row: %+v", approvals)
 	}
 	// An agy job reports by command, not MCP tools: the stop row says how, so nobody expects tools.
 	if stop := agy.Capabilities[0]; !strings.Contains(stop.Note, "crowsnest job") || strings.Contains(agy.Summary, "MCP config") {

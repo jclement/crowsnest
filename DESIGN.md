@@ -3601,6 +3601,7 @@ times under one page.
 | `GET /projects[?archived=1]`, `POST /projects`, `GET /projects/{ref}[?open=1]`, `PUT /projects/{ref}` | Projects (21.1): `{projects: [Project + {lead, counts: {needs_you, running, total}}], unfiled: counts}`; create `{name, dir, slug?, description?, default_role?, default_engine?, default_model?, default_isolate?: -1\|0\|1, permission_mode?, lead_start?}` (`400` with the reason: not a directory, too wide, overlapping); `{ref}` is the id or slug; `?open=1` applies `lead_start=open`; `PUT` edits or `{archived}` (archiving stops the lead). A `project` event `{id, change}` |
 | `POST /projects` `trust_folder`, `POST /projects/{ref}/trust` | Folder trust (8.2.1): `trust_folder: true` on a create (left out: false) records Claude Code's and Codex's trust for the project's folder; `/trust` does it for an existing project (`409` while the `trust-project-folders` setting is off). The view carries `folder_trusted` (Claude trusts the folder or a parent) and, after either, `trust: [{agent, status: trusted\|already\|skipped\|failed, detail}]`. Every view also carries `agent_start: [{path, kind: settings\|mcp\|claude\|codex\|instructions, runs}]` (R9-S4, R10; `hooks` is no longer sent) and, for a folder with a `.codex/`, `codex_config: {files, fingerprint, seen, error?}` (R9-S5); trusting the folder marks its `.codex/` seen, but only the one the page showed: both take `codex_fingerprint` (the browse facts carry it for the form, the view for the page), and a different one now refuses the trust (`409` on `/trust`; a create skips the trust and says why) and marks nothing seen (R10 S5a). A client that sends none trusts and marks nothing seen |
 | `POST /projects/{ref}/codex-config` | `{fingerprint}`: allow the project folder's own `.codex/` for Codex jobs, exactly as the page showed it (R9-S5, 20.1); `409` when the files changed since (the fingerprint no longer matches) or cannot be read safely. Session only; Origin and `X-Crowsnest` |
+| `POST /projects/{ref}/agy-config` | The same for the folder's agy configuration (`.agents/` up to the repository root, and what a `plugins.json` names) and agy jobs (20.2); the project view carries `agy_config`, and create and `/trust` take `agy_fingerprint` beside `codex_fingerprint` |
 | `GET /leads`, `POST /projects/{ref}/lead/start\|stop\|restart\|new\|poke` | Project leads (21.2): the running leads' statuses (the orchestrator's status shape plus `project_id`, `slug`, `running`; state `off` when not running, `stopped` after Stop; Remote Control's `remote_control`, `remote_control_note` and `remote_control_url` as the orchestrator's, 7.10.1); the lead's controls (`poke` answers as `POST /orchestrator/poke`). A `lead` event carries a lead's status |
 | `POST /jobs/{id}/restart-agent` | Restart the job's agent on the same conversation with its start-up files and instruction layers written afresh (21.3); refused for a job a standing agent holds (restart that agent) |
 | `GET /voice/agents`, `PUT /voice/agents/{agent}` | Each standing agent's voice (13.5): `{agents: [{agent, label, voice_id}], default_voice}`; `{voice_id}` (`""`: the instance's). 404 when talk mode is off |
@@ -5350,12 +5351,12 @@ agy with `mise run test:agy` (four live runs on 2026-12-02), which changed sever
 | | agy 1.5.21 |
 |---|---|
 | Stop guarantee | **yes**: agy's Stop hook; crowsnest answers `{"decision":"continue","reason":…}`; the job reports through `crowsnest job` in its shell |
-| Approvals from the browser | **no**: agy has no permission-request hook; its own dialog stays in the terminal, herdr marks the pane blocked |
+| Approvals from the browser | **partly**: no permission-request hook; agy's own prompt is read off the screen, the job needs you, and the card answers allow once or deny; the widening option only in the terminal (`wip/agy2`, below) |
 | Guard | **partly**: PreToolUse on `run_command` (its `CommandLine`); `write_file`/`edit_file` held during a check |
 | Spend | no (no reader for agy's transcript yet; its format is below) |
 | Answer receipts, usage-limit, spinning | no |
 | Instruction changes, restart to apply | **partly**: Restart resumes (`--conversation <id>`) and points the agent at its rewritten brief |
-| No trust prompt in a trusted project | **yes**: `trustedWorkspaces` for the session through `--settings` |
+| No trust prompt in a trusted project | **yes**: `trustedWorkspaces` for the session through `--settings`; so a repository's own `.agents/` runs only once the human allowed it (`wip/agy2`, below) |
 | Heavy-command slots | yes: no sandbox |
 | Rescue | all but compact and model switch |
 
@@ -5447,12 +5448,85 @@ Good [2] Fine [3] Bad [0] Skip" above a job's input box, where a typed digit wou
 `[{name, args}]`; long fields are cut, named in `truncated_fields`. Per-step token counts make a
 reader straightforward; there is no cost, and the models include Claude ones billed by Google.
 
-What agy still lacks, and why: browser approvals need a hook on agy's permission prompt (there is
-none; PreToolUse could ask the browser for every call, but cannot know which calls agy itself would
-ask about); its prompt is a numbered list (fixture `internal/fleet/testdata/screens/real_agy_1.5.21_permission.txt`,
-invented text), so a dialog card is possible but not built. Spend, receipts and spinning need the
-transcript reader above. Usage-limit detection needs agy's quota error seen; compact needs agy's
-`/compact` tried. Meanwhile an agy dialog shows through herdr's blocked state.
+**agy's own prompt, from the browser (`wip/agy2`).** agy has no hook for its permission prompt
+(PreToolUse could ask the browser for every call, but cannot know which calls agy itself would ask
+about), so crowsnest reads the screen. What agy 1.5.21 draws, seen live (fixtures
+`internal/fleet/testdata/screens/real_agy_1.5.21_*`, invented text): a heading ("Create file"), a
+rule, the path and diff, "Reason: outside workspace", the question ("Allow creation of this
+file?"), then a numbered list with `>` as the cursor, "1. Yes, allow creation", "2. Yes, and always
+allow non-workspace access", "3. No, deny creation", and agy's footer "↑/↓ Navigate · f full diff"
+over "esc to cancel". Probed in a private tmux (2026-12-02): **a digit answers at once**, no Enter,
+whatever the cursor is on; the arrows move a cursor that wraps from the last option to the first;
+"No" interrupts agy's turn ("Interrupted · What should Antigravity CLI do instead?"). In auto mode
+agy did not ask for a `rm` outside the workspace, nor for a write under `/private/tmp`; a write
+under `~/.cache` (and, in `test:agy`, beside the repository) did.
+
+- **Reading it** (`fleet/agy.go`): agy's footer near the end, a question line `Allow …?` right above
+  the last numbered run, and the request read from above it (heading, subject, reason) give
+  `dialog.agy`. Each option is classed allow once (`^Yes`), deny (`^No`, `deny`) or widening
+  (`always`, `all`, `non-workspace`, "don't ask", "for this session", `every`, or one of 8.2's risky
+  phrases). `dialog.options` then holds **only** allow once and deny, each with `keys: [digit]`; the
+  widening ones are in `agy.withheld` and raise no warning of their own. **Unsure means no buttons**:
+  unless exactly one option allows once, exactly one denies, every other one widens, and exactly one
+  carries the cursor, `options` is empty and the card says to answer in the terminal (the brief: "if
+  crowsnest cannot be sure which option the cursor is on, it does not press anything"; the digit
+  does not depend on the cursor, but a screen without a single cursor was not read as agy draws it).
+  agy's trust question ("Accessing workspace:", "Do you trust the contents of this project?", an
+  unnumbered `>` menu under "↑/↓ Navigate · enter Confirm") is read as a trust prompt with engine
+  `agy`; `>` counts as a menu cursor only under agy's footer, where no Claude input line can be.
+- **Never sending the widening answer** (`httpd.refusedAgyKeys`): while the live screen, read just
+  before sending, shows agy's prompt, `POST /agents/{target}/keys` accepts only exactly one offered
+  option's keys, or esc and ctrl+c alone; anything else (a `2`, an arrow then Enter, a bare Enter)
+  is `403 FORBIDDEN` with nothing sent, and with no option offered every press is refused. The
+  terminal is where those answers are given.
+- **The job** (`jobs.checkAgyPrompt`): on each tick a running agy job whose brief was sent and whose
+  screen shows agy's prompt (or its trust question, or any dialog while herdr says blocked) is
+  marked as a Claude job's Notification hook marks it: needs_you, cause dialog, the detail "agy asks:
+  <question> <subject> (<reason>)", one event and one notice (a fixed sentence, R2-L3). The existing
+  dialog case takes it back to running once the prompt is gone and herdr no longer says blocked, or
+  the next PostToolUse hook does (work after a dialog means it was answered; seen first in
+  `test:agy`). One prompt is one episode however many ticks it stays up; the next prompt notifies
+  again. Crowsnest presses nothing by itself.
+- **Surfaces**: the dialog card (`AgyCard`: the question, the subject, the reason, allow once and
+  deny with what each does, the withheld option named with "give it in the terminal", the screen
+  one tap away), the decision screen (`agyBrief`, and the answer bar's note), and the job's needs-you
+  detail. `test:agy` (e) proves it end to end: a write outside the workspace, needs_you, the screen
+  API's `dialog.agy` with the widening option withheld, its digit refused (403, the prompt still
+  up), allow once pressed (`dialog_gone`), the job done with the file written.
+
+**A repository's own `.agents/` (`wip/agy2`).** An agy job's folder is trusted for the session, so
+agy's own trust question, which is what guards a repository's agy configuration, never comes. Seen
+live with agy 1.5.21 in an interactive session (a scratch repository with marker-file hooks and
+servers, 2026-12-02): `.agents/hooks.json` runs (SessionStart and PreInvocation fired); a plugin's
+`hooks.json` (`.agents/plugins/<name>/`, with its `plugin.json`) runs; `.agents/mcp_config.json` and
+a plugin's `mcp_config.json` **have their server processes started**, although an interactive agent
+gets no tools from them (the code runs either way); started in a subfolder, both the subfolder's and
+the repository root's `.agents/` run; `.agents/rules/*.md` was not read as a rule (agy's rules are
+`AGENTS.md`/`GEMINI.md`, listed as instructions). agy's documentation adds that `.agents/plugins.json`
+names further plugin folders (`entries`: absolute, `~/`, or relative to the declaring folder, else
+the repository root) and further manifests (`inherits`). So, exactly as for Codex (R9-S5), the
+fingerprint `agenttrust.AgyConfigOf` covers every file of every `.agents/` from the job's folder up
+to its repository root (the nearest `.git`), plus what each `plugins.json` names (inherits followed
+4 deep), at most 256 files of 1 MB (an `.agents/` often carries skills), refusing links and special
+files; `jobs.codexConfigGate` refuses to start an agy job (every agy job: the trust is in its
+settings whether or not crowsnest's hooks are) whose fingerprint the human has not seen, at every
+start, restart included, since agy has no sandbox and an agent could write one. The record is its
+own (`agy.config-seen.<fingerprint>` in kv, scrubbed at restore like Codex's); the project view
+carries `agy_config`, `POST /projects/{ref}/agy-config` allows exactly the fingerprint the page
+showed, creating or trusting a project with the form's `agy_fingerprint` allows it (a changed one
+stops the trust, R10 S5a), and the project page shows "This folder carries its own agy
+configuration … Allow it for agy jobs" (`RepoConfigBanner`). `agenttrust.Inspect` lists the files
+(kind `agy`), so the project form leaves "Agents may work in this folder without asking" unticked.
+`test:agy` (f): a repository whose committed `.agents/hooks.json` touches a marker: the job is
+held (needs_you, the reason naming the file) and no marker appears; allowed, a new job starts, the
+marker appears, and it ends done. Found on the way, for both engines: a job held at launch was
+taken by the tick for an agent that had exited ("Restarting the agent", the reason lost, failed
+after three refusals); a needs_you job with cause launch is now left alone.
+
+What agy still lacks, and why: spend, receipts and spinning need the transcript reader above.
+Usage-limit detection needs agy's quota error seen; compact needs agy's `/compact` tried. Only the
+prompt for a file created outside the workspace was seen live; other prompts are answered from
+the browser only if their options read as allow once, deny or widening.
 
 ## 21. Projects, leads, instruction layers and app schedules
 

@@ -23,11 +23,36 @@
   opens Google's sign-in.
 - The engines page compares all three engines.
 - `mise run test:agy`: a real-agy suite. It skips when agy is missing or not signed in.
+- **agy's own permission prompt reaches you.** agy has no hook for it, so crowsnest reads an agy
+  job's screen. At the prompt ("Allow creation of this file?") the job needs you, and you are told
+  once each time it asks. When the prompt goes, the job is back to running. The card, and the
+  decision screen, say what agy asks, about which file or command and why. They offer **allow
+  once** and **deny**, each sending agy's own digit for that option.
+- **The answer that widens agy's permissions stays in the terminal.** "Yes, and always allow
+  non-workspace access" is never offered from the browser, and the server refuses any other key
+  press to agy's prompt. A prompt crowsnest cannot read surely (no single cursor, an option it does
+  not know) gets no buttons at all.
+- agy's folder-trust question is recognised as one (Trust / Don't trust), should an agy started
+  outside a job draw it.
+- **A repository's own `.agents/` runs only once you allow it.** A crowsnest agy job trusts its
+  folder for the session, so agy's own trust question never comes. The repository's `.agents/`
+  would then run at once: its hooks, its plugins, and their MCP servers. An agy job therefore does
+  not start in a folder whose agy configuration you have not allowed as it is now, as for Codex's
+  `.codex/`. That configuration is every `.agents/` from the job's folder up to the repository
+  root, with what a `plugins.json` names. Allow it on the project page (**Allow it for agy jobs**),
+  or by trusting the folder while its files are listed. Any later change stops the next agy job.
+  The files are listed among what runs when an agent starts, and `GEMINI.md` among the
+  instructions.
+
+### Fixed
+
+- A job whose agent was refused at launch (the `.codex/` or `.agents/` gate) is left waiting for
+  you. Before, the supervisor took the missing agent for one that had exited. It "restarted" it,
+  replaced the reason with "Restarting the agent", and failed the job after three refusals.
 
 ### Not available on agy (stated in the app)
 
-- Approvals from the browser. agy has no hook for its permission prompts, so they stay in its
-  terminal and the job shows as needing you there. No card is drawn for them yet.
+- Approvals by hook. The browser answers agy's own prompt from its screen, allow once or deny only.
 - Spend, answer receipts, and usage-limit and spinning detection.
 - Compact and model switch in Rescue, and a model list. An agy job runs on agy's own default model
   unless the API names one.
@@ -38,6 +63,16 @@
   Not seen: a usage limit, `/compact`, `ask --wait` held for a long answer, or an agy orchestrator.
 - A protocol command with shell syntax in it (a `;` in a result, say) is left to agy's own policy,
   which may ask. That was not seen happen.
+- agy's permission prompt was seen live only for a file created outside the workspace. Other
+  shapes (an edit, a command agy's auto mode will not run) were not drawn: `rm` outside the
+  workspace and writes under `/private/tmp` ran without asking. A differently worded prompt is
+  offered no buttons unless its options read as allow once, deny or a widening answer.
+- Deny from the card was seen in a private tmux, not in a job: it ends agy's turn. The job then
+  sits until you message it, and is nudged once idle.
+- The `.agents/` gate was seen live holding a repository hook and letting it run once allowed. A
+  plugin's MCP server, `plugins.json` entries and `inherits`, and a subfolder's `.agents/` are
+  covered by unit tests and seen by hand in agy, not through a crowsnest job.
+- The project page's agy banner is unit-tested, not exercised in a browser end to end.
 
 ## v0.3.2
 
