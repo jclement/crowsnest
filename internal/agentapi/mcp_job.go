@@ -61,7 +61,7 @@ type JobCreateArgs struct {
 	Role     string `json:"role,omitempty" jsonschema:"builder (default with a dir), reviewer, tester, lead, or a custom role"`
 	Dir      string `json:"dir,omitempty" jsonschema:"absolute path of the directory or git repo to work in. A builder in a git repo gets its own worktree. Required for code work"`
 	DoneWhen string `json:"done_when,omitempty" jsonschema:"how the child knows it is finished"`
-	Engine   string `json:"engine,omitempty" jsonschema:"claude or codex; default: your own engine (another one needs the human's approval)"`
+	Engine   string `json:"engine,omitempty" jsonschema:"claude, codex or agy; default: your own engine (another one needs the human's approval)"`
 	Model    string `json:"model,omitempty" jsonschema:"model name, when not your own"`
 	Isolate  *bool  `json:"isolate,omitempty" jsonschema:"force a git worktree on or off (default: yours, or the role's)"`
 	// Project and To are the orchestrator's: hand the work to a project (DESIGN.md 21.2).

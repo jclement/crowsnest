@@ -48,7 +48,7 @@ type OnboardingView struct {
 	// ChooseEngine is true when both Claude Code and Codex are usable: the checklist asks which
 	// runs the orchestrator.
 	ChooseEngine bool        `json:"choose_engine"`
-	Engine       string      `json:"engine"` // the setting: auto, claude or codex
+	Engine       string      `json:"engine"` // the setting: auto, claude, codex or agy
 	Dir          string      `json:"dir"`    // the orchestrator's working directory
 	Orchestrator orch.Status `json:"orchestrator"`
 	// CodexGaps lists what Codex mode lacks (sent whenever Codex is installed); the checklist shows

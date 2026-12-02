@@ -44,6 +44,9 @@ const (
 	// hooks, or its SessionStart hook never ran), so its rollout cannot be found; shown as "not
 	// measured", never as zero. A Codex job with a known thread is measured from its rollout.
 	ReasonCodex = "codex"
+	// ReasonAgy: an Antigravity (agy) job. crowsnest has no reader for agy's transcript yet (its
+	// format was not seen with a signed-in agy), so agy jobs are never measured.
+	ReasonAgy = "agy"
 	// ReasonOrchestrator: the orchestrator does the job in its own conversation, so its use is on
 	// the orchestrator's line.
 	ReasonOrchestrator = "orchestrator"
@@ -140,7 +143,7 @@ func fillCounts(s *Summary, c store.SpendCounts) {
 // JobInfo is what a summary needs to know about a job: the jobs package fills it.
 type JobInfo struct {
 	ID           string // j_<n>
-	Engine       string // claude or codex
+	Engine       string // claude, codex or agy
 	Orchestrated bool   // held by the orchestrator: its use is on the orchestrator's line
 	LeadHeld     bool   // held by a project's lead: its use is on the lead's line
 	SessionKnown bool   // its agent's session (Codex: thread) is known, so it can be measured
@@ -178,6 +181,8 @@ func (r *Reader) Summaries(ctx context.Context, jobs []JobInfo) (map[string]Summ
 			out[job.ID] = Summary{Reason: ReasonOrchestrator, Models: []string{}}
 		case job.Engine == "codex" && !job.SessionKnown:
 			out[job.ID] = Summary{Reason: ReasonCodex, Models: []string{}}
+		case job.Engine == "agy":
+			out[job.ID] = Summary{Reason: ReasonAgy, Models: []string{}}
 		default:
 			subjects = append(subjects, job.ID)
 		}

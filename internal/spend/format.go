@@ -67,6 +67,8 @@ func Describe(s Summary) string {
 		switch s.Reason {
 		case ReasonCodex:
 			return "Not measured: crowsnest never learned this Codex job's session, so it cannot find its log."
+		case ReasonAgy:
+			return "Not measured: crowsnest does not read Antigravity (agy) transcripts yet."
 		case ReasonOrchestrator:
 			return "Not measured separately: the orchestrator does this job in its own conversation, so its use is on the orchestrator's line."
 		case ReasonLead:

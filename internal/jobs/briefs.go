@@ -49,7 +49,7 @@ func (s *Service) jobDir(jobID string) (string, error) {
 	return dir, nil
 }
 
-// writeBrief writes the job's brief file and returns its path. A Codex agent has no system
+// writeBrief writes the job's brief file and returns its path. A Codex or agy agent has no system
 // prompt file, so its brief file starts with the job protocol: the MCP tools' wording when the job
 // has crowsnest's MCP server (its sandboxed shell cannot reach the socket, R9-S1), else the
 // `crowsnest job` commands'.
@@ -59,8 +59,9 @@ func (s *Service) writeBrief(ctx context.Context, job Job) (string, error) {
 		return "", err
 	}
 	var b strings.Builder
-	if job.Engine == EngineCodex {
-		// Not recorded again: writeJobFiles recorded this start's layers moments ago.
+	if job.Engine == EngineCodex || job.Engine == EngineAgy {
+		// Not recorded again: writeJobFiles recorded this start's layers moments ago. An agy job
+		// has no system prompt file either, so it is told the protocol the same way.
 		protocol, err := s.agentPrompt(ctx, job, s.codexSupervised(), false)
 		if err != nil {
 			return "", err
@@ -77,7 +78,8 @@ func (s *Service) writeBrief(ctx context.Context, job Job) (string, error) {
 }
 
 // codexSupervised reports whether a Codex job is started with crowsnest's script: its hooks and
-// MCP server (writeJobFiles writes the script exactly when there is a token to name).
+// MCP server (writeJobFiles writes the script exactly when there is a token to name). The same
+// holds for an agy job's hooks.json and mcp_config.json.
 func (s *Service) codexSupervised() bool {
 	return s.opts.Launch.Executable != "" && s.opts.Launch.AgentSocket != "" && s.opts.Launch.Identity != nil
 }
@@ -155,7 +157,7 @@ func briefText(job Job) string {
 
 // briefLine is the one line typed into a job agent: where its brief is.
 func briefLine(job Job, path string) string {
-	if job.Engine == EngineCodex {
+	if job.Engine == EngineCodex || job.Engine == EngineAgy {
 		return fmt.Sprintf("[crowsnest job %s] Read %s: it holds crowsnest's job protocol and your brief for job %s. Follow it and begin.",
 			job.ID, termtext.Clean(path), job.ID)
 	}

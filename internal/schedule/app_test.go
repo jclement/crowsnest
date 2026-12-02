@@ -55,7 +55,7 @@ func TestAppScheduleValidation(t *testing.T) {
 		{"dir on a poke", ScheduleInput{Name: "a", Every: "1h", Dir: "/x", BodyMD: "x"}, "only to a task with as: job"},
 		{"relative dir", ScheduleInput{Name: "a", Every: "1h", As: "job", Dir: "rel/x", BodyMD: "x"}, "absolute"},
 		{"bad role", ScheduleInput{Name: "a", Every: "1h", As: "job", Role: "Big Boss", BodyMD: "x"}, "not a role name"},
-		{"bad engine", ScheduleInput{Name: "a", Every: "1h", As: "job", Engine: "gpt", BodyMD: "x"}, "not claude or codex"},
+		{"bad engine", ScheduleInput{Name: "a", Every: "1h", As: "job", Engine: "gpt", BodyMD: "x"}, "not claude, codex or agy"},
 		{"engine on a poke", ScheduleInput{Name: "a", Every: "1h", Engine: "codex", BodyMD: "x"}, "only to a schedule run as a job"},
 		{"poke cadence job", ScheduleInput{Name: "a", Every: "change", As: "job", BodyMD: "x"}, "cannot be as: job"},
 		{"unknown project", ScheduleInput{Name: "a", Every: "1h", ProjectID: 9, BodyMD: "x"}, "does not exist"},

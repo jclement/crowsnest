@@ -76,7 +76,7 @@ type Agent struct {
 
 // Selection is what crowsnest would run, given the agents and --engine.
 type Selection struct {
-	Setting      string `json:"setting"`      // --engine: auto, claude or codex
+	Setting      string `json:"setting"`      // --engine: auto, claude, codex or agy
 	Orchestrator string `json:"orchestrator"` // claude, codex or "" (none usable)
 	Jobs         string `json:"jobs"`         // the default engine of a job that names none
 	Reason       string `json:"reason"`       // a sentence: why this choice

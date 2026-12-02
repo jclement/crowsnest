@@ -51,7 +51,7 @@ type ScheduleInput struct {
 	BodyMD    string `json:"body_md"`    // the instruction (poke) or the brief (job)
 	Dir       string `json:"dir"`        // job only: absolute, or "" for none
 	Role      string `json:"role"`       // job only
-	Engine    string `json:"engine"`     // job only: claude or codex ("" the default)
+	Engine    string `json:"engine"`     // job only: claude, codex or agy ("" the default)
 }
 
 // ValidationError is an app schedule the service refuses; Message says what to fix.
@@ -215,9 +215,9 @@ func taskFromRecord(record store.ScheduleRecord) (Task, error) {
 		return Task{}, err
 	}
 	switch task.Engine {
-	case "", "claude", "codex":
+	case "", "claude", "codex", "agy":
 	default:
-		return Task{}, fmt.Errorf("engine: %q is not claude or codex", task.Engine)
+		return Task{}, fmt.Errorf("engine: %q is not claude, codex or agy", task.Engine)
 	}
 	if task.Engine != "" && task.As != RunAsJob {
 		return Task{}, errors.New("engine: applies only to a schedule run as a job")

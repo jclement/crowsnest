@@ -241,7 +241,7 @@ func newJobCreateCommand() *cobra.Command {
 	var briefFile string
 	var isolate bool
 	command := &cobra.Command{
-		Use:   `create "brief" [--dir PATH] [--role builder] [--done-when "…"] [--engine claude|codex]`,
+		Use:   `create "brief" [--dir PATH] [--role builder] [--done-when "…"] [--engine claude|codex|agy]`,
 		Short: "Delegate a child job (the caller's job becomes its parent)",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -273,7 +273,7 @@ func newJobCreateCommand() *cobra.Command {
 	command.Flags().StringVar(&input.Dir, "dir", "", "absolute directory or git repo to work in")
 	command.Flags().StringVar(&input.Role, "role", "", "builder, reviewer, tester, lead, or a custom role")
 	command.Flags().StringVar(&input.DoneWhen, "done-when", "", "the definition of done")
-	command.Flags().StringVar(&input.Engine, "engine", "", "claude (default) or codex")
+	command.Flags().StringVar(&input.Engine, "engine", "", "claude (default), codex or agy")
 	command.Flags().StringVar(&input.Model, "model", "", "model name")
 	command.Flags().BoolVar(&isolate, "isolate", false, "force a git worktree on or off")
 	return command
@@ -320,7 +320,7 @@ func readInput(stdin io.Reader, file string) ([]byte, error) {
 // ---- hook ----------------------------------------------------------------------------------
 
 func newHookCommand() *cobra.Command {
-	var jobID, socket, tokenFile, rulesFile string
+	var jobID, socket, tokenFile, rulesFile, dialect string
 	command := &cobra.Command{
 		Use:   "hook <event>",
 		Short: "Claude Code hook entry point (crowsnest writes it into the settings it starts agents with)",
@@ -337,10 +337,16 @@ func newHookCommand() *cobra.Command {
 			if len(args) != 1 {
 				return nil // fail open even on a malformed command line
 			}
-			runHook(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), os.Getenv, args[0], hookFlags{job: jobID, socket: socket, tokenFile: tokenFile, rules: rulesFile})
+			flags := hookFlags{job: jobID, socket: socket, tokenFile: tokenFile, rules: rulesFile}
+			if dialect == dialectAgy {
+				runAgyHook(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), os.Getenv, args[0], flags)
+				return nil
+			}
+			runHook(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), os.Getenv, args[0], flags)
 			return nil
 		},
 	}
+	command.Flags().StringVar(&dialect, "dialect", "", "the hook JSON's shape: empty for Claude Code's (Codex uses it too), agy for Antigravity's")
 	command.Flags().StringVar(&jobID, "job", "", "the job this agent holds (baked into the job's settings.json)")
 	command.Flags().StringVar(&socket, "socket", "", "the agent socket (default: CROWSNEST_SOCKET)")
 	command.Flags().StringVar(&tokenFile, "token-file", "", "the file holding this agent's token (default: CROWSNEST_TOKEN)")
@@ -356,32 +362,37 @@ type hookFlags struct {
 	timings *approvalTimings
 }
 
-// runHook does the hook's work and swallows every failure (fail open).
-func runHook(ctx context.Context, stdin io.Reader, stdout io.Writer, getenv func(string) string, event string, flags hookFlags) {
-	input, err := io.ReadAll(io.LimitReader(stdin, maxHookInput))
-	if err != nil || !json.Valid(input) {
-		return
-	}
+// hookClient is the agent socket client a hook's flags and environment name, or nil without a
+// socket. The token says whose hook this is (R1b N2): from the file crowsnest named on the hook's
+// command line, else the pane's environment. Without one the server ignores the hook.
+func hookClient(getenv func(string) string, flags hookFlags) *agentapi.Client {
 	socket := flags.socket
 	if socket == "" {
 		socket = getenv(agentapi.EnvSocket)
+	}
+	if socket == "" {
+		return nil
 	}
 	jobID := flags.job
 	if jobID == "" {
 		jobID = getenv(agentapi.EnvJob)
 	}
-	// The token says whose hook this is (R1b N2): from the file crowsnest named on the hook's
-	// command line, else the pane's environment. Without one the server ignores the hook.
 	token := getenv(agentapi.EnvToken)
 	if flags.tokenFile != "" {
 		if fromFile, err := agentid.ReadTokenFile(flags.tokenFile); err == nil {
 			token = fromFile
 		}
 	}
-	var client *agentapi.Client
-	if socket != "" {
-		client = agentapi.NewClient(socket, token).WithJob(jobID)
+	return agentapi.NewClient(socket, token).WithJob(jobID)
+}
+
+// runHook does the hook's work and swallows every failure (fail open).
+func runHook(ctx context.Context, stdin io.Reader, stdout io.Writer, getenv func(string) string, event string, flags hookFlags) {
+	input, err := io.ReadAll(io.LimitReader(stdin, maxHookInput))
+	if err != nil || !json.Valid(input) {
+		return
 	}
+	client := hookClient(getenv, flags)
 	switch event {
 	case "pre-tool-use":
 		runGuardHook(ctx, stdout, input, flags.rules, client)

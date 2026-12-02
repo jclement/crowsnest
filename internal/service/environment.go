@@ -185,7 +185,7 @@ type Tool struct{ Name, Path string } // Path is "" when it is not found
 func FindTools(env []Var, executable func(path string) bool) []Tool {
 	path, _ := Value(env, "PATH")
 	var tools []Tool
-	for _, name := range []string{"herdr", "claude", "codex", "git", "tailscale"} {
+	for _, name := range []string{"herdr", "claude", "codex", "agy", "git", "tailscale"} {
 		tool := Tool{Name: name}
 		for dir := range strings.SplitSeq(path, ":") {
 			if candidate := filepath.Join(dir, name); dir != "" && executable(candidate) {

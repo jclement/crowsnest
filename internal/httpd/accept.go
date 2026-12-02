@@ -89,8 +89,8 @@ func (s *Server) handleLimitClear(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	engine := r.PathValue("engine")
-	if engine != jobs.EngineClaude && engine != jobs.EngineCodex {
-		writeError(w, http.StatusBadRequest, codeValidation, "engine must be claude or codex")
+	if engine != jobs.EngineClaude && engine != jobs.EngineCodex && engine != jobs.EngineAgy {
+		writeError(w, http.StatusBadRequest, codeValidation, "engine must be claude, codex or agy")
 		return
 	}
 	released, err := service.ClearLimit(r.Context(), engine)

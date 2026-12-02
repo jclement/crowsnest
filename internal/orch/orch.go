@@ -80,7 +80,7 @@ type Status struct {
 	Dir       string `json:"dir"`
 	// Model is the model Claude was started with (--model); empty means Claude's own default.
 	Model string `json:"model"`
-	// Engine is the agent it runs on: claude or codex.
+	// Engine is the agent it runs on: claude, codex or agy.
 	Engine string `json:"engine,omitempty"`
 	Detail string `json:"detail,omitempty"` // a sentence for the human when something is wrong
 	// RemoteControl is the Remote Control session name Claude was started with ("" when off,

@@ -141,13 +141,18 @@ func (s *Service) jobInPane(ctx context.Context, paneID string) string {
 func (s *Service) touchLocked(r *store.JobRecord, c *change, input HookInput) {
 	r.LastActivityAt = s.opts.Now()
 	// A Codex job's hooks carry its thread id (codex-cli 0.167), kept in the same column: it is
-	// how the spend meter finds the job's rollout (DESIGN.md 7.11). Nothing reads it as a Claude
-	// session: every Claude-transcript reader checks the engine first.
-	if input.SessionID != "" && (r.Engine == EngineClaude || r.Engine == EngineCodex) && !IsStanding(r.AgentName) && input.SessionID != r.ClaudeSessionID {
+	// how the spend meter finds the job's rollout (DESIGN.md 7.11). An agy job's hooks carry its
+	// conversation id (crowsnest hook --dialect agy puts it there), kept the same way: it is what a
+	// restart resumes (--conversation). Nothing reads either as a Claude session: every
+	// Claude-transcript reader checks the engine first.
+	if input.SessionID != "" && (r.Engine == EngineClaude || r.Engine == EngineCodex || r.Engine == EngineAgy) && !IsStanding(r.AgentName) && input.SessionID != r.ClaudeSessionID {
 		if r.ClaudeSessionID != "" {
 			what := "Claude session changed"
-			if r.Engine == EngineCodex {
+			switch r.Engine {
+			case EngineCodex:
 				what = "Codex thread changed"
+			case EngineAgy:
+				what = "agy conversation changed"
 			}
 			c.event(EventSession, what, map[string]any{"from": r.ClaudeSessionID, "to": input.SessionID})
 		}

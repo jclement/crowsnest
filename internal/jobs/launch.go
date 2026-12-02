@@ -222,7 +222,7 @@ func (s *Service) startInPane(ctx context.Context, cl claim, job Job, resume boo
 		if why := s.continuationRefusal(ctx, job.ID); why != "" {
 			sendErr = errors.New("not typed: the job is " + why)
 		} else if err := s.effect(ctx, cl, job.PaneID, func(ctx context.Context) {
-			sendErr = s.sendText(ctx, job.PaneID, AgentName(job.ID), "[crowsnest restart] You were restarted. "+NudgeText(job.ID))
+			sendErr = s.sendText(ctx, job.PaneID, AgentName(job.ID), s.restartNote(ctx, job))
 		}); err != nil {
 			return err
 		}
@@ -237,6 +237,20 @@ func (s *Service) startInPane(ctx context.Context, cl claim, job Job, resume boo
 		return nil
 	}
 	return s.sendBrief(ctx, cl, job)
+}
+
+// restartNote is what a resumed agent is told. Claude's new instruction layers arrive with its
+// start (--append-system-prompt-file); an agy agent has no such file, so its brief file is
+// written again with the protocol and layers as they are now, and it is told to read it.
+func (s *Service) restartNote(ctx context.Context, job Job) string {
+	note := "[crowsnest restart] You were restarted. "
+	if job.Engine == EngineAgy {
+		if path, err := s.writeBrief(ctx, job); err == nil {
+			note = "[crowsnest restart] You were restarted, in the same conversation. Your instructions may have changed: read " +
+				termtext.Clean(path) + " again (crowsnest's job protocol and your brief), then carry on. "
+		}
+	}
+	return note + NudgeText(job.ID)
 }
 
 // markDialogLocked puts a job in needs_you because of a terminal dialog.
@@ -476,6 +490,9 @@ type jobFiles struct {
 	// codexScript is a Codex job's crowsnest script (its hooks and its MCP server run it), and
 	// guardRules the guard's rules file (both "" without an agent socket).
 	codexScript, guardRules string
+	// agyDir is the folder an agy job is started with --add-dir on (its hooks and MCP server, ""
+	// without an agent socket), and agySettings its --settings file (DESIGN.md 20.2).
+	agyDir, agySettings string
 }
 
 // writeJobFiles writes <state>/jobs/<id>/{prompt.md,settings.json,mcp.json,agent-token}, all
@@ -537,7 +554,35 @@ func (s *Service) writeJobFiles(ctx context.Context, job Job) (jobFiles, error) 
 			return jobFiles{}, err
 		}
 	}
+	if job.Engine == EngineAgy {
+		if err := s.writeAgyFiles(&files, dir, job, token, tokenFile); err != nil {
+			return jobFiles{}, err
+		}
+	}
 	return files, nil
+}
+
+// writeAgyFiles writes an agy job's session settings and, when its hooks can say whose they are
+// (a token file), the folder agy is started with --add-dir on: crowsnest's hooks and MCP server
+// as agy reads them from a workspace folder (agentcfg/agy.go). Without a token there are none,
+// as for Codex, and the job runs unsupervised.
+func (s *Service) writeAgyFiles(files *jobFiles, dir string, job Job, token, tokenFile string) error {
+	files.agySettings = filepath.Join(dir, "agy-settings.json")
+	if err := writeJSON(files.agySettings, agentcfg.AgySettings(job.WorkDir)); err != nil {
+		return err
+	}
+	if tokenFile == "" {
+		return nil
+	}
+	files.agyDir = agentcfg.AgyDir(dir)
+	if err := os.MkdirAll(filepath.Dir(agentcfg.AgyHooksPath(files.agyDir)), 0o700); err != nil {
+		return fmt.Errorf("making the job's agy folder: %w", err)
+	}
+	hooks := agentcfg.AgyHooks(s.opts.Launch.Executable, s.opts.Launch.AgentSocket, job.ID, tokenFile, files.guardRules)
+	if err := writeJSON(agentcfg.AgyHooksPath(files.agyDir), hooks); err != nil {
+		return err
+	}
+	return writeJSON(agentcfg.AgyMCPPath(files.agyDir), agentcfg.AgyMCPConfig(s.opts.Launch.Executable, s.opts.Launch.AgentSocket, job.ID, token))
 }
 
 // agentPrompt is what a job agent is told before its brief: the role prompt (or, with the
@@ -598,6 +643,15 @@ func (s *Service) agentArgs(job Job, files jobFiles, resume bool) []string {
 			args = append(args, "--model", job.Model)
 		}
 		return append(args, supervision...)
+	}
+	if job.Engine == EngineAgy {
+		// A restart resumes the conversation its hooks reported (touchLocked keeps the id where a
+		// Claude session's goes); a first start lets agy begin a new one.
+		conversation := ""
+		if resume {
+			conversation = job.SessionID
+		}
+		return agentcfg.AgyArgs(files.agyDir, files.agySettings, job.Model, conversation)
 	}
 	flag := "--session-id"
 	if resume {

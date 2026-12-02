@@ -336,6 +336,14 @@ func (s *Service) restart(ctx context.Context, observed store.JobRecord, manual 
 			rec.ClaudeSessionID = newUUID()
 			rec.BriefSent = false
 		}
+		if rec.Engine == EngineAgy {
+			// agy resumes the conversation its SessionStart hook reported (--conversation); with
+			// none known, it starts a new one and is given its brief again.
+			resume = rec.ClaudeSessionID != ""
+			if !resume {
+				rec.BriefSent = false
+			}
+		}
 		return nil
 	})
 	if overBudget {

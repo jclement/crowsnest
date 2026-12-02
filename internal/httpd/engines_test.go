@@ -15,11 +15,11 @@ func TestEnginesRoute(t *testing.T) {
 	h := newHarness(t, harnessOptions{noAuth: true})
 	response := h.do(request(http.MethodGet, "/api/v1/engines", ""))
 	table := decodeData[[]engines.Engine](t, response.Body.Bytes())
-	if response.Code != http.StatusOK || len(table) != 2 || table[0].ID != "claude" || table[1].ID != "codex" {
+	if response.Code != http.StatusOK || len(table) != 3 || table[0].ID != "claude" || table[1].ID != "codex" || table[2].ID != "agy" {
 		t.Fatalf("engines: %d %s", response.Code, response.Body)
 	}
-	if len(table[1].Without) == 0 || len(table[0].Without) != 0 {
-		t.Errorf("without: claude %v codex %v", table[0].Without, table[1].Without)
+	if len(table[1].Without) == 0 || len(table[2].Without) == 0 || len(table[0].Without) != 0 {
+		t.Errorf("without: claude %v codex %v agy %v", table[0].Without, table[1].Without, table[2].Without)
 	}
 }
 

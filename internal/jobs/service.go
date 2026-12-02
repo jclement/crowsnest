@@ -115,7 +115,7 @@ type Options struct {
 	// inherit one from its parent (--job-model). Empty: Claude's own default.
 	DefaultModel string
 	// DefaultEngine is the engine of a job with a directory that names none (--engine, resolved:
-	// claude or codex). Empty: claude. A job without a directory goes to the orchestrator.
+	// claude, codex or agy). Empty: claude. A job without a directory goes to the orchestrator.
 	DefaultEngine string
 	// Attachments hands a job the files the human gave with it (internal/attach, wired in
 	// serve). Nil: a job given with attachments is refused.
@@ -716,8 +716,8 @@ func (s *Service) SpendSources(ctx context.Context) ([]spend.Source, error) {
 	var out []spend.Source
 	for _, record := range records {
 		job := s.toJob(record, 0)
-		if IsStanding(job.AgentName) || job.SessionID == "" {
-			continue
+		if IsStanding(job.AgentName) || job.SessionID == "" || job.Engine == EngineAgy {
+			continue // an agy job's id is a conversation crowsnest has no reader for (ReasonAgy)
 		}
 		source := spend.Source{Subject: job.ID, Sessions: []spend.Session{{ID: job.SessionID, Cwd: firstNonEmptyDir(job.WorkDir, job.Dir), Codex: job.Engine == EngineCodex}}}
 		if job.State.Terminal() {
@@ -781,7 +781,7 @@ func (s *Service) defaultEngine() string {
 	if live := s.liveDefaults.Load(); live != nil {
 		engine = live[0]
 	}
-	if engine != EngineCodex {
+	if engine != EngineCodex && engine != EngineAgy {
 		return EngineClaude
 	}
 	return engine

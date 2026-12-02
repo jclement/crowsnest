@@ -7,7 +7,7 @@
 export interface SpendSummary {
   /** False when crowsnest cannot measure it (reason says why): the zeros mean unknown. */
   measured: boolean;
-  reason?: "codex" | "orchestrator" | string;
+  reason?: "codex" | "agy" | "orchestrator" | string;
   input_tokens: number;
   output_tokens: number;
   cache_write_tokens: number;
@@ -113,6 +113,7 @@ export function chipText(spend: SpendSummary | undefined): { text: string; title
 /** Why a job is not measured, in words. */
 export function notMeasuredText(spend: SpendSummary): string {
   if (spend.reason === "codex") return "Not measured: crowsnest does not read Codex's usage records.";
+  if (spend.reason === "agy") return "Not measured: crowsnest does not read Antigravity (agy) transcripts yet.";
   if (spend.reason === "orchestrator") return "Counted on the orchestrator's line: the orchestrator does this job in its own conversation.";
   if (spend.reason === "lead") return "Counted on the lead's line: the project's lead does this job in its own conversation.";
   return "Not measured.";
