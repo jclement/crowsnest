@@ -52,8 +52,8 @@ var (
 	// agyTrustQuestion is agy's wording (1.5.21), under the same "Accessing workspace:" heading
 	// Claude uses.
 	agyTrustQuestion = regexp.MustCompile(`^Do you trust the contents of this project\?$`)
-	trustAllow    = regexp.MustCompile(`(?i)\btrust\b|^yes\b`)
-	trustDeny     = regexp.MustCompile(`(?i)^no\b|\bexit\b|\bquit\b|\bback\b|don'?t trust|do not trust`)
+	trustAllow       = regexp.MustCompile(`(?i)\btrust\b|^yes\b`)
+	trustDeny        = regexp.MustCompile(`(?i)^no\b|\bexit\b|\bquit\b|\bback\b|don'?t trust|do not trust`)
 )
 
 // detectTrust reads a trust prompt from the dialog DetectDialog found on lines (border-stripped).
