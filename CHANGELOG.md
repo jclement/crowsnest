@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.3.3
 
 **Antigravity (`agy`), Google's agent, is a third engine.** Reviewed by nobody but its builder.
 
