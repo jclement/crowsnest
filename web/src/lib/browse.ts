@@ -90,6 +90,8 @@ export interface FolderFacts {
   agent_start?: AgentStartFinding[];
   /** The folder's .codex/ fingerprint (absent for none), sent back with the trust box (R10 S5a). */
   codex_fingerprint?: string;
+  /** The same for the folder's agy configuration (.agents/). */
+  agy_fingerprint?: string;
   claude_trusted?: boolean;
   is_home: boolean;
   is_filesystem_root: boolean;

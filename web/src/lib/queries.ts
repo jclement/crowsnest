@@ -347,7 +347,16 @@ export function useCreateProject() {
 export function useTrustProject(ref: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (shown: string) => endpoints.trustProject(ref, shown),
+    mutationFn: (shown: { codex: string; agy: string }) => endpoints.trustProject(ref, shown),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.projects }),
+  });
+}
+
+/** Allows a project folder's own .agents/ for agy jobs (POST …/agy-config, DESIGN 20.2). */
+export function useAllowAgyConfig(ref: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (fingerprint: string) => endpoints.allowAgyConfig(ref, fingerprint),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.projects }),
   });
 }

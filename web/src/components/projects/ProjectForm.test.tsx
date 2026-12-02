@@ -45,7 +45,7 @@ describe("ProjectForm: the folder", () => {
     await userEvent.type(screen.getByLabelText(/Check command/), "make test");
     await userEvent.click(screen.getByRole("button", { name: "Create project" }));
     // The .codex/ the facts showed goes back with the trust box ("" here: none), R10 S5a.
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ dir: "/h/billing-api", name: "Billing api" }), { checkCommand: "make test", detectedCheck: "mise run check", trustFolder: true, codexFingerprint: "" });
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ dir: "/h/billing-api", name: "Billing api" }), { checkCommand: "make test", detectedCheck: "mise run check", trustFolder: true, codexFingerprint: "", agyFingerprint: "" });
   });
 
   it("asks to trust a folder that carries nothing for agents by default, and not once unticked", async () => {

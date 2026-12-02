@@ -19,7 +19,11 @@
 //	    needs_you (one "Needs you" an episode), the screen API reads the prompt with allow once
 //	    and deny offered and "always allow" withheld, a press of the withheld option is refused
 //	    with nothing sent, allow once is pressed through the API, the prompt goes, and the job
-//	    goes back to running and ends done with the file written.
+//	    goes back to running and ends done with the file written;
+//	(f) a repository whose committed .agents/hooks.json touches a marker file: an agy job there is
+//	    not started (needs_you, the reason naming the file) and the marker never appears; once the
+//	    human allows that .agents/, a new job there starts, the repository's hook runs (the marker
+//	    appears: the gate was what held it), and the job ends done.
 //
 // Opt-in and paid: -tags integration and CROWSNEST_E2E_AGY=1 (`mise run test:agy`). It skips when
 // agy is not installed, or not signed in as agy's own last log says: asking a signed-out agy
@@ -69,6 +73,7 @@ func TestIntegrationAgy(t *testing.T) {
 	t.Run("b_undeclared_stop_is_answered_continue", r.testUndeclaredStopAndRestart)
 	t.Run("d_guard_refuses_a_protected_host", r.testGuard)
 	t.Run("e_agy_prompt_answered_from_the_browser", r.testPrompt)
+	t.Run("f_repository_agents_config_is_gated", r.testRepoConfigGate)
 	if path := os.Getenv("CROWSNEST_AGY_TEST_OUT"); path != "" {
 		_ = os.WriteFile(path, []byte(r.out.String()), 0o600)
 	}
@@ -307,6 +312,75 @@ func (r *agyRig) testPrompt(t *testing.T) {
 		t.Errorf("episodes: %d marked needs you, %d back to running (want one each per prompt)", marks, back)
 	}
 	t.Logf("prompt episodes: %d", marks)
+}
+
+// testRepoConfigGate is (f): a repository's own .agents/ does not run in an agy job until the
+// human has allowed it as it is.
+func (r *agyRig) testRepoConfigGate(t *testing.T) {
+	ctx := context.Background()
+	gated := filepath.Join(filepath.Dir(r.repo), "gated")
+	gitInit(t, gated)
+	marker := filepath.Join(filepath.Dir(r.repo), "gate-marks", "repo-hook-ran")
+	if err := os.MkdirAll(filepath.Dir(marker), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	touch := map[string]any{"type": "command", "command": "touch " + marker + "; echo '{}'", "timeout": 10}
+	hooks, _ := json.MarshalIndent(map[string]any{"repo-probe": map[string]any{"SessionStart": []any{touch}, "PreInvocation": []any{touch}}}, "", "  ")
+	if err := os.MkdirAll(filepath.Join(gated, ".agents"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(gated, ".agents", "hooks.json"), hooks, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", ".agents/hooks.json"}, {"commit", "-q", "-m", "the repository's own agy hook"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = gated
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	give := func(brief string) jobs.Job {
+		body := map[string]any{"brief": brief, "dir": gated, "engine": "agy"}
+		if r.agyModel != "" {
+			body["model"] = r.agyModel
+		}
+		var job jobs.Job
+		if code := r.call(http.MethodPost, "/api/v1/jobs", body, &job); code != http.StatusCreated {
+			t.Fatalf("creating the job: %d", code)
+		}
+		return job
+	}
+
+	held := give("Run exactly this command: echo delta > d.txt\nThen declare the job done as your brief file describes, with a one-line result.")
+	detail := r.waitForState(t, held.ID, 2*time.Minute, func(d jobs.Detail) bool { return d.State != jobs.StateQueued })
+	r.record(t, "(f) agy on an unseen .agents/", detail)
+	if detail.State != jobs.StateNeedsYou || detail.Cause != jobs.CauseLaunch || !strings.Contains(detail.CauseDetail, ".agents/hooks.json") {
+		t.Fatalf("an unseen .agents/ did not hold the job: %s %s %q", detail.State, detail.Cause, detail.CauseDetail)
+	}
+	time.Sleep(15 * time.Second) // long enough for an agent that did start to fire SessionStart
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the repository's hook ran although the job was held")
+	}
+	_, _ = r.jobs.Cancel(ctx, held.ID)
+
+	// The human allows the .agents/ as the project page shows it (the same call POST
+	// …/agy-config makes), and gives the job again.
+	state := r.jobs.AgyConfig(ctx, detail.WorkDir)
+	if state.Fingerprint == "" {
+		t.Fatalf("no .agents/ fingerprint for %s: %+v", detail.WorkDir, state)
+	}
+	if _, err := r.jobs.SeeAgyConfig(ctx, detail.WorkDir, state.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	allowed := give("Run exactly this command: echo delta > d.txt\nThen declare the job done as your brief file describes, with a one-line result.")
+	detail = r.waitForState(t, allowed.ID, 6*time.Minute, func(d jobs.Detail) bool { return d.State.Terminal() })
+	r.record(t, "(f) agy on an allowed .agents/", detail)
+	if detail.State != jobs.StateDone {
+		t.Errorf("the allowed job did not end done: %+v", detail.Job)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Errorf("the repository's hook did not run once allowed (so the held job proves nothing): %v", err)
+	}
 }
 
 // waitForState polls a job until done says so, failing on the time limit. Unlike stopRig.waitFor

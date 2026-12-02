@@ -75,16 +75,18 @@ export interface ProjectView extends Project {
   agent_start?: AgentStartFinding[];
   /** The folder's own .codex/ and whether it is allowed for Codex jobs as it is now (R9-S5). */
   codex_config?: CodexConfigState;
+  /** The agy configuration (.agents/) a session in the folder loads, and whether it is allowed for agy jobs (DESIGN 20.2). */
+  agy_config?: CodexConfigState;
 }
 
-/** One thing in a folder an agent runs (hooks, MCP servers, Codex config) or reads at its start. */
+/** One thing in a folder an agent runs (hooks, MCP servers, Codex or agy config) or reads at its start. */
 export interface AgentStartFinding {
   path: string;
-  kind: "settings" | "hooks" | "mcp" | "codex" | "claude" | "instructions";
+  kind: "settings" | "hooks" | "mcp" | "codex" | "agy" | "claude" | "instructions";
   runs: boolean;
 }
 
-/** A folder's .codex/ as a Codex job would load it (internal/jobs/codexconfig.go). */
+/** A folder's .codex/ as a Codex job would load it, or its .agents/ as an agy job would (internal/jobs/codexconfig.go). */
 export interface CodexConfigState {
   files: string[] | null;
   fingerprint: string;
@@ -98,6 +100,7 @@ const findingWhat: Record<AgentStartFinding["kind"], string> = {
   mcp: "MCP servers",
   claude: "Claude skills, commands, agents or workflows",
   codex: "Codex config",
+  agy: "agy config: hooks, plugins, MCP servers",
   instructions: "instructions",
 };
 
@@ -142,6 +145,8 @@ export interface ProjectCreateInput extends ProjectInput {
   trust_folder?: boolean;
   /** The folder's .codex/ as the form showed it ("" for none): a change since stops the trust (R10 S5a). */
   codex_fingerprint?: string;
+  /** The same for the folder's agy configuration (.agents/). */
+  agy_fingerprint?: string;
 }
 
 /** The lead actions the server offers (POST /projects/{ref}/lead/{action}). */

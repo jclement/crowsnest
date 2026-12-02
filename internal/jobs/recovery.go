@@ -171,6 +171,11 @@ func (s *Service) tickJob(ctx context.Context, r store.JobRecord) {
 	switch {
 	case seen == livenessUnknown:
 		// herdr could not be asked: look again next tick, change nothing (R2-C07).
+	case State(r.State) == StateNeedsYou && Cause(r.Cause) == CauseLaunch:
+		// Its agent was never started (launchFailed: a refusal such as the .codex/ or .agents/
+		// gate, or an error starting it), so there is nothing to restart: the job waits for the
+		// human with the reason it was given. Restarting it here overwrote that reason with
+		// "Restarting the agent" and, three refusals later, failed the job (found by test:agy).
 	case seen == livenessGone:
 		if !s.heldWhilePaused(ctx, "restart:"+id, "restarting the agent of "+id+" (it exited)") {
 			s.restart(ctx, r, false)

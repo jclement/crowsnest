@@ -28,7 +28,12 @@ export function NewProjectSheet({ open, onClose, onCreated, browse }: NewProject
   const toast = useToast();
   const queryClient = useQueryClient();
   const submit = (input: ProjectInput, extras: ProjectExtras) =>
-    create.mutate({ ...input, trust_folder: extras.trustFolder, ...(extras.trustFolder && extras.codexFingerprint !== undefined ? { codex_fingerprint: extras.codexFingerprint } : {}) }, {
+    create.mutate({
+      ...input,
+      trust_folder: extras.trustFolder,
+      ...(extras.trustFolder && extras.codexFingerprint !== undefined ? { codex_fingerprint: extras.codexFingerprint } : {}),
+      ...(extras.trustFolder && extras.agyFingerprint !== undefined ? { agy_fingerprint: extras.agyFingerprint } : {}),
+    }, {
       onSuccess: (project) => {
         toast.show({ tone: "success", title: `Project ${project.name} created`, description: tildePath(project.dir, home) });
         const trustProblem = (project.trust ?? []).find((result) => result.status === "failed" || (result.status === "skipped" && result.agent === "claude"));

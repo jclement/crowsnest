@@ -4,8 +4,9 @@
 //	POST /projects                       create {name, dir, slug?, description?, default_role?, …}
 //	GET  /projects/{ref}                 one project (id, p_<id> or slug); opening it applies lead_start=open
 //	PUT  /projects/{ref}                 edit, archive ({archived: true}) or unarchive
-//	POST /projects/{ref}/trust           record the agents' folder trust for its folder (8.2.1) {codex_fingerprint?}
+//	POST /projects/{ref}/trust           record the agents' folder trust for its folder (8.2.1) {codex_fingerprint?, agy_fingerprint?}
 //	POST /projects/{ref}/codex-config    allow the folder's own .codex/ for Codex jobs {fingerprint} (R9-S5)
+//	POST /projects/{ref}/agy-config      allow the folder's own .agents/ for agy jobs {fingerprint} (DESIGN 20.2)
 //	GET  /leads                          every running lead's status
 //	POST /projects/{ref}/lead/start      Start lead
 //	POST /projects/{ref}/lead/stop       Stop lead (its conversation is kept)
@@ -48,6 +49,9 @@ type projectView struct {
 	// CodexConfig is the folder's own .codex/, when it has one, and whether the human has allowed
 	// it for Codex jobs as it is now (R9-S5); nil without one.
 	CodexConfig *jobs.CodexConfigState `json:"codex_config,omitempty"`
+	// AgyConfig is the same for the agy configuration (.agents/) a session in the folder loads,
+	// allowed for agy jobs (DESIGN 20.2).
+	AgyConfig *jobs.AgyConfigState `json:"agy_config,omitempty"`
 }
 
 // FolderTrust is the agents' folder trust, as the server uses it (8.2.1).
@@ -70,12 +74,15 @@ type projectCreateRequest struct {
 	// CodexFingerprint is the folder's .codex/ as the form showed it (R10 S5a; "" when it showed
 	// none). Trusting the folder also marks that .codex/ seen, but only when it still matches.
 	CodexFingerprint *string `json:"codex_fingerprint"`
+	// AgyFingerprint is the same for the folder's agy configuration (.agents/, DESIGN 20.2).
+	AgyFingerprint *string `json:"agy_fingerprint"`
 }
 
-// projectTrustRequest is POST /projects/{ref}/trust's optional body: the .codex/ fingerprint the
-// page showed beside "Trust this folder" (R10 S5a).
+// projectTrustRequest is POST /projects/{ref}/trust's optional body: the .codex/ and .agents/
+// fingerprints the page showed beside "Trust this folder" (R10 S5a).
 type projectTrustRequest struct {
 	CodexFingerprint *string `json:"codex_fingerprint"`
+	AgyFingerprint   *string `json:"agy_fingerprint"`
 }
 
 // projectsView is GET /projects.
@@ -91,6 +98,7 @@ func (s *Server) registerProjectRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/projects/{ref}", s.requireAuth(http.HandlerFunc(s.handleProjectUpdate)))
 	mux.Handle("POST /api/v1/projects/{ref}/trust", s.requireAuth(http.HandlerFunc(s.handleProjectTrust)))
 	mux.Handle("POST /api/v1/projects/{ref}/codex-config", s.requireAuth(http.HandlerFunc(s.handleProjectCodexConfig)))
+	mux.Handle("POST /api/v1/projects/{ref}/agy-config", s.requireAuth(http.HandlerFunc(s.handleProjectAgyConfig)))
 	mux.Handle("GET /api/v1/leads", s.requireAuth(http.HandlerFunc(s.handleLeads)))
 	mux.Handle("POST /api/v1/projects/{ref}/lead/{action}", s.requireAuth(http.HandlerFunc(s.handleLeadAction)))
 }
@@ -128,6 +136,9 @@ func (s *Server) viewOf(ctx context.Context, project projects.Project, counts ma
 	if s.deps.Jobs != nil {
 		if state := s.deps.Jobs.CodexConfig(ctx, project.Dir); len(state.Files) > 0 || state.Error != "" {
 			view.CodexConfig = &state
+		}
+		if state := s.deps.Jobs.AgyConfig(ctx, project.Dir); len(state.Files) > 0 || state.Error != "" {
+			view.AgyConfig = &state
 		}
 	}
 	if s.deps.FolderTrust != nil {
@@ -204,12 +215,12 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	var trust []agenttrust.Result
 	if request.TrustFolder != nil && *request.TrustFolder {
-		// The form listed the folder's .codex/ files beside the box: if they changed since, the
-		// human ticked it over something they have not seen, so nothing is trusted.
-		if changed := s.codexChanged(r.Context(), project.Dir, request.CodexFingerprint); changed != "" {
+		// The form listed the folder's .codex/ and .agents/ files beside the box: if they changed
+		// since, the human ticked it over something they have not seen, so nothing is trusted.
+		if changed := s.configChanged(r.Context(), project.Dir, request.CodexFingerprint, request.AgyFingerprint); changed != "" {
 			trust = []agenttrust.Result{{Agent: "claude", Status: agenttrust.StatusSkipped, Detail: changed + " Trust it from the project's page."}}
 		} else {
-			trust = s.trustProjectFolder(r, project, request.CodexFingerprint)
+			trust = s.trustProjectFolder(r, project, request.CodexFingerprint, request.AgyFingerprint)
 		}
 	}
 	view := s.viewOf(r.Context(), project, nil)
@@ -236,15 +247,15 @@ func (s *Server) handleProjectTrust(w http.ResponseWriter, r *http.Request) {
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxProjectBody))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&request); err != nil {
-			writeError(w, http.StatusBadRequest, codeValidation, "Send {codex_fingerprint}, the folder's .codex/ as the page showed it, or no body.")
+			writeError(w, http.StatusBadRequest, codeValidation, "Send {codex_fingerprint, agy_fingerprint}, the folder's .codex/ and .agents/ as the page showed them, or no body.")
 			return
 		}
 	}
-	if changed := s.codexChanged(r.Context(), project.Dir, request.CodexFingerprint); changed != "" {
+	if changed := s.configChanged(r.Context(), project.Dir, request.CodexFingerprint, request.AgyFingerprint); changed != "" {
 		writeError(w, http.StatusConflict, codeConflict, changed)
 		return
 	}
-	trust := s.trustProjectFolder(r, project, request.CodexFingerprint)
+	trust := s.trustProjectFolder(r, project, request.CodexFingerprint, request.AgyFingerprint)
 	view := s.viewOf(r.Context(), project, nil)
 	view.Trust = trust
 	writeData(w, http.StatusOK, view)
@@ -254,10 +265,10 @@ func (s *Server) handleProjectTrust(w http.ResponseWriter, r *http.Request) {
 // reached from a signed-in human's request naming a project (create or POST …/trust): never
 // for a job's worktree (it inherits its checkout's trust) and never for a folder an agent chose.
 //
-// shown is the .codex/ fingerprint the page showed (nil: a client that sent none). The folder's
-// .codex/ is marked seen only when the page showed exactly what is there now (R10 S5a: it used to
-// be marked seen whatever the page had shown).
-func (s *Server) trustProjectFolder(r *http.Request, project projects.Project, shown *string) []agenttrust.Result {
+// codexShown and agyShown are the .codex/ and .agents/ fingerprints the page showed (nil: a client
+// that sent none). Each is marked seen only when the page showed exactly what is there now (R10
+// S5a: it used to be marked seen whatever the page had shown).
+func (s *Server) trustProjectFolder(r *http.Request, project projects.Project, codexShown, agyShown *string) []agenttrust.Result {
 	if s.deps.FolderTrust == nil || !s.deps.FolderTrust.Enabled() {
 		return []agenttrust.Result{{Agent: "claude", Status: agenttrust.StatusSkipped, Detail: "recording folder trust is turned off in Settings"}}
 	}
@@ -269,28 +280,38 @@ func (s *Server) trustProjectFolder(r *http.Request, project projects.Project, s
 	for _, result := range results {
 		s.deps.Logger.Info("project folder trust", "project", project.Slug, "agent", result.Agent, "status", result.Status, "detail", result.Detail)
 	}
-	// The form and the banner listed the folder's .codex files beside the trust ("these run when
-	// an agent starts"), so trusting it is seeing them (R9-S5), as they were shown.
-	if s.deps.Jobs != nil && shown != nil {
-		if state := s.deps.Jobs.CodexConfig(r.Context(), project.Dir); state.Fingerprint != "" && !state.Seen && state.Fingerprint == *shown {
+	// The form and the banner listed the folder's .codex and .agents files beside the trust ("these
+	// run when an agent starts"), so trusting it is seeing them (R9-S5), as they were shown.
+	if s.deps.Jobs != nil && codexShown != nil {
+		if state := s.deps.Jobs.CodexConfig(r.Context(), project.Dir); state.Fingerprint != "" && !state.Seen && state.Fingerprint == *codexShown {
 			if _, err := s.deps.Jobs.SeeCodexConfig(r.Context(), project.Dir, state.Fingerprint); err != nil {
 				s.deps.Logger.Warn("recording a trusted folder's .codex/ as seen", "project", project.Slug, "err", err)
+			}
+		}
+	}
+	if s.deps.Jobs != nil && agyShown != nil {
+		if state := s.deps.Jobs.AgyConfig(r.Context(), project.Dir); state.Fingerprint != "" && !state.Seen && state.Fingerprint == *agyShown {
+			if _, err := s.deps.Jobs.SeeAgyConfig(r.Context(), project.Dir, state.Fingerprint); err != nil {
+				s.deps.Logger.Warn("recording a trusted folder's .agents/ as seen", "project", project.Slug, "err", err)
 			}
 		}
 	}
 	return results
 }
 
-// codexChanged says why a trust request must not go ahead (R10 S5a): the page sent the .codex/
-// fingerprint it showed and the folder's is different now (a pull, or a write into the folder),
-// so the human would be trusting files they have not seen. "" when it may go ahead: they match,
-// or the client sent none (older clients; nothing is then marked seen).
-func (s *Server) codexChanged(ctx context.Context, dir string, shown *string) string {
-	if shown == nil || s.deps.Jobs == nil {
+// configChanged says why a trust request must not go ahead (R10 S5a): the page sent the .codex/
+// or .agents/ fingerprint it showed and the folder's is different now (a pull, or a write into
+// the folder), so the human would be trusting files they have not seen. "" when it may go ahead:
+// they match, or the client sent none (older clients; nothing is then marked seen).
+func (s *Server) configChanged(ctx context.Context, dir string, codexShown, agyShown *string) string {
+	if s.deps.Jobs == nil {
 		return ""
 	}
-	if state := s.deps.Jobs.CodexConfig(ctx, dir); state.Fingerprint != *shown {
+	if codexShown != nil && s.deps.Jobs.CodexConfig(ctx, dir).Fingerprint != *codexShown {
 		return "The folder's .codex/ changed since this page showed it, so nothing was trusted. Look at it again, then trust it."
+	}
+	if agyShown != nil && s.deps.Jobs.AgyConfig(ctx, dir).Fingerprint != *agyShown {
+		return "The folder's .agents/ changed since this page showed it, so nothing was trusted. Look at it again, then trust it."
 	}
 	return ""
 }
@@ -304,6 +325,24 @@ type codexConfigRequest struct {
 // showed it: the human pressing "Allow it for Codex jobs" on the banner that lists its files
 // (R9-S5). A fingerprint that no longer matches (the files changed since) is refused.
 func (s *Server) handleProjectCodexConfig(w http.ResponseWriter, r *http.Request) {
+	s.allowProjectConfig(w, r, "Codex", ".codex/", func(ctx context.Context, dir, fingerprint string) error {
+		_, err := s.deps.Jobs.SeeCodexConfig(ctx, dir, fingerprint)
+		return err
+	})
+}
+
+// handleProjectAgyConfig is the same for the folder's .agents/ and agy jobs: "Allow it for agy
+// jobs" (DESIGN 20.2).
+func (s *Server) handleProjectAgyConfig(w http.ResponseWriter, r *http.Request) {
+	s.allowProjectConfig(w, r, "agy", ".agents/", func(ctx context.Context, dir, fingerprint string) error {
+		_, err := s.deps.Jobs.SeeAgyConfig(ctx, dir, fingerprint)
+		return err
+	})
+}
+
+// allowProjectConfig records one engine's project configuration as seen, by the fingerprint the
+// page showed, and answers with the project.
+func (s *Server) allowProjectConfig(w http.ResponseWriter, r *http.Request, engine, folder string, see func(ctx context.Context, dir, fingerprint string) error) {
 	if s.projectService(w) == nil {
 		return
 	}
@@ -322,7 +361,7 @@ func (s *Server) handleProjectCodexConfig(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, codeValidation, "Send the fingerprint the page showed: {fingerprint}.")
 		return
 	}
-	if _, err := s.deps.Jobs.SeeCodexConfig(r.Context(), project.Dir, request.Fingerprint); err != nil {
+	if err := see(r.Context(), project.Dir, request.Fingerprint); err != nil {
 		if jobs.IsValidation(err) {
 			writeError(w, http.StatusConflict, codeConflict, err.Error())
 			return
@@ -330,7 +369,7 @@ func (s *Server) handleProjectCodexConfig(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, codeInternal, err.Error())
 		return
 	}
-	s.deps.Logger.Info("project folder's .codex/ allowed for Codex jobs", "project", project.Slug)
+	s.deps.Logger.Info("project folder's "+folder+" allowed for "+engine+" jobs", "project", project.Slug)
 	writeData(w, http.StatusOK, s.viewOf(r.Context(), project, nil))
 }
 

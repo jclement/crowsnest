@@ -13,7 +13,7 @@ import { boardSections, type Job } from "../../lib/jobs";
 import { relativeTime } from "../../lib/format";
 import { fleetTree } from "../../lib/fleetTree";
 import { leadRunning, type ProjectView } from "../../lib/projects";
-import { useAllowCodexConfig, useFleet, useJobs, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
+import { useFleet, useJobs, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
 import { nextDueText, targetOf } from "../../lib/schedule";
 import { ApprovalRulesCard } from "../approvals/ApprovalRulesCard";
 import { AgentInstructionsCard } from "../instructions/AgentInstructionsCard";
@@ -35,6 +35,7 @@ import { useDiffProgress } from "../../lib/changes-queries";
 import { countParts } from "../../lib/counts";
 import { PagesCard } from "../pages/PageList";
 import { LeadControls } from "./LeadControls";
+import { RepoConfigBanner } from "./RepoConfigBanner";
 import { ArchiveButton, EditProjectSheet } from "./ProjectSheets";
 
 export function ProjectDetail({ slug }: { slug: string }) {
@@ -95,7 +96,8 @@ function Detail({ project }: { project: ProjectView }) {
         <Defaults project={project} />
       </header>
       {project.folder_trusted === false && !project.archived && <TrustFolderBanner project={project} />}
-      {project.codex_config && !project.codex_config.seen && !project.archived && <CodexConfigBanner project={project} />}
+      {project.codex_config && !project.codex_config.seen && !project.archived && <RepoConfigBanner project={project} engine="codex" />}
+      {project.agy_config && !project.agy_config.seen && !project.archived && <RepoConfigBanner project={project} engine="agy" />}
       <LeadControls project={project} />
       <ProjectChangesCard slug={project.slug} />
       <PagesCard filter={{ project: project.id }} from={`/projects/${project.slug}`} />
@@ -122,7 +124,7 @@ function TrustFolderBanner({ project }: { project: ProjectView }) {
   const trust = useTrustProject(project.slug);
   const toast = useToast();
   const press = () =>
-    trust.mutate(project.codex_config?.fingerprint ?? "", {
+    trust.mutate({ codex: project.codex_config?.fingerprint ?? "", agy: project.agy_config?.fingerprint ?? "" }, {
       onSuccess: (saved) => {
         const problem = (saved.trust ?? []).find((result) => result.status === "failed" || result.status === "skipped");
         if (saved.folder_trusted) toast.show({ tone: "success", title: `Agents may work in ${project.name}'s folder`, description: project.dir });
@@ -148,51 +150,6 @@ function TrustFolderBanner({ project }: { project: ProjectView }) {
           folder carries for agents runs as soon as one starts, and its job worktrees inherit the answer.
         </span>
         <AgentStartList findings={project.agent_start ?? []} />
-      </div>
-    </Banner>
-  );
-}
-
-/**
- * The folder carries its own Codex configuration that the human has not allowed as it is now
- * (R9-S5): a Codex job would run its hooks with no review, outside Codex's sandbox (crowsnest hands
- * Codex its own hooks with --dangerously-bypass-hook-trust), so Codex jobs here do not start until
- * the human has looked. The press sends the fingerprint this page showed; a change since is refused.
- */
-function CodexConfigBanner({ project }: { project: ProjectView }) {
-  const allow = useAllowCodexConfig(project.slug);
-  const toast = useToast();
-  const config = project.codex_config!;
-  const files = config.files ?? [];
-  const press = () =>
-    allow.mutate(config.fingerprint, {
-      onSuccess: () => toast.show({ tone: "success", title: "Codex jobs may start here", description: files.join(", ") }),
-      onError: (error) => toast.show({ tone: "danger", title: "Not allowed", description: error.message }),
-    });
-  return (
-    <Banner
-      tone="warning"
-      icon={FolderLock}
-      className="rounded"
-      action={
-        config.error ? undefined : (
-          <Button compact variant="primary" disabled={allow.isPending} onClick={press}>
-            Allow it for Codex jobs
-          </Button>
-        )
-      }
-    >
-      <div className="flex flex-col gap-1">
-        <span>
-          This folder carries its own Codex configuration. A Codex job would run its hooks, and start any MCP servers it
-          names, outside Codex&apos;s sandbox with no review, so Codex jobs here wait until you have read it.
-        </span>
-        <ul className="list-disc pl-4 text-2xs">
-          {files.map((file) => (
-            <li key={file} className="break-all font-mono">{file}</li>
-          ))}
-        </ul>
-        {config.error && <span className="text-2xs text-danger">It cannot be read safely: {config.error}</span>}
       </div>
     </Banner>
   );

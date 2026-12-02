@@ -28,6 +28,7 @@ func TestRestoredDatabaseIsScrubbedWhoeverMadeIt(t *testing.T) {
 	mustDo(t, err)
 	mustDo(t, db.InsertActionToken(ctx, store.ActionTokenRecord{Hash: "action-hash", Item: "ap_1", Actions: `["allow"]`, ExpiresAt: now.Add(time.Hour), CreatedAt: now}))
 	mustDo(t, db.SetKV(ctx, store.CodexConfigSeenPrefix+"fingerprint", "/repo 2026-11-28T00:00:00Z"))
+	mustDo(t, db.SetKV(ctx, store.AgyConfigSeenPrefix+"fingerprint", "/repo 2026-12-02T00:00:00Z"))
 	jobs, err := db.ListJobs(ctx, nil, 10)
 	mustDo(t, err)
 	checkID, err := db.InsertCheck(ctx, store.CheckRecord{JobID: jobs[0].ID, Commit: "0123456789abcdef0123456789abcdef01234567", Command: "true", Status: "running"})
@@ -57,7 +58,7 @@ func TestRestoredDatabaseIsScrubbedWhoeverMadeIt(t *testing.T) {
 	if _, err := restored.UseActionToken(ctx, "action-hash", now); err == nil {
 		t.Error("an action token came back")
 	}
-	for _, key := range []string{"agent_token:deadbeef", "push.vapid", store.CodexConfigSeenPrefix + "fingerprint"} {
+	for _, key := range []string{"agent_token:deadbeef", "push.vapid", store.CodexConfigSeenPrefix + "fingerprint", store.AgyConfigSeenPrefix + "fingerprint"} {
 		if value, _ := restored.GetKV(ctx, key); value != "" {
 			t.Errorf("%s came back: %q", key, value)
 		}

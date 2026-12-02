@@ -348,12 +348,15 @@ export const endpoints = {
   /** One project by id or slug; `opened` when the human opens it (applies lead_start=open). */
   project: (ref: string, opened = false) => api<ProjectView>(`/projects/${encodeURIComponent(ref)}${opened ? "?open=1" : ""}`),
   createProject: (input: ProjectCreateInput) => api<ProjectView>("/projects", { method: "POST", body: input }),
-  /** shown is the .codex/ fingerprint the page showed ("" for none): the server refuses if it changed (R10 S5a). */
-  trustProject: (ref: string, shown: string) =>
-    api<ProjectView>(`/projects/${encodeURIComponent(ref)}/trust`, { method: "POST", body: { codex_fingerprint: shown } }),
+  /** shown is the .codex/ and .agents/ fingerprints the page showed ("" for none): the server refuses if either changed (R10 S5a). */
+  trustProject: (ref: string, shown: { codex: string; agy: string }) =>
+    api<ProjectView>(`/projects/${encodeURIComponent(ref)}/trust`, { method: "POST", body: { codex_fingerprint: shown.codex, agy_fingerprint: shown.agy } }),
   /** Allows the project folder's own .codex/ for Codex jobs, as the page showed it (R9-S5). */
   allowCodexConfig: (ref: string, fingerprint: string) =>
     api<ProjectView>(`/projects/${encodeURIComponent(ref)}/codex-config`, { method: "POST", body: { fingerprint } }),
+  /** Allows the project folder's own .agents/ for agy jobs, as the page showed it (DESIGN 20.2). */
+  allowAgyConfig: (ref: string, fingerprint: string) =>
+    api<ProjectView>(`/projects/${encodeURIComponent(ref)}/agy-config`, { method: "POST", body: { fingerprint } }),
   updateProject: (ref: string, input: ProjectInput) => api<ProjectView>(`/projects/${encodeURIComponent(ref)}`, { method: "PUT", body: input }),
   leads: () => api<LeadStatus[]>("/leads"),
   /** Start, stop, restart, new conversation: the lead's status. Poke: a PokeResult. */

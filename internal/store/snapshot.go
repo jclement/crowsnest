@@ -68,11 +68,15 @@ const (
 // (internal/jobs): a "seen" from a backup is not the human's word on this machine.
 const CodexConfigSeenPrefix = "codex.config-seen."
 
+// AgyConfigSeenPrefix is the same for the .agents/ configurations an agy job loads (DESIGN 20.2).
+const AgyConfigSeenPrefix = "agy.config-seen."
+
 // restoreScrubStatements are what a restore removes from the incoming database besides the
-// snapshot's credentials (R10, R9-S2 residual, new-H1): the .codex/ "seen" marks, and the isolated
-// check directories its rows name (a path from a backup is never removed).
+// snapshot's credentials (R10, R9-S2 residual, new-H1): the .codex/ and .agents/ "seen" marks, and
+// the isolated check directories its rows name (a path from a backup is never removed).
 var restoreScrubStatements = []struct{ table, sql string }{
 	{"kv", `DELETE FROM kv WHERE substr(key, 1, ` + fmt.Sprint(len(CodexConfigSeenPrefix)) + `) = '` + CodexConfigSeenPrefix + `'`},
+	{"kv", `DELETE FROM kv WHERE substr(key, 1, ` + fmt.Sprint(len(AgyConfigSeenPrefix)) + `) = '` + AgyConfigSeenPrefix + `'`},
 	{"job_checks", `UPDATE job_checks SET workspace = '' WHERE workspace != ''`},
 }
 

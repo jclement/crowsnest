@@ -38,6 +38,8 @@ export interface ProjectExtras {
   trustFolder: boolean;
   /** The .codex/ the form's findings showed (R10 S5a); undefined when no facts were read. */
   codexFingerprint?: string;
+  /** The same for the .agents/ (agy) the findings showed. */
+  agyFingerprint?: string;
 }
 
 interface ProjectFormProps {
@@ -118,7 +120,7 @@ export function ProjectForm({ project, submitLabel, pending, error, onSubmit, on
       default_isolate: Number(isolate) as -1 | 0 | 1,
       permission_mode: permission,
       lead_start: leadStart,
-    }, { checkCommand: checkCommand.trim(), detectedCheck: facts?.check_command ?? "", trustFolder: creating && trustFolder, codexFingerprint: facts ? (facts.codex_fingerprint ?? "") : undefined });
+    }, { checkCommand: checkCommand.trim(), detectedCheck: facts?.check_command ?? "", trustFolder: creating && trustFolder, codexFingerprint: facts ? (facts.codex_fingerprint ?? "") : undefined, agyFingerprint: facts ? (facts.agy_fingerprint ?? "") : undefined });
   };
 
   const remembered = newProjectDirChoices(dirs.data ?? [], projects.data?.projects).slice(0, DIR_CHOICES);

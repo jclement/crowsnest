@@ -62,6 +62,8 @@ type Facts struct {
 	// CodexFingerprint is the folder's .codex/ as listed in AgentStart ("" for none): New project
 	// sends it back with the trust box, so a change in between is caught (R10 S5a).
 	CodexFingerprint string `json:"codex_fingerprint,omitempty"`
+	// AgyFingerprint is the same for the agy configuration (.agents/) a session there loads.
+	AgyFingerprint string `json:"agy_fingerprint,omitempty"`
 	// ClaudeTrusted is nil when it could not be told.
 	ClaudeTrusted *bool `json:"claude_trusted,omitempty"`
 	// IsHome is set for the home directory, IsFilesystemRoot for /: both refused as projects.
@@ -103,6 +105,7 @@ func (s *Service) Facts(ctx context.Context, path string) (Facts, error) {
 		facts.ClaudeMD = s.isFile(filepath.Join(resolved, "CLAUDE.md")) || s.isFile(filepath.Join(resolved, ".claude", "CLAUDE.md"))
 		facts.AgentStart = s.agentStart(resolved)
 		facts.CodexFingerprint = s.codexFingerprint(resolved)
+		facts.AgyFingerprint = s.agyFingerprint(resolved)
 		if s.opts.CheckCommand != nil {
 			facts.CheckCommand = s.opts.CheckCommand(resolved)
 		}
@@ -134,6 +137,15 @@ func (s *Service) codexFingerprint(dir string) string {
 		return ""
 	}
 	config, _ := agenttrust.CodexConfigOf(dir)
+	return config.Fingerprint
+}
+
+// agyFingerprint is dir's agy configuration fingerprint, as codexFingerprint.
+func (s *Service) agyFingerprint(dir string) string {
+	if _, real := s.opts.FS.(OS); !real {
+		return ""
+	}
+	config, _ := agenttrust.AgyConfigOf(dir)
 	return config.Fingerprint
 }
 

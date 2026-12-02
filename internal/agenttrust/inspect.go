@@ -7,7 +7,8 @@
 // configuration (its hooks and MCP servers run outside Codex's sandbox). The instruction files
 // are read, not run, but they steer the agent from its first turn. The project form leaves
 // "Agents may work in this folder without asking" unticked when any is found and lists them; a
-// Codex job is not started on a .codex/ the human has not seen.
+// Codex job is not started on a .codex/ the human has not seen, nor an agy job on an .agents/
+// (agyconfig.go). GEMINI.md, which agy reads like AGENTS.md, is listed among the instructions.
 //
 // The list follows Claude Code's documentation as read on 2026-11-28 (code.claude.com/docs/en:
 // permissions "What runs before you trust a folder", settings, settings-reference, skills,
@@ -39,6 +40,7 @@ const (
 	KindClaude       = "claude"       // .claude/skills, commands, agents, workflows
 	KindMCP          = "mcp"          // .mcp.json: MCP servers Claude may start
 	KindCodex        = "codex"        // .codex/: Codex's project config, hooks and MCP servers
+	KindAgy          = "agy"          // .agents/: agy's hooks, plugins and MCP servers (agyconfig.go)
 	KindInstructions = "instructions" // CLAUDE.md, AGENTS.md: read, not run
 )
 
@@ -61,7 +63,7 @@ var claudeRunning = []string{".claude/skills", ".claude/commands", ".claude/agen
 
 // claudeInstructions are what Claude Code reads as instructions at start (or a subagent's start).
 var claudeInstructions = []string{"CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/AGENTS.md",
-	".claude/rules", ".claude/output-styles", ".claude/agent-memory"}
+	".claude/rules", ".claude/output-styles", ".claude/agent-memory", "GEMINI.md"}
 
 // Inspect lists what dir carries that runs or is read when an agent starts there, in a fixed
 // order. A file that cannot be read (a link, a FIFO, too big, unreadable) is still listed when it
@@ -81,12 +83,20 @@ func Inspect(dir string) []Finding {
 			found = append(found, Finding{Path: name + "/", Kind: KindClaude, Runs: true})
 		}
 	}
-	if files, _ := codexFiles(dir); len(files) > 0 {
+	if files, _ := configFiles(filepath.Join(dir, ".codex"), nil, codexMaxFiles, relativeTo(dir)); len(files) > 0 {
+		sort.Strings(files)
 		for _, file := range files {
 			found = append(found, Finding{Path: file, Kind: KindCodex, Runs: true})
 		}
 	} else if exists(filepath.Join(dir, ".codex")) {
 		found = append(found, Finding{Path: ".codex/", Kind: KindCodex, Runs: true})
+	}
+	if config, _ := AgyConfigOf(dir); len(config.Files) > 0 {
+		for _, file := range config.Files {
+			found = append(found, Finding{Path: file, Kind: KindAgy, Runs: true})
+		}
+	} else if exists(filepath.Join(dir, ".agents")) {
+		found = append(found, Finding{Path: ".agents/", Kind: KindAgy, Runs: true})
 	}
 	for _, name := range claudeInstructions {
 		if exists(filepath.Join(dir, name)) {
@@ -135,13 +145,24 @@ type CodexConfig struct {
 // No .codex/ gives a zero CodexConfig and no error. Anything that cannot be read safely (a link,
 // a FIFO, too many or too big files) is an error.
 func CodexConfigOf(dir string) (CodexConfig, error) {
-	files, err := codexFiles(dir)
+	files, err := configFiles(filepath.Join(dir, ".codex"), nil, codexMaxFiles, relativeTo(dir))
 	if err != nil || len(files) == 0 {
 		return CodexConfig{}, err
 	}
+	sort.Strings(files)
+	return fingerprintFiles(dir, files)
+}
+
+// fingerprintFiles hashes every file's name and content; names are relative to dir unless
+// absolute. A file that cannot be read safely is an error, with the files listed.
+func fingerprintFiles(dir string, files []string) (CodexConfig, error) {
 	hash := sha256.New()
 	for _, name := range files {
-		data, err := readSmall(filepath.Join(dir, name), codexMaxFileSize)
+		path := name
+		if !filepath.IsAbs(name) {
+			path = filepath.Join(dir, filepath.FromSlash(name))
+		}
+		data, err := readSmall(path, codexMaxFileSize)
 		if err != nil {
 			return CodexConfig{Files: files}, fmt.Errorf("reading %s: %w", name, err)
 		}
@@ -151,21 +172,20 @@ func CodexConfigOf(dir string) (CodexConfig, error) {
 	return CodexConfig{Files: files, Fingerprint: hex.EncodeToString(hash.Sum(nil))}, nil
 }
 
-// codexFiles lists the files under dir/.codex, relative to dir. A .codex that is a link, or a
-// link or special file inside it, is an error: crowsnest will not vouch for what it points at.
-func codexFiles(dir string) ([]string, error) {
-	root := filepath.Join(dir, ".codex")
+// configFiles appends to files the files under root, each named by name(path), up to limit files
+// in all. No root is no error. A root that is a link, or a link or special file inside it, is an
+// error: crowsnest will not vouch for what it points at.
+func configFiles(root string, files []string, limit int, name func(path string) string) ([]string, error) {
 	info, err := os.Lstat(root)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return files, nil
 	}
 	if err != nil {
-		return nil, err
+		return files, err
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("%s is not a plain directory", root)
+		return files, fmt.Errorf("%s is not a plain directory", root)
 	}
-	var files []string
 	walkErr := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -176,15 +196,24 @@ func codexFiles(dir string) ([]string, error) {
 		if !entry.Type().IsRegular() {
 			return fmt.Errorf("%s is not a regular file", path)
 		}
-		if len(files) == codexMaxFiles {
-			return fmt.Errorf("%s holds more than %d files", root, codexMaxFiles)
+		if len(files) >= limit {
+			return fmt.Errorf("%s holds more than %d files", root, limit)
 		}
-		rel, _ := filepath.Rel(dir, path)
-		files = append(files, filepath.ToSlash(rel))
+		files = append(files, name(path))
 		return nil
 	})
-	sort.Strings(files)
 	return files, walkErr
+}
+
+// relativeTo names a path relative to dir, with forward slashes.
+func relativeTo(dir string) func(string) string {
+	return func(path string) string {
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return filepath.ToSlash(path)
+		}
+		return filepath.ToSlash(rel)
+	}
 }
 
 // readSmall reads a regular file of at most limit bytes without following a link at its last

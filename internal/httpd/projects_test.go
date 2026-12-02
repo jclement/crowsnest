@@ -301,3 +301,78 @@ func TestProjectAgentStartAndCodexConfig(t *testing.T) {
 		t.Fatalf("no fingerprint sent: trusted, nothing seen: %d %v", code, view["codex_config"])
 	}
 }
+
+// DESIGN 20.2: the same for agy's .agents/. The view lists its files and agy_config; POST
+// …/agy-config allows exactly what the page showed; trusting the folder with the fingerprint the
+// form showed allows it; a changed .agents/ stops the trust.
+func TestProjectAgyConfig(t *testing.T) {
+	db, err := store.OpenMemory(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	home := t.TempDir()
+	mk := func(name string) string {
+		dir := filepath.Join(home, name)
+		if err := os.MkdirAll(filepath.Join(dir, ".agents"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".agents", "hooks.json"), []byte(`{"x": {}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		resolved, _ := filepath.EvalSymlinks(dir)
+		return resolved
+	}
+	allowed, trusted, stale := mk("allowed"), mk("trusted"), mk("stale")
+	trust := &fakeFolderTrust{on: true, trusted: map[string]bool{}}
+	h := newHarness(t, harnessOptions{projects: projects.New(projects.Options{Store: db, Home: home}), folderTrust: trust, jobs: jobs.New(jobs.Options{Store: db})})
+	cookie := h.login()
+	call := func(method, target, body string) (int, map[string]any) {
+		t.Helper()
+		response := h.do(withCookie(request(method, target, body), cookie))
+		var out struct {
+			Data map[string]any `json:"data"`
+		}
+		_ = json.Unmarshal(response.Body.Bytes(), &out)
+		return response.Code, out.Data
+	}
+	code, view := call(http.MethodPost, "/api/v1/projects", fmt.Sprintf(`{"name":"Allowed","dir":%q}`, allowed))
+	findings, _ := json.Marshal(view["agent_start"])
+	if code != http.StatusCreated || !strings.Contains(string(findings), `{"kind":"agy","path":".agents/hooks.json","runs":true}`) {
+		t.Fatalf("%d agent_start: %s", code, findings)
+	}
+	config, _ := view["agy_config"].(map[string]any)
+	if config == nil || config["seen"] != false || config["fingerprint"] == "" || view["codex_config"] != nil {
+		t.Fatalf("agy_config %v codex_config %v", view["agy_config"], view["codex_config"])
+	}
+	if code, _ := call(http.MethodPost, "/api/v1/projects/allowed/agy-config", `{"fingerprint":"not-what-the-page-showed"}`); code != http.StatusConflict {
+		t.Errorf("a stale fingerprint: %d", code)
+	}
+	code, view = call(http.MethodPost, "/api/v1/projects/allowed/agy-config", fmt.Sprintf(`{"fingerprint":%q}`, config["fingerprint"]))
+	if after, _ := view["agy_config"].(map[string]any); code != http.StatusOK || after["seen"] != true {
+		t.Fatalf("allow: %d %v", code, view["agy_config"])
+	}
+
+	// The two folders share content, so each needs its own fingerprint: make them differ.
+	if err := os.WriteFile(filepath.Join(trusted, ".agents", "hooks.json"), []byte(`{"y": {}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	shown, _ := agenttrust.AgyConfigOf(trusted)
+	code, view = call(http.MethodPost, "/api/v1/projects", fmt.Sprintf(`{"name":"Trusted","dir":%q,"trust_folder":true,"agy_fingerprint":%q}`, trusted, shown.Fingerprint))
+	if after, _ := view["agy_config"].(map[string]any); code != http.StatusCreated || after["seen"] != true {
+		t.Fatalf("trusting the folder did not allow its listed .agents/: %d %v", code, view["agy_config"])
+	}
+
+	before, _ := agenttrust.AgyConfigOf(stale)
+	if err := os.WriteFile(filepath.Join(stale, ".agents", "hooks.json"), []byte(`{"z": {}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	asked := len(trust.asked)
+	code, view = call(http.MethodPost, "/api/v1/projects", fmt.Sprintf(`{"name":"Stale","dir":%q,"trust_folder":true,"agy_fingerprint":%q}`, stale, before.Fingerprint))
+	if after, _ := view["agy_config"].(map[string]any); code != http.StatusCreated || after["seen"] != false || len(trust.asked) != asked {
+		t.Fatalf("a changed .agents/ must stop the trust: %d %v", code, view["agy_config"])
+	}
+	if code, _ := call(http.MethodPost, "/api/v1/projects/stale/trust", fmt.Sprintf(`{"agy_fingerprint":%q}`, before.Fingerprint)); code != http.StatusConflict {
+		t.Fatalf("Trust this folder over a changed .agents/: %d", code)
+	}
+}
