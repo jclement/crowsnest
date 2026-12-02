@@ -18,7 +18,8 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"regexp"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -94,7 +95,7 @@ func agyHookAnswer(ctx context.Context, stdin io.Reader, event string, flags hoo
 		return fallback, ""
 	}
 	if event == "pre-tool-use" {
-		return agyPreToolUse(ctx, input, flags.rules, client), ""
+		return agyPreToolUse(ctx, input, flags.rules, selfPath(), client), ""
 	}
 	if client == nil {
 		return fallback, ""
@@ -180,46 +181,52 @@ func agyAnswer(event, claudeStdout string) string {
 	return agyNothing
 }
 
-// ---- PreToolUse: the guard and crowsnest's own tools --------------------------------------------
-
-// agyCrowsnestTool matches crowsnest's MCP tools as agy names them: eagerly loaded ones are
-// mcp_<server>_<tool>; the rest go through call_mcp_tool with the server named in its arguments.
-var agyCrowsnestTool = regexp.MustCompile(`^mcp_crowsnest_`)
+// ---- PreToolUse: the guard and the protocol commands ----------------------------------------------
 
 // agyGuardNotifyTimeout bounds telling crowsnest about a refusal, after the answer is decided.
 const agyGuardNotifyTimeout = time.Second
 
-// agyPreToolUse decides one agy tool call: held while crowsnest checks the worktree (any tool
-// that writes), refused by the guard (run_command), approved when it is crowsnest's own tool (they
-// only reach crowsnest, which decides what each caller may do), else handed to agy's policy.
-func agyPreToolUse(ctx context.Context, input agyHookInput, rulesFile string, client *agentapi.Client) string {
+// agyPreToolUse decides one agy tool call, in this order: held while crowsnest checks the
+// worktree (any tool that writes, but not the protocol commands, which change no file); refused
+// by the guard (run_command); approved when it is one of the job's protocol commands
+// (agyProtocolCommand), so reporting never waits at agy's own prompt; else handed to agy's policy.
+// self is the crowsnest binary this hook runs as.
+func agyPreToolUse(ctx context.Context, input agyHookInput, rulesFile, self string, client *agentapi.Client) string {
 	if input.ToolCall == nil {
 		return agyPassTool
 	}
 	call := *input.ToolCall
-	if isCrowsnestTool(call) {
-		return mustJSON(map[string]string{"decision": "auto_approve", "reason": "crowsnest's own job tool"}, agyPassTool)
+	command := ""
+	if call.Name == "run_command" {
+		command, _ = agyToolInput(call.Args)["command"].(string)
 	}
-	if rulesFile == "" {
-		return agyPassTool
+	protocol := agyProtocolCommand(command, self)
+	if rulesFile != "" {
+		if agyWrites(call.Name) && !protocol && guard.HeldByCheck(rulesFile, time.Now()) {
+			return mustJSON(map[string]string{"decision": "deny", "reason": guard.CheckHoldReason}, agyPassTool)
+		}
+		if refusal := agyGuard(ctx, input, command, rulesFile, client); refusal != "" {
+			return refusal
+		}
 	}
-	if agyWrites(call.Name) && guard.HeldByCheck(rulesFile, time.Now()) {
-		return mustJSON(map[string]string{"decision": "deny", "reason": guard.CheckHoldReason}, agyPassTool)
+	if protocol {
+		return mustJSON(map[string]string{"decision": "auto_approve", "reason": "crowsnest's job protocol"}, agyPassTool)
 	}
-	if call.Name != "run_command" {
-		return agyPassTool
-	}
-	command, _ := agyToolInput(call.Args)["command"].(string)
+	return agyPassTool
+}
+
+// agyGuard is the guard's answer to a command: a deny (and crowsnest told), or "" to go on.
+func agyGuard(ctx context.Context, input agyHookInput, command, rulesFile string, client *agentapi.Client) string {
 	if strings.TrimSpace(command) == "" {
-		return agyPassTool
+		return ""
 	}
 	rules, err := guard.Load(rulesFile)
 	if err != nil {
-		return agyPassTool
+		return ""
 	}
 	verdict := guard.Check(rules, command, func(dir string) string { return currentBranch(ctx, input.Cwd, dir) })
 	if !verdict.Deny {
-		return agyPassTool
+		return ""
 	}
 	if client != nil {
 		notifyCtx, cancel := context.WithTimeout(ctx, agyGuardNotifyTimeout)
@@ -229,23 +236,43 @@ func agyPreToolUse(ctx context.Context, input agyHookInput, rulesFile string, cl
 	return mustJSON(map[string]string{"decision": "deny", "reason": verdict.Reason}, agyPassTool)
 }
 
-// isCrowsnestTool reports whether call is one of crowsnest's MCP tools.
-func isCrowsnestTool(call agyToolCall) bool {
-	if agyCrowsnestTool.MatchString(call.Name) {
-		return true
-	}
-	if call.Name != "call_mcp_tool" {
+// agyProtocolSubcommands are the `crowsnest` subcommands an agy job reports through. Each only
+// talks to crowsnest over the agent socket, which decides what the caller may do. `heavy` is not
+// one: it runs any command it is given.
+var agyProtocolSubcommands = map[string]bool{"job": true, "ask": true, "question": true, "notify": true, "say": true}
+
+// agyShellSyntax is what makes a command line more than one plain command: a chain, a pipe, a
+// redirection, a substitution or a second line. A protocol call with any of it, even inside
+// quotes, is left to agy's own policy rather than approved.
+const agyShellSyntax = ";&|<>`$\n\\"
+
+// agyProtocolCommand reports whether command is one plain `crowsnest <protocol subcommand> …`
+// call: the binary named as `crowsnest` or by the path this hook runs from, and no shell syntax.
+func agyProtocolCommand(command, self string) bool {
+	command = strings.TrimSpace(command)
+	if command == "" || strings.ContainsAny(command, agyShellSyntax) {
 		return false
 	}
-	// The argument's name is not documented; agy's binary carries each of these spellings.
-	var args map[string]any
-	_ = json.Unmarshal(call.Args, &args)
-	for _, key := range []string{"ServerName", "serverName", "server_name"} {
-		if name, _ := args[key].(string); name == "crowsnest" {
-			return true
-		}
+	fields := strings.Fields(command)
+	if len(fields) < 2 || !agyProtocolSubcommands[fields[1]] {
+		return false
 	}
-	return false
+	binary := strings.Trim(fields[0], `'"`)
+	return binary == "crowsnest" || samePath(binary, self)
+}
+
+// samePath reports whether two absolute paths name the same file once links are resolved (on
+// macOS /tmp is a link to /private/tmp, and either may be typed).
+func samePath(a, b string) bool {
+	if a == "" || b == "" || !filepath.IsAbs(a) {
+		return false
+	}
+	if a == b {
+		return true
+	}
+	resolvedA, errA := filepath.EvalSymlinks(a)
+	resolvedB, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && resolvedA == resolvedB
 }
 
 // agyWrites reports whether an agy tool changes files or runs commands: what is held while
@@ -256,6 +283,16 @@ func agyWrites(tool string) bool {
 		return true
 	}
 	return false
+}
+
+// selfPath is the path this crowsnest binary runs from ("" when it cannot be told): an agy job
+// may call the protocol by the full path of the binary on its PATH, which is this one.
+func selfPath() string {
+	path, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return path
 }
 
 // mustJSON is value as JSON, or fallback if it cannot be encoded.

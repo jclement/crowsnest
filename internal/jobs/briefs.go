@@ -61,8 +61,10 @@ func (s *Service) writeBrief(ctx context.Context, job Job) (string, error) {
 	var b strings.Builder
 	if job.Engine == EngineCodex || job.Engine == EngineAgy {
 		// Not recorded again: writeJobFiles recorded this start's layers moments ago. An agy job
-		// has no system prompt file either, so it is told the protocol the same way.
-		protocol, err := s.agentPrompt(ctx, job, s.codexSupervised(), false)
+		// has no system prompt file either, so it is told the protocol the same way, always in the
+		// `crowsnest job` commands' wording: an interactive agy loads no MCP server crowsnest can
+		// give it for one session (agentcfg/agy.go).
+		protocol, err := s.agentPrompt(ctx, job, s.codexSupervised() && job.Engine == EngineCodex, false)
 		if err != nil {
 			return "", err
 		}

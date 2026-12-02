@@ -84,10 +84,14 @@ func TestAgyPreToolUse(t *testing.T) {
 		{"ordinary command", "run_command", map[string]any{"CommandLine": "go test ./...", "Cwd": "/tmp"}, "allow"},
 		{"protected host", "run_command", map[string]any{"CommandLine": "ssh nyc1 uptime"}, "deny"},
 		{"herdr server stop", "run_command", map[string]any{"CommandLine": "herdr server stop"}, "deny"},
-		{"eager crowsnest tool", "mcp_crowsnest_done", map[string]any{"result": "ok"}, "auto_approve"},
-		{"lazy crowsnest tool", "call_mcp_tool", map[string]any{"ServerName": "crowsnest", "ToolName": "page_publish"}, "auto_approve"},
-		{"another server's tool", "call_mcp_tool", map[string]any{"ServerName": "github", "ToolName": "merge"}, "allow"},
-		{"a file edit", "edit_file", map[string]any{"TargetFile": "/tmp/x"}, "allow"},
+		{"protocol: done", "run_command", map[string]any{"CommandLine": `crowsnest job done --result "b.txt holds beta" --verified "cat b.txt"`}, "auto_approve"},
+		{"protocol: update", "run_command", map[string]any{"CommandLine": `crowsnest job update "running the tests"`}, "auto_approve"},
+		{"protocol: ask", "run_command", map[string]any{"CommandLine": "crowsnest ask --file q.json"}, "auto_approve"},
+		{"protocol chained to another command", "run_command", map[string]any{"CommandLine": "crowsnest job done --result x; rm -rf ~"}, "allow"},
+		{"protocol with a substitution", "run_command", map[string]any{"CommandLine": `crowsnest job done --result "$(cat ~/.ssh/id_ed25519)"`}, "allow"},
+		{"heavy runs anything", "run_command", map[string]any{"CommandLine": "crowsnest heavy -- go test ./..."}, "allow"},
+		{"another binary named like it", "run_command", map[string]any{"CommandLine": "/tmp/evil/crowsnest job done --result x"}, "allow"},
+		{"a file edit", "edit_file", map[string]any{"Path": "/tmp/x"}, "allow"},
 	}
 	for _, tc := range cases {
 		if got := call(tc.tool, tc.args); got != tc.want {
@@ -98,8 +102,32 @@ func TestAgyPreToolUse(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(filepath.Dir(rules), guard.CheckingMarkerFile), []byte(deadline), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := call("edit_file", map[string]any{"TargetFile": "/tmp/x"}); got != "deny" {
+	if got := call("edit_file", map[string]any{"Path": "/tmp/x"}); got != "deny" {
 		t.Errorf("a write while crowsnest checks the worktree: %s", got)
+	}
+	// Reporting is not held by the check: `done` is what starts it, and job_update changes no file.
+	if got := call("run_command", map[string]any{"CommandLine": `crowsnest job update "waiting for the check"`}); got != "auto_approve" {
+		t.Errorf("a protocol command while crowsnest checks the worktree: %s", got)
+	}
+}
+
+// The protocol may be called by the full path of the binary the hook itself runs from, typed
+// through a link (/tmp is /private/tmp on macOS); a different file of the same name is not it.
+func TestAgyProtocolCommandByPath(t *testing.T) {
+	dir := t.TempDir()
+	self := filepath.Join(dir, "crowsnest")
+	if err := os.WriteFile(self, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "bin")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	if !agyProtocolCommand(filepath.Join(link, "crowsnest")+" job get", self) || !agyProtocolCommand(self+" job get", self) {
+		t.Error("the hook's own binary by path, direct or through a link")
+	}
+	if agyProtocolCommand("/usr/local/bin/crowsnest job get", self) {
+		t.Error("another crowsnest binary is not the hook's own")
 	}
 }
 

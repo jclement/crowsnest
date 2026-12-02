@@ -173,16 +173,14 @@ func ProtocolText(jobID string, mcp, codex bool) (string, error) {
 	return ProtocolFor(jobID, mcp, engine)
 }
 
-// ProtocolFor is ProtocolText for an engine by name. An agy job is told its tools as agy names
-// them (mcp_crowsnest_<tool>): told only `done`, a live agy job looked for the tool, did not find
-// it, and reported through the `crowsnest job` command instead (test:agy, 2026-12-02).
+// ProtocolFor is ProtocolText for an engine by name.
 func ProtocolFor(jobID string, mcp bool, engine string) (string, error) {
 	tmpl, err := template.ParseFS(embedded, "templates/protocol.md")
 	if err != nil {
 		return "", fmt.Errorf("parsing the protocol template: %w", err)
 	}
 	var out strings.Builder
-	if err := tmpl.Execute(&out, map[string]any{"JobID": jobID, "MCP": mcp, "Codex": engine == EngineCodex, "Agy": engine == EngineAgy}); err != nil {
+	if err := tmpl.Execute(&out, map[string]any{"JobID": jobID, "MCP": mcp, "Codex": engine == EngineCodex}); err != nil {
 		return "", fmt.Errorf("rendering the protocol: %w", err)
 	}
 	return out.String(), nil

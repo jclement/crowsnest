@@ -27,11 +27,11 @@ func readJSONFile(t *testing.T, path string) map[string]any {
 }
 
 // With an agent socket and a token, an agy job is started with --add-dir on a folder of its own
-// holding crowsnest's hooks and MCP server as agy reads them from a workspace folder (DESIGN.md
-// 20.2), and --settings naming its folder trusted for the session. Its brief file carries the
-// protocol in the MCP tools' wording, without Codex's sandbox sentence. Nothing it is started with
-// skips agy's permissions.
-func TestAgyJobGetsItsFolderOfHooksAndMCP(t *testing.T) {
+// holding crowsnest's hooks as agy reads them from a workspace folder (DESIGN.md 20.2), and
+// --settings naming its folder trusted for the session. No MCP config: an interactive agy loads
+// none from there, so its brief file carries the protocol in the `crowsnest job` commands'
+// wording, without Codex's sandbox sentence. Nothing it is started with skips agy's permissions.
+func TestAgyJobGetsItsFolderOfHooks(t *testing.T) {
 	r := newRig(t, func(o *Options) { o.Launch.Identity = agentid.New(o.Store, nil) })
 	dir := t.TempDir()
 	r.create(CreateInput{Brief: "Port it", Dir: dir, Engine: "agy", Model: "gemini-x"})
@@ -59,11 +59,8 @@ func TestAgyJobGetsItsFolderOfHooksAndMCP(t *testing.T) {
 			t.Errorf("hooks.json lacks %q: %s", want, body)
 		}
 	}
-	mcp := readJSONFile(t, filepath.Join(agyDir, ".agents", "mcp_config.json"))
-	server, _ := mcp["mcpServers"].(map[string]any)["crowsnest"].(map[string]any)
-	tools, _ := server["tools"].(map[string]any)
-	if server["command"] != "/opt/crowsnest/bin/crowsnest" || server["timeoutSeconds"] == nil || tools["done"] == nil || tools["job_update"] == nil {
-		t.Errorf("mcp_config.json: %v", mcp)
+	if _, err := os.Stat(filepath.Join(agyDir, ".agents", "mcp_config.json")); err == nil {
+		t.Error("an mcp_config.json that interactive agy never loads only misleads the agent (a live job read it and gave up)")
 	}
 	settings := readJSONFile(t, argValue(start.Args, "--settings"))
 	trusted, _ := settings["trustedWorkspaces"].([]any)
@@ -71,9 +68,8 @@ func TestAgyJobGetsItsFolderOfHooksAndMCP(t *testing.T) {
 		t.Errorf("the session's settings trust the job's folder and silence the survey, nothing else: %v", settings)
 	}
 	brief := briefFileOf(t, r.fake.Prompts()[0].Text)
-	if !strings.Contains(brief, "job_update(progress)") || strings.Contains(brief, "Inside your sandbox") || !strings.Contains(brief, "Port it") ||
-		!strings.Contains(brief, "mcp_crowsnest_done") {
-		t.Errorf("an agy job is told the MCP tools and its brief:\n%s", brief)
+	if !strings.Contains(brief, "crowsnest job update") || strings.Contains(brief, "job_update(progress)") || strings.Contains(brief, "Inside your sandbox") || !strings.Contains(brief, "Port it") {
+		t.Errorf("an agy job is told the commands and its brief:\n%s", brief)
 	}
 }
 

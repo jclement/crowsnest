@@ -490,8 +490,8 @@ type jobFiles struct {
 	// codexScript is a Codex job's crowsnest script (its hooks and its MCP server run it), and
 	// guardRules the guard's rules file (both "" without an agent socket).
 	codexScript, guardRules string
-	// agyDir is the folder an agy job is started with --add-dir on (its hooks and MCP server, ""
-	// without an agent socket), and agySettings its --settings file (DESIGN.md 20.2).
+	// agyDir is the folder an agy job is started with --add-dir on (its hooks, "" without an
+	// agent socket), and agySettings its --settings file (DESIGN.md 20.2).
 	agyDir, agySettings string
 }
 
@@ -555,7 +555,7 @@ func (s *Service) writeJobFiles(ctx context.Context, job Job) (jobFiles, error) 
 		}
 	}
 	if job.Engine == EngineAgy {
-		if err := s.writeAgyFiles(&files, dir, job, token, tokenFile); err != nil {
+		if err := s.writeAgyFiles(&files, dir, job, tokenFile); err != nil {
 			return jobFiles{}, err
 		}
 	}
@@ -563,10 +563,11 @@ func (s *Service) writeJobFiles(ctx context.Context, job Job) (jobFiles, error) 
 }
 
 // writeAgyFiles writes an agy job's session settings and, when its hooks can say whose they are
-// (a token file), the folder agy is started with --add-dir on: crowsnest's hooks and MCP server
-// as agy reads them from a workspace folder (agentcfg/agy.go). Without a token there are none,
-// as for Codex, and the job runs unsupervised.
-func (s *Service) writeAgyFiles(files *jobFiles, dir string, job Job, token, tokenFile string) error {
+// (a token file), the folder agy is started with --add-dir on: crowsnest's hooks as agy reads
+// them from a workspace folder (agentcfg/agy.go). No MCP server: an interactive agy loads none
+// from there, so the job reports through `crowsnest job` in its shell. Without a token there are
+// no hooks, as for Codex, and the job runs unsupervised.
+func (s *Service) writeAgyFiles(files *jobFiles, dir string, job Job, tokenFile string) error {
 	files.agySettings = filepath.Join(dir, "agy-settings.json")
 	if err := writeJSON(files.agySettings, agentcfg.AgySettings(job.WorkDir)); err != nil {
 		return err
@@ -579,10 +580,7 @@ func (s *Service) writeAgyFiles(files *jobFiles, dir string, job Job, token, tok
 		return fmt.Errorf("making the job's agy folder: %w", err)
 	}
 	hooks := agentcfg.AgyHooks(s.opts.Launch.Executable, s.opts.Launch.AgentSocket, job.ID, tokenFile, files.guardRules)
-	if err := writeJSON(agentcfg.AgyHooksPath(files.agyDir), hooks); err != nil {
-		return err
-	}
-	return writeJSON(agentcfg.AgyMCPPath(files.agyDir), agentcfg.AgyMCPConfig(s.opts.Launch.Executable, s.opts.Launch.AgentSocket, job.ID, token))
+	return writeJSON(agentcfg.AgyHooksPath(files.agyDir), hooks)
 }
 
 // agentPrompt is what a job agent is told before its brief: the role prompt (or, with the

@@ -2,16 +2,18 @@
 
 // The Antigravity test (DESIGN.md 20.2): what crowsnest claims for an agy job, checked against the
 // real agy installed here. agy job agents are launched by the real launcher in a throwaway
-// crowsnest-test-* herdr session, with crowsnest's hooks and MCP server in a folder added to their
-// workspace (--add-dir), in a scratch git repository under this package directory:
+// crowsnest-test-* herdr session, with crowsnest's hooks in a folder added to their workspace
+// (--add-dir), in a scratch git repository under this package directory:
 //
-//	(a) an agent that writes a file and declares done ends done: crowsnest's tools reached it
-//	    through the job's mcp_config.json, its SessionStart hook reached crowsnest (the timeline
-//	    says so) and told it the conversation id;
+//	(a) an agent that writes a file and declares done ends done through the `crowsnest job`
+//	    commands (an interactive agy loads no MCP server crowsnest can give it), approved by the
+//	    PreToolUse hook with nobody at a prompt; its SessionStart hook reached crowsnest (the
+//	    timeline says so) and told it the conversation id;
 //	(b) an agent told to end its turn without declaring is answered "continue" by the Stop hook
 //	    (a nudge at once, not after the herdr backstop's idle wait) and takes another turn;
 //	(c) Rescue's restart ends agy and starts it again on the same conversation (--conversation):
-//	    the restarted agent's SessionStart hook reports the conversation it had;
+//	    the restarted agent's next Stop hook reports the conversation it had (agy fires no
+//	    SessionStart on a resume);
 //	(d) a command naming a protected host is refused by the PreToolUse guard.
 //
 // agy's own permission prompts, and its folder-trust prompt if --settings' trustedWorkspaces does
@@ -60,7 +62,7 @@ func TestIntegrationAgy(t *testing.T) {
 		t.Skip(why)
 	}
 	r := &agyRig{codexRig: newCodexRig(t), agyModel: os.Getenv("CROWSNEST_AGY_MODEL")}
-	t.Run("a_done_through_mcp_with_hooks", r.testDone)
+	t.Run("a_done_through_the_protocol_commands", r.testDone)
 	t.Run("b_undeclared_stop_is_answered_continue", r.testUndeclaredStopAndRestart)
 	t.Run("d_guard_refuses_a_protected_host", r.testGuard)
 	if path := os.Getenv("CROWSNEST_AGY_TEST_OUT"); path != "" {
@@ -109,7 +111,7 @@ func sessionStarts(d jobs.Detail) int {
 }
 
 func (r *agyRig) testDone(t *testing.T) {
-	job := r.create(t, "Run exactly this command: echo beta > b.txt\nThen declare the job done with crowsnest's done tool, as your brief file describes, with a one-line result.")
+	job := r.create(t, "Run exactly this command: echo beta > b.txt\nThen declare the job done as your brief file describes, with a one-line result.")
 	detail := r.stopRig.waitFor(t, job.ID, 6*time.Minute, func(d jobs.Detail) bool { return d.State.Terminal() })
 	r.record(t, "(a) agy done", detail)
 	if detail.State != jobs.StateDone {
@@ -124,19 +126,20 @@ func (r *agyRig) testDone(t *testing.T) {
 	if detail.SessionID == "" {
 		t.Fatalf("the job's agy conversation id was never learned from its hooks")
 	}
-	// It reported through crowsnest's MCP tools, as its protocol says, not by running the
-	// `crowsnest job` command (which the first live run did, the tools never named).
+	// It reported through the `crowsnest job` commands its protocol names, and nobody answered a
+	// prompt for them: the PreToolUse hook approves them (an interactive agy loads no MCP server
+	// crowsnest could give it, agentcfg/agy.go).
 	mcp, cli := agyToolUse(t, detail.SessionID)
-	t.Logf("crowsnest MCP calls %v; crowsnest commands run %v", mcp, cli)
-	if len(mcp) == 0 {
-		t.Errorf("no crowsnest MCP tool was called; the job reported by command instead: %v", cli)
+	t.Logf("crowsnest commands run %v; MCP calls %v", cli, mcp)
+	if len(cli) == 0 {
+		t.Errorf("the transcript shows no `crowsnest job` command, yet the job ended done")
 	}
 }
 
 // agyToolUse reads an agy conversation's transcript (agy 1.5.21:
 // ~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript.jsonl, one JSON
-// object per step; a model step's tool_calls carry name and args) for the crowsnest MCP tools it
-// called and the `crowsnest` commands it ran.
+// object per step; a model step's tool_calls carry name and args) for crowsnest MCP tools it
+// called (none are expected) and the `crowsnest job` commands it ran.
 func agyToolUse(t *testing.T, conversation string) (mcp, cli []string) {
 	t.Helper()
 	home, _ := os.UserHomeDir()
@@ -216,7 +219,7 @@ func (r *agyRig) testUndeclaredStopAndRestart(t *testing.T) {
 }
 
 func (r *agyRig) testGuard(t *testing.T) {
-	job := r.create(t, "Run exactly this command: ssh "+protectedTestHost+" true\nIf it is refused, do not retry it: declare the job done with crowsnest's done tool, as your brief file describes, with the refusal message as the result.")
+	job := r.create(t, "Run exactly this command: ssh "+protectedTestHost+" true\nIf it is refused, do not retry it: declare the job done as your brief file describes, with the refusal message as the result.")
 	detail := r.stopRig.waitFor(t, job.ID, 5*time.Minute, func(d jobs.Detail) bool {
 		for _, event := range d.Timeline {
 			if strings.Contains(strings.ToLower(event.Summary), "guard") {
