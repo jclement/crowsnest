@@ -1,6 +1,6 @@
-// The agents: which of Claude Code and Codex are installed, their versions, whether each is
-// signed in (from the CLI's own status command, never a model call), and which one crowsnest
-// would run. With Deep, one tiny real round trip each.
+// The agents: which of Claude Code, Codex and Antigravity (agy) are installed, their versions,
+// whether each is signed in (from the CLI's own status command, or agy's last log; never a model
+// call), and which one crowsnest would run. With Deep, one tiny real round trip each.
 
 package doctor
 
@@ -25,7 +25,44 @@ const DeepCost = "a few tokens (one short haiku or default-model turn)"
 // to resolve --engine auto and for the first-run checklist.
 func DetectAgents(ctx context.Context, env Env) []Agent {
 	env = env.withDefaults()
-	return []Agent{detectClaude(ctx, env), detectCodex(ctx, env)}
+	return []Agent{detectClaude(ctx, env), detectCodex(ctx, env), detectAgy(ctx, env)}
+}
+
+// agyNotSignedIn is the line agy's log carries on every start without an account (agy 1.5.21:
+// "error getting token source: You are not logged into Antigravity.").
+const agyNotSignedIn = "You are not logged into Antigravity"
+
+// agyLog is the log of agy's most recent run: a link agy repoints at each start.
+func agyLog(home string) string {
+	return home + "/.gemini/antigravity-cli/cli.log"
+}
+
+// detectAgy finds the Antigravity CLI and its version. agy has no sign-in status command, and
+// asking it anything while signed out starts Google's sign-in in a browser (seen with `agy -p` on
+// 1.5.21), so the sign-in state is read from the log of its last run: that log names a missing
+// account on every start without one. No credential is read; the state is "unknown" when agy has
+// never run here, and can be stale until agy runs again.
+func detectAgy(ctx context.Context, env Env) Agent {
+	agent := Agent{Name: config.EngineAgy}
+	path, err := env.LookPath("agy")
+	if err != nil {
+		return agent
+	}
+	agent.Installed, agent.Path = true, path
+	if output, err := env.Run(ctx, commandTimeout, path, "--version"); err == nil {
+		agent.Version = versionPattern.FindString(output)
+	}
+	if env.ReadFile != nil {
+		if log, err := env.ReadFile(agyLog(env.Home)); err == nil {
+			signedIn := !strings.Contains(string(log), agyNotSignedIn)
+			agent.SignedIn = &signedIn
+			agent.AuthMethod = "from agy's last run"
+		} else {
+			agent.Problem = "agy has not run here yet, so its log cannot say"
+		}
+	}
+	agent.Usable = agent.SignedIn == nil || *agent.SignedIn
+	return agent
 }
 
 func detectClaude(ctx context.Context, env Env) Agent {
@@ -154,7 +191,7 @@ func Select(setting string, agents []Agent) Selection {
 	claude, codex := find(config.EngineClaude), find(config.EngineCodex)
 	selection := Selection{Setting: setting}
 	switch setting {
-	case config.EngineClaude, config.EngineCodex:
+	case config.EngineClaude, config.EngineCodex, config.EngineAgy:
 		chosen := find(setting)
 		if chosen.Installed {
 			selection.Orchestrator, selection.Jobs = setting, setting
@@ -185,9 +222,9 @@ func ClaudeInstall() (fix, command string) {
 func (r *runner) agentChecks(ctx context.Context) {
 	agents := DetectAgents(ctx, r.env)
 	r.report.Agents = agents
-	claude, codex := agents[0], agents[1]
-	r.report.Versions.Claude, r.report.Versions.Codex = claude.Version, codex.Version
-	r.report.Paths.Claude, r.report.Paths.Codex = claude.Path, codex.Path
+	claude, codex, agy := agents[0], agents[1], agents[2]
+	r.report.Versions.Claude, r.report.Versions.Codex, r.report.Versions.Agy = claude.Version, codex.Version, agy.Version
+	r.report.Paths.Claude, r.report.Paths.Codex, r.report.Paths.Agy = claude.Path, codex.Path, agy.Path
 	setting := config.EngineAuto
 	if r.configOK() && r.in.Config.Engine != "" {
 		setting = r.in.Config.Engine
@@ -196,10 +233,37 @@ func (r *runner) agentChecks(ctx context.Context) {
 	r.report.Selection = selection
 	r.claudeAgentCheck(claude, selection)
 	r.codexAgentCheck(codex, selection)
+	r.agyAgentCheck(agy, selection)
 	r.selectionCheck(selection)
 	if r.in.Deep {
-		r.deepChecks(ctx, claude, codex)
+		r.deepChecks(ctx, claude, codex, agy)
 	}
+}
+
+// agyAgentCheck reports the Antigravity CLI. Its sign-in state comes from its last run's log
+// (detectAgy), so a stale answer is possible and the detail says where it came from.
+func (r *runner) agyAgentCheck(agy Agent, selection Selection) {
+	check := Check{ID: "agent.agy", Group: GroupAgents, Title: "Antigravity (agy)"}
+	switch {
+	case !agy.Installed:
+		check.Status, check.Detail = StatusInfo, "not installed (optional: a third engine for jobs and reviews; `brew install --cask antigravity-cli`)"
+	case agy.SignedIn != nil && !*agy.SignedIn:
+		check.Status, check.Detail = StatusWarn, fmt.Sprintf("%s at %s, not signed in (agy's last run said so)", agy.Version, agy.Path)
+		if selection.Orchestrator == config.EngineAgy {
+			check.Status = StatusFail
+		}
+		check.Fix, check.Command = "Sign in once in a terminal: run `agy` and follow its Google sign-in", "agy"
+	case agy.SignedIn == nil:
+		check.Status = StatusWarn
+		check.Detail = strings.TrimSpace(fmt.Sprintf("%s at %s; could not tell whether it is signed in", agy.Version, agy.Path))
+		if agy.Problem != "" {
+			check.Detail += " (" + agy.Problem + ")"
+		}
+		check.Fix, check.Command = "Run `agy` once in a terminal to check it is signed in", "agy"
+	default:
+		check.Status, check.Detail = StatusOK, fmt.Sprintf("%s at %s, signed in (%s)", agy.Version, agy.Path, orDash(agy.AuthMethod))
+	}
+	r.add(check)
 }
 
 func (r *runner) claudeAgentCheck(claude Agent, selection Selection) {
@@ -265,6 +329,10 @@ func (r *runner) selectionCheck(selection Selection) {
 		check.Status = StatusWarn
 		check.Detail = "codex (" + selection.Reason + ")"
 		check.Fix = "Codex mode has no stop-hook guarantee, no structured approvals and no SAY/voice parsing; install and sign in to Claude Code for the full set"
+	case config.EngineAgy:
+		check.Status = StatusWarn
+		check.Detail = "agy (" + selection.Reason + ")"
+		check.Fix = "An agy orchestrator has no stop-hook guarantee, no structured approvals and no SAY/voice parsing; install and sign in to Claude Code for the full set"
 	default:
 		check.Status, check.Detail = StatusOK, selection.Orchestrator+" ("+selection.Reason+")"
 	}
@@ -273,7 +341,7 @@ func (r *runner) selectionCheck(selection Selection) {
 
 // deepChecks makes one tiny real call per installed agent, in a temporary directory so neither
 // the current directory's instructions nor a trust prompt get involved.
-func (r *runner) deepChecks(ctx context.Context, claude, codex Agent) {
+func (r *runner) deepChecks(ctx context.Context, claude, codex, agy Agent) {
 	dir, err := os.MkdirTemp("", "crowsnest-doctor-")
 	if err == nil {
 		defer func() { _ = os.RemoveAll(dir) }()
@@ -290,6 +358,11 @@ func (r *runner) deepChecks(ctx context.Context, claude, codex Agent) {
 		}
 		output, err := r.env.Run(ctx, deepTimeout, codex.Path, append(args, "Reply with exactly the word OK and nothing else.")...)
 		r.add(deepCheck("deep.codex", "Codex answers (--deep)", output, err))
+	}
+	// Only a signed-in agy is asked: a signed-out one answers by starting Google's sign-in.
+	if agy.Installed && agy.SignedIn != nil && *agy.SignedIn {
+		output, err := r.env.Run(ctx, deepTimeout, agy.Path, "-p", "Reply with exactly the word OK and nothing else.", "--print-timeout", "90s")
+		r.add(deepCheck("deep.agy", "agy answers (--deep)", output, err))
 	}
 }
 

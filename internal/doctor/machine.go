@@ -44,6 +44,7 @@ func (r *runner) machineChecks(ctx context.Context) {
 			Data: cfg.DataDir, State: cfg.StateDir, Config: r.configDir(), Database: cfg.DatabasePath(),
 			Orchestrator: cfg.Dir, AgentSocket: r.in.AgentSocket,
 			Herdr: r.report.Paths.Herdr, Claude: r.report.Paths.Claude, Codex: r.report.Paths.Codex,
+			Agy: r.report.Paths.Agy,
 		}
 		r.dirCheck("machine.data_dir", "Data directory", cfg.DataDir)
 		r.dirCheck("machine.state_dir", "State directory", cfg.StateDir)

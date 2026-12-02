@@ -88,6 +88,7 @@ type Versions struct {
 	Herdr     string `json:"herdr,omitempty"`
 	Claude    string `json:"claude,omitempty"`
 	Codex     string `json:"codex,omitempty"`
+	Agy       string `json:"agy,omitempty"`
 }
 
 // SettingSource is where one effective setting came from.
@@ -124,6 +125,7 @@ type Paths struct {
 	Herdr        string `json:"herdr,omitempty"`
 	Claude       string `json:"claude,omitempty"`
 	Codex        string `json:"codex,omitempty"`
+	Agy          string `json:"agy,omitempty"`
 }
 
 // Live is what a running crowsnest says about itself (the agent socket's /doctor, or the

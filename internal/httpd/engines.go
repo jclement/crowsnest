@@ -17,7 +17,7 @@ func (s *Server) handleEngines(w http.ResponseWriter, r *http.Request) {
 	catalog := s.deps.Engines
 	if catalog == nil {
 		// No catalog (a test, the demo without one): the table without the machine's facts.
-		writeData(w, http.StatusOK, []engines.Engine{engines.ClaudeEngine(true), engines.CodexEngine(true, nil)})
+		writeData(w, http.StatusOK, engines.Table())
 		return
 	}
 	writeData(w, http.StatusOK, catalog.Engines(r.Context()))

@@ -27,11 +27,12 @@ const gatePollInterval = 3 * time.Second
 const (
 	EngineClaude = "claude"
 	EngineCodex  = "codex"
+	EngineAgy    = "agy"
 )
 
 // LaunchSettings are what the orchestrator is started with.
 type LaunchSettings struct {
-	Engine            string // EngineClaude (default) or EngineCodex
+	Engine            string // EngineClaude (default), EngineCodex or EngineAgy
 	Model             string
 	PermissionMode    string
 	RemoteControlName string // "" for none

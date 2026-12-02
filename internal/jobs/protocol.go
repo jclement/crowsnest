@@ -166,8 +166,8 @@ func (s *Service) newRecord(input CreateInput, parentID string) (store.JobRecord
 	if engine == "" {
 		engine = EngineClaude
 	}
-	if engine != EngineClaude && engine != EngineCodex {
-		return store.JobRecord{}, invalid("engine must be claude or codex")
+	if engine != EngineClaude && engine != EngineCodex && engine != EngineAgy {
+		return store.JobRecord{}, invalid("engine must be claude, codex or agy")
 	}
 	dir, err := cleanDir(input.Dir)
 	if err != nil {
@@ -190,9 +190,9 @@ func (s *Service) newRecord(input CreateInput, parentID string) (store.JobRecord
 	}
 	reviewer := strings.ToLower(strings.TrimSpace(input.Reviewer))
 	switch reviewer {
-	case "", ReviewerOff, EngineClaude, EngineCodex:
+	case "", ReviewerOff, EngineClaude, EngineCodex, EngineAgy:
 	default:
-		return store.JobRecord{}, invalid("reviewer must be off, claude or codex (or left out for the server's default)")
+		return store.JobRecord{}, invalid("reviewer must be off, claude, codex or agy (or left out for the server's default)")
 	}
 	var parent int64
 	if parentID != "" {

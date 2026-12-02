@@ -79,7 +79,7 @@ func TestCreateValidates(t *testing.T) {
 		{"root", Input{Name: ptr("x"), Dir: ptr("/")}, "too wide"},
 		{"home's parent", Input{Name: ptr("x"), Dir: ptr(filepath.Dir(home))}, "too wide"},
 		{"bad role", Input{Name: ptr("x"), Dir: ptr(repo), DefaultRole: ptr("wizard")}, "unknown role"},
-		{"bad engine", Input{Name: ptr("x"), Dir: ptr(repo), DefaultEngine: ptr("gpt")}, "claude or codex"},
+		{"bad engine", Input{Name: ptr("x"), Dir: ptr(repo), DefaultEngine: ptr("gpt")}, "claude, codex or agy"},
 		{"bad lead start", Input{Name: ptr("x"), Dir: ptr(repo), LeadStart: ptr("sometimes")}, "lead_start"},
 		{"bad slug", Input{Name: ptr("x"), Dir: ptr(repo), Slug: ptr("Not OK")}, "short name"},
 		{"bad permission mode", Input{Name: ptr("x"), Dir: ptr(repo), PermissionMode: ptr("yolo")}, "unknown permission mode"},

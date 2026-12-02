@@ -190,6 +190,7 @@ func (c Cause) Describe() string {
 const (
 	EngineClaude = "claude"
 	EngineCodex  = "codex"
+	EngineAgy    = "agy" // Antigravity CLI (DESIGN.md 20.2)
 )
 
 // Job is the record both APIs return (6.1).
@@ -242,7 +243,7 @@ type Job struct {
 	// Landing and review (DESIGN.md 6.7, 6.11).
 	BaseBranch    string     `json:"base_branch"`
 	WalkthroughMD string     `json:"walkthrough_md"`
-	Reviewer      string     `json:"reviewer"`            // what the job asked for: "" default, off, claude, codex
+	Reviewer      string     `json:"reviewer"`            // what the job asked for: "" default, off, claude, codex, agy
 	ReviewOf      string     `json:"review_of,omitempty"` // a reviewer job: the job it reviews
 	ReviewRound   int        `json:"review_round"`        // rounds the job has been through
 	ReviewVerdict string     `json:"review_verdict"`      // "" | approve | changes | error

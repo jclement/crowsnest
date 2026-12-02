@@ -319,8 +319,8 @@ func applyDefaults(record *store.ProjectRecord, input Input, roles RoleChecker) 
 	}
 	if input.DefaultEngine != nil {
 		engine := strings.TrimSpace(*input.DefaultEngine)
-		if engine != "" && engine != "claude" && engine != "codex" {
-			return invalid("the engine is claude or codex, not %q", engine)
+		if engine != "" && engine != "claude" && engine != "codex" && engine != "agy" {
+			return invalid("the engine is claude, codex or agy, not %q", engine)
 		}
 		record.DefaultEngine = engine
 	}

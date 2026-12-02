@@ -55,7 +55,7 @@ const (
 
 // LandingOptions configure the review gate and Land.
 type LandingOptions struct {
-	// ReviewDefault is --review: auto, off, same, claude or codex. Empty means off.
+	// ReviewDefault is --review: auto, off, same, claude, codex or agy. Empty means off.
 	ReviewDefault string
 	// CodexInstalled says whether `codex` is on PATH (auto picks it for a Claude builder).
 	CodexInstalled bool
@@ -112,19 +112,21 @@ func (s *Service) reviewEngine(r store.JobRecord) string {
 	switch r.Reviewer {
 	case ReviewerOff:
 		return ""
-	case EngineClaude, EngineCodex:
+	case EngineClaude, EngineCodex, EngineAgy:
 		return r.Reviewer
 	}
 	if r.Role != "builder" {
 		return ""
 	}
 	switch s.landing().ReviewDefault {
-	case EngineClaude, EngineCodex:
+	case EngineClaude, EngineCodex, EngineAgy:
 		return s.landing().ReviewDefault
 	case ReviewDefaultSame:
 		return r.Engine
 	case ReviewDefaultAuto:
-		if r.Engine == EngineCodex {
+		// A Codex or agy builder gets Claude, which has every guarantee; a Claude builder gets
+		// Codex when it is installed. auto never picks agy: ask for it with --review agy.
+		if r.Engine == EngineCodex || r.Engine == EngineAgy {
 			return EngineClaude
 		}
 		if s.landing().CodexInstalled {

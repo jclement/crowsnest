@@ -27,6 +27,7 @@ const (
 	ReviewOff    = "off"    // no review gate unless a job asks for one
 	ReviewClaude = "claude" // always a Claude reviewer
 	ReviewCodex  = "codex"  // always a Codex reviewer
+	ReviewAgy    = "agy"    // always an Antigravity (agy) reviewer
 	ReviewSame   = "same"   // the builder's own engine, in the reviewer role
 )
 
@@ -44,7 +45,7 @@ func init() {
 		option{name: optMaxRunningJobs, env: []string{"CROWSNEST_MAX_RUNNING_JOBS"}, kind: kindInt, def: "0", usage: "job agents running at once; more wait queued and start in order (0: a quarter of the cores, at least 2)"},
 		option{name: optLoadHold, env: []string{"CROWSNEST_LOAD_HOLD"}, def: strconv.FormatFloat(DefaultLoadHold, 'f', -1, 64), usage: "hold new job starts while the load average per core stays above this for a minute (0: off)"},
 		option{name: optHeavySlots, env: []string{"CROWSNEST_HEAVY_SLOTS"}, kind: kindInt, def: "2", usage: "heavy commands (builds, test suites) that may run at once through `crowsnest heavy`"},
-		option{name: optReview, env: []string{"CROWSNEST_REVIEW"}, def: ReviewAuto, usage: "review gate for builder jobs in a worktree: auto (the other engine if installed), same, claude, codex or off"},
+		option{name: optReview, env: []string{"CROWSNEST_REVIEW"}, def: ReviewAuto, usage: "review gate for builder jobs in a worktree: auto (the other engine if installed), same, claude, codex, agy or off"},
 		option{name: optMerge, env: []string{"CROWSNEST_MERGE"}, def: MergeCommit, usage: "how Land merges a job's branch: merge (a merge commit) or ff (fast-forward only)"},
 		option{name: optDigestAt, env: []string{"CROWSNEST_DIGEST_AT"}, usage: "HH:MM: write the daily digest into the Inbox after this local time (default off)"},
 	)
@@ -70,9 +71,9 @@ func (l *loader) loadLanding(cfg *Config) error {
 	}
 	cfg.Review = strings.ToLower(strings.TrimSpace(l.str(optReview)))
 	switch cfg.Review {
-	case ReviewAuto, ReviewOff, ReviewClaude, ReviewCodex, ReviewSame:
+	case ReviewAuto, ReviewOff, ReviewClaude, ReviewCodex, ReviewAgy, ReviewSame:
 	default:
-		return fmt.Errorf("--review %q: give auto, same, claude, codex or off", cfg.Review)
+		return fmt.Errorf("--review %q: give auto, same, claude, codex, agy or off", cfg.Review)
 	}
 	cfg.MergeMode = strings.ToLower(strings.TrimSpace(l.str(optMerge)))
 	if cfg.MergeMode != MergeCommit && cfg.MergeMode != MergeFF {

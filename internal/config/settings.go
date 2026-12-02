@@ -29,11 +29,12 @@ const (
 )
 
 // Engines crowsnest can run agents with. EngineAuto picks claude when it is installed and signed
-// in, else codex when installed.
+// in, else codex when installed; it never picks agy, which is only ever chosen by name.
 const (
 	EngineAuto   = "auto"
 	EngineClaude = "claude"
 	EngineCodex  = "codex"
+	EngineAgy    = "agy"
 )
 
 // Open modes for --open: whether serve opens a browser on the setup link (or the app).
@@ -45,7 +46,7 @@ const (
 
 func init() {
 	options = append(options,
-		option{name: optEngine, env: []string{"CROWSNEST_ENGINE"}, def: EngineAuto, usage: "agent engine for the orchestrator and for jobs that name none: auto, claude or codex"},
+		option{name: optEngine, env: []string{"CROWSNEST_ENGINE"}, def: EngineAuto, usage: "agent engine for the orchestrator and for jobs that name none: auto, claude, codex or agy"},
 		option{name: optOpen, env: []string{"CROWSNEST_OPEN"}, def: OpenAuto, usage: "open a browser at start (the setup link, else the app): auto (only from a desktop terminal), always or never"},
 		option{name: optNoTailscaleDetect, env: []string{"CROWSNEST_NO_TAILSCALE_DETECT"}, kind: kindBool, def: "false", usage: "do not add this machine's Tailscale MagicDNS name to the allowed hosts at start"},
 	)
@@ -107,8 +108,8 @@ var editable = []Setting{
 		Help: "sonnet, opus, haiku or a full model id; empty means Claude's own default"},
 	{Name: optJobModel, Label: "Job model", Section: "Agents", Kind: "text", Apply: ApplyLive,
 		Help: "for Claude job agents whose job names none; empty means Claude's own default"},
-	{Name: optEngine, Label: "Default engine", Section: "Agents", Kind: "choice", Choices: []string{EngineAuto, EngineClaude, EngineCodex}, Apply: ApplyOrchestrator,
-		Help: "the orchestrator's agent, and the engine of jobs that name none. auto: Claude when signed in, else Codex"},
+	{Name: optEngine, Label: "Default engine", Section: "Agents", Kind: "choice", Choices: []string{EngineAuto, EngineClaude, EngineCodex, EngineAgy}, Apply: ApplyOrchestrator,
+		Help: "the orchestrator's agent, and the engine of jobs that name none. auto: Claude when signed in, else Codex (never agy: choose it by name)"},
 	{Name: optPermissionMode, Label: "Permission mode", Section: "Agents", Kind: "choice", Choices: permissionModes, Apply: ApplyOrchestrator,
 		Help: "the orchestrator's Claude Code permission mode"},
 	{Name: optNoRemoteControl, Label: "Remote Control", Section: "Agents", Kind: "bool", Invert: true, Apply: ApplyOrchestrator,
@@ -135,7 +136,7 @@ var editable = []Setting{
 		Help: "new job starts wait while the load average per core stays above this for a minute; 0 off"},
 	{Name: optHeavySlots, Label: "Heavy command slots", Section: "Throttling and review", Kind: "int", Apply: ApplyLive,
 		Help: "builds and test suites that may run at once through crowsnest heavy"},
-	{Name: optReview, Label: "Review gate", Section: "Throttling and review", Kind: "choice", Choices: []string{ReviewAuto, ReviewSame, ReviewClaude, ReviewCodex, ReviewOff}, Apply: ApplyLive,
+	{Name: optReview, Label: "Review gate", Section: "Throttling and review", Kind: "choice", Choices: []string{ReviewAuto, ReviewSame, ReviewClaude, ReviewCodex, ReviewAgy, ReviewOff}, Apply: ApplyLive,
 		Help: "for builder jobs in a worktree: auto is the other engine when installed, else the same one"},
 	{Name: optMerge, Label: "Land merges with", Section: "Throttling and review", Kind: "choice", Choices: []string{MergeCommit, MergeFF}, Apply: ApplyLive,
 		Help: "merge: a merge commit; ff: fast-forward only (refused when the base moved on)"},
@@ -311,9 +312,9 @@ func itoa(value int) string { return strconv.Itoa(value) }
 func (l *loader) loadEngine(cfg *Config) error {
 	cfg.Engine = strings.ToLower(l.str(optEngine))
 	switch cfg.Engine {
-	case EngineAuto, EngineClaude, EngineCodex:
+	case EngineAuto, EngineClaude, EngineCodex, EngineAgy:
 	default:
-		return fmt.Errorf("--engine %q is not auto, claude or codex", cfg.Engine)
+		return fmt.Errorf("--engine %q is not auto, claude, codex or agy", cfg.Engine)
 	}
 	cfg.Open = strings.ToLower(l.str(optOpen))
 	switch cfg.Open {

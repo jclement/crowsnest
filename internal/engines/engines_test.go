@@ -23,25 +23,69 @@ func TestManualEnginesReference(t *testing.T) {
 	}
 }
 
-func TestTheTwoEnginesListTheSameRows(t *testing.T) {
-	claude, codex := ClaudeEngine(true), CodexEngine(true, nil)
-	if len(claude.Capabilities) != len(order) || len(codex.Capabilities) != len(order) {
-		t.Fatalf("each engine states every capability once: %d %d", len(claude.Capabilities), len(codex.Capabilities))
+func TestEveryEngineListsTheSameRows(t *testing.T) {
+	table := Table()
+	if len(table) != len(IDs) {
+		t.Fatalf("the table has %d engines, want %d", len(table), len(IDs))
 	}
-	for i, id := range order {
-		if claude.Capabilities[i].ID != id || codex.Capabilities[i].ID != id {
-			t.Errorf("row %d: %s / %s, want %s", i, claude.Capabilities[i].ID, codex.Capabilities[i].ID, id)
+	for e, engine := range table {
+		if engine.ID != IDs[e] {
+			t.Errorf("engine %d is %s, want %s", e, engine.ID, IDs[e])
 		}
-		if codex.Capabilities[i].Note == "" || claude.Capabilities[i].Note == "" {
-			t.Errorf("%s: every row says why", id)
+		if len(engine.Capabilities) != len(order) {
+			t.Fatalf("%s states every capability once: %d", engine.ID, len(engine.Capabilities))
+		}
+		for i, id := range order {
+			if engine.Capabilities[i].ID != id {
+				t.Errorf("%s row %d: %s, want %s", engine.ID, i, engine.Capabilities[i].ID, id)
+			}
+			if engine.Capabilities[i].Note == "" {
+				t.Errorf("%s %s: every row says why", engine.ID, id)
+			}
 		}
 	}
-	if len(claude.Without) != 0 {
-		t.Errorf("Claude runs without nothing: %v", claude.Without)
+	if len(table[0].Without) != 0 {
+		t.Errorf("Claude runs without nothing: %v", table[0].Without)
 	}
-	for _, want := range []string{"Answer receipts", "Usage-limit detection", "Spinning detection"} {
-		if !strings.Contains(strings.Join(codex.Without, "|"), want) {
-			t.Errorf("Codex's card must say it runs without %s: %v", want, codex.Without)
+	for _, engine := range table[1:] {
+		for _, want := range []string{"Answer receipts", "Usage-limit detection", "Spinning detection"} {
+			if !strings.Contains(strings.Join(engine.Without, "|"), want) {
+				t.Errorf("%s's card must say it runs without %s: %v", engine.Name, want, engine.Without)
+			}
+		}
+	}
+	agy := table[2]
+	if !strings.Contains(strings.Join(agy.Without, "|"), "Approvals from the browser") {
+		t.Errorf("agy has no permission hook, so its card must say it runs without browser approvals: %v", agy.Without)
+	}
+	// What rests on agy's documentation alone says so, so no reader takes it as tested.
+	for _, c := range agy.Capabilities {
+		if c.Available && c.Partial && !strings.Contains(c.Note, "not yet seen") && c.ID != CapGuard {
+			t.Errorf("agy %s is claimed without saying it is unverified: %s", c.ID, c.Note)
+		}
+	}
+}
+
+func TestKnownEngines(t *testing.T) {
+	for _, id := range []string{"claude", "codex", "agy"} {
+		if !Known(id) {
+			t.Errorf("%s is an engine", id)
+		}
+	}
+	for _, id := range []string{"", "gemini", "Claude"} {
+		if Known(id) {
+			t.Errorf("%q is not an engine", id)
+		}
+	}
+}
+
+func TestAgyRescue(t *testing.T) {
+	if RescueRefusal(Agy, RescueRestart) != "" {
+		t.Error("an agy job restarts on its conversation (--conversation)")
+	}
+	for _, action := range []string{RescueCompact, RescueModel} {
+		if RescueRefusal(Agy, action) == "" {
+			t.Errorf("agy %s must be refused with a sentence", action)
 		}
 	}
 }
@@ -77,7 +121,7 @@ func TestCatalogReadsCodexModels(t *testing.T) {
 		},
 	}
 	table := catalog.Engines(context.Background())
-	if len(table) != 2 || !table[0].Installed || !table[1].Installed {
+	if len(table) != 3 || !table[0].Installed || !table[1].Installed || table[2].Installed {
 		t.Fatalf("table = %+v", table)
 	}
 	models := table[1].Models

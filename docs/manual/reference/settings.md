@@ -18,7 +18,7 @@ These appear in the **Settings** view (More, the rail, `g s` or the account menu
 |---|---|---|---|
 | Orchestrator model | `--model` | when the orchestrator restarts (crowsnest restarts it) | sonnet, opus, haiku or a full model id; empty means Claude's own default |
 | Job model | `--job-model` | at once | for Claude job agents whose job names none; empty means Claude's own default |
-| Default engine | `--engine` | when the orchestrator restarts (crowsnest restarts it) | the orchestrator's agent, and the engine of jobs that name none. auto: Claude when signed in, else Codex |
+| Default engine | `--engine` | when the orchestrator restarts (crowsnest restarts it) | the orchestrator's agent, and the engine of jobs that name none. auto: Claude when signed in, else Codex (never agy: choose it by name) |
 | Permission mode | `--permission-mode` | when the orchestrator restarts (crowsnest restarts it) | the orchestrator's Claude Code permission mode |
 | Remote Control (on is `--no-remote-control` off) | `--no-remote-control` | when the orchestrator restarts (crowsnest restarts it) | start the orchestrator with Claude Code's Remote Control, so the Claude app can reach it too |
 | Remote Control for jobs | `--job-remote-control` | when crowsnest restarts | start Claude job agents with Remote Control too |
@@ -160,7 +160,7 @@ All of them, in `crowsnest --help` order. The config-file key is the flag's name
 | `--max-running-jobs` | `CROWSNEST_MAX_RUNNING_JOBS` | `0` | Throttling and review → Running jobs at once | job agents running at once; more wait queued and start in order (0: a quarter of the cores, at least 2) |
 | `--load-hold` | `CROWSNEST_LOAD_HOLD` | `2` | Throttling and review → Hold starts above load per core | hold new job starts while the load average per core stays above this for a minute (0: off) |
 | `--heavy-slots` | `CROWSNEST_HEAVY_SLOTS` | `2` | Throttling and review → Heavy command slots | heavy commands (builds, test suites) that may run at once through `crowsnest heavy` |
-| `--review` | `CROWSNEST_REVIEW` | `auto` | Throttling and review → Review gate | review gate for builder jobs in a worktree: auto (the other engine if installed), same, claude, codex or off |
+| `--review` | `CROWSNEST_REVIEW` | `auto` | Throttling and review → Review gate | review gate for builder jobs in a worktree: auto (the other engine if installed), same, claude, codex, agy or off |
 | `--merge` | `CROWSNEST_MERGE` | `merge` | Throttling and review → Land merges with | how Land merges a job's branch: merge (a merge commit) or ff (fast-forward only) |
 | `--digest-at` | `CROWSNEST_DIGEST_AT` | none | Throttling and review → Daily digest at | HH:MM: write the daily digest into the Inbox after this local time (default off) |
 | `--terminal-machines` | `CROWSNEST_TERMINAL_MACHINES` | `false` | no | let the session terminal's herdr client show your saved SSH machines (off: it gets a state directory of crowsnest's own and sees only this session) |
@@ -170,7 +170,7 @@ All of them, in `crowsnest --help` order. The config-file key is the flag's name
 | `--backup-keep` | `CROWSNEST_BACKUP_KEEP` | `7` | Backups and storage → Automatic backups kept | automatic backups kept; older ones are deleted |
 | `--archive-after-days` | `CROWSNEST_ARCHIVE_AFTER_DAYS` | `14` | Backups and storage → Archive settled jobs after (days) | settled jobs leave the boards after this many days (still searchable); 0 never |
 | `--delete-after-days` | `CROWSNEST_DELETE_AFTER_DAYS` | `180` | Backups and storage → Delete settled history after (days) | settled jobs, questions, approvals, journal and spend detail are deleted after this many days; 0 never |
-| `--engine` | `CROWSNEST_ENGINE` | `auto` | Agents → Default engine | agent engine for the orchestrator and for jobs that name none: auto, claude or codex |
+| `--engine` | `CROWSNEST_ENGINE` | `auto` | Agents → Default engine | agent engine for the orchestrator and for jobs that name none: auto, claude, codex or agy |
 | `--open` | `CROWSNEST_OPEN` | `auto` | no | open a browser at start (the setup link, else the app): auto (only from a desktop terminal), always or never |
 | `--no-tailscale-detect` | `CROWSNEST_NO_TAILSCALE_DETECT` | `false` | no | do not add this machine's Tailscale MagicDNS name to the allowed hosts at start |
 | `--trust-project-folders` | `CROWSNEST_TRUST_PROJECT_FOLDERS` | `true` | Agents → Trust the folders of projects you create | when you create a project in the app (and leave its box ticked), record Claude Code's and Codex's folder-trust answer for its folder, so its agents start without the trust prompt (false: never write either agent's state) |

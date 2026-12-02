@@ -226,8 +226,8 @@ func (o *Orchestrator) start(ctx context.Context, paneID string, resume bool) (S
 		return o.fail(err)
 	}
 	launch := o.launchSettings()
-	if launch.Engine == EngineCodex {
-		return o.startCodex(ctx, paneID, files, launch)
+	if launch.Engine == EngineCodex || launch.Engine == EngineAgy {
+		return o.startPlain(ctx, paneID, files, launch)
 	}
 	sessionID, resuming := o.chooseSession(ctx, resume)
 	o.noteConversationInstructions(ctx, resuming)
@@ -261,19 +261,27 @@ func (o *Orchestrator) start(ctx context.Context, paneID string, resume bool) (S
 	}
 }
 
-// startCodex starts Codex as the orchestrator (DESIGN.md 7.12): no hooks, no MCP, no session id
-// to resume. It runs with the same sandbox as Codex job agents and is pointed at CROWSNEST.md by
-// its first prompt.
-func (o *Orchestrator) startCodex(ctx context.Context, paneID string, files startFiles, launch LaunchSettings) (Status, error) {
-	// The same sandbox as a Codex job, its network off (R10 new-M2): with approval never, nothing
-	// it runs is ever a card, so a network a user's ~/.codex/config.toml turned on would reach
-	// anywhere unseen.
-	args := agentcfg.CodexSandboxArgs("never")
+// startPlain starts Codex or agy as the orchestrator (DESIGN.md 7.12, 20.2): no hooks, no MCP, no
+// session id to resume. Codex runs with the same sandbox as Codex job agents; agy runs as its own
+// permission settings say, as an agy job does. Either is pointed at CROWSNEST.md by its first
+// prompt.
+func (o *Orchestrator) startPlain(ctx context.Context, paneID string, files startFiles, launch LaunchSettings) (Status, error) {
+	engine := launch.Engine
+	name := "Codex"
+	var args []string
+	if engine == EngineCodex {
+		// The same sandbox as a Codex job, its network off (R10 new-M2): with approval never,
+		// nothing it runs is ever a card, so a network a user's ~/.codex/config.toml turned on
+		// would reach anywhere unseen.
+		args = agentcfg.CodexSandboxArgs("never")
+	} else {
+		name = "agy"
+	}
 	if launch.Model != "" {
 		args = append(args, "--model", launch.Model)
 	}
-	o.opts.Logger.Info("starting the orchestrator on codex", "pane", paneID)
-	agent, err := o.agentStart(ctx, herdr.AgentStartParams{Name: o.agentName(), Kind: "codex", PaneID: paneID, Args: args, TimeoutMS: startTimeoutMS})
+	o.opts.Logger.Info("starting the orchestrator on "+engine, "pane", paneID)
+	agent, err := o.agentStart(ctx, herdr.AgentStartParams{Name: o.agentName(), Kind: engine, PaneID: paneID, Args: args, TimeoutMS: startTimeoutMS})
 	if err == nil {
 		agent, err = o.waitForLaunch(ctx, agent)
 	}
@@ -284,17 +292,17 @@ func (o *Orchestrator) startCodex(ctx context.Context, paneID string, files star
 		_, promptErr := o.opts.Client.AgentPrompt(promptCtx, o.agentName(), codexFirstPrompt(files.instructions), nil)
 		cancel()
 		if promptErr != nil {
-			o.opts.Logger.Warn("telling codex where its instructions are", "err", promptErr)
+			o.opts.Logger.Warn("telling "+engine+" where its instructions are", "err", promptErr)
 		}
-		o.update(func(s *Status) { s.Model, s.Engine, s.RemoteControl = launch.Model, EngineCodex, "" })
+		o.update(func(s *Status) { s.Model, s.Engine, s.RemoteControl = launch.Model, engine, "" })
 		return o.followLaunch(agent, "", ""), nil
 	case errors.Is(err, herdr.ErrAgentNotReady):
 		o.remember(ctx, paneID, "")
 		return o.update(func(s *Status) {
-			s.State, s.Detail, s.PaneID, s.Model, s.Engine = StateNeedsTerminal, o.needsTerminalDetail(), paneID, launch.Model, EngineCodex
+			s.State, s.Detail, s.PaneID, s.Model, s.Engine = StateNeedsTerminal, o.needsTerminalDetail(), paneID, launch.Model, engine
 		}), nil
 	default:
-		return o.fail(fmt.Errorf("starting Codex in pane %s: %w", paneID, err))
+		return o.fail(fmt.Errorf("starting %s in pane %s: %w", name, paneID, err))
 	}
 }
 
