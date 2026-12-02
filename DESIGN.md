@@ -5343,83 +5343,116 @@ drives; instruction files loaded are not reported (no InstructionsLoaded event).
 Google moved personal and Google AI Pro/Ultra accounts from Gemini CLI to the Antigravity CLI, so
 Google's engine is `agy` (Antigravity CLI 1.5.21, `brew install --cask antigravity-cli`), never
 `gemini`. herdr 0.9.5 knows it (`agent start --kind agy`) and installs a hook of its own in
-`~/.gemini/config/hooks.json` (PreInvocation, reporting the conversation to herdr). It was built
-against agy's help, its documentation (antigravity.google/docs/hooks, /mcp, /rules,
-/cli/reference) and what agy does signed out; agy was **not signed in** on the machine it was built
-on, so no agy turn has run under crowsnest yet. The engines table marks each row that rests on
-documentation alone as partial and says so; `mise run test:agy` exercises them once agy is signed
-in.
+`~/.gemini/config/hooks.json` (PreInvocation, reporting the conversation to herdr). Built first
+against agy's help and documentation while agy was signed out, then checked against a signed-in
+agy with `mise run test:agy` (four live runs on 2026-12-02), which changed several things below.
 
 | | agy 1.5.21 |
 |---|---|
-| Stop guarantee | **partly** (documented): agy's Stop hook; crowsnest answers `{"decision":"continue","reason":…}` |
+| Stop guarantee | **yes**: agy's Stop hook; crowsnest answers `{"decision":"continue","reason":…}`; the job reports through `crowsnest job` in its shell |
 | Approvals from the browser | **no**: agy has no permission-request hook; its own dialog stays in the terminal, herdr marks the pane blocked |
 | Guard | **partly**: PreToolUse on `run_command` (its `CommandLine`); `write_file`/`edit_file` held during a check |
-| Spend | no (no reader for agy's transcript yet) |
+| Spend | no (no reader for agy's transcript yet; its format is below) |
 | Answer receipts, usage-limit, spinning | no |
 | Instruction changes, restart to apply | **partly**: Restart resumes (`--conversation <id>`) and points the agent at its rewritten brief |
-| No trust prompt in a trusted project | **partly** (documented): `trustedWorkspaces` for the session through `--settings` |
+| No trust prompt in a trusted project | **yes**: `trustedWorkspaces` for the session through `--settings` |
 | Heavy-command slots | yes: no sandbox |
 | Rescue | all but compact and model switch |
 
-**Where crowsnest's hooks and tools come from.** agy takes no hooks or MCP servers on its command
-line; `--settings` (a JSON object of settings.json keys, for the session only, never saved) does
-not carry hooks (its docs: "Hooks in `~/.gemini/antigravity-cli/settings.json` aren't loaded") and
-MCP servers are not a settings key. agy reads `.agents/hooks.json` and `.agents/mcp_config.json`
-from each folder of its workspace, and `--add-dir` adds a folder: seen on 1.5.21 without an account,
-whose log said "loaded 1 named hooks from 1 hooks.json file(s)" for the working directory and then
-"loaded 2 named hooks from 2 hooks.json file(s)" once an added folder carried one. So each agy job
-gets `<state>/jobs/<id>/agy/.agents/{hooks.json,mcp_config.json}` (0400, rewritten at each start,
-`agentcfg.AgyHooks`/`AgyMCPConfig`) and starts with `--add-dir <state>/jobs/<id>/agy --settings
+**Where crowsnest's hooks come from, and why there are no MCP tools.** agy takes no hooks on its
+command line, and `--settings` (settings.json keys, for the session only, never saved) does not
+carry them (its docs: "Hooks in `~/.gemini/antigravity-cli/settings.json` aren't loaded"). agy reads
+`.agents/hooks.json` from each folder of its workspace, and `--add-dir` adds a folder (its log:
+"loaded 2 named hooks from 2 hooks.json file(s)"; the hooks then ran in every live job). So each agy
+job gets `<state>/jobs/<id>/agy/.agents/hooks.json` (0400, rewritten at each start,
+`agentcfg.AgyHooks`) and starts with `--add-dir <that folder, links resolved> --settings
 <state>/jobs/<id>/agy-settings.json`. Nothing goes into the repository or `~/.gemini`, and never
-`--dangerously-skip-permissions`. That the added folder's **MCP** config loads the same way is
-inferred from the docs ("workspace config"), not seen. The folder is part of the agent's workspace,
-so the agent can read it (its token is there, as a Claude job's is in its mcp.json) and could ask to
-edit it; agy treats `hooks.json` and `mcp_config.json` as sensitive files that need approval, and
-crowsnest writes them read-only, which an agent of the same uid can undo (DESIGN 4.6).
+`--dangerously-skip-permissions`. **MCP is not possible this way**: an interactive agy loads MCP
+servers only from the global `~/.gemini/config/mcp_config.json` and from plugins (its built-in doc
+`builtin/skills/agy-customizations/docs/mcp_servers.md` says so). Seen: neither an added folder's nor
+the working directory's `.agents/mcp_config.json` gave an interactive agent the tools ("NO-TOOL"),
+though a `-p` session loads them and the MCP process is started either way; `--settings` refuses
+`mcpServers` ("unknown setting"); `agy mcp add` has no scope but the global file. Each of those would
+change the human's own agy config, so an agy job reports through the `crowsnest job`, `ask`,
+`question`, `notify` and `say` commands in its shell, as the CLI wording of the protocol says (agy
+runs no sandbox here, so they reach the agent socket; the pane carries the job's token). In the
+first live run a job given an `mcp_config.json` it could not use read the file, decided it was
+broken and refused to report at all; so none is written.
+
+**The folder is in the workspace.** `--add-dir` gets the resolved path: given `/tmp/…` (a link to
+`/private/tmp` on macOS) agy judged its own folder "outside workspace" and asked before writing in
+it. It holds `scratch/`, which the brief line names for files that are not part of the work (a
+walkthrough for `--walkthrough-file`, a question's JSON): the worktree would be dirtied, and
+anywhere else agy asks. The agent can read the folder (its token file is beside it, as a Claude job's
+is in its mcp.json) and could ask to edit `hooks.json`, which agy treats as sensitive; crowsnest
+writes it read-only, which an agent of the same uid can undo (DESIGN 4.6).
 
 **The hooks.** Stop, SessionStart, PostToolUse and PreToolUse (matcher
-`run_command|write_file|edit_file|call_mcp_tool|mcp_crowsnest_.*`) each run `crowsnest hook <event>
---dialect agy …` (cmd/crowsnest/agyhooks.go). agy's input is camelCase (`conversationId`,
-`transcriptPath`, `toolCall {name, args}`, `terminationReason`, `continuationActive`,
-`fullyIdle`); the translator hands the supervisor Claude's shape (`session_id` is the conversation,
-`stop_hook_active` is `continuationActive`, `tool_input` gains `command`/`file_path` beside agy's
-`CommandLine`/`TargetFile`), so the server's hook handling is shared with Claude and Codex, and turns
-the reply back: a Claude `{"decision":"block"}` becomes `{"decision":"continue","reason":…}`; plain
-SessionStart context becomes `{"injectSteps":[{"systemMessage":{"systemMessage":…}}]}`; the
-guard's deny becomes `{"decision":"deny"}`. A Stop that ended because the human interrupted
-(`USER_CANCELED`), on an `ERROR`, or with background work still running (`fullyIdle: false`) is let
-through without asking crowsnest. Every path prints one JSON object, and every failure the answer
-that changes nothing (`{"decision":"stop"}`, `{"decision":"allow"}`, `{}`). crowsnest's job tools
-are loaded eagerly (`tools.<name>.eager`, named `mcp_crowsnest_<tool>`), and PreToolUse answers
-`auto_approve` for them and for `call_mcp_tool` naming the `crowsnest` server (the argument's key is
-undocumented; `ServerName`, `serverName` and `server_name` are all checked), so reporting never waits
-at a dialog. The MCP server's `timeoutSeconds` is 86400 so `ask` can wait for the human.
+`run_command|write_file|edit_file`) each run `crowsnest hook <event> --dialect agy …`
+(cmd/crowsnest/agyhooks.go). agy's input is camelCase (`conversationId`, `transcriptPath`,
+`toolCall {name, args}`, `terminationReason`, `continuationActive`, `fullyIdle`); the translator
+hands the supervisor Claude's shape (`session_id` is the conversation, `stop_hook_active` is
+`continuationActive`, `tool_input` gains `command`/`file_path` beside agy's `CommandLine` and
+`Path`, the key read_file and write_file use live), so the server's hook handling is shared with
+Claude and Codex, and turns the reply back: a Claude `{"decision":"block"}` becomes
+`{"decision":"continue","reason":…}` (seen: the agent takes another turn); plain SessionStart
+context becomes `{"injectSteps":[{"systemMessage":{"systemMessage":…}}]}` (seen in the transcript as
+"injected by a SessionStart hook"); the guard's deny becomes `{"decision":"deny"}` (seen). A Stop
+that ended because the human interrupted (`USER_CANCELED`), on an `ERROR`, or with background work
+still running (`fullyIdle: false`) is let through without asking crowsnest. Every path prints one
+JSON object, and every failure the answer that changes nothing (`{"decision":"stop"}`,
+`{"decision":"allow"}`, `{}`).
+
+**How the protocol commands are approved.** PreToolUse answers `auto_approve` for one plain
+`crowsnest job|ask|question|notify|say …` line: the binary named `crowsnest` or by the hook's own
+path (links resolved), and none of `; & | < > $ \` \\` or a newline, even inside quotes (such a
+line is handed to agy's own policy, which may ask). The guard looks first, and the check hold does
+not apply to them (they change no file; `done` is what starts the check). `crowsnest heavy` is not
+approved: it runs any command. Seen live: a job's `crowsnest job done` and `crowsnest job get` ran
+with nobody at a prompt.
 
 **Instructions.** agy has no system-prompt flag and loads `AGENTS.md`/`GEMINI.md` only from the
 working directory up to the repository root, so an agy job, like a Codex one, is told its protocol
-in its brief file and the typed line names it. SessionStart re-injects the job's context block.
-A restart (Rescue, or recovery after the agent left) resumes the conversation the hooks reported
-(`--conversation`, kept in the job's session column; a changed one is adopted and journalled "agy
-conversation changed") and writes the brief file again with the layers as they are now, telling
-the agent to read it. With no conversation known it starts afresh and is given its brief again.
+in its brief file and the typed line names it. SessionStart injects the job's context block at a
+fresh start. A restart (Rescue, or recovery after the agent left) resumes the conversation the
+hooks reported (`--conversation`, kept in the job's session column; a changed one is adopted and
+journalled "agy conversation changed"; seen: the same conversation id in agy's log before and after,
+history on screen) and writes the brief file again with the layers as they are now, telling the
+agent to read it: agy fires **no** SessionStart on a resume (seen), so that note is the only way the
+new layers reach it. With no conversation known it starts afresh and is given its brief again.
 
 **Sign-in.** agy has no status command, and asking a signed-out agy anything starts Google's
 sign-in: `agy -p` printed an OAuth URL and its log said "triggering interactive OAuth". So the
 doctor reads the log of agy's last run (`~/.gemini/antigravity-cli/cli.log`, a link agy repoints at
-each start): "You are not logged into Antigravity" means signed out, any other log signed in (as of
-that run), none unknown. No credential is read. `--deep` asks agy only when that says signed in, and
-the engines table does not list agy's models (`agy models` would need the account): an agy job runs
-on agy's own default, or on a model typed into the API. `--engine auto` never picks agy; it can run
-the orchestrator by name, the way Codex does (no hooks, no MCP, pointed at CROWSNEST.md). Project
-leads stay on Claude, as for Codex.
+each start). A signed-in start logs "You are not logged into Antigravity" too, about ten times while
+its caches warm up, then "OAuth: authenticated successfully as <account>"; a signed-out one only the
+first. So whichever comes last says it (`doctor.AgySignedInFromLog`); neither is unknown. The
+account is never read out of the line. `--deep` asks agy only when that says signed in. `agy models`
+lists one id and label per line (tab-separated, after a "Fetching available models..." line) when
+signed in; the engines table does not use it yet, so an agy job runs on agy's own default or on a
+model typed into the API. `--engine auto` never picks agy; it can run the orchestrator by name, the
+way Codex does (no hooks, no MCP, pointed at CROWSNEST.md). Project leads stay on Claude.
+
+**The session's settings** are `{"trustedWorkspaces":[<job folder>],"showFeedbackSurvey":false}`.
+The first keeps agy's "Do you trust the contents of this project?" away (seen: jobs start without it;
+a session without it draws it). The second, because agy drew "How's the CLI experience so far? [1]
+Good [2] Fine [3] Bad [0] Skip" above a job's input box, where a typed digit would land.
+
+**The transcript** (for a spend reader, not built): `transcriptPath` is
+`~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript.jsonl`, beside a
+`transcript_full.jsonl`. One JSON object per step: `type` (`USER_INPUT`, `SYSTEM_MESSAGE`,
+`PLANNER_RESPONSE`, `GENERIC`), `source` (`USER_EXPLICIT`, `SYSTEM_SDK`, `MODEL`), `status`,
+`step_index`, `created_at`, `content`; a model step adds `model` (e.g. `gemini-4-neon-high`),
+`input_tokens`, `output_tokens`, `cache_read_tokens`, optional `thinking`, and `tool_calls`
+`[{name, args}]`; long fields are cut, named in `truncated_fields`. Per-step token counts make a
+reader straightforward; there is no cost, and the models include Claude ones billed by Google.
 
 What agy still lacks, and why: browser approvals need a hook on agy's permission prompt (there is
 none; PreToolUse could ask the browser for every call, but cannot know which calls agy itself would
-ask about); spend, receipts and spinning need a reader for `transcript.jsonl`, whose format was not
-seen; usage-limit detection needs agy's quota error seen; compact needs agy's `/compact` tried. The
-screens agy draws (permission prompt, folder trust, first run) were not captured, so the fleet shows
-an agy dialog through herdr's blocked state, without a card of its own.
+ask about); its prompt is a numbered list (fixture `internal/fleet/testdata/screens/real_agy_1.5.21_permission.txt`,
+invented text), so a dialog card is possible but not built. Spend, receipts and spinning need the
+transcript reader above. Usage-limit detection needs agy's quota error seen; compact needs agy's
+`/compact` tried. Meanwhile an agy dialog shows through herdr's blocked state.
 
 ## 21. Projects, leads, instruction layers and app schedules
 

@@ -719,13 +719,16 @@ usage-limit and spinning detection, restart) is listed in the manual's engines p
 Google's agent CLI, `agy` (Antigravity CLI; it replaced Gemini CLI for personal accounts), is a
 third engine for jobs and reviews: `brew install --cask antigravity-cli`, then run `agy` once to
 sign in. Each agy job gets a folder of its own under crowsnest's state directory with crowsnest's
-hooks (`.agents/hooks.json`) and MCP server (`.agents/mcp_config.json`), and agy is started with
-`--add-dir` on it. Nothing is written into the repository or `~/.gemini`. That gives the stop
-guarantee, the guard and restart on the same conversation. agy has no hook for its permission
-prompts, so those stay in its terminal: approvals from the browser are not available. Spend,
-receipts, and usage-limit and spinning detection are not either. agy was built against its
-documentation without a signed-in account; `mise run test:agy` checks it once agy is signed in
-(DESIGN.md 20.2).
+hooks (`.agents/hooks.json`), and agy is started with `--add-dir` on it. Nothing is written into
+the repository or `~/.gemini`. That gives the stop guarantee, the guard and restart on the same
+conversation.
+
+An agy job has no MCP tools: an interactive agy loads MCP servers only from your global agy config,
+which crowsnest does not change. It reports through the `crowsnest job` commands in its shell, and
+its hook approves exactly those commands. agy has no hook for its own permission prompts, so those
+stay in its terminal: approvals from the browser are not available. Spend, receipts, and
+usage-limit and spinning detection are not either. `mise run test:agy` checks all this against the
+agy installed here (DESIGN.md 20.2).
 
 ## Projects and leads
 
@@ -1260,7 +1263,7 @@ Routes under `/api/v1`. Responses are `{"data": …}` (lists add `"meta"`), erro
 | `mise run test:integration` | Go tests against real herdr in throwaway `crowsnest-test-*` sessions (created, stopped and deleted by the tests): the socket client, the pane and TUI terminal bridges, and the fleet cache following herdr's events. Also self-update's real Sigstore check of a published release's bundle (needs the network) |
 | `mise run test:claude` | Real-Claude smoke (a few cents): a real orchestrator on haiku in a throwaway session answers one prompt through the HTTP API, then Restart and New conversation; a manual poke with one synthetic reason is delivered through `POST /orchestrator/poke` and answered; and it calls the `ask` MCP tool, the question is answered through the browser API, and the answer arrives in its transcript; and a PNG with a word drawn in it, uploaded and sent with a prompt under the `default` permission mode, is read (no permission prompt) and the word named. Then **the stop test**: three haiku job agents in a scratch git repo, where an undeclared stop is refused by the Stop hook, `done` stops cleanly, and a non-blocking `ask` answered through the browser API reaches the agent, which finishes. And **the approvals test**: three haiku job agents under the `default` permission mode: a Bash call becomes an approval, is allowed through the API and runs with no terminal answer; another is denied with a note the agent quotes back; and `ssh` to a protected host is refused by the guard hook with no approval asked |
 | `mise run test:codex` | Real-Codex test (opt-in, a few cents on `gpt-5.6-luna`; `CROWSNEST_CODEX_MODEL` picks another): Codex job agents with crowsnest's hooks in a throwaway `crowsnest-test-*` session: a job ends done with its SessionStart hook on the timeline and its spend measured from its rollout (tokens, no cost); an undeclared stop is refused by the Stop hook; a write outside the sandbox becomes an approval allowed through the API; a protected host is refused by the guard; a network call (the sandbox's network is off) becomes an approval, and the job still reports done through crowsnest's MCP server. Codex's trust prompt is answered through the trust card's API path, and the test removes its scratch folder's records from your `~/.codex/config.toml` and `~/.claude.json` at the end. Unset `HERDR_*` first |
-| `mise run test:agy` | Real-Antigravity test (opt-in, spends agy quota; `CROWSNEST_AGY_MODEL` picks a model, default agy's own): agy job agents with crowsnest's hooks and MCP server in a folder added to their workspace, in a throwaway `crowsnest-test-*` session: a job ends done through crowsnest's MCP tools with its SessionStart hook on the timeline and its conversation learned; an undeclared stop is answered `continue` by the Stop hook; Restart resumes the same conversation; a protected host is refused by the guard. Skips when agy is missing or its last run says it is not signed in. Unset `HERDR_*` first |
+| `mise run test:agy` | Real-Antigravity test (opt-in, spends agy quota; `CROWSNEST_AGY_MODEL` picks a model, default agy's own): agy job agents with crowsnest's hooks in a folder added to their workspace, in a throwaway `crowsnest-test-*` session: a job ends done through the `crowsnest job` commands, approved by its hook with nobody at a prompt, with its SessionStart hook on the timeline and its conversation learned; an undeclared stop is answered `continue` by the Stop hook; Restart resumes the same conversation; a protected host is refused by the guard. Skips when agy is missing or its last run says it is not signed in. Unset `HERDR_*` first |
 | `mise run fonts:terminal` | Regenerate the terminal's fallback webfonts (`web/src/fonts/terminal/`, committed) with `web/scripts/terminal-fonts.py`: downloads the pinned Nerd Fonts symbols release and Unicode emoji data (checked by SHA-256), reads DejaVu and Noto from the pinned `@fontsource` devDependencies, and writes the unicode-range chunks and their CSS. Run after changing a pin |
 | `mise run lint` | `go vet`, golangci-lint, gofmt check, `tsc`, eslint. Read-only |
 | `mise run fmt` | gofmt and eslint `--fix` |
