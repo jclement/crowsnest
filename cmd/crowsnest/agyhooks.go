@@ -52,7 +52,7 @@ type agyHookInput struct {
 
 // The answers that change nothing, printed whenever crowsnest has nothing to say or fails.
 const (
-	agyAllowStop = `{"decision":"stop"}` // anything but "continue" lets the loop end
+	agyAllowStop = `{"decision":"stop"}`  // anything but "continue" lets the loop end
 	agyPassTool  = `{"decision":"allow"}` // the next hook, then agy's own policy, decides
 	agyNothing   = `{}`
 )
