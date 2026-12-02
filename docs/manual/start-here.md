@@ -47,7 +47,7 @@ flowchart TD
   not resolve.
 - **A project lead** is a long-running Claude in a project's directory, named `lead-<slug>`. It owns
   every job in its project: it is told when one finishes, gets stuck or asks.
-- **Job agents** are Claude Code (or Codex) sessions crowsnest starts for one job each, with the job
+- **Job agents** are Claude Code (or Codex, or Antigravity) sessions crowsnest starts for one job each, with the job
   protocol (`job_update`, `ask`, `done`, `fail`) as MCP tools and hooks that report back.
 - **herdr** runs underneath. Every agent is a herdr pane you can open in the browser. herdr and its
   agents outlive crowsnest: restarting crowsnest never stops an agent.

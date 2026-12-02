@@ -22,7 +22,10 @@ form from any view.
    **Done when** and **Engine**. With **Codex** the form says plainly what it does not get from
    crowsnest (no hooks: a stop it cannot refuse, no spend measurement, no spinning detection, no
    usage-limit reset times, answer receipts only to "delivered"); budgets still bound it by minutes
-   and turns.
+   and turns. **Antigravity (agy)**, Google's agent, is the third choice. It gets the stop
+   guarantee and the guard through its hooks, but no approvals from the browser. Its own
+   permission prompts stay in its terminal, and the job shows as needing you there. Its spend is
+   not measured. The [engines table](../reference/engines.md) has the full list.
 4. Attach files if they help: paste a screenshot, drop a file, or press **Attach files**.
 5. **Give job** (`⌘ Enter`, `Ctrl Enter` elsewhere). The button says **Giving…**; if the server
    has not answered in five seconds the form says so, and if it fails (or the browser is offline)

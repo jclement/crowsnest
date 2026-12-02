@@ -29,6 +29,7 @@ Exit 0 when nothing failed (warnings included), 1 when something did, 2 for a us
 |---|---|---|
 | **Claude Code** | Path, version, signed in (from `claude auth status`, never a model call; the account's email is never kept). | Install Claude Code; `claude`, then `/login`. |
 | **Codex** | Path, version, signed in (`codex login status`). Optional. | Install and sign in, or ignore. |
+| **Antigravity (agy)** | Path, version, and whether it is signed in, as of agy's last run. agy has no status command, and asking a signed-out agy anything opens Google's sign-in. So this reads agy's own log (`~/.gemini/antigravity-cli/cli.log`) and never a credential. Optional. | `brew install --cask antigravity-cli`, then run `agy` once and sign in, or ignore. |
 | **Orchestrator and jobs run on** | What `--engine` resolves to. | Settings → Agents → **Default engine**. |
 
 ## Claude Code

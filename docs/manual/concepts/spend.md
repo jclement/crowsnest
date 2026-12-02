@@ -26,6 +26,8 @@ says "(estimated)".
   no prices for OpenAI's models); one whose session crowsnest never learned shows "not measured",
   never zero. Budgets bound them by
   minutes and turns instead.
+- **Antigravity (agy)** jobs are not measured: crowsnest does not read agy's transcripts yet. They
+  show "not measured", never zero, and budgets bound them by minutes and turns.
 - A job the orchestrator or a lead holds in its own conversation is counted on that agent's line.
 
 ## Where you see it

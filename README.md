@@ -714,6 +714,19 @@ project page. crowsnest reaches it from outside the sandbox (its MCP tools and h
 guarantee and approvals from the browser hold as for Claude; what it lacks (answer receipts,
 usage-limit and spinning detection, restart) is listed in the manual's engines page and on the job.
 
+## Antigravity (agy) jobs
+
+Google's agent CLI, `agy` (Antigravity CLI; it replaced Gemini CLI for personal accounts), is a
+third engine for jobs and reviews: `brew install --cask antigravity-cli`, then run `agy` once to
+sign in. Each agy job gets a folder of its own under crowsnest's state directory with crowsnest's
+hooks (`.agents/hooks.json`) and MCP server (`.agents/mcp_config.json`), and agy is started with
+`--add-dir` on it. Nothing is written into the repository or `~/.gemini`. That gives the stop
+guarantee, the guard and restart on the same conversation. agy has no hook for its permission
+prompts, so those stay in its terminal: approvals from the browser are not available. Spend,
+receipts, and usage-limit and spinning detection are not either. agy was built against its
+documentation without a signed-in account; `mise run test:agy` checks it once agy is signed in
+(DESIGN.md 20.2).
+
 ## Projects and leads
 
 A project is a repository's main checkout: a name, its directory, defaults for the jobs given in
@@ -1006,7 +1019,7 @@ environment, and are a YAML list or string in the file. An unknown key in the fi
 | `--permission-mode` | `CROWSNEST_PERMISSION_MODE` | `auto` | Permission mode of the orchestrator and job agents (`acceptEdits`, `auto`, `bypassPermissions`, `dontAsk`, `manual`, `plan`; `default`, `manual`'s older name, is taken too) |
 | `--poke-interval` | `CROWSNEST_POKE_INTERVAL` | `15m` | Timer poke interval; `0` disables timer pokes |
 | `--no-orchestrator` | `CROWSNEST_NO_ORCHESTRATOR` | `false` | Serve the UI over the session without starting Claude |
-| `--engine` | `CROWSNEST_ENGINE` | `auto` | Agent for the orchestrator and for jobs that name none: `auto` (Claude when signed in, else Codex), `claude` or `codex`. Editable in Settings |
+| `--engine` | `CROWSNEST_ENGINE` | `auto` | Agent for the orchestrator and for jobs that name none: `auto` (Claude when signed in, else Codex; never agy), `claude`, `codex` or `agy`. Editable in Settings |
 | `--no-tailscale-detect` | `CROWSNEST_NO_TAILSCALE_DETECT` | `false` | Do not add this machine's Tailscale MagicDNS name to the allowed hosts at start (it is detected with `tailscale status --json`, so `tailscale serve` works without `--allowed-host`) |
 | `--open` | `CROWSNEST_OPEN` | `auto` | Open a browser at start on the setup link (or the app): `auto` only from a desktop terminal, `always`, `never` |
 | `--name` | `CROWSNEST_NAME` | the name chosen at setup or in the Account sheet, else the short hostname | This instance's name (letters, digits, `-`, `_`; up to 32): in the header, page title, notices, `/auth/me` and Remote Control. Given here, it wins over the stored one and the Account sheet shows it read-only |
@@ -1018,7 +1031,7 @@ environment, and are a YAML list or string in the file. An unknown key in the fi
 | `--max-running-jobs` | `CROWSNEST_MAX_RUNNING_JOBS` | a quarter of the cores, at least 2 | Job agents running at once; more wait queued with the reason shown and start in order (the orchestrator and project leads are not counted). Changeable in the app, with per-project limits |
 | `--load-hold` | `CROWSNEST_LOAD_HOLD` | `2` | Hold new job starts while the load average per core stays above this for a minute (running work is never touched); `0` off |
 | `--heavy-slots` | `CROWSNEST_HEAVY_SLOTS` | `2` | Heavy commands (builds, test suites, typechecks) that may run at once through `crowsnest heavy` |
-| `--review` | `CROWSNEST_REVIEW` | `auto` | The review gate for builder jobs in a worktree: `auto` (the other engine when installed, else the same one), `same`, `claude`, `codex` or `off`. A job can ask for its own |
+| `--review` | `CROWSNEST_REVIEW` | `auto` | The review gate for builder jobs in a worktree: `auto` (the other engine when installed, else the same one), `same`, `claude`, `codex`, `agy` or `off`. A job can ask for its own |
 | `--merge` | `CROWSNEST_MERGE` | `merge` | How Land merges a finished job's branch into its base: `merge` (a merge commit) or `ff` (fast-forward only) |
 | `--digest-at` | `CROWSNEST_DIGEST_AT` | off | `HH:MM`: write the daily digest into the Inbox after this local time (also the switch in the Schedule sheet and in Settings) |
 | `--theme` | `CROWSNEST_THEME` | `crowsnest` | the theme a browser gets until it chooses its own: `crowsnest`, `phosphor`, `deep-sea`, `ember` or `contrast` (Settings → Appearance sets it; each browser's own choice wins) |
@@ -1247,6 +1260,7 @@ Routes under `/api/v1`. Responses are `{"data": …}` (lists add `"meta"`), erro
 | `mise run test:integration` | Go tests against real herdr in throwaway `crowsnest-test-*` sessions (created, stopped and deleted by the tests): the socket client, the pane and TUI terminal bridges, and the fleet cache following herdr's events. Also self-update's real Sigstore check of a published release's bundle (needs the network) |
 | `mise run test:claude` | Real-Claude smoke (a few cents): a real orchestrator on haiku in a throwaway session answers one prompt through the HTTP API, then Restart and New conversation; a manual poke with one synthetic reason is delivered through `POST /orchestrator/poke` and answered; and it calls the `ask` MCP tool, the question is answered through the browser API, and the answer arrives in its transcript; and a PNG with a word drawn in it, uploaded and sent with a prompt under the `default` permission mode, is read (no permission prompt) and the word named. Then **the stop test**: three haiku job agents in a scratch git repo, where an undeclared stop is refused by the Stop hook, `done` stops cleanly, and a non-blocking `ask` answered through the browser API reaches the agent, which finishes. And **the approvals test**: three haiku job agents under the `default` permission mode: a Bash call becomes an approval, is allowed through the API and runs with no terminal answer; another is denied with a note the agent quotes back; and `ssh` to a protected host is refused by the guard hook with no approval asked |
 | `mise run test:codex` | Real-Codex test (opt-in, a few cents on `gpt-5.6-luna`; `CROWSNEST_CODEX_MODEL` picks another): Codex job agents with crowsnest's hooks in a throwaway `crowsnest-test-*` session: a job ends done with its SessionStart hook on the timeline and its spend measured from its rollout (tokens, no cost); an undeclared stop is refused by the Stop hook; a write outside the sandbox becomes an approval allowed through the API; a protected host is refused by the guard; a network call (the sandbox's network is off) becomes an approval, and the job still reports done through crowsnest's MCP server. Codex's trust prompt is answered through the trust card's API path, and the test removes its scratch folder's records from your `~/.codex/config.toml` and `~/.claude.json` at the end. Unset `HERDR_*` first |
+| `mise run test:agy` | Real-Antigravity test (opt-in, spends agy quota; `CROWSNEST_AGY_MODEL` picks a model, default agy's own): agy job agents with crowsnest's hooks and MCP server in a folder added to their workspace, in a throwaway `crowsnest-test-*` session: a job ends done through crowsnest's MCP tools with its SessionStart hook on the timeline and its conversation learned; an undeclared stop is answered `continue` by the Stop hook; Restart resumes the same conversation; a protected host is refused by the guard. Skips when agy is missing or its last run says it is not signed in. Unset `HERDR_*` first |
 | `mise run fonts:terminal` | Regenerate the terminal's fallback webfonts (`web/src/fonts/terminal/`, committed) with `web/scripts/terminal-fonts.py`: downloads the pinned Nerd Fonts symbols release and Unicode emoji data (checked by SHA-256), reads DejaVu and Noto from the pinned `@fontsource` devDependencies, and writes the unicode-range chunks and their CSS. Run after changing a pin |
 | `mise run lint` | `go vet`, golangci-lint, gofmt check, `tsc`, eslint. Read-only |
 | `mise run fmt` | gofmt and eslint `--fix` |

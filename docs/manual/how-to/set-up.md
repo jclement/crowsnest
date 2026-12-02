@@ -2,7 +2,8 @@
 
 What you need: macOS or Linux, [herdr](https://herdr.dev) 0.9.5 or newer, and Claude Code (2.1 or
 newer) or Codex, installed and signed in. crowsnest starts without them and tells you what is
-missing.
+missing. Antigravity (`agy`) is an optional third engine for jobs. Install it with
+`brew install --cask antigravity-cli` and sign in by running `agy` once.
 
 ## Install
 

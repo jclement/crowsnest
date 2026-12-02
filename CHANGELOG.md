@@ -1,5 +1,49 @@
 # Changelog
 
+## Unreleased
+
+**Antigravity (`agy`), Google's agent, is a third engine.** Reviewed by nobody but its builder.
+
+### Added
+
+- A job, a reviewer, a project's default engine, a scheduled job and `--engine` can be **agy**,
+  the Antigravity CLI. It replaced Gemini CLI for personal and Google AI Pro/Ultra accounts.
+  `--engine auto` never picks it.
+- An agy job gets crowsnest's hooks and MCP server from a folder of its own, passed to agy with
+  `--add-dir`. Nothing is written into the repository or `~/.gemini`. Through them it gets the stop
+  guarantee (an undeclared stop is answered "continue"), the guard, the job's context at session
+  start, and crowsnest's tools with no dialog. Its folder is trusted for that session only.
+- Restart works for an agy job. agy starts again on the same conversation and is told to re-read
+  its rewritten brief.
+- The doctor and the System page show agy's version and whether it is signed in. The sign-in state
+  comes from agy's own last log: agy has no status command, and asking a signed-out agy anything
+  opens Google's sign-in.
+- The engines page compares all three engines. Every agy row that rests on agy's documentation
+  says so.
+- `mise run test:agy`: a real-agy suite. It skips when agy is missing or not signed in.
+
+### Not available on agy (stated in the app)
+
+- Approvals from the browser. agy has no hook for its permission prompts, so they stay in its
+  terminal and the job shows as needing you there.
+- Spend, answer receipts, and usage-limit and spinning detection.
+- Compact and model switch in Rescue, and a model list. An agy job runs on agy's own default model
+  unless the API names one.
+
+### Not verified
+
+- No agy turn has run under crowsnest. agy was not signed in on the machine it was built on.
+  `mise run test:agy` has only been seen to skip.
+- That agy loads an added folder's `mcp_config.json` comes from its documentation only. Its log
+  was seen loading that folder's `hooks.json`.
+- The hook input and output shapes, the Stop "continue" answer, the session's `trustedWorkspaces`
+  and resuming with `--conversation` come from agy's documentation and help. None was seen live.
+- The argument naming the server in agy's `call_mcp_tool` is undocumented. Three spellings found in
+  agy's binary are accepted.
+- The doctor's sign-in reading was seen only signed out.
+- agy's screens (first run, folder trust, permission prompt) were not captured. An agy dialog shows
+  through herdr's blocked state, with no card of its own.
+
 ## v0.3.2
 
 **Four faults from the first day on v0.3.1.** Reviewed by nobody but their builder.
