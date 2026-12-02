@@ -108,6 +108,10 @@ run = "CROWSNEST_E2E_CLAUDE=1 CGO_ENABLED=1 go test -count=1 -tags integration -
 description = "Real-Codex test (opt-in, costs a few cents; CROWSNEST_CODEX_MODEL, default gpt-5.6-luna): Codex job agents launched by the real launcher in a throwaway crowsnest-test-* herdr session, with crowsnest's hooks handed to their session: a job that declares done ends done with its Stop hook counted, its thread learned and its spend measured from its rollout (tokens, no cost); an undeclared stop is refused by the Stop hook at once; a sandbox escalation reaches the browser as an approval, stays pending while unanswered for 40 s, is allowed through the API with no dialog left on the pane, and the job finishes; a protected host is refused by the guard with no approval. A Codex trust prompt is answered through the trust card's API path"
 run = "CROWSNEST_E2E_CODEX=1 CGO_ENABLED=1 go test -count=1 -tags integration -run IntegrationCodex -v -timeout 25m ./internal/jobs/..."
 
+[tasks."test:agy"]
+description = "Real-Antigravity test (opt-in, spends agy quota; CROWSNEST_AGY_MODEL, default agy's own): agy job agents launched by the real launcher in a throwaway crowsnest-test-* herdr session, with crowsnest's hooks and MCP server in a folder added to their workspace (--add-dir): a job that declares done through crowsnest's MCP tools ends done with its SessionStart hook seen and its conversation learned; an undeclared stop is answered continue by the Stop hook at once; Restart resumes the same conversation; a protected host is refused by the guard. Skips when agy is missing or its last run says it is not signed in (asking a signed-out agy anything opens Google's sign-in)"
+run = "CROWSNEST_E2E_AGY=1 CGO_ENABLED=1 go test -count=1 -tags integration -run IntegrationAgy -v -timeout 30m ./internal/jobs/..."
+
 [tasks."test:clone"]
 description = "Prove a clean clone builds: clone HEAD into a temporary directory, then mise run setup and mise run build there (nothing from this checkout's node_modules, bin or web/dist). Slow: a full npm ci"
 run = """

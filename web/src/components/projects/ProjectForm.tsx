@@ -81,7 +81,9 @@ export function ProjectForm({ project, submitLabel, pending, error, onSubmit, on
   const dirs = useDirs();
   const projects = useProjects();
   const roles = useRoles();
-  const codexInfo = engineInfo(useEngines().data, "codex");
+  const engineTable = useEngines().data;
+  const codexInfo = engineInfo(engineTable, "codex");
+  const agyInfo = engineInfo(engineTable, "agy");
   const typed = useSettled(creating && isPathInput(dir) ? dir.trim() : "", TYPED_FACTS_DELAY_MS);
   const factsQuery = useFolderFacts(typed);
   const facts = factsQuery.data && typed !== "" ? factsQuery.data : undefined;
@@ -233,8 +235,10 @@ export function ProjectForm({ project, submitLabel, pending, error, onSubmit, on
               <option value="">Default (Claude)</option>
               <option value="claude">Claude</option>
               <option value="codex">Codex{codexInfo && !codexInfo.installed ? " (not installed)" : ""}</option>
+              <option value="agy">Antigravity (agy){agyInfo && !agyInfo.installed ? " (not installed)" : ""}</option>
             </select>
             {engine === "codex" && codexInfo && <span className="font-normal text-warning">{withoutSentence(codexInfo)}</span>}
+            {engine === "agy" && agyInfo && <span className="font-normal text-warning">{withoutSentence(agyInfo)}</span>}
           </label>
           <label className={labelClass}>
             Model

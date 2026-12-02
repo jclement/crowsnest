@@ -426,6 +426,7 @@ function Options({ ids, dir, setDir, role, setRole, doneWhen, setDoneWhen, engin
         <select value={engine} onChange={(event) => setEngine(event.target.value)} className={inputClass}>
           <option value="claude">Claude</option>
           <option value="codex">Codex</option>
+          <option value="agy">Antigravity (agy)</option>
         </select>
       </label>
       <EngineNote engine={engine} className="sm:col-span-2" />

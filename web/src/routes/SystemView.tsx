@@ -95,6 +95,7 @@ function SystemBody({ report }: { report: SystemReport }) {
               ["herdr", report.versions.herdr ?? "not found"],
               ["Claude Code", report.versions.claude ?? "not found"],
               ["Codex", report.versions.codex ?? "not found"],
+              ["Antigravity (agy)", report.versions.agy ?? "not found"],
             ]}
           />
         </Card>

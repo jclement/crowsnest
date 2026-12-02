@@ -206,6 +206,7 @@ export function ScheduleForm({ task, projects, defaultProjectId, pending, error,
               <option value="">Default</option>
               <option value="claude">Claude</option>
               <option value="codex">Codex</option>
+              <option value="agy">Antigravity (agy)</option>
             </select>
           </label>
           <EngineNote engine={engine} className="sm:col-span-3" />

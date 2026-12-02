@@ -20,7 +20,7 @@ export interface Check {
 }
 
 export interface AgentInfo {
-  name: "claude" | "codex";
+  name: "claude" | "codex" | "agy";
   installed: boolean;
   path?: string;
   version?: string;
@@ -33,8 +33,8 @@ export interface AgentInfo {
 
 export interface Selection {
   setting: string;
-  orchestrator: "" | "claude" | "codex";
-  jobs: "" | "claude" | "codex";
+  orchestrator: "" | "claude" | "codex" | "agy";
+  jobs: "" | "claude" | "codex" | "agy";
   reason: string;
 }
 
@@ -73,10 +73,10 @@ export interface SystemReport {
   checked_at: string;
   verdict: "ok" | "warn" | "fail";
   summary: string;
-  versions: { crowsnest: string; herdr?: string; claude?: string; codex?: string };
+  versions: { crowsnest: string; herdr?: string; claude?: string; codex?: string; agy?: string };
   agents: AgentInfo[];
   selection: Selection;
-  paths: { data: string; state: string; config: string; database: string; orchestrator: string; agent_socket: string; herdr?: string; claude?: string; codex?: string };
+  paths: { data: string; state: string; config: string; database: string; orchestrator: string; agent_socket: string; herdr?: string; claude?: string; codex?: string; agy?: string };
   settings?: SettingSource[];
   checks: Check[];
   deep: boolean;

@@ -58,7 +58,7 @@ export function JobCard({ job, selected, onSelect, projectName, progress }: JobC
           <span className="text-2xs text-muted">{queuedFor(job, projectName)}</span>
         )}
         {!limitHeld && <LastMessage job={job} clamp />}
-        {job.engine === "codex" && <EngineNote engine={job.engine} compact />}
+        {(job.engine === "codex" || job.engine === "agy") && <EngineNote engine={job.engine} compact />}
         {progress && progress.total > 0 && (
           <span className="flex items-center gap-2 text-2xs text-muted">
             <span className="h-1 w-16 overflow-hidden rounded bg-surface-sunken" role="progressbar" aria-label="Files viewed" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.viewed}>

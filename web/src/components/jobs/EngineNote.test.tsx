@@ -8,6 +8,7 @@ import { EngineNote } from "./EngineNote";
 const table = [
   { id: "claude", name: "Claude", installed: true, summary: "", capabilities: [], rescue: [], models: [], without: [] },
   { id: "codex", name: "Codex", installed: true, summary: "", capabilities: [], rescue: [], models: [], without: ["Spend in dollars", "The spinning detector"] },
+  { id: "agy", name: "Antigravity", installed: true, summary: "", capabilities: [], rescue: [], models: [], without: ["Approvals from the browser"] },
 ];
 
 describe("EngineNote", () => {
@@ -17,6 +18,13 @@ describe("EngineNote", () => {
     stubApi(({ path }) => (path === "/engines" ? { body: { data: table } } : undefined));
     renderWithClient(<EngineNote engine="codex" />);
     expect(await screen.findByTestId("engine-note")).toHaveTextContent("Codex runs without spend in dollars and the spinning detector.");
+  });
+
+  it("names the engine on a card's chip, so an agy card does not say Codex", async () => {
+    stubApi(({ path }) => (path === "/engines" ? { body: { data: table } } : undefined));
+    renderWithClient(<EngineNote engine="agy" compact />);
+    expect(await screen.findByText("Antigravity: fewer checks")).toBeInTheDocument();
+    expect(screen.getByText("Antigravity runs without approvals from the browser.")).toBeInTheDocument();
   });
 
   it("says nothing for Claude", async () => {
