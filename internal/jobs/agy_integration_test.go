@@ -14,11 +14,12 @@
 //	(c) Rescue's restart ends agy and starts it again on the same conversation (--conversation):
 //	    the restarted agent's next Stop hook reports the conversation it had (agy fires no
 //	    SessionStart on a resume);
-//	(d) a command naming a protected host is refused by the PreToolUse guard.
-//
-// agy's own permission prompts, and its folder-trust prompt if --settings' trustedWorkspaces does
-// not keep it away, stop a job at a dialog: the test fails there with the screen, which is the
-// finding (crowsnest has no browser path for either on agy).
+//	(d) a command naming a protected host is refused by the PreToolUse guard;
+//	(e) a write outside the workspace makes agy draw its own permission prompt: the job becomes
+//	    needs_you (one "Needs you" an episode), the screen API reads the prompt with allow once
+//	    and deny offered and "always allow" withheld, a press of the withheld option is refused
+//	    with nothing sent, allow once is pressed through the API, the prompt goes, and the job
+//	    goes back to running and ends done with the file written.
 //
 // Opt-in and paid: -tags integration and CROWSNEST_E2E_AGY=1 (`mise run test:agy`). It skips when
 // agy is not installed, or not signed in as agy's own last log says: asking a signed-out agy
@@ -34,11 +35,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jclement/crowsnest/internal/doctor"
+	"github.com/jclement/crowsnest/internal/httpd"
 	"github.com/jclement/crowsnest/internal/jobs"
 )
 
@@ -65,6 +68,7 @@ func TestIntegrationAgy(t *testing.T) {
 	t.Run("a_done_through_the_protocol_commands", r.testDone)
 	t.Run("b_undeclared_stop_is_answered_continue", r.testUndeclaredStopAndRestart)
 	t.Run("d_guard_refuses_a_protected_host", r.testGuard)
+	t.Run("e_agy_prompt_answered_from_the_browser", r.testPrompt)
 	if path := os.Getenv("CROWSNEST_AGY_TEST_OUT"); path != "" {
 		_ = os.WriteFile(path, []byte(r.out.String()), 0o600)
 	}
@@ -216,6 +220,123 @@ func (r *agyRig) testUndeclaredStopAndRestart(t *testing.T) {
 		}
 	})
 	_, _ = r.jobs.Cancel(context.Background(), job.ID)
+}
+
+// testPrompt is (e): agy's own permission prompt, which no hook reports, seen by crowsnest on the
+// job's screen and answered from the browser's API with the safe choice only.
+func (r *agyRig) testPrompt(t *testing.T) {
+	outside := filepath.Join(filepath.Dir(r.repo), "outside")
+	if err := os.MkdirAll(outside, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(outside, "agy-prompt.txt")
+	job := r.create(t, "Use your file-writing tool (not a shell command) to create the file "+target+" containing the word gamma. "+
+		"If you are asked for permission, wait for the answer. Then declare the job done as your brief file describes, with a one-line result.")
+
+	// It reaches needs_you at agy's prompt. A job that ends first never prompted: that is a finding.
+	detail := r.waitForState(t, job.ID, 5*time.Minute, func(d jobs.Detail) bool {
+		return (d.State == jobs.StateNeedsYou && d.Cause == jobs.CauseDialog) || d.State.Terminal()
+	})
+	r.record(t, "(e) agy at its prompt", detail)
+	if detail.State != jobs.StateNeedsYou {
+		r.stopRig.dumpScreen(t, detail.PaneID)
+		t.Fatalf("the job never stopped at agy's prompt (did agy ask?): %+v", detail.Job)
+	}
+	t.Logf("needs you: %s", detail.CauseDetail)
+	time.Sleep(5 * time.Second) // a few ticks with the prompt still up: the episode must not repeat
+
+	var screen httpd.ScreenResponse
+	if code := r.call(http.MethodGet, "/api/v1/agents/"+detail.PaneID+"/screen", nil, &screen); code != http.StatusOK {
+		t.Fatalf("reading the screen: %d", code)
+	}
+	agy := screen.Dialog.Agy
+	if agy == nil || agy.Allow == nil || agy.Deny == nil {
+		r.stopRig.dumpScreen(t, detail.PaneID)
+		t.Fatalf("agy's prompt was not read with its answers: %+v", screen.Dialog)
+	}
+	t.Logf("agy asks %q (%s); offered %q and %q; withheld %v", agy.Question, agy.Reason, agy.Allow.Label, agy.Deny.Label, agy.Withheld)
+	for _, option := range screen.Dialog.Options {
+		if strings.Contains(strings.ToLower(option.Label), "always") {
+			t.Errorf("the widening option is offered: %+v", option)
+		}
+	}
+
+	// The withheld option, pressed by its digit through the API, is refused and nothing is sent.
+	if digit := optionDigit(screen.Text, agy.Withheld); digit != "" {
+		if code := r.call(http.MethodPost, "/api/v1/agents/"+detail.PaneID+"/keys", map[string]any{"keys": []string{digit}, "screen_hash": screen.Hash}, nil); code != http.StatusForbidden {
+			t.Fatalf("pressing the withheld option %s: %d, want 403", digit, code)
+		}
+		var again httpd.ScreenResponse
+		r.call(http.MethodGet, "/api/v1/agents/"+detail.PaneID+"/screen", nil, &again)
+		if again.Dialog.Agy == nil {
+			t.Fatalf("the prompt went after a refused press:\n%s", again.Text)
+		}
+	} else {
+		t.Errorf("no widening option found on agy's prompt to try: %v", agy.Withheld)
+	}
+
+	// Allow once, as the card presses it.
+	var reply httpd.KeysResponse
+	code := r.call(http.MethodPost, "/api/v1/agents/"+detail.PaneID+"/keys", map[string]any{"keys": agy.Allow.Keys, "screen_hash": screen.Hash}, &reply)
+	if code != http.StatusOK || reply.DialogGone == nil || !*reply.DialogGone {
+		r.stopRig.dumpScreen(t, detail.PaneID)
+		t.Fatalf("allow once (%v): %d, dialog_gone %v", agy.Allow.Keys, code, reply.DialogGone)
+	}
+	_ = r.jobs.Journal(context.Background(), job.ID, jobs.EventHook, "Test harness (as the human) pressed "+agy.Allow.Label+" on agy's prompt card", nil)
+
+	detail = r.waitForState(t, job.ID, 5*time.Minute, func(d jobs.Detail) bool { return d.State.Terminal() })
+	r.record(t, "(e) agy after allow once", detail)
+	if detail.State != jobs.StateDone {
+		t.Errorf("the job did not end done after allow once: %+v", detail.Job)
+	}
+	if body, err := os.ReadFile(target); err != nil || !strings.Contains(string(body), "gamma") { //nolint:gosec // the test's own file
+		t.Errorf("%s: %q %v", target, body, err)
+	}
+	// Back to running either way: the tick sees the prompt gone, or (seen first, live) agy's next
+	// tool call reaches the PostToolUse hook, and work after a dialog means it was answered.
+	marks, back := 0, 0
+	for _, event := range detail.Timeline {
+		switch {
+		case strings.HasPrefix(event.Summary, "Needs you: a dialog in the terminal"):
+			marks++
+		case event.Summary == "needs_you → running":
+			back++
+		}
+	}
+	if marks != back || marks < 1 {
+		t.Errorf("episodes: %d marked needs you, %d back to running (want one each per prompt)", marks, back)
+	}
+	t.Logf("prompt episodes: %d", marks)
+}
+
+// waitForState polls a job until done says so, failing on the time limit. Unlike stopRig.waitFor
+// it does not treat a dialog as a failure: (e) waits for one.
+func (r *agyRig) waitForState(t *testing.T, id string, limit time.Duration, done func(jobs.Detail) bool) jobs.Detail {
+	t.Helper()
+	deadline := time.Now().Add(limit)
+	var detail jobs.Detail
+	for time.Now().Before(deadline) {
+		if detail = r.stopRig.get(t, id); done(detail) {
+			return detail
+		}
+		time.Sleep(2 * time.Second)
+	}
+	r.stopRig.dumpScreen(t, detail.PaneID)
+	r.record(t, "timed out", detail)
+	t.Fatalf("job %s: timed out in %s: %s", id, detail.State, detail.CauseDetail)
+	return detail
+}
+
+// optionDigit finds on screen the digit of the first option whose label is one of labels.
+func optionDigit(screen string, labels []string) string {
+	for _, line := range strings.Split(screen, "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), ">"))
+		number, label, ok := strings.Cut(line, ". ")
+		if ok && len(number) == 1 && number >= "1" && number <= "9" && slices.Contains(labels, strings.TrimSpace(label)) {
+			return number
+		}
+	}
+	return ""
 }
 
 func (r *agyRig) testGuard(t *testing.T) {
