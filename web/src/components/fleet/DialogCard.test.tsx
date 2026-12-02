@@ -160,3 +160,51 @@ describe("DialogCard: the folder-trust question", () => {
     expect(await screen.findByText(/same question is still on the agent's screen/)).toBeInTheDocument();
   });
 });
+
+describe("DialogCard: agy's own permission prompt", () => {
+  const allow = { key: "1", keys: ["1"], label: "Yes, allow creation", selected: true };
+  const deny = { key: "3", keys: ["3"], label: "No, deny creation", selected: false };
+  const widening = "Yes, and always allow non-workspace access";
+  const agyScreen: AgentScreen = {
+    ...pushScreen,
+    kind: "agy",
+    text: `Create file\n────────\n/home/example/notes.txt  +1\nReason: outside workspace\n\nAllow creation of this file?\n> 1. ${allow.label}\n  2. ${widening}\n  3. ${deny.label}\n\n  ↑/↓ Navigate · f full diff\nesc to cancel`,
+    screen_hash: "h-agy",
+    dialog: {
+      present: true,
+      form: false,
+      warnings: [],
+      options: [allow, deny],
+      agy: { question: "Allow creation of this file?", reason: "outside workspace", action: "Create file", subject: "/home/example/notes.txt  +1", allow, deny, withheld: [widening] },
+    },
+  };
+
+  it("says what agy asks and offers allow once and deny, never the widening option", () => {
+    stubApi(() => undefined);
+    renderWithClient(<DialogCard target="job-j_7" agentName="job-j_7" screen={agyScreen} onOpenTerminal={() => {}} />);
+    expect(screen.getByText("job-j_7: Allow creation of this file?")).toBeInTheDocument();
+    expect(screen.getByText("/home/example/notes.txt +1", { normalizer: (text) => text.replace(/\s+/g, " ") })).toBeInTheDocument();
+    expect(screen.getByText(/because: outside workspace/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: allow.label })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: deny.label })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: new RegExp(widening) })).not.toBeInTheDocument();
+    expect(screen.getByText(/widens agy's permissions .* give it in the terminal/)).toBeInTheDocument();
+  });
+
+  it("sends the option's digit alone, bound to the screen", async () => {
+    const user = userEvent.setup();
+    const calls = stubApi((call) => (call.method === "POST" ? { body: { data: { sent: ["1"], dialog_gone: true } } } : undefined));
+    renderWithClient(<DialogCard target="job-j_7" agentName="job-j_7" screen={agyScreen} onOpenTerminal={() => {}} />);
+    await user.click(screen.getByRole("button", { name: allow.label }));
+    await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({ keys: ["1"], screen_hash: "h-agy" });
+  });
+
+  it("offers nothing when the screen was not read surely", () => {
+    stubApi(() => undefined);
+    const unsure: AgentScreen = { ...agyScreen, dialog: { ...agyScreen.dialog, options: [], agy: { ...agyScreen.dialog.agy!, allow: undefined, deny: undefined } } };
+    renderWithClient(<DialogCard target="job-j_7" agentName="job-j_7" screen={unsure} onOpenTerminal={() => {}} />);
+    expect(screen.queryByRole("button", { name: allow.label })).not.toBeInTheDocument();
+    expect(screen.getByText(/could not read this prompt surely/)).toBeInTheDocument();
+  });
+});

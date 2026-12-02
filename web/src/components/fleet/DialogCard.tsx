@@ -12,13 +12,17 @@
 // menu in (Claude's arrow list, Codex's numbered one); the screen is one tap away. Every answer
 // is checked: the server watches the screen and says whether the dialog went (`dialog_gone`), and
 // a card whose answer did not take says so instead of a success.
+//
+// agy's own permission prompt (DESIGN.md 20.2) gets its own card too: allow once and deny only.
+// The option that widens agy's permissions is named and left to the terminal.
 import { AlertTriangle, FolderLock, MessageSquareWarning, RefreshCw, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../lib/api";
 import { cn } from "../../lib/cn";
+import { trustEngineNames, trustRefusals } from "../../lib/decision";
 import { riskReason } from "../../lib/dialog";
 import { useSendKeys } from "../../lib/queries";
-import type { AgentScreen, DialogOption, KeysResponse, TrustPrompt } from "../../lib/types";
+import type { AgentScreen, AgyPrompt, DialogOption, KeysResponse, TrustPrompt } from "../../lib/types";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -66,6 +70,21 @@ export function DialogCard({ target, agentName, screen, onOpenTerminal }: Dialog
       },
     );
   };
+
+  if (dialog.present && dialog.agy) {
+    return (
+      <AgyCard
+        agy={dialog.agy}
+        agentName={agentName}
+        screen={screen}
+        pending={sendKeys.isPending}
+        conflict={conflict}
+        stillUp={stillUp}
+        onPress={press}
+        onOpenTerminal={onOpenTerminal}
+      />
+    );
+  }
 
   if (dialog.present && dialog.trust) {
     return (
@@ -145,7 +164,86 @@ function StillUpBanner() {
   );
 }
 
-const engineName: Record<TrustPrompt["engine"], string> = { claude: "Claude Code", codex: "Codex" };
+interface AgyCardProps {
+  agy: AgyPrompt;
+  agentName: string;
+  screen: AgentScreen;
+  pending: boolean;
+  conflict: boolean;
+  stillUp: boolean;
+  onPress: (option: DialogOption, success?: string) => void;
+  onOpenTerminal: () => void;
+}
+
+/**
+ * agy's own permission prompt (DESIGN.md 20.2): what it asks, about what and why, and the two
+ * answers the browser may give: allow this once, or deny. The option that widens agy's permissions
+ * ("always allow non-workspace access") is named and sent to the terminal, never offered here;
+ * the server refuses it anyway. When crowsnest could not read the screen surely, nothing is offered.
+ */
+function AgyCard({ agy, agentName, screen, pending, conflict, stillUp, onPress, onOpenTerminal }: AgyCardProps) {
+  const { allow, deny } = agy;
+  return (
+    <Card
+      aria-label={`agy's prompt for ${agentName}`}
+      tone="danger"
+      bodyClassName="flex flex-col gap-3 p-3"
+      title={
+        <>
+          <MessageSquareWarning className="h-4 w-4 text-danger" aria-hidden />
+          <span className="truncate">
+            {agentName}: {agy.question}
+          </span>
+        </>
+      }
+      actions={
+        <Button compact variant="ghost" icon={SquareTerminal} onClick={onOpenTerminal}>
+          Open terminal
+        </Button>
+      }
+    >
+      {conflict && <ConflictBanner />}
+      {stillUp && <StillUpBanner />}
+      {(agy.action || agy.subject) && (
+        <div className="flex flex-col gap-1">
+          {agy.action && <span className="text-2xs font-medium uppercase tracking-wide text-muted">{agy.action}</span>}
+          {agy.subject && <code className="break-all rounded bg-surface-sunken px-2 py-1 font-mono text-xs text-heading">{agy.subject}</code>}
+        </div>
+      )}
+      {agy.reason && <p className="text-xs text-body">agy asks because: {agy.reason}.</p>}
+      {allow && deny ? (
+        <>
+          <div className="flex flex-col gap-1.5 sm:flex-row">
+            <Button variant="primary" disabled={pending} onClick={() => onPress(allow, `${agentName} may go ahead, this once`)} className="sm:flex-1">
+              {allow.label}
+            </Button>
+            <Button variant="ghost" disabled={pending} onClick={() => onPress(deny, `${agentName} was told no`)} className="sm:flex-1">
+              {deny.label}
+            </Button>
+          </div>
+          <p className="text-2xs text-muted">
+            Allow once answers this request only; agy asks again next time. Deny stops agy&apos;s turn: the job waits until you send it a
+            message.
+          </p>
+        </>
+      ) : (
+        <Banner tone="info" className="rounded">
+          crowsnest could not read this prompt surely enough to answer it from here. Answer it in the terminal.
+        </Banner>
+      )}
+      {agy.withheld.length > 0 && (
+        <Banner tone="warning" icon={AlertTriangle} className="rounded">
+          “{agy.withheld.join("”, “")}” widens agy&apos;s permissions for the rest of its session, so it is not offered here. If you
+          want it, give it in the terminal.
+        </Banner>
+      )}
+      <details className="text-2xs text-muted">
+        <summary className="cursor-pointer select-none">The screen, as {agentName} shows it</summary>
+        <ScreenText text={screen.text} className="mt-1.5" />
+      </details>
+    </Card>
+  );
+}
 
 interface TrustCardProps {
   trust: TrustPrompt;
@@ -160,9 +258,9 @@ interface TrustCardProps {
 
 /** The folder-trust question as a decision: who asks, about which folder, what yes means. */
 function TrustCard({ trust, agentName, screen, pending, conflict, stillUp, onPress, onOpenTerminal }: TrustCardProps) {
-  const engine = engineName[trust.engine];
+  const engine = trustEngineNames[trust.engine];
   const folder = trust.folder || "its working folder";
-  const refusal = trust.engine === "codex" ? "Codex goes back to its own launcher and the job waits." : "Claude exits and the job waits.";
+  const refusal = trustRefusals[trust.engine];
   return (
     <Card
       aria-label={`Folder trust for ${agentName}`}

@@ -1,4 +1,4 @@
-import type { TrustPrompt } from "./types";
+import type { AgyPrompt, TrustPrompt } from "./types";
 // The decision packet (R4 Codex P1/P2, Fable 3.2/3.3): one screen per decision that reads top to
 // bottom (where it belongs, what is asked, what each choice does, the evidence, the
 // recommendation) with the answer within thumb reach. This file is the pure part: it turns an
@@ -304,8 +304,9 @@ export function approvalBrief(approval: Approval): DecisionBrief {
 }
 
 /** A dialog's brief: its numbered options, which go to the terminal as digits. */
-export function dialogBrief(paneID: string, title: string, options: { key: string; label: string; warning?: string }[], trust?: TrustPrompt): DecisionBrief {
+export function dialogBrief(paneID: string, title: string, options: { key: string; label: string; warning?: string }[], trust?: TrustPrompt, agy?: AgyPrompt): DecisionBrief {
   if (trust) return trustBrief(paneID, title, trust);
+  if (agy) return agyBrief(paneID, title, agy);
   return {
     kind: "dialog",
     ref: paneID,
@@ -322,12 +323,46 @@ export function dialogBrief(paneID: string, title: string, options: { key: strin
   };
 }
 
+/** Whose folder-trust question it is, by name, and what refusing it does. */
+export const trustEngineNames: Record<TrustPrompt["engine"], string> = { claude: "Claude Code", codex: "Codex", agy: "Antigravity (agy)" };
+export const trustRefusals: Record<TrustPrompt["engine"], string> = {
+  claude: "Claude exits; the job waits.",
+  codex: "Codex goes back to its own launcher; the job waits.",
+  agy: "agy exits; the job waits.",
+};
+
+/**
+ * agy's own permission prompt (DESIGN.md 20.2) as a decision: allow this one request, or deny it.
+ * The option that widens agy's permissions is never a choice here: it is named, and given in the
+ * terminal. With no answer offered (the screen was not read surely), there are no choices at all.
+ */
+export function agyBrief(paneID: string, title: string, agy: AgyPrompt): DecisionBrief {
+  const what = [agy.action, agy.subject].filter(Boolean).join(": ") || "this request";
+  const choices: DecisionBrief["choices"] = [];
+  if (agy.allow && agy.deny) {
+    choices.push(
+      { key: agy.allow.key, label: agy.allow.label, consequence: `agy goes ahead with ${what}, this once; it asks again next time.`, recommended: false, said: true },
+      { key: agy.deny.key, label: agy.deny.label, consequence: "agy does not do it and stops its turn; the job waits until you send it a message.", recommended: false, said: true },
+    );
+  }
+  const withheld = agy.withheld.length > 0 ? ` “${agy.withheld.join("”, “")}” widens agy's permissions, so it is given only in the terminal.` : "";
+  return {
+    kind: "dialog",
+    ref: paneID,
+    ask: title,
+    choices,
+    recommendation: null,
+    blocking:
+      (agy.allow ? `agy is stopped at its own prompt${agy.reason ? ` (${agy.reason})` : ""}.` : "crowsnest could not read agy's prompt surely enough to answer it from here: answer it in the terminal.") + withheld,
+  };
+}
+
 /**
  * The folder-trust question (DESIGN.md 8.2.1) as a decision: trust the folder, or not. Neither is
  * recommended: it is the person's call, about what is in the folder.
  */
 export function trustBrief(paneID: string, title: string, trust: TrustPrompt): DecisionBrief {
-  const engine = trust.engine === "codex" ? "Codex" : "Claude Code";
+  const engine = trustEngineNames[trust.engine];
   const folder = trust.folder || "its working folder";
   return {
     kind: "dialog",
@@ -344,7 +379,7 @@ export function trustBrief(paneID: string, title: string, trust: TrustPrompt): D
       {
         key: "deny",
         label: "Don't trust",
-        consequence: trust.engine === "codex" ? "Codex goes back to its own launcher; the job waits." : "Claude exits; the job waits.",
+        consequence: trustRefusals[trust.engine],
         recommended: false,
         said: true,
       },

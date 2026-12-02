@@ -212,6 +212,11 @@ func (s *Server) handleKeys(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, codeConflict, "The screen changed since it was shown; nothing was sent. Refresh and try again.")
 		return
 	}
+	if message := refusedAgyKeys(screen.Dialog, body.Keys); message != "" {
+		s.deps.Logger.Warn("refused keys to agy's own prompt", "target", name, "pane", target.paneID, "keys", body.Keys)
+		writeError(w, http.StatusForbidden, codeForbidden, message)
+		return
+	}
 	if err := s.sendKeys(r.Context(), target, body.Keys); err != nil {
 		s.herdrError(w, r, "sending keys", err)
 		return
@@ -263,6 +268,27 @@ func sameDialog(a, b fleet.Dialog) bool {
 		}
 	}
 	return true
+}
+
+// refusedAgyKeys returns why keys may not go to agy's own permission prompt, or "" when they may.
+// While that prompt is on screen, a press must be exactly one of the answers the card offers (allow
+// once, deny: the option's digit), or only esc. Anything else could land on the option that widens
+// agy's permissions for the rest of the session (a "2", an arrow then Enter), which crowsnest never
+// sends: the human gives it in the terminal (DESIGN.md 20.2). The check is against the screen as
+// it is now, read just before sending, not the one the browser drew.
+func refusedAgyKeys(dialog fleet.Dialog, keys []string) string {
+	if !dialog.Present || dialog.Agy == nil || onlyInterrupts(keys) {
+		return ""
+	}
+	for _, option := range dialog.Options {
+		if slices.Equal(option.Keys, keys) {
+			return ""
+		}
+	}
+	if len(dialog.Options) == 0 {
+		return "crowsnest could not read agy's prompt surely enough to answer it from here; nothing was sent. Answer it in the terminal."
+	}
+	return "From here agy's prompt takes only allow once or deny; nothing was sent. An answer that widens agy's permissions is given in the terminal."
 }
 
 // validateKeys returns a message for the user, or "" when the request is acceptable.

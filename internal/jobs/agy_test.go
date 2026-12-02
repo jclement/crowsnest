@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/jclement/crowsnest/internal/agentid"
+	"github.com/jclement/crowsnest/internal/herdr"
 )
 
 // readJSONFile decodes a file crowsnest wrote for an agent.
@@ -122,6 +123,69 @@ func TestAgyRestartResumesTheConversation(t *testing.T) {
 	}
 	if r.get(job.ID).SessionID != "conv-2" {
 		t.Error("a changed conversation is adopted")
+	}
+}
+
+// agyPrompt is agy 1.5.21's own permission prompt (internal/fleet's fixture, invented text).
+const agyPrompt = "Create file\n──────────────────────────────\n\n/home/example/notes.txt  +1\n  1  +  hi\nReason: outside workspace\n\n" +
+	"Allow creation of this file?\n> 1. Yes, allow creation\n  2. Yes, and always allow non-workspace access\n  3. No, deny creation\n\n" +
+	"  ↑/↓ Navigate · f full diff\nesc to cancel                                  auto · Gemini 4 Neon · high\n"
+
+// agy has no hook for its own prompt, so the tick reads the screen: a running agy job at its
+// prompt is needs_you with what agy asks, Jeff is told once however long it stays up, and the job
+// is back to running when the prompt has gone; the next prompt is a new episode, told again.
+// Crowsnest presses nothing.
+func TestAgyPromptNeedsYouOncePerEpisode(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	job := r.create(CreateInput{Brief: "Port it", Dir: t.TempDir(), Engine: "agy"})
+	if job.State != StateRunning {
+		t.Fatalf("job %+v", job.Job)
+	}
+	idle := "────────────\n>\n────────────\n? for shortcuts"
+	_ = r.fake.SetScreen(job.PaneID, idle, "")
+	r.svc.Tick(ctx)
+	if d := r.get(job.ID); d.State != StateRunning {
+		t.Fatalf("an idle agy screen: %+v", d.Job)
+	}
+	before := len(r.Notices())
+
+	for episode := 1; episode <= 2; episode++ {
+		_ = r.fake.SetScreen(job.PaneID, agyPrompt, "")
+		_ = r.fake.SetStatus(job.PaneID, herdr.StatusBlocked)
+		for range 3 {
+			r.svc.Tick(ctx)
+		}
+		d := r.get(job.ID)
+		if d.State != StateNeedsYou || d.Cause != CauseDialog {
+			t.Fatalf("episode %d: at agy's prompt: %+v", episode, d.Job)
+		}
+		if !strings.Contains(d.CauseDetail, "Allow creation of this file?") || !strings.Contains(d.CauseDetail, "outside workspace") {
+			t.Errorf("episode %d: detail %q", episode, d.CauseDetail)
+		}
+		if got := len(r.Notices()) - before; got != episode {
+			t.Fatalf("episode %d: %d notices, want one per episode: %v", episode, got, r.Notices())
+		}
+		_ = r.fake.SetScreen(job.PaneID, idle, "")
+		_ = r.fake.SetStatus(job.PaneID, herdr.StatusWorking)
+		r.svc.Tick(ctx)
+		if d := r.get(job.ID); d.State != StateRunning {
+			t.Fatalf("episode %d: after the prompt: %+v", episode, d.Job)
+		}
+	}
+	if keys := r.fake.SentKeys(); len(keys) != 0 {
+		t.Fatalf("crowsnest answered agy's prompt by itself: %+v", keys)
+	}
+}
+
+// A Claude job's screen is left to its Notification hook: the look is agy's alone.
+func TestAgyPromptLookIsForAgyJobsOnly(t *testing.T) {
+	r := newRig(t, nil)
+	job := r.create(CreateInput{Brief: "Port it", Dir: t.TempDir()})
+	_ = r.fake.SetScreen(job.PaneID, agyPrompt, "")
+	r.svc.Tick(context.Background())
+	if d := r.get(job.ID); d.State != StateRunning {
+		t.Fatalf("a Claude job: %+v", d.Job)
 	}
 }
 

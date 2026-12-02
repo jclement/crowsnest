@@ -198,6 +198,54 @@ func TestKeysReportWhetherTheDialogWent(t *testing.T) {
 	}
 }
 
+// agyPermissionScreen is agy 1.5.21's own permission prompt (fleet's fixture, invented text).
+const agyPermissionScreen = "Create file\n──────────────────────────────\n\n/home/example/notes.txt  +1\n  1  +  hi\nReason: outside workspace\n\n" +
+	"Allow creation of this file?\n> 1. Yes, allow creation\n  2. Yes, and always allow non-workspace access\n  3. No, deny creation\n\n" +
+	"  ↑/↓ Navigate · f full diff\nesc to cancel                                  auto · Gemini 4 Neon · high\n"
+
+// agy's prompt takes from the browser only allow once ("1"), deny ("3") and esc: never the option
+// that widens agy's permissions, by its digit or by moving the cursor onto it, and nothing at all
+// when the screen was not read surely.
+func TestKeysToAgyPromptOnlySafeAnswers(t *testing.T) {
+	h, f, _ := herdrHarness(t)
+	if err := f.SetScreen("w1:p1", agyPermissionScreen, ""); err != nil {
+		t.Fatal(err)
+	}
+	screen := decodeData[ScreenResponse](t, h.do(request(http.MethodGet, "/api/v1/agents/builder/screen", "")).Body.Bytes())
+	if screen.Dialog.Agy == nil || len(screen.Dialog.Options) != 2 {
+		t.Fatalf("dialog = %+v", screen.Dialog)
+	}
+	for _, keys := range [][]string{{"2"}, {"down", "Enter"}, {"up", "up", "Enter"}, {"Enter"}, {"1", "2"}} {
+		response := h.do(request(http.MethodPost, "/api/v1/agents/builder/keys", keysBody(t, keys, screen.Hash)))
+		if response.Code != http.StatusForbidden || decodeError(t, response).Code != codeForbidden {
+			t.Fatalf("keys %v = %d %s", keys, response.Code, response.Body)
+		}
+	}
+	if len(f.SentKeys()) != 0 {
+		t.Fatalf("refused keys were sent: %+v", f.SentKeys())
+	}
+	for _, keys := range [][]string{{"1"}, {"3"}, {"esc"}} {
+		response := h.do(request(http.MethodPost, "/api/v1/agents/builder/keys", keysBody(t, keys, screen.Hash)))
+		if response.Code != http.StatusOK {
+			t.Fatalf("keys %v = %d %s", keys, response.Code, response.Body)
+		}
+	}
+	if len(f.SentKeys()) != 3 {
+		t.Fatalf("sent = %+v", f.SentKeys())
+	}
+
+	// A screen with no single cursor is not answered at all.
+	unsure := strings.Replace(agyPermissionScreen, "> 1.", "  1.", 1)
+	if err := f.SetScreen("w1:p1", unsure, ""); err != nil {
+		t.Fatal(err)
+	}
+	screen = decodeData[ScreenResponse](t, h.do(request(http.MethodGet, "/api/v1/agents/builder/screen", "")).Body.Bytes())
+	response := h.do(request(http.MethodPost, "/api/v1/agents/builder/keys", keysBody(t, []string{"1"}, screen.Hash)))
+	if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), "terminal") {
+		t.Fatalf("unsure screen = %d %s", response.Code, response.Body)
+	}
+}
+
 // An agent herdr detected but did not start by name (a Claude started by hand) refuses
 // agent.send_keys with agent_not_ready; the press must still reach its pane (M9 real-herdr e2e).
 func TestKeysFallBackToThePaneForAnAgentHerdrDidNotStart(t *testing.T) {

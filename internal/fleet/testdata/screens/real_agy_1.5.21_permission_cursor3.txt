@@ -1,0 +1,19 @@
+────────────────────────────────────────────────────────────
+> Create /home/example/.cache/example-probe/note3.txt containing hi, with your file-writing tool.
+
+● Edited 1 file (note3.txt) (ctrl+o to expand)
+
+Create file
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/home/example/.cache/example-probe/note3.txt  +1
+  1  +  hi
+Reason: outside workspace
+
+Allow creation of this file?
+  1. Yes, allow creation
+  2. Yes, and always allow non-workspace access
+> 3. No, deny creation
+
+  ↑/↓ Navigate · f full diff
+esc to cancel                                                                                                                        auto · Gemini 4 Neon · high

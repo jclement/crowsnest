@@ -492,7 +492,20 @@ function DialogChoices({ paneId, screen, agentName, press, sendingKey, armed, on
       </OptionList>
     );
   }
+  // agy's prompt: the server offers only allow once and deny; the option that widens agy's
+  // permissions is named here and given in the terminal (DESIGN.md 20.2).
+  const withheld = screen.dialog.agy?.withheld ?? [];
   return (
+    <>
+    {withheld.length > 0 && (
+      <p className="mb-1.5 text-2xs text-muted">
+        “{withheld.join("”, “")}” widens agy&apos;s permissions and is not offered here:{" "}
+        <Link to="/agents" search={{ agent: paneId, view: "terminal" }} className="underline">
+          give it in the terminal
+        </Link>
+        .
+      </p>
+    )}
     <OptionList count={options.length}>
       {options.map((option, index) => (
         <BarButton
@@ -510,6 +523,7 @@ function DialogChoices({ paneId, screen, agentName, press, sendingKey, armed, on
         </BarButton>
       ))}
     </OptionList>
+    </>
   );
 }
 

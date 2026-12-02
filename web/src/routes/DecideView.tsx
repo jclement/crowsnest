@@ -118,12 +118,15 @@ function DialogPacket({ paneId, itemId, item, loaded }: { paneId: string; itemId
   const trust = data.dialog.present ? data.dialog.trust : undefined;
   // The queue's own title (what the dialog asks: "Run rm -rf dist && npm run build?"), never the
   // pane's name (R11 Fable F9).
-  const title = item?.title ?? (trust ? `${who} asks to trust ${trust.folder || "its folder"}` : `${who} is stopped at a terminal dialog`);
+  const agy = data.dialog.present ? data.dialog.agy : undefined;
+  const title =
+    item?.title ??
+    (trust ? `${who} asks to trust ${trust.folder || "its folder"}` : agy ? `${who}: ${agy.question}` : `${who} is stopped at a terminal dialog`);
   return (
     <Packet
       itemId={itemId}
       item={item}
-      brief={dialogBrief(paneId, title, data.dialog.options, trust)}
+      brief={dialogBrief(paneId, title, data.dialog.options, trust, agy)}
       jobId={item?.job_id}
       since={item?.since}
       stale={present && data.dialog.present ? null : "The dialog is gone: it was answered or the agent moved on."}

@@ -17,6 +17,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -62,6 +63,10 @@ type Dialog struct {
 	Trust *TrustPrompt `json:"trust,omitempty"`
 	// Feedback is set when it is Claude's "Feedback drafts" dialog (feedback.go).
 	Feedback bool `json:"feedback,omitempty"`
+	// Agy is set when the dialog is agy's own permission prompt (agy.go). Options then hold only
+	// the answers the browser may press (allow once, deny), or none when the screen was not read
+	// surely; the options that widen permissions are in Agy.Withheld and are never sent.
+	Agy *AgyPrompt `json:"agy,omitempty"`
 }
 
 // DialogOption is one choice. Key is the digit to send for a numbered option; an option of an
@@ -130,7 +135,23 @@ func DetectDialog(text string) Dialog {
 	if len(options) == 0 || findInputLine(lines) > lastOption {
 		return none
 	}
+	if prompt, offered, ok := agyPermission(lines, options, lastOption); ok {
+		return Dialog{Present: true, Options: offered, Warnings: warningsIn(withoutLabels(lines, prompt.Withheld)), Agy: prompt}
+	}
 	return Dialog{Present: true, Options: options, Form: isForm(lines), Warnings: warningsIn(lines), Trust: detectTrust(lines, options)}
+}
+
+// withoutLabels drops the option lines whose label is one of labels, so that an option crowsnest
+// withholds (and the human cannot press from the browser) does not raise a warning about itself.
+func withoutLabels(lines, labels []string) []string {
+	kept := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if match := optionLine.FindStringSubmatch(line); match != nil && slices.Contains(labels, match[3]) {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return kept
 }
 
 // atKeyPrompt reports whether the screen ends at mise's yes/no prompt. A `claude` that is a mise
@@ -173,7 +194,7 @@ func footerNearEnd(lines []string) bool {
 			continue
 		}
 		seen++
-		if dialogFooter.MatchString(lines[i]) {
+		if dialogFooter.MatchString(lines[i]) || agyFooter.MatchString(lines[i]) {
 			return true
 		}
 	}
@@ -212,7 +233,13 @@ func itoa(n int) string { return strconv.Itoa(n) }
 // Keys move the cursor to it and press Enter. It returns the options and the menu's last line.
 func arrowMenu(lines []string) ([]DialogOption, int) {
 	end := len(lines) - 1
-	for end >= 0 && (lines[end] == "" || isRule(lines[end]) || dialogFooter.MatchString(lines[end])) {
+	// agy draws its cursor as ">" (Claude's is "❯"); it is taken only under agy's own footer, where
+	// no Claude input line ("> …") can be.
+	marker := "❯"
+	if hasAgyFooter(lines) {
+		marker = agyArrowMarker
+	}
+	for end >= 0 && (lines[end] == "" || isRule(lines[end]) || dialogFooter.MatchString(lines[end]) || agyFooter.MatchString(lines[end])) {
 		end--
 	}
 	if end < 1 {
@@ -229,7 +256,7 @@ func arrowMenu(lines []string) ([]DialogOption, int) {
 	selected := -1
 	labels := make([]string, len(block))
 	for i, line := range block {
-		label, marked := strings.CutPrefix(line, "❯")
+		label, marked := strings.CutPrefix(line, marker)
 		label = strings.TrimSpace(label)
 		if label == "" || len([]rune(label)) > 80 || optionLine.MatchString(line) {
 			return nil, -1

@@ -97,6 +97,26 @@ describe("briefs", () => {
   });
 });
 
+describe("agy's own prompt", () => {
+  const allow = { key: "1", keys: ["1"], label: "Yes, allow creation", selected: true };
+  const deny = { key: "3", keys: ["3"], label: "No, deny creation", selected: false };
+  const agy = { question: "Allow creation of this file?", reason: "outside workspace", action: "Create file", subject: "/x/notes.txt", allow, deny, withheld: ["Yes, and always allow non-workspace access"] };
+
+  it("offers allow once and deny, and names the withheld option as the terminal's", () => {
+    const brief = dialogBrief("w1:p2", "job-j_7: Allow creation of this file?", [allow, deny], undefined, agy);
+    expect(brief.choices.map((choice) => choice.label)).toEqual(["Yes, allow creation", "No, deny creation"]);
+    expect(brief.choices[1]?.consequence).toMatch(/stops its turn/);
+    expect(brief.blocking).toMatch(/outside workspace/);
+    expect(brief.blocking).toMatch(/always allow non-workspace access.*only in the terminal/);
+  });
+
+  it("offers nothing when the screen was not read surely", () => {
+    const brief = dialogBrief("w1:p2", "t", [], undefined, { ...agy, allow: undefined, deny: undefined });
+    expect(brief.choices).toEqual([]);
+    expect(brief.blocking).toMatch(/answer it in the terminal/);
+  });
+});
+
 describe("staleness", () => {
   it("says why a settled decision cannot be taken", () => {
     expect(questionStale(confirm)).toBeNull();

@@ -198,10 +198,58 @@ func (s *Service) tickJob(ctx context.Context, r store.JobRecord) {
 			s.retry(ctx, r, agent, now)
 		}
 	default:
+		if s.checkAgyPrompt(ctx, r, agent) {
+			return
+		}
 		s.checkActivity(ctx, r, now)
 		s.tickSpinning(ctx, r)
 		s.reconcileReceipts(ctx, r)
 	}
+}
+
+// checkAgyPrompt puts a running agy job in needs_you when agy's own prompt is on its screen, and
+// reports whether it did. agy has no hook for a permission request (DESIGN.md 20.2), so without
+// this look only herdr would know: the job would stay running and nobody would be told. It is the
+// same mark a Claude job gets from its Notification hook (one event and one notice as it enters
+// needs_you), and the case above takes it back to running once the prompt is gone, so a prompt
+// is one episode however many ticks it stays up.
+func (s *Service) checkAgyPrompt(ctx context.Context, r store.JobRecord, agent herdr.Agent) bool {
+	if r.Engine != EngineAgy || State(r.State) != StateRunning || !r.BriefSent {
+		return false
+	}
+	dialog, ok := s.readDialog(ctx, r.PaneID)
+	if !ok || !dialog.Present || (dialog.Agy == nil && dialog.Trust == nil && agent.AgentStatus != herdr.StatusBlocked) {
+		return false
+	}
+	marked := false
+	_, _ = s.mutate(ctx, FormatID(r.ID), func(rec *store.JobRecord, c *change) error {
+		if State(rec.State) != StateRunning || rec.PaneID != r.PaneID {
+			return errSkip // the job moved since the look
+		}
+		markDialogLocked(rec, c, agyPromptDetail(dialog))
+		marked = true
+		return nil
+	})
+	return marked
+}
+
+// agyPromptDetail is the job's cause detail for agy's prompt: what it asks, about what, and why,
+// as agy drew them (the card shows the screen itself).
+func agyPromptDetail(dialog fleet.Dialog) string {
+	switch {
+	case dialog.Agy != nil:
+		detail := "agy asks: " + dialog.Agy.Question
+		if dialog.Agy.Subject != "" {
+			detail += " " + dialog.Agy.Subject
+		}
+		if dialog.Agy.Reason != "" {
+			detail += " (" + dialog.Agy.Reason + ")"
+		}
+		return oneLine(detail, 300)
+	case dialog.Trust != nil:
+		return oneLine("agy asks to trust "+firstNonEmpty(dialog.Trust.Folder, "its folder"), 300)
+	}
+	return "agy is waiting at a prompt in its terminal"
 }
 
 // agentIsBack re-validates an exit against what herdr shows (R3-C01). Stuck/exited is written by
@@ -633,13 +681,20 @@ func (s *Service) hasDialog(ctx context.Context, paneID string) bool {
 	if orch.ExitStuck(ctx, s.opts.Herdr, paneID) {
 		return true
 	}
+	dialog, ok := s.readDialog(ctx, paneID)
+	return ok && dialog.Present
+}
+
+// readDialog reads the pane's visible screen and what dialog it shows; ok is false when the
+// screen could not be read.
+func (s *Service) readDialog(ctx context.Context, paneID string) (fleet.Dialog, bool) {
 	ctx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
 	defer cancel()
 	read, err := s.opts.Herdr.PaneRead(ctx, paneID, herdr.ReadOptions{Source: herdr.SourceVisible})
 	if err != nil {
-		return false
+		return fleet.Dialog{}, false
 	}
-	return fleet.DetectDialog(fleet.StripANSI(read.Text)).Present
+	return fleet.DetectDialog(fleet.StripANSI(read.Text)), true
 }
 
 // inflight reports whether background work (a launch, a restart) is running for a job.

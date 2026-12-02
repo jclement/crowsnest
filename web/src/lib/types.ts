@@ -128,11 +128,34 @@ export interface ScreenDialog {
   warnings: string[];
   /** Set when the dialog is a folder-trust question (DESIGN.md 8.2.1). */
   trust?: TrustPrompt;
+  /**
+   * Set when the dialog is agy's own permission prompt (DESIGN.md 20.2). `options` then holds only
+   * allow once and deny, or nothing when the screen was not read surely; the server refuses any
+   * other press.
+   */
+  agy?: AgyPrompt;
+}
+
+/** agy's own permission prompt: what it asks, and the answers the browser may give. */
+export interface AgyPrompt {
+  /** agy's question, e.g. "Allow creation of this file?". */
+  question: string;
+  /** agy's "Reason:" line, e.g. "outside workspace". */
+  reason?: string;
+  /** The request's heading, e.g. "Create file". */
+  action?: string;
+  /** The path or command asked about. */
+  subject?: string;
+  /** Absent when crowsnest could not be sure of the screen: then nothing is offered. */
+  allow?: DialogOption;
+  deny?: DialogOption;
+  /** Options that widen agy's permissions: never offered from the browser. */
+  withheld: string[];
 }
 
 /** A folder-trust question: whose, which folder, and the option that trusts or refuses it. */
 export interface TrustPrompt {
-  engine: "claude" | "codex";
+  engine: "claude" | "codex" | "agy";
   /** The folder as the screen shows it; "" when it could not be read. */
   folder: string;
   /** Each carries the whole answer in `keys`. */
