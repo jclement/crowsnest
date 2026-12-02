@@ -46,6 +46,13 @@ func TestAgyJobGetsItsFolderOfHooks(t *testing.T) {
 	if agyDir == "" || !strings.HasSuffix(agyDir, "/agy") {
 		t.Fatalf("no folder of hooks: %v", start.Args)
 	}
+	if resolved, err := filepath.EvalSymlinks(agyDir); err != nil || resolved != agyDir {
+		t.Errorf("--add-dir must be the resolved path, or agy asks before writing in it: %s (%s)", agyDir, resolved)
+	}
+	line := r.fake.Prompts()[0].Text
+	if !strings.Contains(line, agyDir+"/scratch") {
+		t.Errorf("the brief line must name the job's scratch folder in its workspace: %s", line)
+	}
 	hooks := readJSONFile(t, filepath.Join(agyDir, ".agents", "hooks.json"))
 	events, _ := hooks["crowsnest"].(map[string]any)
 	body, _ := json.Marshal(events)

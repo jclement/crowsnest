@@ -575,10 +575,19 @@ func (s *Service) writeAgyFiles(files *jobFiles, dir string, job Job, tokenFile 
 	if tokenFile == "" {
 		return nil
 	}
-	files.agyDir = agentcfg.AgyDir(dir)
-	if err := os.MkdirAll(filepath.Dir(agentcfg.AgyHooksPath(files.agyDir)), 0o700); err != nil {
-		return fmt.Errorf("making the job's agy folder: %w", err)
+	agyDir := agentcfg.AgyDir(dir)
+	for _, sub := range []string{filepath.Dir(agentcfg.AgyHooksPath(agyDir)), agentcfg.AgyScratchDir(agyDir)} {
+		if err := os.MkdirAll(sub, 0o700); err != nil {
+			return fmt.Errorf("making the job's agy folder: %w", err)
+		}
 	}
+	// agy judges "inside the workspace" on the resolved path: given /tmp/… (a link to /private/tmp
+	// on macOS), it asked before writing into the folder it had been given (seen live).
+	resolved, err := filepath.EvalSymlinks(agyDir)
+	if err != nil {
+		return fmt.Errorf("resolving the job's agy folder: %w", err)
+	}
+	files.agyDir = resolved
 	hooks := agentcfg.AgyHooks(s.opts.Launch.Executable, s.opts.Launch.AgentSocket, job.ID, tokenFile, files.guardRules)
 	return writeJSON(agentcfg.AgyHooksPath(files.agyDir), hooks)
 }

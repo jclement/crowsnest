@@ -7,11 +7,8 @@
 // Every Codex line was checked against codex-cli 0.167.0 on 2026-11-27 (DESIGN.md 20.1 says how);
 // a capability is "available" only when a test exercises it (`mise run test:codex` for Codex).
 //
-// Every Antigravity (agy) line comes from Antigravity CLI 1.5.21's own help, its documentation
-// (antigravity.google/docs/hooks, /mcp, /rules, /cli/reference) and what was seen without a
-// signed-in account on 2026-12-02 (DESIGN.md 20.2). `mise run test:agy` exercises them; until it
-// has passed against a signed-in agy, each one that rests on documentation alone is Partial and
-// says so in its note.
+// Every Antigravity (agy) line was checked against Antigravity CLI 1.5.21, signed in, on
+// 2026-12-02 (DESIGN.md 20.2); `mise run test:agy` exercises them.
 package engines
 
 import (
@@ -181,9 +178,6 @@ func CodexEngine(installed bool, models []Model) Engine {
 	})
 }
 
-// agyUnverified ends every agy note that rests on agy's documentation rather than a run.
-const agyUnverified = " (documented by agy 1.5.21; not yet seen against a signed-in agy)"
-
 // agyRefusals are the rescue actions an agy job cannot take, with the API's sentence.
 var agyRefusals = map[string]string{
 	RescueCompact: "Compact is offered for Claude jobs only: agy compacts on its own, and crowsnest has not verified its /compact.",
@@ -195,17 +189,17 @@ var agyRefusals = map[string]string{
 func AgyEngine(installed bool) Engine {
 	return finish(Engine{
 		ID: Agy, Name: "Antigravity", Installed: installed,
-		Summary: "The stop guarantee and the guard through agy's hooks, crowsnest's tools through its MCP config, and restart on the same conversation. No approvals from the browser (agy's own dialog stays in its terminal), no spend, receipts, usage-limit or spinning detection, and no compact or model switch in Rescue.",
+		Summary: "The stop guarantee and the guard through agy's hooks, and restart on the same conversation; the job reports through the `crowsnest job` commands, not MCP tools. No approvals from the browser (agy's own dialog stays in its terminal), no spend, receipts, usage-limit or spinning detection, and no compact or model switch in Rescue.",
 		Capabilities: []Capability{
-			{ID: CapStop, Label: labels[CapStop], Available: true, Partial: true, Note: "agy's Stop hook answers \"continue\" to an undeclared stop; the job reports through crowsnest's MCP server. Both come from a folder crowsnest adds to the session (--add-dir), never the repository or ~/.gemini" + agyUnverified},
+			capability(CapStop, true, "agy's Stop hook answers \"continue\" to an undeclared stop, from a folder crowsnest adds to the session (--add-dir), never the repository or ~/.gemini. The job reports through the `crowsnest job` commands in its shell, which the PreToolUse hook approves: an interactive agy loads no MCP server crowsnest can give one session"),
 			capability(CapApprovals, false, "agy has no hook for a permission prompt: its own dialog stays in the terminal, herdr marks the pane blocked, and the job shows as needing you there"),
-			{ID: CapGuard, Label: labels[CapGuard], Available: true, Partial: true, Note: "run_command is checked by the PreToolUse hook; write_file and edit_file are held while crowsnest checks the worktree but not otherwise inspected" + agyUnverified},
+			{ID: CapGuard, Label: labels[CapGuard], Available: true, Partial: true, Note: "run_command is checked by the PreToolUse hook; write_file and edit_file are held while crowsnest checks the worktree but not otherwise inspected"},
 			capability(CapSpend, false, "crowsnest does not read agy's transcript yet, so an agy job's tokens are not measured"),
 			capability(CapReceipts, false, "receipts read Claude's transcript; an agy answer stops at \"delivered\""),
 			capability(CapUsageLimit, false, "agy's quota messages are not recognised: a job that hits its limit sits idle until the backstop nudges it"),
 			capability(CapSpinning, false, "spinning is read from Claude's transcript"),
-			{ID: CapInstrRestart, Label: labels[CapInstrRestart], Available: true, Partial: true, Note: "changed-since-start is shown; Restart resumes the conversation (--conversation) and tells the agent to read its rewritten instructions file" + agyUnverified},
-			{ID: CapTrustSkip, Label: labels[CapTrustSkip], Available: true, Partial: true, Note: "the job's folder is named in trustedWorkspaces for that session only (--settings, never saved)" + agyUnverified},
+			{ID: CapInstrRestart, Label: labels[CapInstrRestart], Available: true, Partial: true, Note: "changed-since-start is shown; Restart resumes the conversation (--conversation) and tells the agent to read its rewritten brief, which carries the instructions: agy re-reads no instruction file and fires no SessionStart on a resume"},
+			capability(CapTrustSkip, true, "the job's folder is named in trustedWorkspaces for that session only (--settings, never saved), so agy does not ask whether to trust it"),
 			capability(CapHeavy, true, "agy jobs run outside a sandbox, so crowsnest heavy waits for a slot as it does for Claude"),
 		},
 		Rescue: rescues(agyRefusals),

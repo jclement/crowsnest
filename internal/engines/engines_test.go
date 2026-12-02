@@ -58,11 +58,9 @@ func TestEveryEngineListsTheSameRows(t *testing.T) {
 	if !strings.Contains(strings.Join(agy.Without, "|"), "Approvals from the browser") {
 		t.Errorf("agy has no permission hook, so its card must say it runs without browser approvals: %v", agy.Without)
 	}
-	// What rests on agy's documentation alone says so, so no reader takes it as tested.
-	for _, c := range agy.Capabilities {
-		if c.Available && c.Partial && !strings.Contains(c.Note, "not yet seen") && c.ID != CapGuard {
-			t.Errorf("agy %s is claimed without saying it is unverified: %s", c.ID, c.Note)
-		}
+	// An agy job reports by command, not MCP tools: the stop row says how, so nobody expects tools.
+	if stop := agy.Capabilities[0]; !strings.Contains(stop.Note, "crowsnest job") || strings.Contains(agy.Summary, "MCP config") {
+		t.Errorf("agy's stop row must say the job reports through `crowsnest job`: %s", stop.Note)
 	}
 }
 

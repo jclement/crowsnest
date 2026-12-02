@@ -39,6 +39,12 @@ var agyHooks = []struct {
 // AgyDir is the folder an agy job is started with --add-dir on, under the job's own directory.
 func AgyDir(jobDir string) string { return filepath.Join(jobDir, "agy") }
 
+// AgyScratchDir is the folder within AgyDir where an agy job writes files that are not part of
+// its work (a walkthrough for `crowsnest job done --walkthrough-file`, a question's JSON). It is in
+// the session's workspace, so agy writes there without asking; the worktree would be dirtied, and
+// anywhere else agy asks "Allow creation of this file? Reason: outside workspace" (seen live).
+func AgyScratchDir(agyDir string) string { return filepath.Join(agyDir, "scratch") }
+
 // AgyHooksPath is where agy reads hooks within AgyDir.
 func AgyHooksPath(agyDir string) string { return filepath.Join(agyDir, ".agents", "hooks.json") }
 

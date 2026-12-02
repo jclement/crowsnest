@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jclement/crowsnest/internal/agentcfg"
 	"github.com/jclement/crowsnest/internal/termtext"
 )
 
@@ -159,12 +160,31 @@ func briefText(job Job) string {
 
 // briefLine is the one line typed into a job agent: where its brief is.
 func briefLine(job Job, path string) string {
-	if job.Engine == EngineCodex || job.Engine == EngineAgy {
+	if job.Engine == EngineAgy {
+		line := fmt.Sprintf("[crowsnest job %s] Read %s: it holds crowsnest's job protocol and your brief for job %s. Follow it and begin.",
+			job.ID, termtext.Clean(path), job.ID)
+		if scratch := agyScratch(path); scratch != "" {
+			line += " Files that are not part of the work (a walkthrough, a question's JSON) go in " + termtext.Clean(scratch) + "."
+		}
+		return line
+	}
+	if job.Engine == EngineCodex {
 		return fmt.Sprintf("[crowsnest job %s] Read %s: it holds crowsnest's job protocol and your brief for job %s. Follow it and begin.",
 			job.ID, termtext.Clean(path), job.ID)
 	}
 	return fmt.Sprintf("[crowsnest job %s] Your brief for job %s is in %s (job_get returns it too). Read it and begin.",
 		job.ID, job.ID, termtext.Clean(path))
+}
+
+// agyScratch is the resolved scratch folder of the agy job whose brief is at briefPath, or ""
+// when it has none (no agent token, so no agy folder).
+func agyScratch(briefPath string) string {
+	scratch := agentcfg.AgyScratchDir(agentcfg.AgyDir(filepath.Dir(briefPath)))
+	resolved, err := filepath.EvalSymlinks(scratch)
+	if err != nil {
+		return ""
+	}
+	return resolved
 }
 
 // orchestratorLine is the one line that hands the orchestrator a job with no directory.
