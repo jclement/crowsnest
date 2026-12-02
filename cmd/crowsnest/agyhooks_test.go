@@ -145,6 +145,11 @@ func TestAgyToClaude(t *testing.T) {
 		input["command"] != "go test ./..." || input["CommandLine"] != "go test ./..." || out["stop_hook_active"] != true {
 		t.Errorf("translated: %v", out)
 	}
+	// read_file and write_file name their file Path (a live 1.5.21 transcript).
+	read := agyToClaude("post-tool-use", agyHookInput{ToolCall: &agyToolCall{Name: "read_file", Args: json.RawMessage(`{"Path":"/w/brief.md"}`)}})
+	if read["tool_input"].(map[string]any)["file_path"] != "/w/brief.md" {
+		t.Errorf("read_file's Path: %v", read)
+	}
 	if start := agyToClaude("session-start", agyHookInput{ConversationID: "c1"}); start["source"] != "startup" {
 		t.Errorf("a session start is a startup: %v", start)
 	}

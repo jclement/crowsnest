@@ -142,11 +142,13 @@ func agyToClaude(event string, input agyHookInput) map[string]any {
 }
 
 // agyToolInput is a tool call's arguments with Claude's key added beside agy's: run_command's
-// CommandLine as "command", the file tools' TargetFile as "file_path".
+// CommandLine as "command", the file tools' Path (seen in a live transcript on 1.5.21 for
+// read_file and write_file; TargetFile and AbsolutePath are older spellings in agy's binary) as
+// "file_path".
 func agyToolInput(args json.RawMessage) map[string]any {
 	fields := map[string]any{}
 	_ = json.Unmarshal(args, &fields)
-	for agyKey, claudeKey := range map[string]string{"CommandLine": "command", "TargetFile": "file_path", "AbsolutePath": "file_path"} {
+	for agyKey, claudeKey := range map[string]string{"CommandLine": "command", "Path": "file_path", "TargetFile": "file_path", "AbsolutePath": "file_path"} {
 		if value, ok := fields[agyKey].(string); ok {
 			if _, taken := fields[claudeKey]; !taken {
 				fields[claudeKey] = value

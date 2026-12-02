@@ -592,13 +592,13 @@ func (s *Service) writeAgyFiles(files *jobFiles, dir string, job Job, token, tok
 // standing instructions without a word.
 func (s *Service) agentPrompt(ctx context.Context, job Job, mcp, record bool) (string, error) {
 	if s.opts.Instructions == nil {
-		return s.opts.Roles.Prompt(job.Role, job.ID, mcp, job.Engine == EngineCodex)
+		return s.opts.Roles.PromptFor(job.Role, job.ID, mcp, job.Engine)
 	}
 	layers, err := s.opts.Instructions.JobLayers(ctx, job, record)
 	if err != nil {
 		return "", fmt.Errorf("composing the instructions of %s: %w", job.ID, err)
 	}
-	protocol, err := ProtocolText(job.ID, mcp, job.Engine == EngineCodex)
+	protocol, err := ProtocolFor(job.ID, mcp, job.Engine)
 	if err != nil {
 		return "", err
 	}

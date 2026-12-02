@@ -4,7 +4,10 @@ You hold crowsnest job **{{.JobID}}**. The human who gave it reads its card on a
 on a phone, and may be away for hours. crowsnest supervises the job: a turn may only end with
 the job's state declared.
 
-{{if .MCP}}Use crowsnest's tools (`mcp__crowsnest__…`):{{else}}Use the `crowsnest job` command in your shell (it is on PATH; CROWSNEST_JOB is set):{{end}}
+{{if .MCP}}{{if .Agy}}Use crowsnest's MCP tools, from the MCP server `crowsnest`. In this session they are named
+`mcp_crowsnest_<tool>`: `done` below is `mcp_crowsnest_done`, `job_update` is
+`mcp_crowsnest_job_update`, and so on; a tool without such a name is reached with `call_mcp_tool` on
+the server `crowsnest`. Report through these tools, not through a shell command:{{else}}Use crowsnest's tools (`mcp__crowsnest__…`):{{end}}{{else}}Use the `crowsnest job` command in your shell (it is on PATH; CROWSNEST_JOB is set):{{end}}
 
 {{if .MCP}}- `job_update(progress)`: one line saying what you are doing now. Call it when you start a
   new step, at least every few minutes. `state: "blocked"` with a `reason` when you are waiting on

@@ -142,11 +142,20 @@ func summaryOf(prompt string) string {
 // Prompt is a role's prompt followed by the job protocol for jobID. mcp chooses the tool
 // wording or the CLI wording; codex the lines that differ inside Codex's sandbox.
 func (r *Roles) Prompt(role, jobID string, mcp, codex bool) (string, error) {
+	engine := EngineClaude
+	if codex {
+		engine = EngineCodex
+	}
+	return r.PromptFor(role, jobID, mcp, engine)
+}
+
+// PromptFor is Prompt for an engine by name (ProtocolFor).
+func (r *Roles) PromptFor(role, jobID string, mcp bool, engine string) (string, error) {
 	base, ok := r.prompts[role]
 	if !ok {
 		return "", fmt.Errorf("unknown role %q", role)
 	}
-	protocol, err := ProtocolText(jobID, mcp, codex)
+	protocol, err := ProtocolFor(jobID, mcp, engine)
 	if err != nil {
 		return "", err
 	}
@@ -157,12 +166,23 @@ func (r *Roles) Prompt(role, jobID string, mcp, codex bool) (string, error) {
 // `crowsnest job` commands; codex leaves out what a Codex sandbox cannot do (take a heavy slot:
 // its files are outside the workspace, so `heavy` would wait for ever).
 func ProtocolText(jobID string, mcp, codex bool) (string, error) {
+	engine := EngineClaude
+	if codex {
+		engine = EngineCodex
+	}
+	return ProtocolFor(jobID, mcp, engine)
+}
+
+// ProtocolFor is ProtocolText for an engine by name. An agy job is told its tools as agy names
+// them (mcp_crowsnest_<tool>): told only `done`, a live agy job looked for the tool, did not find
+// it, and reported through the `crowsnest job` command instead (test:agy, 2026-12-02).
+func ProtocolFor(jobID string, mcp bool, engine string) (string, error) {
 	tmpl, err := template.ParseFS(embedded, "templates/protocol.md")
 	if err != nil {
 		return "", fmt.Errorf("parsing the protocol template: %w", err)
 	}
 	var out strings.Builder
-	if err := tmpl.Execute(&out, map[string]any{"JobID": jobID, "MCP": mcp, "Codex": codex}); err != nil {
+	if err := tmpl.Execute(&out, map[string]any{"JobID": jobID, "MCP": mcp, "Codex": engine == EngineCodex, "Agy": engine == EngineAgy}); err != nil {
 		return "", fmt.Errorf("rendering the protocol: %w", err)
 	}
 	return out.String(), nil

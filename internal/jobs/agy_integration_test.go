@@ -27,6 +27,7 @@ package jobs_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"os/exec"
@@ -35,6 +36,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jclement/crowsnest/internal/doctor"
 	"github.com/jclement/crowsnest/internal/jobs"
 )
 
@@ -71,11 +73,11 @@ func TestIntegrationAgy(t *testing.T) {
 func agyNotSignedIn() string {
 	home, _ := os.UserHomeDir()
 	log, err := os.ReadFile(filepath.Join(home, ".gemini", "antigravity-cli", "cli.log"))
-	switch {
-	case err != nil:
+	if err != nil {
 		return "agy has never run here: run `agy` once in a terminal and sign in"
-	case strings.Contains(string(log), "You are not logged into Antigravity"):
-		return "agy is not signed in (its last run said so): run `agy` once in a terminal and sign in"
+	}
+	if signedIn := doctor.AgySignedInFromLog(log); signedIn == nil || !*signedIn {
+		return "agy is not signed in (its last run did not authenticate): run `agy` once in a terminal and sign in"
 	}
 	return ""
 }
@@ -120,8 +122,61 @@ func (r *agyRig) testDone(t *testing.T) {
 		t.Errorf("agy's SessionStart hook never reached crowsnest (is the --add-dir folder's hooks.json loaded?)")
 	}
 	if detail.SessionID == "" {
-		t.Errorf("the job's agy conversation id was never learned from its hooks")
+		t.Fatalf("the job's agy conversation id was never learned from its hooks")
 	}
+	// It reported through crowsnest's MCP tools, as its protocol says, not by running the
+	// `crowsnest job` command (which the first live run did, the tools never named).
+	mcp, cli := agyToolUse(t, detail.SessionID)
+	t.Logf("crowsnest MCP calls %v; crowsnest commands run %v", mcp, cli)
+	if len(mcp) == 0 {
+		t.Errorf("no crowsnest MCP tool was called; the job reported by command instead: %v", cli)
+	}
+}
+
+// agyToolUse reads an agy conversation's transcript (agy 1.5.21:
+// ~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript.jsonl, one JSON
+// object per step; a model step's tool_calls carry name and args) for the crowsnest MCP tools it
+// called and the `crowsnest` commands it ran.
+func agyToolUse(t *testing.T, conversation string) (mcp, cli []string) {
+	t.Helper()
+	home, _ := os.UserHomeDir()
+	path := filepath.Join(home, ".gemini", "antigravity-cli", "brain", conversation, ".system_generated", "logs", "transcript.jsonl")
+	body, err := os.ReadFile(path) //nolint:gosec // the test's own agy conversation
+	if err != nil {
+		t.Fatalf("agy's transcript for %s: %v", conversation, err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(body)), "\n") {
+		var step struct {
+			ToolCalls []struct {
+				Name string         `json:"name"`
+				Args map[string]any `json:"args"`
+			} `json:"tool_calls"`
+		}
+		if json.Unmarshal([]byte(line), &step) != nil {
+			continue
+		}
+		for _, call := range step.ToolCalls {
+			command, _ := call.Args["CommandLine"].(string)
+			server, _ := call.Args["ServerName"].(string)
+			switch {
+			case strings.HasPrefix(call.Name, "mcp_crowsnest_"), call.Name == "call_mcp_tool" && server == "crowsnest":
+				mcp = append(mcp, call.Name)
+			case call.Name == "call_mcp_tool":
+				t.Logf("call_mcp_tool args: %v", keys(call.Args))
+			case strings.Contains(command, "crowsnest job"):
+				cli = append(cli, command)
+			}
+		}
+	}
+	return mcp, cli
+}
+
+func keys(m map[string]any) []string {
+	out := make([]string, 0, len(m))
+	for key := range m {
+		out = append(out, key)
+	}
+	return out
 }
 
 func (r *agyRig) testUndeclaredStopAndRestart(t *testing.T) {
@@ -137,17 +192,24 @@ func (r *agyRig) testUndeclaredStopAndRestart(t *testing.T) {
 		return
 	}
 	t.Run("c_restart_resumes_the_conversation", func(t *testing.T) {
-		conversation, starts := detail.SessionID, sessionStarts(detail)
+		// agy 1.5.21 fires no SessionStart on a --conversation resume (seen), so the restarted
+		// agent's first Stop hook is what reports the conversation it is in.
+		conversation, turns := detail.SessionID, detail.Turns
 		if conversation == "" {
 			t.Fatal("no conversation id to resume")
 		}
 		if _, err := r.jobs.RestartAgent(context.Background(), job.ID); err != nil {
 			t.Fatalf("restart: %v", err)
 		}
-		after := r.stopRig.waitFor(t, job.ID, 4*time.Minute, func(d jobs.Detail) bool { return sessionStarts(d) > starts || d.State.Terminal() })
+		after := r.stopRig.waitFor(t, job.ID, 4*time.Minute, func(d jobs.Detail) bool { return d.Turns > turns || d.State.Terminal() })
 		r.record(t, "(c) agy restarted", after)
 		if after.SessionID != conversation {
 			t.Errorf("the restart began conversation %q, not %q", after.SessionID, conversation)
+		}
+		for _, event := range after.Timeline {
+			if strings.Contains(event.Summary, "agy conversation changed") {
+				t.Errorf("the conversation changed across the restart: %s", event.Summary)
+			}
 		}
 	})
 	_, _ = r.jobs.Cancel(context.Background(), job.ID)

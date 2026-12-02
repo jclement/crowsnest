@@ -67,11 +67,12 @@ func TestAgyJobGetsItsFolderOfHooksAndMCP(t *testing.T) {
 	}
 	settings := readJSONFile(t, argValue(start.Args, "--settings"))
 	trusted, _ := settings["trustedWorkspaces"].([]any)
-	if len(trusted) != 1 || len(settings) != 1 {
-		t.Errorf("the session's settings only trust the job's folder: %v", settings)
+	if len(trusted) != 1 || settings["showFeedbackSurvey"] != false || len(settings) != 2 {
+		t.Errorf("the session's settings trust the job's folder and silence the survey, nothing else: %v", settings)
 	}
 	brief := briefFileOf(t, r.fake.Prompts()[0].Text)
-	if !strings.Contains(brief, "job_update(progress)") || strings.Contains(brief, "Inside your sandbox") || !strings.Contains(brief, "Port it") {
+	if !strings.Contains(brief, "job_update(progress)") || strings.Contains(brief, "Inside your sandbox") || !strings.Contains(brief, "Port it") ||
+		!strings.Contains(brief, "mcp_crowsnest_done") {
 		t.Errorf("an agy job is told the MCP tools and its brief:\n%s", brief)
 	}
 }

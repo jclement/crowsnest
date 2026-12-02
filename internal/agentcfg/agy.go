@@ -91,9 +91,11 @@ func AgyMCPConfig(executable, socket, jobID, token string) map[string]any {
 
 // AgySettings is the job's --settings file: settings for that session only, never saved (agy
 // --help). The job's folder is trusted for the session, so a job does not stop at agy's
-// folder-trust prompt. Nothing else is set: the human's own agy permissions stay as they are.
+// folder-trust prompt, and agy's feedback survey ("How's the CLI experience so far? [1] Good …",
+// drawn above the input box of a live test:agy job on 1.5.21) is off, so nothing crowsnest types
+// lands in it. Nothing else is set: the human's own agy permissions stay as they are.
 func AgySettings(workDir string) map[string]any {
-	return map[string]any{"trustedWorkspaces": []string{workDir}}
+	return map[string]any{"trustedWorkspaces": []string{workDir}, "showFeedbackSurvey": false}
 }
 
 // AgyArgs is an agy job's command line: the folder holding crowsnest's hooks and MCP server, the

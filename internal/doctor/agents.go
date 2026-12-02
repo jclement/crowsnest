@@ -28,9 +28,26 @@ func DetectAgents(ctx context.Context, env Env) []Agent {
 	return []Agent{detectClaude(ctx, env), detectCodex(ctx, env), detectAgy(ctx, env)}
 }
 
-// agyNotSignedIn is the line agy's log carries on every start without an account (agy 1.5.21:
-// "error getting token source: You are not logged into Antigravity.").
-const agyNotSignedIn = "You are not logged into Antigravity"
+// agy's log lines about its account (agy 1.5.21). A signed-in start logs agyNotSignedIn too, a
+// dozen times while its caches warm up, and agyAuthenticated after them ("server_oauth.go:226]
+// OAuth: authenticated successfully as <email>"); a signed-out start logs only the first.
+const (
+	agyNotSignedIn   = "You are not logged into Antigravity"
+	agyAuthenticated = "OAuth: authenticated successfully"
+)
+
+// AgySignedInFromLog reads agy's sign-in state from the log of a run: whichever of the two lines
+// comes last says it. nil when the log has neither (it says nothing either way). The account the
+// authenticated line names is never read out of it.
+func AgySignedInFromLog(log []byte) *bool {
+	text := string(log)
+	out, in := strings.LastIndex(text, agyNotSignedIn), strings.LastIndex(text, agyAuthenticated)
+	if out < 0 && in < 0 {
+		return nil
+	}
+	signedIn := in > out
+	return &signedIn
+}
 
 // agyLog is the log of agy's most recent run: a link agy repoints at each start.
 func agyLog(home string) string {
@@ -40,8 +57,9 @@ func agyLog(home string) string {
 // detectAgy finds the Antigravity CLI and its version. agy has no sign-in status command, and
 // asking it anything while signed out starts Google's sign-in in a browser (seen with `agy -p` on
 // 1.5.21), so the sign-in state is read from the log of its last run: that log names a missing
-// account on every start without one. No credential is read; the state is "unknown" when agy has
-// never run here, and can be stale until agy runs again.
+// account on every start without one and, when it has one, says it authenticated after that
+// (AgySignedInFromLog). No credential is read; the state is "unknown" when agy has never run
+// here, and can be stale until agy runs again.
 func detectAgy(ctx context.Context, env Env) Agent {
 	agent := Agent{Name: config.EngineAgy}
 	path, err := env.LookPath("agy")
@@ -54,9 +72,12 @@ func detectAgy(ctx context.Context, env Env) Agent {
 	}
 	if env.ReadFile != nil {
 		if log, err := env.ReadFile(agyLog(env.Home)); err == nil {
-			signedIn := !strings.Contains(string(log), agyNotSignedIn)
-			agent.SignedIn = &signedIn
-			agent.AuthMethod = "from agy's last run"
+			agent.SignedIn = AgySignedInFromLog(log)
+			if agent.SignedIn != nil {
+				agent.AuthMethod = "from agy's last run"
+			} else {
+				agent.Problem = "agy's last log says nothing about its account"
+			}
 		} else {
 			agent.Problem = "agy has not run here yet, so its log cannot say"
 		}
