@@ -110,7 +110,7 @@ func TestNextDue(t *testing.T) {
 		{"every: poke", Stamp{}, time.Time{}},
 		{"every: change", Stamp{}, time.Time{}},
 		{"every: once\nat: 2026-11-26 17:45", Stamp{}, at("2026-11-26 17:45")},
-		{"every: once\nat: 2026-11-25 17:45", Stamp{}, now}, // late: now
+		{"every: once\nat: 2026-11-25 17:45", Stamp{}, now},                                        // late: now
 		{"every: once\nat: 2026-11-26 17:45", Stamp{LastRun: at("2026-11-26 08:00")}, time.Time{}}, // spent
 	}
 	for _, tc := range cases {
