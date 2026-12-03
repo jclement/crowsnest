@@ -18,9 +18,9 @@
 
 - **A chat puts the cursor in its message box.** Opening or switching to the orchestrator's,
   a lead's or a job's chat, or an agent's Conversation in Fleet, focuses the box, so you can type
-  at once. Not while you are typing in another field, a dialog is open or a tab has the focus (← →
-  still move between tabs), and never on a touch screen, where it would pop the keyboard up
-  unasked. With the cursor in the box, keys type: plain Space types a space (talk with ⌥Space, or
+  at once, clicking its tab included. Not while you are typing in another field or a dialog is
+  open, nor when you reached the tab with ← → (they keep moving between tabs), and never on a
+  touch screen, where it would pop the keyboard up unasked. With the cursor in the box, keys type: plain Space types a space (talk with ⌥Space, or
   Ctrl+Space) and one-key shortcuts such as `g j` and `?` wait until you leave the box. Escape in
   an empty box leaves it.
 - **Leads unstick their own jobs.** A project's lead can cancel one of its project's jobs, close

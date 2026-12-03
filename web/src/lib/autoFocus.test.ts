@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mayAutoFocus } from "./autoFocus";
 
@@ -43,15 +44,35 @@ describe("mayAutoFocus", () => {
     expect(mayAutoFocus(target)).toBe(true);
   });
 
-  it("not when a tab has the focus, so the arrow keys keep moving between tabs", () => {
-    pointer(false);
-    const target = add("textarea");
+  function tabs() {
     const list = add("div");
     list.setAttribute("role", "tablist");
     const tab = add("button", list);
     tab.setAttribute("role", "tab");
+    tab.textContent = "Conversation";
+    return tab;
+  }
+
+  it("not when the keyboard brought the focus to a tab, so the arrow keys keep moving between tabs", async () => {
+    pointer(false);
+    const user = userEvent.setup();
+    const target = add("textarea");
+    const tab = tabs();
     tab.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(tab).toHaveFocus();
     expect(mayAutoFocus(target)).toBe(false);
+  });
+
+  it("a tab focused by a mouse click is no reason to hold back", async () => {
+    pointer(false);
+    const user = userEvent.setup();
+    const target = add("textarea");
+    const tab = tabs();
+    await user.keyboard("{ArrowRight}");
+    await user.click(tab);
+    expect(tab).toHaveFocus();
+    expect(mayAutoFocus(target)).toBe(true);
   });
 
   it("not behind a modal dialog, but inside one is fine", () => {
