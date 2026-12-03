@@ -1,6 +1,7 @@
-// The terminal WebSockets (DESIGN.md section 10): GET /term/tui (the herdr TUI in a PTY) and GET
-// /term/pane/{pane_id} (one pane's control stream). A web terminal is a shell as the user, so
-// everything about getting one fails closed:
+// The terminal WebSockets (DESIGN.md section 10): GET /term/tui (the herdr TUI in a PTY), GET
+// /term/pane/{pane_id} (one pane's control stream) and GET /term/shell (the plain shell's pane,
+// found or opened by the server; internal/term/shell.go). A web terminal is a shell as the user,
+// so everything about getting one fails closed:
 //
 //   - the session cookie is checked before the upgrade (requireAuth; --no-auth skips it), and the
 //     middleware's Origin check runs on every upgrade;
@@ -25,6 +26,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -116,6 +118,40 @@ func (s *Server) handleTermPane(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.serveTerminal(w, r, "pane "+paneID, s.deps.Terminals.Pane(paneID))
+}
+
+// handleTermShell is the plain shell (More → Terminal): the server finds its pane, or opens one,
+// and serves it exactly as a pane. Nothing is opened for a request that is not a WebSocket
+// upgrade: only an upgrade passes the Origin check (checkOrigin), so a plain cross-site GET must
+// not be able to make herdr open a workspace.
+func (s *Server) handleTermShell(w http.ResponseWriter, r *http.Request) {
+	if s.deps.Terminals == nil || s.deps.ShellPane == nil {
+		writeError(w, http.StatusServiceUnavailable, codeUnavailable, "Terminals are not available on this server.")
+		return
+	}
+	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		writeError(w, http.StatusBadRequest, codeValidation, "The shell is a WebSocket; open it from the app.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), herdrCallTimeout)
+	defer cancel()
+	paneID, err := s.deps.ShellPane(ctx)
+	if err != nil {
+		s.deps.Logger.Warn("opening the shell pane", "pane", paneID, "err", err)
+		if paneID == "" {
+			writeHerdrUnavailable(w)
+			return
+		}
+	}
+	if !paneIDPattern.MatchString(paneID) { // it came from herdr or kv; still, nothing odd reaches argv
+		s.deps.Logger.Warn("refusing an odd shell pane id", "pane", paneID)
+		writeHerdrUnavailable(w)
+		return
+	}
+	if s.deps.Fleet != nil {
+		s.deps.Fleet.Invalidate() // a new workspace: show it in Agents without waiting for the poll
+	}
+	s.serveTerminal(w, r, "shell "+paneID, s.deps.Terminals.Pane(paneID))
 }
 
 // serveTerminal upgrades the request and runs one terminal session until either side ends it.

@@ -544,3 +544,119 @@ func TestTermQueueBound(t *testing.T) {
 }
 
 var _ herdr.Client = (*fake.Fake)(nil)
+
+// ---- The plain shell (More → Terminal) -----------------------------------------------
+
+// shellHarness is termHarness with the real ShellPanes over the fake herdr and the harness's store.
+func shellHarness(t *testing.T, opts harnessOptions) (*harness, *fakeLauncher, *httptest.Server, *fake.Fake) {
+	t.Helper()
+	launcher := newFakeLauncher()
+	f := fake.New()
+	f.AddWorkspace("crowsnest", "/src") // w1:p1
+	opts.herdr, opts.fleet, opts.terminals = f, fleet.New(fleet.Options{Client: f, Session: "crowsnest-test"}), launcher
+	panes := &term.ShellPanes{Herdr: f, Store: &kvMap{m: map[string]string{}}, Home: "/home/me"}
+	opts.shellPane = panes.Pane
+	h := newHarness(t, opts)
+	server := httptest.NewServer(h.server.Handler())
+	t.Cleanup(server.Close)
+	return h, launcher, server, f
+}
+
+func workspaceCount(t *testing.T, f *fake.Fake) int {
+	t.Helper()
+	list, err := f.WorkspaceList(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(list)
+}
+
+func TestTermShellGuardsLikeTheOtherTerminals(t *testing.T) {
+	_, launcher, server, f := shellHarness(t, harnessOptions{})
+	// No session: 401, and no workspace was opened.
+	if _, response, err := dialTerm(t, server, "/api/v1/term/shell", dialOptions{}); err == nil || response == nil || response.StatusCode != http.StatusUnauthorized {
+		t.Errorf("shell without a session: err %v, response %+v; want 401", err, response)
+	}
+	// Cross-site or missing Origin: 403, even with --no-auth (below).
+	_, launcher2, server2, f2 := shellHarness(t, harnessOptions{noAuth: true})
+	for _, origin := range []string{"http://evil.example", "-", "null"} {
+		if _, response, err := dialTerm(t, server2, "/api/v1/term/shell", dialOptions{origin: origin}); err == nil || response == nil || response.StatusCode != http.StatusForbidden {
+			t.Errorf("origin %q: err %v, response %+v; want 403", origin, err, response)
+		}
+	}
+	// A plain GET (what an <img> on another site could send) is no upgrade: refused before
+	// anything is opened.
+	response, err := http.Get(server2.URL + "/api/v1/term/shell")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusBadRequest {
+		t.Errorf("plain GET: %d, want 400", response.StatusCode)
+	}
+	for name, l := range map[string]*fakeLauncher{"auth": launcher, "no-auth": launcher2} {
+		if calls := l.calls(); len(calls) != 0 {
+			t.Errorf("%s: bridges built for refused shells: %v", name, calls)
+		}
+	}
+	if workspaceCount(t, f) != 1 || workspaceCount(t, f2) != 1 {
+		t.Error("a refused request opened a workspace")
+	}
+}
+
+func TestTermShellOpensOnePaneAndReattaches(t *testing.T) {
+	h, launcher, server, f := shellHarness(t, harnessOptions{})
+	cookie := h.loginAt(server.URL)
+	conn := mustDial(t, server, "/api/v1/term/shell", dialOptions{cookie: cookie})
+	sendResize(t, conn, 80, 24)
+	waitClosedChan(t, launcher.next(t).started, "start")
+	if workspaceCount(t, f) != 2 {
+		t.Fatalf("workspaces = %d, want the shell's beside the existing one", workspaceCount(t, f))
+	}
+	_ = conn.Close(websocket.StatusNormalClosure, "reload")
+
+	// The reload: the same pane, no new workspace.
+	conn = mustDial(t, server, "/api/v1/term/shell", dialOptions{cookie: cookie})
+	sendResize(t, conn, 40, 20)
+	waitClosedChan(t, launcher.next(t).started, "start")
+	calls := launcher.calls()
+	if len(calls) != 2 || calls[0] != calls[1] || calls[0] == "pane w1:p1" || !strings.HasPrefix(calls[0], "pane ") {
+		t.Errorf("bridges = %v, want the same new pane twice", calls)
+	}
+	if workspaceCount(t, f) != 2 {
+		t.Errorf("the reload opened another workspace (%d)", workspaceCount(t, f))
+	}
+}
+
+func TestTermShellUnavailable(t *testing.T) {
+	// No ShellPane: 503.
+	h := newHarness(t, harnessOptions{noAuth: true, terminals: newFakeLauncher()})
+	r := request(http.MethodGet, "/api/v1/term/shell", "")
+	r.Header.Set("Origin", testOrigin)
+	r.Header.Set("Upgrade", "websocket")
+	if response := h.do(r); response.Code != http.StatusServiceUnavailable {
+		t.Errorf("shell without ShellPane: %d, want 503", response.Code)
+	}
+	// herdr not answering: 503 and nothing built.
+	launcher := newFakeLauncher()
+	h = newHarness(t, harnessOptions{noAuth: true, terminals: launcher, shellPane: func(context.Context) (string, error) {
+		return "", errors.New("herdr down")
+	}})
+	server := httptest.NewServer(h.server.Handler())
+	t.Cleanup(server.Close)
+	if _, response, err := dialTerm(t, server, "/api/v1/term/shell", dialOptions{}); err == nil || response == nil || response.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("herdr down: err %v, response %+v; want 503", err, response)
+	}
+	// An odd pane id never reaches a bridge.
+	h = newHarness(t, harnessOptions{noAuth: true, terminals: launcher, shellPane: func(context.Context) (string, error) {
+		return "--help", nil
+	}})
+	server = httptest.NewServer(h.server.Handler())
+	t.Cleanup(server.Close)
+	if _, response, err := dialTerm(t, server, "/api/v1/term/shell", dialOptions{}); err == nil || response == nil || response.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("odd pane id: err %v, response %+v; want 503", err, response)
+	}
+	if calls := launcher.calls(); len(calls) != 0 {
+		t.Errorf("bridges built: %v", calls)
+	}
+}
