@@ -208,6 +208,8 @@ type Service struct {
 
 	watchMu sync.Mutex
 	watch   map[string]*jobWatch // per-job supervisor memory: spinning samples, budget reads (spinning.go)
+	// mergedScanAt is when the supervisor last looked for branches merged by hand (merged.go).
+	mergedScanAt time.Time
 
 	inv invariants // the latest wait-invariant check (waits.go)
 

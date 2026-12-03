@@ -595,3 +595,23 @@ func ContainsCommit(ctx context.Context, dir, branch, commit string) bool {
 	_, err := git(ctx, dir, "merge-base", "--is-ancestor", commit, "refs/heads/"+branch)
 	return err == nil
 }
+
+// MergedByHand reports whether the branch checked out in workDir has already reached base by
+// some other way than Land (a merge or fast-forward done by hand, j_66 item 2): its tip is an
+// ancestor of refs/heads/<base>, and the tip is new work, not baseCommit (where the job started)
+// or older. It returns the tip it judged. Without a base or a recorded start it answers false:
+// a branch with no commits of its own is also "an ancestor of base", and must not read as merged.
+// A squash or rebase merge rewrites the commits and is not recognised.
+func MergedByHand(ctx context.Context, workDir, base, baseCommit string) (bool, string) {
+	if base == "" || baseCommit == "" {
+		return false, ""
+	}
+	head, err := Head(ctx, workDir)
+	if err != nil || head == "" {
+		return false, ""
+	}
+	if _, err := git(ctx, workDir, "merge-base", "--is-ancestor", head, baseCommit); err == nil {
+		return false, head // nothing of its own: "nothing to merge", not "merged"
+	}
+	return ContainsCommit(ctx, workDir, base, head), head
+}

@@ -416,3 +416,30 @@ func TestPushAndMergeArePinnedToTheReviewedCommit(t *testing.T) {
 		t.Fatalf("the remote has %s, want the reviewed %s", got, now)
 	}
 }
+
+// TestMergedByHand is j_66 item 2: a branch merged into its base outside Land is recognised; a
+// branch with no commits of its own, one not merged, and a job with no recorded start are not.
+func TestMergedByHand(t *testing.T) {
+	ctx := context.Background()
+	r := newRepo(t)
+	start := run(t, r.main, "git", "rev-parse", "HEAD")
+	if merged, _ := MergedByHand(ctx, r.worktree, "main", start); merged {
+		t.Fatal("a branch with no commits of its own reads as merged")
+	}
+	r.commitInWorktree("widget.go", "package main\n", "widget")
+	if merged, _ := MergedByHand(ctx, r.worktree, "main", start); merged {
+		t.Fatal("an unmerged branch reads as merged")
+	}
+	run(t, r.main, "git", "merge", "-q", "--no-ff", "-m", "by hand", r.branch)
+	merged, head := MergedByHand(ctx, r.worktree, "main", start)
+	if !merged || head != run(t, r.worktree, "git", "rev-parse", "HEAD") {
+		t.Fatalf("merged by hand: %v at %s", merged, head)
+	}
+	if merged, _ := MergedByHand(ctx, r.worktree, "main", ""); merged {
+		t.Fatal("no recorded start, yet judged merged")
+	}
+	r.commitInWorktree("more.go", "package main\n", "more after the merge")
+	if merged, _ := MergedByHand(ctx, r.worktree, "main", start); merged {
+		t.Fatal("a branch with work past the merge reads as merged")
+	}
+}
