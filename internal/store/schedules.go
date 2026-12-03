@@ -24,16 +24,35 @@ type ScheduleRecord struct {
 	Dir       string
 	Role      string
 	Engine    string
+	// At is a one-off's local date and time ("YYYY-MM-DD HH:MM", Every "once"), else "".
+	At        string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// CreatedBy and UpdatedBy are who made and last changed it (migration 0025): "" the human,
+	// "orchestrator", or "lead:<slug>".
+	CreatedBy string
+	UpdatedBy string
+	// Approval is "" (made by the human: none needed), "pending", "approved" or "denied".
+	Approval string
+	// QuestionID is the open question asking the human to approve it (q_<n>), "" when none.
+	QuestionID string
 }
 
-const scheduleSelect = `SELECT id, name, every, after, run_as, project_id, body_md, dir, role, engine, created_at, updated_at FROM schedules`
+// Approval states of a schedule an agent made (ScheduleRecord.Approval).
+const (
+	ScheduleApprovalPending  = "pending"
+	ScheduleApprovalApproved = "approved"
+	ScheduleApprovalDenied   = "denied"
+)
+
+const scheduleSelect = `SELECT id, name, every, after, run_as, project_id, body_md, dir, role, engine, created_at, updated_at,
+	at, created_by, updated_by, approval, question_id FROM schedules`
 
 func scanSchedule(row interface{ Scan(...any) error }) (ScheduleRecord, error) {
 	var r ScheduleRecord
 	var created, updated int64
-	err := row.Scan(&r.ID, &r.Name, &r.Every, &r.After, &r.RunAs, &r.ProjectID, &r.BodyMD, &r.Dir, &r.Role, &r.Engine, &created, &updated)
+	err := row.Scan(&r.ID, &r.Name, &r.Every, &r.After, &r.RunAs, &r.ProjectID, &r.BodyMD, &r.Dir, &r.Role, &r.Engine, &created, &updated,
+		&r.At, &r.CreatedBy, &r.UpdatedBy, &r.Approval, &r.QuestionID)
 	r.CreatedAt, r.UpdatedAt = unixToTime(created), unixToTime(updated)
 	return r, err
 }
@@ -41,21 +60,39 @@ func scanSchedule(row interface{ Scan(...any) error }) (ScheduleRecord, error) {
 // InsertSchedule stores a new schedule; a taken name is ErrConflict.
 func (s *Store) InsertSchedule(ctx context.Context, r ScheduleRecord) (int64, error) {
 	result, err := s.db.ExecContext(ctx, `INSERT INTO schedules (name, every, after, run_as, project_id, body_md, dir, role, engine,
-		created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.Name, r.Every, r.After, r.RunAs, r.ProjectID, r.BodyMD, r.Dir, r.Role, r.Engine, unixSecondsOrZero(r.CreatedAt), unixSecondsOrZero(r.UpdatedAt))
+		created_at, updated_at, at, created_by, updated_by, approval, question_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.Name, r.Every, r.After, r.RunAs, r.ProjectID, r.BodyMD, r.Dir, r.Role, r.Engine, unixSecondsOrZero(r.CreatedAt), unixSecondsOrZero(r.UpdatedAt),
+		r.At, r.CreatedBy, r.UpdatedBy, r.Approval, r.QuestionID)
 	if err := conflictOr(err, "inserting schedule "+r.Name); err != nil {
 		return 0, err
 	}
 	return result.LastInsertId()
 }
 
-// UpdateSchedule rewrites a schedule (every column but id, name and created_at).
+// UpdateSchedule rewrites a schedule (every column but id, name, created_at and created_by).
 func (s *Store) UpdateSchedule(ctx context.Context, r ScheduleRecord) error {
 	result, err := s.db.ExecContext(ctx, `UPDATE schedules SET every = ?, after = ?, run_as = ?, project_id = ?, body_md = ?,
-		dir = ?, role = ?, engine = ?, updated_at = ? WHERE id = ?`,
-		r.Every, r.After, r.RunAs, r.ProjectID, r.BodyMD, r.Dir, r.Role, r.Engine, unixSecondsOrZero(r.UpdatedAt), r.ID)
+		dir = ?, role = ?, engine = ?, updated_at = ?, at = ?, updated_by = ?, approval = ?, question_id = ? WHERE id = ?`,
+		r.Every, r.After, r.RunAs, r.ProjectID, r.BodyMD, r.Dir, r.Role, r.Engine, unixSecondsOrZero(r.UpdatedAt),
+		r.At, r.UpdatedBy, r.Approval, r.QuestionID, r.ID)
 	if err != nil {
 		return fmt.Errorf("updating schedule %d: %w", r.ID, err)
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SetScheduleApproval records a schedule's approval state and open question, only while the row
+// still carries the question the caller decided on (expectQuestion; "" for none): an agent's edit
+// in between asks a new question, which this decision was not about. ErrNotFound when the row is
+// gone or was asked about again since.
+func (s *Store) SetScheduleApproval(ctx context.Context, id int64, expectQuestion, approval, questionID string) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE schedules SET approval = ?, question_id = ? WHERE id = ? AND question_id = ?`,
+		approval, questionID, id, expectQuestion)
+	if err != nil {
+		return fmt.Errorf("recording schedule %d's approval: %w", id, err)
 	}
 	if n, _ := result.RowsAffected(); n == 0 {
 		return ErrNotFound

@@ -12,10 +12,13 @@ package schedule
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/jclement/crowsnest/internal/store"
@@ -35,6 +38,7 @@ type Store interface {
 	InsertSchedule(ctx context.Context, record store.ScheduleRecord) (int64, error)
 	UpdateSchedule(ctx context.Context, record store.ScheduleRecord) error
 	DeleteSchedule(ctx context.Context, id int64) error
+	SetScheduleApproval(ctx context.Context, id int64, expectQuestion, approval, questionID string) error
 	AddScheduleRun(ctx context.Context, run store.ScheduleRun, keep int) error
 	ListScheduleRuns(ctx context.Context, name string, limit int) ([]store.ScheduleRun, error)
 }
@@ -46,12 +50,13 @@ type ScheduleInput struct {
 	Name      string `json:"name"`
 	Every     string `json:"every"`
 	After     string `json:"after"`
-	As        string `json:"as"`         // poke (the default) or job
-	ProjectID int64  `json:"project_id"` // poke: 0 the orchestrator, else that project's lead; job: the job's project
-	BodyMD    string `json:"body_md"`    // the instruction (poke) or the brief (job)
-	Dir       string `json:"dir"`        // job only: absolute, or "" for none
-	Role      string `json:"role"`       // job only
-	Engine    string `json:"engine"`     // job only: claude, codex or agy ("" the default)
+	At        string `json:"at,omitempty"` // every "once": the local date and time, YYYY-MM-DD HH:MM
+	As        string `json:"as"`           // poke (the default) or job
+	ProjectID int64  `json:"project_id"`   // poke: 0 the orchestrator, else that project's lead; job: the job's project
+	BodyMD    string `json:"body_md"`      // the instruction (poke) or the brief (job)
+	Dir       string `json:"dir"`          // job only: absolute, or "" for none
+	Role      string `json:"role"`         // job only
+	Engine    string `json:"engine"`       // job only: claude, codex or agy ("" the default)
 }
 
 // ValidationError is an app schedule the service refuses; Message says what to fix.
@@ -124,9 +129,15 @@ func (s *Service) Update(ctx context.Context, name string, input ScheduleInput) 
 		return err
 	}
 	record.ID, record.CreatedAt, record.UpdatedAt = existing.ID, existing.CreatedAt, s.opts.Now()
+	record.CreatedBy, record.UpdatedBy = existing.CreatedBy, "" // the human
+	if existing.CreatedBy != "" {
+		// The human's own edit of an agent's schedule is their word on what it now says.
+		record.Approval, record.QuestionID = store.ScheduleApprovalApproved, ""
+	}
 	if err := s.opts.Store.UpdateSchedule(ctx, record); err != nil {
 		return fmt.Errorf("updating schedule %s: %w", name, err)
 	}
+	s.withdraw(ctx, existing.QuestionID)
 	if record.RunAs != string(RunAsPoke) {
 		s.unmaterialise(name) // a job's brief travels in the job, not in a file
 	}
@@ -156,6 +167,7 @@ func (s *Service) Delete(ctx context.Context, name string) error {
 	}
 	s.unmaterialise(name)
 	s.forget(ctx, name)
+	s.withdraw(ctx, existing.QuestionID)
 	s.publish()
 	return nil
 }
@@ -164,7 +176,7 @@ func (s *Service) Delete(ctx context.Context, name string) error {
 func (s *Service) validate(ctx context.Context, input ScheduleInput) (store.ScheduleRecord, error) {
 	record := store.ScheduleRecord{
 		Name: strings.TrimSpace(input.Name), Every: strings.ToLower(strings.TrimSpace(input.Every)),
-		After: strings.TrimSpace(input.After), RunAs: strings.TrimSpace(input.As), ProjectID: input.ProjectID,
+		After: strings.TrimSpace(input.After), At: strings.TrimSpace(input.At), RunAs: strings.TrimSpace(input.As), ProjectID: input.ProjectID,
 		BodyMD: strings.TrimSpace(input.BodyMD), Dir: strings.TrimSpace(input.Dir),
 		Role: strings.TrimSpace(input.Role), Engine: strings.TrimSpace(input.Engine),
 	}
@@ -203,10 +215,11 @@ func taskFromRecord(record store.ScheduleRecord) (Task, error) {
 	}
 	task := Task{
 		Name: record.Name, Origin: OriginApp, As: RunAsPoke, Body: body, Title: titleOf(body, record.Name),
-		ProjectID: record.ProjectID, Engine: record.Engine,
+		ProjectID: record.ProjectID, Engine: record.Engine, RecordID: record.ID,
+		CreatedBy: record.CreatedBy, UpdatedBy: record.UpdatedBy, Approval: record.Approval, QuestionID: record.QuestionID,
 	}
 	front := map[string]string{"every": record.Every}
-	for key, value := range map[string]string{"after": record.After, "as": record.RunAs, "dir": record.Dir, "role": record.Role} {
+	for key, value := range map[string]string{"after": record.After, "at": record.At, "as": record.RunAs, "dir": record.Dir, "role": record.Role} {
 		if value != "" {
 			front[key] = value
 		}
@@ -225,7 +238,35 @@ func taskFromRecord(record store.ScheduleRecord) (Task, error) {
 	if task.Dir != "" && !filepath.IsAbs(task.Dir) {
 		return Task{}, fmt.Errorf("dir: %q is not an absolute path", task.Dir)
 	}
+	if task.At != nil {
+		record.At = task.At.Text // the canonical spelling, so the hash does not depend on it
+	}
+	if task.CreatedBy != "" {
+		task.Raw = recordSource(record)
+		sum := sha256.Sum256([]byte(task.Raw))
+		task.Hash = hex.EncodeToString(sum[:])
+	}
 	return task, nil
+}
+
+// recordSource renders an agent-made schedule as the task file it amounts to: what the human
+// reads and approves (TaskView.Source), and what its hash covers, so approving names every field
+// that decides what runs.
+func recordSource(record store.ScheduleRecord) string {
+	var b strings.Builder
+	b.WriteString("---\n")
+	for _, field := range [][2]string{
+		{"every", record.Every}, {"after", record.After}, {"at", record.At}, {"as", record.RunAs},
+		{"project_id", strconv.FormatInt(record.ProjectID, 10)}, {"dir", record.Dir}, {"role", record.Role}, {"engine", record.Engine},
+	} {
+		if field[1] != "" && (field[0] != "project_id" || record.ProjectID != 0) {
+			fmt.Fprintf(&b, "%s: %s\n", field[0], field[1])
+		}
+	}
+	b.WriteString("---\n")
+	b.WriteString(strings.TrimSpace(record.BodyMD))
+	b.WriteString("\n")
+	return b.String()
 }
 
 // ---- Loading ---------------------------------------------------------------------------------

@@ -94,6 +94,11 @@ type Options struct {
 	// Reviews records the human's approval of task files that start jobs or reach leads
 	// (review.go, R5-S3). Nil: every such task is held.
 	Reviews Reviews
+	// AgentPolicy is what agents may schedule (agent.go). Nil: DefaultAgentPolicy.
+	AgentPolicy *AgentPolicy
+	// Questions asks the human to approve an agent's schedule (agent.go). Nil: such a schedule
+	// is approved only from the Schedule view.
+	Questions Questions
 	// Paused reports whether the human paused crowsnest's automation (DESIGN.md 6.13): no
 	// `as: job` task is started meanwhile (Run now still works). Nil: never.
 	Paused func() bool
@@ -369,6 +374,7 @@ func (s *Service) Run(ctx context.Context) {
 // Tick creates a job for each `as: job` task that is due, unless the job of its previous run is
 // still going (a slow job never stacks up copies of itself).
 func (s *Service) Tick(ctx context.Context) {
+	s.reconcileApprovals(ctx)
 	tasks, problems := s.Load(ctx)
 	s.reportProblems(ctx, problems)
 	if s.opts.Paused != nil && s.opts.Paused() {
@@ -444,6 +450,9 @@ func jobBrief(task Task) string {
 	from := "from " + task.Path
 	if task.Origin == OriginApp {
 		from = "made in the app"
+		if task.CreatedBy != "" {
+			from = "made by " + task.CreatedBy + ", approved by the human"
+		}
 	}
 	return fmt.Sprintf("%s\n\n(Scheduled task %s %s, %s.)\n\n%s", task.Title, task.Name, from, task.Schedule(), task.Body)
 }
@@ -552,8 +561,17 @@ type TaskView struct {
 	Hash   string `json:"hash,omitempty"`
 	// Source is the whole file as the hash covers it, for a task that needs review (R6-S7): the
 	// card shows this raw text, so nothing Markdown would hide (an HTML comment, raw HTML, the
-	// frontmatter) is approved unseen.
+	// frontmatter) is approved unseen. For an agent's schedule, its fields rendered as a file.
 	Source string `json:"source,omitempty"`
+	// At is a one-off's local date and time (every: once).
+	At string `json:"at,omitempty"`
+	// CreatedBy and UpdatedBy say who made and last changed an app schedule: "" the human,
+	// "orchestrator" or "lead:<slug>" (agent.go). Approval is an agent schedule's: "pending",
+	// "approved" or "denied"; QuestionID the open question asking the human.
+	CreatedBy  string `json:"created_by,omitempty"`
+	UpdatedBy  string `json:"updated_by,omitempty"`
+	Approval   string `json:"approval,omitempty"`
+	QuestionID string `json:"question_id,omitempty"`
 }
 
 // RunView is one line of a task's run history.
@@ -657,6 +675,10 @@ func baseView(task Task) TaskView {
 	if task.After != nil {
 		row.After = task.After.Text
 	}
+	if task.At != nil {
+		row.At = task.At.Text
+	}
+	row.CreatedBy, row.UpdatedBy, row.Approval, row.QuestionID = task.CreatedBy, task.UpdatedBy, task.Approval, task.QuestionID
 	return row
 }
 

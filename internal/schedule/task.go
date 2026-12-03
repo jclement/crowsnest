@@ -12,8 +12,9 @@
 // A task file:
 //
 //	---
-//	every: 15m          # 15m, 60m, 4h, 1d, 3d, poke or change
+//	every: 15m          # 15m, 60m, 4h, 1d, 3d, poke, change, or once (with at:)
 //	after: 17:00        # optional: not before this local time of day
+//	at: 2026-12-04 09:00  # every: once only: the local date and time it runs, once
 //	as: job             # optional: run as a crowsnest job instead of a poke reason
 //	dir: ~/Work/thing   # as: job only: where the job runs (none: the orchestrator holds it)
 //	role: builder       # as: job only: the job's role
@@ -44,6 +45,7 @@ const (
 	CadenceDays     CadenceKind = "days"     // 1d, 3d: calendar days in local time
 	CadencePoke     CadenceKind = "poke"     // rides along with any poke that has something else due
 	CadenceChange   CadenceKind = "change"   // when the fleet or job picture changed since the last run
+	CadenceOnce     CadenceKind = "once"     // one run at the first check after at: (local date and time)
 )
 
 // Cadence is a parsed `every:` value.
@@ -58,6 +60,18 @@ type Cadence struct {
 type TimeOfDay struct {
 	Minutes int
 	Text    string // HH:MM
+}
+
+// LocalDateTime is a local wall-clock date and time (a one-off's at:), resolved in the service's
+// location when it is checked, so a test's fixed zone and the machine's agree.
+type LocalDateTime struct {
+	Year, Month, Day, Hour, Minute int
+	Text                           string // YYYY-MM-DD HH:MM
+}
+
+// In is the moment in loc.
+func (d LocalDateTime) In(loc *time.Location) time.Time {
+	return time.Date(d.Year, time.Month(d.Month), d.Day, d.Hour, d.Minute, 0, 0, loc)
 }
 
 // RunAs says how a due task is carried out.
@@ -76,10 +90,12 @@ type Task struct {
 	Origin string     `json:"origin"` // "dir" (the orchestrator's), "user" (~/.config/crowsnest) or "app"
 	Every  Cadence    `json:"-"`
 	After  *TimeOfDay `json:"-"`
-	As     RunAs      `json:"as"`
-	Dir    string     `json:"dir,omitempty"`
-	Role   string     `json:"role,omitempty"`
-	Engine string     `json:"engine,omitempty"` // as: job, app schedules only: claude or codex ("" the default)
+	// At is a one-off's date and time (every: once); nil otherwise.
+	At     *LocalDateTime `json:"-"`
+	As     RunAs          `json:"as"`
+	Dir    string         `json:"dir,omitempty"`
+	Role   string         `json:"role,omitempty"`
+	Engine string         `json:"engine,omitempty"` // as: job, app schedules only: claude or codex ("" the default)
 	// Project is the `project:` slug a task file names ("" none). Load resolves it to ProjectID;
 	// an app schedule carries ProjectID and Load fills Project from it, for display.
 	Project   string `json:"project,omitempty"`
@@ -92,6 +108,15 @@ type Task struct {
 	// Raw is the file exactly as read (frontmatter, HTML and comments included): what the hash
 	// covers, and what a review shows (R6-S7).
 	Raw string `json:"-"`
+	// CreatedBy, UpdatedBy and Approval are an app schedule's (agent.go): who made and last
+	// changed it ("" the human, "orchestrator", "lead:<slug>") and, for one an agent made, whether
+	// the human approved it ("pending", "approved", "denied"). QuestionID is the open question.
+	CreatedBy  string `json:"-"`
+	UpdatedBy  string `json:"-"`
+	Approval   string `json:"-"`
+	QuestionID string `json:"-"`
+	// RecordID is an app schedule's row id.
+	RecordID int64 `json:"-"`
 }
 
 // Target is who carries out a task.
@@ -203,9 +228,9 @@ func frontLine(front map[string]string, line string) error {
 func (t *Task) apply(front map[string]string) error {
 	for key := range front {
 		switch key {
-		case "every", "after", "as", "dir", "role", "project":
+		case "every", "after", "at", "as", "dir", "role", "project":
 		default:
-			return fmt.Errorf("unknown frontmatter key %q; a task takes every, after, as, dir, role and project", key)
+			return fmt.Errorf("unknown frontmatter key %q; a task takes every, after, at, as, dir, role and project", key)
 		}
 	}
 	if slug := front["project"]; slug != "" {
@@ -226,7 +251,30 @@ func (t *Task) apply(front map[string]string) error {
 		}
 		t.After = &after
 	}
+	if err := t.applyAt(front["at"]); err != nil {
+		return err
+	}
 	return t.applyRunAs(front)
+}
+
+// applyAt checks at: against every: once (each needs the other, and a one-off has no after:).
+func (t *Task) applyAt(raw string) error {
+	switch {
+	case t.Every.Kind == CadenceOnce && raw == "":
+		return errors.New("every: once needs at: the local date and time to run (YYYY-MM-DD HH:MM)")
+	case t.Every.Kind != CadenceOnce && raw != "":
+		return errors.New("at: applies only to every: once")
+	case raw == "":
+		return nil
+	case t.After != nil:
+		return errors.New("after: does not apply to every: once; at: is the time")
+	}
+	at, err := ParseLocalDateTime(raw)
+	if err != nil {
+		return err
+	}
+	t.At = &at
+	return nil
 }
 
 func (t *Task) applyRunAs(front map[string]string) error {
@@ -269,10 +317,12 @@ func ParseCadence(raw string) (Cadence, error) {
 		return Cadence{Kind: CadencePoke, Text: raw}, nil
 	case "change":
 		return Cadence{Kind: CadenceChange, Text: raw}, nil
+	case "once":
+		return Cadence{Kind: CadenceOnce, Text: raw}, nil
 	}
 	match := cadencePattern.FindStringSubmatch(raw)
 	if match == nil {
-		return Cadence{}, fmt.Errorf("every: %q is not understood; want 15m, 60m, 4h, 1d, 3d, poke or change", raw)
+		return Cadence{}, fmt.Errorf("every: %q is not understood; want 15m, 60m, 4h, 1d, 3d, poke, change or once", raw)
 	}
 	count, _ := strconv.Atoi(match[1])
 	if count == 0 {
@@ -308,6 +358,29 @@ func ParseTimeOfDay(raw string) (TimeOfDay, error) {
 	return TimeOfDay{Minutes: hour*60 + minute, Text: fmt.Sprintf("%02d:%02d", hour, minute)}, nil
 }
 
+// dateTimePattern is YYYY-MM-DD HH:MM (a T between them accepted).
+var dateTimePattern = regexp.MustCompile(`^([0-9]{4})-([0-9]{2})-([0-9]{2})[ T]([0-9]{1,2}):([0-9]{2})$`)
+
+// ParseLocalDateTime parses an `at:` value: a local date and time, YYYY-MM-DD HH:MM.
+func ParseLocalDateTime(raw string) (LocalDateTime, error) {
+	match := dateTimePattern.FindStringSubmatch(strings.TrimSpace(raw))
+	if match == nil {
+		return LocalDateTime{}, fmt.Errorf("at: %q is not YYYY-MM-DD HH:MM (local time)", raw)
+	}
+	n := make([]int, 6)
+	for i := 1; i <= 5; i++ {
+		n[i], _ = strconv.Atoi(match[i])
+	}
+	d := LocalDateTime{Year: n[1], Month: n[2], Day: n[3], Hour: n[4], Minute: n[5]}
+	// Round-trip through time.Date in UTC: 2026-02-30 normalises to March and is refused.
+	check := d.In(time.UTC)
+	if n[4] > 23 || n[5] > 59 || check.Year() != d.Year || int(check.Month()) != d.Month || check.Day() != d.Day {
+		return LocalDateTime{}, fmt.Errorf("at: %q is not a real date and time", raw)
+	}
+	d.Text = fmt.Sprintf("%04d-%02d-%02d %02d:%02d", d.Year, d.Month, d.Day, d.Hour, d.Minute)
+	return d, nil
+}
+
 // titleOf is the body's first non-blank line without heading marks, or the name.
 func titleOf(body, name string) string {
 	for _, line := range strings.Split(body, "\n") {
@@ -330,6 +403,11 @@ func (t Task) Schedule() string {
 		text = "with every poke"
 	case CadenceChange:
 		text = "when the fleet or jobs change"
+	case CadenceOnce:
+		if t.At != nil {
+			return "once at " + t.At.Text
+		}
+		return "once"
 	}
 	if t.After != nil {
 		text += " after " + t.After.Text

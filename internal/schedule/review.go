@@ -8,8 +8,9 @@
 //
 // Poke tasks for the orchestrator are not reviewed: they only add a line to a poke the
 // orchestrator receives anyway, telling it to read a file it could read regardless. They are
-// listed in the Schedule view like every task. App schedules are never reviewed: only the human
-// can make one, through the signed-in browser.
+// listed in the Schedule view like every task. App schedules the human made are never reviewed;
+// app schedules an agent made (agent.go) are, by their approval state: "approved" runs, anything
+// else is held exactly as a file waiting for review is.
 
 package schedule
 
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/jclement/crowsnest/internal/journal"
+	"github.com/jclement/crowsnest/internal/store"
 )
 
 // Review states of a task, as TaskView.Review shows them.
@@ -50,13 +52,22 @@ var ErrNoReview = errors.New("this task needs no review")
 // NeedsReview reports whether a task must be approved before it runs: a task file that starts a
 // job or pokes a project's lead.
 func NeedsReview(task Task) bool {
-	return task.Origin != OriginApp && (task.As == RunAsJob || task.ProjectID != 0)
+	if task.Origin == OriginApp {
+		return task.CreatedBy != "" // an agent's schedule
+	}
+	return task.As == RunAsJob || task.ProjectID != 0
 }
 
 // reviewState is a task's review state. A read error counts as not approved.
 func (s *Service) reviewState(ctx context.Context, task Task) string {
 	if !NeedsReview(task) {
 		return ReviewNone
+	}
+	if task.Origin == OriginApp {
+		if task.Approval == store.ScheduleApprovalApproved {
+			return ReviewApproved
+		}
+		return ReviewNeeded
 	}
 	if s.opts.Reviews == nil {
 		return ReviewNeeded
@@ -100,7 +111,11 @@ func (s *Service) alertReview(ctx context.Context, task Task) {
 	if done {
 		return
 	}
-	s.opts.Journal.Add(ctx, journal.KindAlert, "Scheduled task "+task.Name+" ("+task.Path+") is new or changed and will not run until you review it in the Schedule view",
+	message := "Scheduled task " + task.Name + " (" + task.Path + ") is new or changed and will not run until you review it in the Schedule view"
+	if task.Origin == OriginApp {
+		message = "Scheduled task " + task.Name + " by " + task.CreatedBy + " is due but not approved, so it does not run; approve it in the Schedule view"
+	}
+	s.opts.Journal.Add(ctx, journal.KindAlert, message,
 		map[string]any{"task": task.Name, "path": task.Path, "hash": task.Hash})
 }
 
@@ -116,6 +131,9 @@ func (s *Service) Approve(ctx context.Context, name, hash string) error {
 	}
 	if hash == "" || hash != task.Hash {
 		return ErrStaleReview
+	}
+	if task.Origin == OriginApp {
+		return s.approveApp(ctx, task)
 	}
 	if s.opts.Reviews == nil {
 		return errors.New("task reviews cannot be recorded in this server")
