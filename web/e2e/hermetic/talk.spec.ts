@@ -331,7 +331,17 @@ test.describe("two pages of one browser", () => {
       await promptOnce([hidden, visible], app, `what is the status, take ${i + 1}`);
       await expect.poll(() => fromVisible.length + fromHidden.length, `reply ${i + 1} is spoken`).toBe(i + 1);
       // Untouched pages may not start audio: stop the line, so the next is not queued behind it.
-      await visible.getByTestId("player-bar").getByRole("button", { name: "Stop" }).click();
+      // The line can also end by itself first (on CI the bar was gone before the click, which then
+      // waited out the test for a Stop that would never come back): either way the bar is empty
+      // before the next prompt.
+      const bar = visible.getByTestId("player-bar");
+      await bar
+        .getByRole("button", { name: "Stop" })
+        .click({ timeout: 5_000 })
+        .catch(async (error: unknown) => {
+          if (await bar.isVisible()) throw error;
+        });
+      await expect(bar).toBeHidden();
     }
     await everyoneHadTheirTurn(visible);
     expect(fromHidden).toEqual([]);
