@@ -22,6 +22,8 @@ Claude agents get these from `crowsnest mcp`, pre-approved (no permission prompt
 | `job_adopt(title, brief)` | Standing agents only: records work you gave in conversation as a job it holds. |
 | `publish(path, title?, name?, page_id?, include?)` | Publishes a page for you to read ([below](#publishing-a-page)). |
 | `project_list()`, `project_get(slug)` | The projects, their leads and jobs: what the orchestrator reads before handing work to one. |
+| `guidance_get(project?)` | Reads its project's guidance and, for the orchestrator or a lead, its own standing instructions ([Instruction layers](../concepts/instruction-layers.md#guidance-agents-read-and-standing-agents-keep)). |
+| `guidance_edit(layer, op, text?, old_text?, human_said, …)` | Orchestrator and leads only: saves, changes or removes a rule **you** told it to keep. You get a notice with the diff. |
 | `say(text)` | Speaks one sentence in browsers with speak mode on (talk mode only). |
 
 ## The `crowsnest` command, agent side
@@ -43,6 +45,7 @@ The same verbs for agents without MCP (Codex) and for scripts, run inside an age
 | `crowsnest say "sentence"` | Speak (talk mode only). |
 | `crowsnest heavy -- <command>` | Run a build, test suite or typecheck through the heavy-command slots. |
 | `crowsnest project list`, `crowsnest project get <slug>` | Projects and their leads. |
+| `crowsnest guidance [--project slug]`, `crowsnest guidance edit …` | Read guidance; edit it (orchestrator and leads, on your word). |
 | `crowsnest pause`, `crowsnest pause --status` | Pause the automation, or read it. `resume` is refused to an agent: only you resume. |
 | `crowsnest hook <event>` | Claude Code's hooks call this; not for people. |
 

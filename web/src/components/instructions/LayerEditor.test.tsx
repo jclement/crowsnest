@@ -94,4 +94,32 @@ describe("LayerEditor", () => {
     expect(calls.find((call) => call.path.endsWith("/apply-restored"))?.body).toEqual({ hash: "h1" });
     await waitFor(() => expect(screen.queryByTestId("restored-text")).not.toBeInTheDocument());
   });
+
+  it("shows who wrote a standing agent's rules and the words it reported", async () => {
+    const text = "- Digest at 17:00.\n";
+    const author = { by: "lead:crowsnest", human_said: "send the digest at five", at: new Date().toISOString() };
+    stubApi((call) => {
+      if (call.path === "/instructions/standing/lead%3Acrowsnest" && call.method === "GET") {
+        return {
+          body: {
+            data: {
+              layer: layer({ scope: "standing", key: "lead:crowsnest", name: "Lead of Crowsnest", source: "db", builtin_md: "", effective_md: text, saved_md: text, revision: 2, author }),
+              revisions: [
+                { revision: 2, body_md: text, deleted: false, created_at: author.at, size: text.length, author },
+                { revision: 1, body_md: "", deleted: false, created_at: author.at, size: 0 },
+              ],
+            },
+          },
+        };
+      }
+      if (call.path === "/instructions") return { body: { data: null } };
+      return undefined;
+    });
+    renderWithClient(<LayerEditor scope="standing" apiKey="lead:crowsnest" />);
+    expect(await screen.findByText(/Last saved by the crowsnest lead/)).toBeInTheDocument();
+    expect(screen.getByText(/send the digest at five/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /History/ }));
+    expect(screen.getByText("by the crowsnest lead")).toBeInTheDocument();
+    expect(screen.getByText("by you")).toBeInTheDocument();
+  });
 });

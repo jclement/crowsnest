@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Guidance for agents, and standing instructions you can give by talking.** Tell the
+  orchestrator or a project's lead "from now on, …" and it saves the rule with `guidance_edit`:
+  in its own **standing instructions**, which it gets at every start (they survive a restart, a
+  new conversation and a compaction), or in the project's guidance. Every agent reads its
+  project's guidance with `guidance_get` or `crowsnest guidance`. Job agents only read; a lead
+  writes only its own rules and its own project's; global and role layers stay yours.
+  crowsnest cannot verify you said it: every agent write needs your words quoted, lands in your
+  inbox as a notice with the diff, is journalled (**Guidance**), and History marks who wrote
+  each revision. Settings → Instructions has a new **Standing agents** group to view, edit and
+  clear them.
+
 ## v0.3.4
 
 ### Added
