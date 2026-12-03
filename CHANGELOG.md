@@ -4,6 +4,10 @@
 
 ### Added
 
+- **A chat puts the cursor in its message box.** Opening or switching to the orchestrator's,
+  a lead's or a job's chat focuses the box, so you can type at once. Not while you are typing in
+  another field or a dialog is open, and never on a touch screen, where it would pop the keyboard
+  up unasked. With the cursor in the box, plain Space types a space: talk with ⌥Space (Ctrl+Space).
 - **Leads unstick their own jobs.** A project's lead can cancel one of its project's jobs, close
   one held after its review or check, run a review that could not run again (with another reviewer
   engine if it likes; one that objected stays yours) or run crowsnest's check again: `job_manage`, or `crowsnest job manage j_N <action>
