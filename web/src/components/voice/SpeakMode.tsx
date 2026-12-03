@@ -91,15 +91,16 @@ export function NowPlaying() {
           Play
         </Button>
       ) : (
-        <>
-          <Button compact variant="ghost" icon={SkipForward} onClick={() => player.skip()}>
-            Skip
-          </Button>
-          <Button compact variant="ghost" icon={Square} onClick={() => player.stop()}>
-            Stop
-          </Button>
-        </>
+        <Button compact variant="ghost" icon={SkipForward} onClick={() => player.skip()}>
+          Skip
+        </Button>
       )}
+      {/* Stop is there in both states, and stays the same element when a refused autoplay turns
+          Skip into Play: a reply the reader does not want to hear can be dismissed without playing
+          it, and a press on Stop is never lost to the swap. */}
+      <Button compact variant="ghost" icon={Square} onClick={() => player.stop()}>
+        Stop
+      </Button>
     </div>
   );
 }
