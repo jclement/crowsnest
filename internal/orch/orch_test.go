@@ -384,6 +384,52 @@ func TestStartRetriesAPaneThatIsNotReadyYet(t *testing.T) {
 	}
 }
 
+// shellNotReady is herdr 0.9.5's refusal of a long command line typed into a pane whose shell has
+// not drawn its prompt yet (the terminal still in canonical mode), as seen on a loaded machine.
+func shellNotReady() error {
+	return &herdr.Error{Code: herdr.CodeAgentStartInputFailed, Method: "agent.start",
+		Message: "input contains a 1317-byte line but the terminal is in canonical mode with a 1024-byte limit; wait for the shell prompt and retry"}
+}
+
+func TestStartRetriesAShellNotAtItsPromptYet(t *testing.T) {
+	f := fake.New()
+	f.FailNext("agent.start", shellNotReady())
+	f.FailNext("agent.start", shellNotReady())
+	rig := newRig(t, f)
+	status, err := rig.orch.Ensure(context.Background())
+	if err != nil || status.State != StateIdle || len(f.Starts()) != 1 {
+		t.Fatalf("status = %+v, %v, starts %d", status, err, len(f.Starts()))
+	}
+}
+
+func TestStartGivesUpOnAShellThatNeverReachesItsPrompt(t *testing.T) {
+	f := fake.New()
+	for range 20 {
+		f.FailNext("agent.start", shellNotReady())
+	}
+	var mu sync.Mutex
+	now := time.Unix(1_800_000_000, 0)
+	rig := newRig(t, f, func(o *Options) {
+		o.Now = func() time.Time { // 25 s on at every look, so the wait runs out in a few tries
+			mu.Lock()
+			defer mu.Unlock()
+			now = now.Add(25 * time.Second)
+			return now
+		}
+	})
+	began := time.Now()
+	status, err := rig.orch.Ensure(context.Background())
+	if !herdr.IsShellNotReady(err) || !strings.Contains(err.Error(), "did not reach its prompt within 1m0s") {
+		t.Fatalf("want the canonical-mode refusal, explained: %v", err)
+	}
+	if status.State != StateFailed || !strings.Contains(status.Detail, "did not reach its prompt") {
+		t.Fatalf("status = %+v", status)
+	}
+	if elapsed := time.Since(began); elapsed > 5*time.Second {
+		t.Fatalf("giving up took %s of real time; the retries are not bounded by the clock", elapsed)
+	}
+}
+
 // TestNewConversationIgnoresAStaleSessionFromHerdr is R1-C02: right after a launch herdr can
 // still report the previous conversation's session id. The id Claude was started with must be
 // the one published, stored and used for the transcript, until herdr reports something new.
