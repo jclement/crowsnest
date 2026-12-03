@@ -447,21 +447,30 @@ function sameDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
-/** Groups and orders the board. Attention: needs-you before stuck, oldest wait first; running:
- * most recently active first; finished: newest first. */
+/** Groups and orders the board. The order inside a section never follows activity: a tool call
+ * moved a running job to the top, and with two agents working the rows swapped under the human's
+ * finger. Attention: needs-you before stuck, then oldest created first; running: newest created
+ * first; finished: newest settled first. Ties fall to the id, so equal times keep one order too.
+ * A job moves section when its state changes, and only then. */
 export function boardSections(jobs: Job[], now: Date = new Date()): Record<BoardSection, Job[]> {
   const sections: Record<BoardSection, Job[]> = { attention: [], running: [], today: [], older: [] };
   for (const job of jobs) sections[sectionOf(job, now)].push(job);
   const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
+  const byId = (a: Job, b: Job) => jobNumber(a.id) - jobNumber(b.id);
   sections.attention.sort((a, b) => {
     if ((a.state === "needs_you") !== (b.state === "needs_you")) return a.state === "needs_you" ? -1 : 1;
-    return time(a.last_activity_at ?? a.created_at) - time(b.last_activity_at ?? b.created_at);
+    return time(a.created_at) - time(b.created_at) || byId(a, b);
   });
-  sections.running.sort((a, b) => time(b.last_activity_at ?? b.created_at) - time(a.last_activity_at ?? a.created_at));
-  const settled = (a: Job, b: Job) => time(b.settled_at ?? b.created_at) - time(a.settled_at ?? a.created_at);
+  sections.running.sort((a, b) => time(b.created_at) - time(a.created_at) || byId(b, a));
+  const settled = (a: Job, b: Job) => time(b.settled_at ?? b.created_at) - time(a.settled_at ?? a.created_at) || byId(b, a);
   sections.today.sort(settled);
   sections.older.sort(settled);
   return sections;
+}
+
+/** j_12 → 12, for a tie-break that orders j_9 before j_10. */
+function jobNumber(id: string): number {
+  return Number(id.replace(/^j_/, "")) || 0;
 }
 
 // ---- Stuck: the one action that fits ---------------------------------------------------------

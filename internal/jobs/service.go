@@ -38,9 +38,6 @@ const (
 	listLimit = 300
 	// superviseBatch is the page size the supervisor reads live jobs in.
 	superviseBatch = 200
-	// progressStale is how old a job_update may get before "doing now" falls back to the last
-	// tool call (6.5).
-	progressStale = 5 * time.Minute
 )
 
 // ErrNotFound is returned for an unknown job.
@@ -644,21 +641,19 @@ func (s *Service) toJob(r store.JobRecord, open int) Job {
 		job.Holds = []Hold{}
 	}
 	job.WaitOwner, job.Wake = waitOf(r, s.paused())
-	job.DoingNow = doingNow(r, s.opts.Now())
+	job.DoingNow = doingNow(r)
 	return job
 }
 
-// doingNow is the progress line, or the last tool call when the agent has not said anything for
-// a while (6.5).
-func doingNow(r store.JobRecord, now time.Time) string {
-	progressAt := r.LastProgressAt
-	if r.Progress != "" && (r.LastTool == "" || progressAt.IsZero() || now.Sub(progressAt) < progressStale) {
+// doingNow is the progress line the agent last reported, or its last tool call while it has
+// reported none (6.5). The progress line wins however old it is: the tool call it gave way to
+// after five quiet minutes was raw plumbing on the card, and a line that changed with every tool
+// call (the age beside it says how long ago the job last did anything).
+func doingNow(r store.JobRecord) string {
+	if r.Progress != "" {
 		return r.Progress
 	}
-	if r.LastTool != "" {
-		return r.LastTool
-	}
-	return r.Progress
+	return r.LastTool
 }
 
 func toEvent(r store.JobEventRecord) Event {

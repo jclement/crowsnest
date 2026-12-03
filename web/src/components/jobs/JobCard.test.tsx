@@ -36,6 +36,25 @@ describe("JobCard", () => {
     expect(onSelect).toHaveBeenCalledWith("j_1");
   });
 
+  it("keeps the progress line one fixed-height line whether it is long, short or empty", () => {
+    // jsdom lays nothing out, so this pins the classes that do: a fixed height and an ellipsis.
+    const long = "ToolSearch: ".padEnd(400, "x");
+    for (const doing_now of [long, "Short", ""]) {
+      const { container, unmount } = render(
+        <ul>
+          <JobCard job={makeJob({ doing_now })} onSelect={vi.fn()} />
+        </ul>,
+      );
+      const line = container.querySelector("[data-card-line]");
+      expect(line).not.toBeNull();
+      expect(line!.className).toMatch(/\bh-4\b/);
+      expect(line!.className).toMatch(/\btruncate\b/);
+      expect(line!.className).not.toMatch(/line-clamp/);
+      expect(line!.textContent).toBe(doing_now);
+      unmount();
+    }
+  });
+
   it("shows nudges, open questions and a retry countdown when there are any", () => {
     renderCard(makeJob({ nudges: 2, open_questions: 1, stuck: true, cause: "limit", cause_text: "Hit a usage or rate limit", retry_at: new Date(Date.now() + 4 * 60_000 + 5000).toISOString() }));
     // One chip, what happens next: crowsnest retries the limit by itself.
