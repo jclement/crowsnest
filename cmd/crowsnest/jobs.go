@@ -42,7 +42,7 @@ func newJobCommand() *cobra.Command {
 	}
 	command.PersistentFlags().StringVar(&jobID, "job", "", "the job id (default: CROWSNEST_JOB)")
 	command.AddCommand(newJobUpdateCommand(&jobID), newJobDoneCommand(&jobID), newJobFailCommand(&jobID),
-		newJobGetCommand(&jobID), newJobCreateCommand(), newJobListCommand(), newJobLandCommand())
+		newJobGetCommand(&jobID), newJobCreateCommand(), newJobListCommand(), newJobLandCommand(), newJobManageCommand())
 	return command
 }
 
@@ -199,6 +199,32 @@ func newJobLandCommand() *cobra.Command {
 		},
 	}
 	command.Flags().StringVar(&reason, "reason", "", "why, for the human")
+	return command
+}
+
+// newJobManageCommand is a lead's or the orchestrator's action on a job (j_66): cancel, close,
+// retry_review or recheck. The server decides from the caller's token who may; nothing lands.
+func newJobManageCommand() *cobra.Command {
+	var reason, engine string
+	command := &cobra.Command{
+		Use:   "manage j_<n> cancel|close|retry_review|recheck --reason … [--engine claude|codex|agy]",
+		Short: "Act on a job you own as a lead or the orchestrator (never lands it)",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			client, err := agentClient()
+			if err != nil {
+				return err
+			}
+			result, err := client.ManageJob(cmd.Context(), args[0], jobs.ManageInput{Action: args[1], Reason: reason, Engine: engine})
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s is %s: %s\n", result.Job.ID, result.Job.State, result.Did)
+			return err
+		},
+	}
+	command.Flags().StringVar(&reason, "reason", "", "why (required): it goes on the job's timeline")
+	command.Flags().StringVar(&engine, "engine", "", "retry_review: the reviewer's engine")
 	return command
 }
 

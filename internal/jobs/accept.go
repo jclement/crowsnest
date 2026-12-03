@@ -893,6 +893,11 @@ func (s *Service) EvidenceOf(ctx context.Context, job Job) *Evidence {
 
 // Recheck runs a finished (or waiting) job's check again: the human's "Run the check again".
 func (s *Service) Recheck(ctx context.Context, id string) (Job, error) {
+	return s.recheckAs(ctx, id, actor{by: "you"})
+}
+
+// recheckAs is Recheck on someone's behalf: the human, or a standing agent through Manage.
+func (s *Service) recheckAs(ctx context.Context, id string, act actor) (Job, error) {
 	job, err := s.mutate(ctx, id, func(r *store.JobRecord, c *change) error {
 		if !r.TornDownAt.IsZero() {
 			return invalid("job %s's worktree is gone; there is nothing to check", FormatID(r.ID))
@@ -920,7 +925,7 @@ func (s *Service) Recheck(ctx context.Context, id string) (Job, error) {
 			if !hasHold(*r, HoldCheck) {
 				return invalid("job %s needs you for something else (%s)", FormatID(r.ID), r.Cause)
 			}
-			liftHoldLocked(r, c, HoldCheck, LiftHuman, nil)
+			liftHoldLocked(r, c, HoldCheck, act.lifter(), nil)
 			s.placeHoldLocked(r, c, HoldChecking, "crowsnest is running the check again", "")
 			r.State, r.Cause, r.CauseDetail = string(StateInReview), "", ""
 			r.CheckRounds = 0
@@ -931,7 +936,11 @@ func (s *Service) Recheck(ctx context.Context, id string) (Job, error) {
 			return invalid("job %s's project has no check command", FormatID(r.ID))
 		}
 		r.AcceptState, r.AcceptDetail = AcceptChecking, "crowsnest is running the check again"
-		c.event(EventAccept, "You asked for the check to run again", nil)
+		if act.human() {
+			c.event(EventAccept, "You asked for the check to run again", nil)
+		} else {
+			c.event(EventManage, "Check run again, asked by "+act.words(), act.detail(map[string]any{"action": ManageRecheck}))
+		}
 		return nil
 	})
 	if err != nil {

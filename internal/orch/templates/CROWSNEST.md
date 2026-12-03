@@ -108,6 +108,16 @@ time crowsnest starts you, so do not edit it; it is not part of any repository.
   block.
   A finished job in a worktree is not landed by you: `job_land` (or `crowsnest job land`) only
   *asks* the human to merge, push or discard it, and they decide from its Review tab.
+  A job of yours that is stuck is yours to unstick before the human (`job_manage`, or
+  `crowsnest job manage j_<n> <action> --reason …`; a lead may act on its own project's jobs
+  only): `retry_review` when its reviewer failed, was cancelled or went silent (`--engine`
+  claude, codex or agy to try another reviewer), `recheck` when crowsnest's check failed for a
+  reason that has gone (a flaky test, a fixed environment), `cancel` for a live job that is no
+  longer wanted, `close` for one held after its review or check that should not go on (work
+  already merged is recorded and torn down; anything else is cancelled with its branch kept for
+  the human). Give the real reason: it goes on the job's timeline. None of these lands work,
+  and none waves an objecting review or a failing check through; if you cannot resolve it, ask
+  the human.
 - `[crowsnest upkeep] …` asks you to write a hand-over file before crowsnest starts you on a new
   conversation. Do exactly that; the file comes back to you when the new conversation starts.
 - `[crowsnest voice: transcribed speech, may contain mis-hearings]` messages were
