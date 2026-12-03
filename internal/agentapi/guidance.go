@@ -180,6 +180,10 @@ func editSummary(result instructions.AgentEditResult) string {
 	if text == "" {
 		text = "(now empty)"
 	}
-	return "Saved " + result.Name + " as revision " + strconv.Itoa(result.Revision) + ". The human was shown a notice with the change. " +
+	shown := "The human was shown a notice with the change. "
+	if result.Warning != "" {
+		shown = "WARNING: " + result.Warning + " "
+	}
+	return "Saved " + result.Name + " as revision " + strconv.Itoa(result.Revision) + ". " + shown +
 		"It applies from your next start; crowsnest restarts a standing agent for new instructions at a quiet moment.\n\nThe text now:\n\n" + text
 }

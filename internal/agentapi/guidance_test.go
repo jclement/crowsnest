@@ -38,7 +38,10 @@ func TestGuidanceOverTheSocket(t *testing.T) {
 		}
 		return ""
 	})
-	layers.SetAgentWriteHook(func(_ context.Context, write instructions.AgentWrite) { writes = append(writes, write) })
+	layers.SetAgentWriteHook(func(_ context.Context, write instructions.AgentWrite) error {
+		writes = append(writes, write)
+		return nil
+	})
 	close(ready)
 	if err := layers.Save(ctx, instructions.ScopeProject, "1", "PR titles: `area: summary`."); err != nil || project != 1 {
 		t.Fatal(project, err)
@@ -103,4 +106,16 @@ func toolText(result *mcp.CallToolResult) string {
 		}
 	}
 	return b.String()
+}
+
+// guidance_edit tells the agent when the human was not shown its write.
+func TestEditSummaryCarriesTheWarning(t *testing.T) {
+	ok := editSummary(instructions.AgentEditResult{Name: "the Alpha project guidance", Revision: 2, Text: "- Rule.\n"})
+	if !strings.Contains(ok, "The human was shown a notice") || strings.Contains(ok, "WARNING") {
+		t.Fatalf("summary %q", ok)
+	}
+	warned := editSummary(instructions.AgentEditResult{Name: "the Alpha project guidance", Revision: 2, Text: "- Rule.\n", Warning: "could not post the notice."})
+	if strings.Contains(warned, "The human was shown") || !strings.Contains(warned, "WARNING: could not post the notice.") {
+		t.Fatalf("summary %q", warned)
+	}
 }

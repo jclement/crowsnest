@@ -30,6 +30,9 @@ type InstructionRevision struct {
 	BodyMD    string
 	Deleted   bool
 	CreatedAt time.Time
+	// AuthorJSON is who wrote it (migration 0026): "" the human, else an agent's author record
+	// as JSON, which internal/instructions owns.
+	AuthorJSON string
 }
 
 // GetInstructionLayer returns the layer in effect, or ErrNotFound when none is set.
@@ -68,10 +71,17 @@ func (s *Store) ListInstructionLayers(ctx context.Context) ([]InstructionLayer, 
 	return out, rows.Err()
 }
 
-// SaveInstructionLayer records a new revision of a layer and makes it the one in effect (or,
-// with deleted, removes the layer so the built-in applies again). Older revisions past keep are
-// pruned. It returns the new revision number. One transaction: the layer and its history agree.
+// SaveInstructionLayer records a new revision of a layer, written by the human, and makes it the
+// one in effect (or, with deleted, removes the layer so the built-in applies again). Older
+// revisions past keep are pruned. It returns the new revision number.
 func (s *Store) SaveInstructionLayer(ctx context.Context, scope, key, body string, deleted bool, at time.Time, keep int) (int, error) {
+	return s.SaveInstructionLayerBy(ctx, scope, key, body, deleted, at, keep, "")
+}
+
+// SaveInstructionLayerBy is SaveInstructionLayer with the revision's author (authorJSON, "" for
+// the human). One transaction: the layer, its history and who wrote it agree, so a failure
+// never leaves an agent's text live without its author.
+func (s *Store) SaveInstructionLayerBy(ctx context.Context, scope, key, body string, deleted bool, at time.Time, keep int, authorJSON string) (int, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("saving instructions %s/%s: %w", scope, key, err)
@@ -83,8 +93,8 @@ func (s *Store) SaveInstructionLayer(ctx context.Context, scope, key, body strin
 		return 0, fmt.Errorf("saving instructions %s/%s: %w", scope, key, err)
 	}
 	revision := last + 1
-	if _, err := tx.ExecContext(ctx, `INSERT INTO instruction_revisions (scope, key, revision, body_md, deleted, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`, scope, key, revision, body, deleted, at.Unix()); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO instruction_revisions (scope, key, revision, body_md, deleted, created_at, author_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, scope, key, revision, body, deleted, at.Unix(), authorJSON); err != nil {
 		return 0, fmt.Errorf("saving instructions %s/%s: %w", scope, key, err)
 	}
 	if deleted {
@@ -108,7 +118,7 @@ func (s *Store) SaveInstructionLayer(ctx context.Context, scope, key, body strin
 
 // ListInstructionRevisions returns a layer's kept revisions, newest first.
 func (s *Store) ListInstructionRevisions(ctx context.Context, scope, key string) ([]InstructionRevision, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, scope, key, revision, body_md, deleted, created_at FROM instruction_revisions
+	rows, err := s.db.QueryContext(ctx, `SELECT id, scope, key, revision, body_md, deleted, created_at, author_json FROM instruction_revisions
 		WHERE scope = ? AND key = ? ORDER BY revision DESC`, scope, key)
 	if err != nil {
 		return nil, fmt.Errorf("listing revisions of %s/%s: %w", scope, key, err)
@@ -118,7 +128,7 @@ func (s *Store) ListInstructionRevisions(ctx context.Context, scope, key string)
 	for rows.Next() {
 		var r InstructionRevision
 		var created int64
-		if err := rows.Scan(&r.ID, &r.Scope, &r.Key, &r.Revision, &r.BodyMD, &r.Deleted, &created); err != nil {
+		if err := rows.Scan(&r.ID, &r.Scope, &r.Key, &r.Revision, &r.BodyMD, &r.Deleted, &created, &r.AuthorJSON); err != nil {
 			return nil, fmt.Errorf("reading a revision: %w", err)
 		}
 		r.CreatedAt = unixToTime(created)
@@ -131,9 +141,9 @@ func (s *Store) ListInstructionRevisions(ctx context.Context, scope, key string)
 func (s *Store) GetInstructionRevision(ctx context.Context, scope, key string, revision int) (InstructionRevision, error) {
 	var r InstructionRevision
 	var created int64
-	err := s.db.QueryRowContext(ctx, `SELECT id, scope, key, revision, body_md, deleted, created_at FROM instruction_revisions
+	err := s.db.QueryRowContext(ctx, `SELECT id, scope, key, revision, body_md, deleted, created_at, author_json FROM instruction_revisions
 		WHERE scope = ? AND key = ? AND revision = ?`, scope, key, revision).
-		Scan(&r.ID, &r.Scope, &r.Key, &r.Revision, &r.BodyMD, &r.Deleted, &created)
+		Scan(&r.ID, &r.Scope, &r.Key, &r.Revision, &r.BodyMD, &r.Deleted, &created, &r.AuthorJSON)
 	if errors.Is(err, sql.ErrNoRows) {
 		return InstructionRevision{}, ErrNotFound
 	}

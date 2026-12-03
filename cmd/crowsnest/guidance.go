@@ -48,10 +48,14 @@ func wireGuidance(refs *jobRefs, orchestrator *orch.Orchestrator, inbox *questio
 	if inbox == nil {
 		return // no inbox, no notice: agents may not write (instructions.SetAgentWriteHook)
 	}
-	layers.SetAgentWriteHook(func(ctx context.Context, write instructions.AgentWrite) {
+	layers.SetAgentWriteHook(func(ctx context.Context, write instructions.AgentWrite) error {
+		// The error goes back to the writing agent (instructions.AgentWrite turns it into a
+		// warning telling it to tell the human itself), so a failed notice is never silent.
 		if _, err := inbox.Ask(context.WithoutCancel(ctx), guidanceNotice(write), questions.Caller{PaneID: write.Agent.PaneID}); err != nil {
 			logger.Warn("posting the notice of an agent's guidance write", "by", write.Agent.Subject, "err", err)
+			return err
 		}
+		return nil
 	})
 }
 
@@ -60,12 +64,29 @@ func wireGuidance(refs *jobRefs, orchestrator *orch.Orchestrator, inbox *questio
 func guidanceNotice(write instructions.AgentWrite) questions.AskInput {
 	verb := map[string]string{instructions.OpAdd: "added a rule to", instructions.OpReplace: "changed", instructions.OpRemove: "removed a rule from"}[write.Op]
 	title := fmt.Sprintf("%s %s %s", instructions.AgentName(write.Agent), verb, write.Name)
-	body := fmt.Sprintf("It says you asked for this:\n\n> %s\n\ncrowsnest cannot check that you said it. If you did not, "+
+	body := fmt.Sprintf("It says you asked for this, in these words (quoted as the agent sent them):\n\n%s\n\ncrowsnest cannot check that you said it. If you did not, "+
 		"undo it in [Instructions](app:/settings#instructions) (History → Restore). It applies to the agent from its next start.",
-		strings.ReplaceAll(write.HumanSaid, "\n", "\n> "))
+		literalBlock(write.HumanSaid))
 	filename := write.Scope + "-" + strings.ReplaceAll(write.Key, ":", "-") + ".md"
 	return questions.AskInput{Title: title, BodyMD: body, Kind: questions.KindNotice, Urgency: questions.UrgencyNormal,
 		Files: []questions.File{{Filename: filename, Original: write.Before, Final: write.After}}}
+}
+
+// literalBlock fences text as a code block, so Markdown in it (a link styled as an approval, a
+// heading or quote that imitates crowsnest's own words) shows as the literal characters the agent
+// sent. The fence is longer than any run of backticks in the text, so the text cannot close it.
+func literalBlock(text string) string {
+	longest, run := 0, 0
+	for _, r := range text {
+		if r == '`' {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", max(3, longest+1))
+	return fence + "text\n" + text + "\n" + fence
 }
 
 // ---- crowsnest guidance --------------------------------------------------------------------
@@ -111,7 +132,12 @@ func newGuidanceEditCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "saved %s, revision %d\n", result.Name, result.Revision)
+			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "saved %s, revision %d\n", result.Name, result.Revision); err != nil {
+				return err
+			}
+			if result.Warning != "" {
+				_, err = fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", result.Warning)
+			}
 			return err
 		},
 	}

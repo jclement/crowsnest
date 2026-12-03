@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **An agent's guidance write can no longer look like yours.** Who wrote a revision is now saved
+  with the text in one transaction (migration 0026 moves the 0.4.0 records over), so a failed save
+  never leaves an agent's rule live as if you had written it. If crowsnest cannot post the notice
+  of a write, `guidance_edit` tells the agent to tell you itself. Writes to one layer are
+  serialised, so your save and an agent's edit landing together never lose either. The words an
+  agent quotes as yours show literally in the notice, in a code block, so they cannot dress up as
+  crowsnest's own text or an approval link.
+
 ## v0.4.0
 
 ### Added

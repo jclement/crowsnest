@@ -82,7 +82,9 @@ func (s *Service) SetStandingOf(standingOf func(ctx context.Context, paneID stri
 
 // SetAgentWriteHook wires what shows an agent's write to the human (a notice in the inbox).
 // Until it is set, agents may not write: a write nobody is shown is one the human cannot catch.
-func (s *Service) SetAgentWriteHook(hook func(ctx context.Context, write AgentWrite)) {
+// The hook's error means the human was not shown the write; the write stands (it is journalled)
+// and the agent is told to say so itself.
+func (s *Service) SetAgentWriteHook(hook func(ctx context.Context, write AgentWrite) error) {
 	s.agentWrites.Store(&hook)
 }
 
@@ -213,6 +215,9 @@ type AgentEditResult struct {
 	Name     string `json:"name"`
 	Revision int    `json:"revision"`
 	Text     string `json:"text"`
+	// Warning, when set, is something the agent must act on although the write succeeded: the
+	// notice that shows the write to the human could not be posted.
+	Warning string `json:"warning,omitempty"`
 }
 
 // AgentWrite applies an agent's edit, if the write policy allows it, as a new revision authored
@@ -229,6 +234,9 @@ func (s *Service) AgentWrite(ctx context.Context, agent Agent, edit AgentEdit) (
 	if err := mayWrite(agent, scope, key); err != nil {
 		return AgentEditResult{}, err
 	}
+	// Held from reading the layer to saving it, so no other write lands in between and is lost.
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	if _, err := s.checkTarget(ctx, scope, key); err != nil {
 		return AgentEditResult{}, err
 	}
@@ -272,8 +280,13 @@ func (s *Service) AgentWrite(ctx context.Context, agent Agent, edit AgentEdit) (
 	write := AgentWrite{Agent: agent, Scope: scope, Key: key, Name: name, Op: edit.Op, Text: edit.Text, OldText: edit.OldText,
 		HumanSaid: said, Before: current.Saved, After: after, Revision: revision}
 	s.journalWrite(ctx, write)
-	(*hook)(ctx, write)
-	return AgentEditResult{Scope: scope, Key: key, Name: name, Revision: revision, Text: after}, nil
+	result := AgentEditResult{Scope: scope, Key: key, Name: name, Revision: revision, Text: after}
+	if err := (*hook)(ctx, write); err != nil {
+		s.opts.Logger.Warn("showing an agent's guidance write to the human", "by", agent.Subject, "scope", scope, "key", key, "err", err)
+		result.Warning = fmt.Sprintf("The change is saved (revision %d), but crowsnest could not post the notice that shows it to the human. "+
+			"Tell the human yourself, in your reply, exactly what you changed; they can undo it in Instructions.", revision)
+	}
+	return result, nil
 }
 
 // editTarget names the layer an edit is for.
@@ -457,60 +470,28 @@ func standingName(ctx context.Context, s *Service, key string) string {
 
 // ---- Authors -------------------------------------------------------------------------------
 
-// authorsKey is the kv row holding who wrote each kept revision of a layer an agent wrote to:
-// a JSON object from revision number to Author. A revision missing from it is the human's.
-func authorsKey(scope, key string) string { return "instructions.authors." + scope + "/" + key }
-
-// authorMap is one layer's authors by revision.
-type authorMap map[string]Author
-
-func (m authorMap) of(revision int) *Author {
-	if author, ok := m[strconv.Itoa(revision)]; ok {
-		return &author
+// decodeAuthor reads a revision's author_json: nil for the human ("").
+func (s *Service) decodeAuthor(raw string) *Author {
+	if raw == "" {
+		return nil
 	}
-	return nil
+	var author Author
+	if err := json.Unmarshal([]byte(raw), &author); err != nil {
+		// Unreadable is still not the human's: show it as an agent's, unnamed.
+		s.opts.Logger.Warn("reading who wrote an instruction revision", "err", err)
+		return &Author{By: "an agent (record unreadable)"}
+	}
+	return &author
 }
 
-func (s *Service) authors(ctx context.Context, scope, key string) authorMap {
-	raw, err := s.opts.Store.GetKV(ctx, authorsKey(scope, key))
-	if err != nil {
-		return authorMap{}
-	}
-	out := authorMap{}
-	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		s.opts.Logger.Warn("reading who wrote an instruction layer", "scope", scope, "key", key, "err", err)
-		return authorMap{}
-	}
-	return out
-}
-
+// authorOf is who wrote a layer's revision: nil for the human, or when it is not kept.
 func (s *Service) authorOf(ctx context.Context, scope, key string, revision int) *Author {
 	if revision == 0 {
 		return nil
 	}
-	return s.authors(ctx, scope, key).of(revision)
-}
-
-// recordAuthor notes who wrote revision (nil: the human), keeping only the kept revisions.
-func (s *Service) recordAuthor(ctx context.Context, scope, key string, revision int, by *Author) error {
-	authors := s.authors(ctx, scope, key)
-	if by == nil && len(authors) == 0 {
-		return nil // the common case: a layer only the human has written
-	}
-	if by != nil {
-		authors[strconv.Itoa(revision)] = *by
-	}
-	for kept := range authors {
-		if n, err := strconv.Atoi(kept); err != nil || n <= revision-s.opts.KeepRevisions {
-			delete(authors, kept)
-		}
-	}
-	if len(authors) == 0 {
-		return s.opts.Store.DeleteKV(ctx, authorsKey(scope, key))
-	}
-	body, err := json.Marshal(authors)
+	r, err := s.opts.Store.GetInstructionRevision(ctx, scope, key, revision)
 	if err != nil {
-		return err
+		return nil
 	}
-	return s.opts.Store.SetKV(ctx, authorsKey(scope, key), string(body))
+	return s.decodeAuthor(r.AuthorJSON)
 }

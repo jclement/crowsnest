@@ -18,12 +18,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -115,7 +117,11 @@ type Service struct {
 	standingOf atomic.Pointer[func(ctx context.Context, paneID string) string]
 	// agentWrites is told of every write an agent makes, to show it to the human (agent.go);
 	// unset, agents may not write.
-	agentWrites atomic.Pointer[func(ctx context.Context, write AgentWrite)]
+	agentWrites atomic.Pointer[func(ctx context.Context, write AgentWrite) error]
+	// writeMu serialises every write (Save, Reset, Restore, AgentWrite): an agent's edit reads
+	// the layer, applies its change and saves, and a write landing in between would be lost.
+	// Writes are rare and quick, so one lock for all layers costs nothing.
+	writeMu sync.Mutex
 }
 
 // SetStandingStale wires the check of a standing agent's own files ("orchestrator",
@@ -334,6 +340,13 @@ func (s *Service) checkTarget(ctx context.Context, scope, key string) (*jobs.Rol
 // never meant: Reset brings back the built-in. Save is the human's (the web app's); an agent
 // writes through AgentWrite.
 func (s *Service) Save(ctx context.Context, scope, key, body string) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.save(ctx, scope, key, body)
+}
+
+// save is Save under writeMu.
+func (s *Service) save(ctx context.Context, scope, key, body string) error {
 	roles, err := s.checkTarget(ctx, scope, key)
 	if err != nil {
 		return err
@@ -361,6 +374,13 @@ func (s *Service) Save(ctx context.Context, scope, key, body string) error {
 // Reset removes a role's saved text so its built-in (or its file) applies again. Nothing saved
 // is not an error: there is nothing to reset, and no revision is written.
 func (s *Service) Reset(ctx context.Context, role string) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.reset(ctx, role)
+}
+
+// reset is Reset under writeMu.
+func (s *Service) reset(ctx context.Context, role string) error {
 	if _, err := s.checkTarget(ctx, ScopeRole, role); err != nil {
 		return err
 	}
@@ -376,6 +396,8 @@ func (s *Service) Reset(ctx context.Context, role string) error {
 // Restore makes an old revision current again, as a new revision (history only grows). A
 // revision that was a reset or a clear resets or clears again.
 func (s *Service) Restore(ctx context.Context, scope, key string, revision int) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	if _, err := s.checkTarget(ctx, scope, key); err != nil {
 		return err
 	}
@@ -388,21 +410,27 @@ func (s *Service) Restore(ctx context.Context, scope, key string, revision int) 
 	}
 	if old.Deleted {
 		if scope == ScopeRole {
-			return s.Reset(ctx, key)
+			return s.reset(ctx, key)
 		}
-		return s.Save(ctx, scope, key, "")
+		return s.save(ctx, scope, key, "")
 	}
-	return s.Save(ctx, scope, key, old.BodyMD)
+	return s.save(ctx, scope, key, old.BodyMD)
 }
 
-// write records the revision, who wrote it, and tells the browsers. by is nil for the human
-// (the web app); an agent's write names the agent and the words it says the human used.
+// write records the revision and who wrote it, in one transaction, and tells the browsers. by
+// is nil for the human (the web app); an agent's write names the agent and the words it says the
+// human used. The caller holds writeMu.
 func (s *Service) write(ctx context.Context, scope, key, body string, deleted bool, by *Author) (int, error) {
-	revision, err := s.opts.Store.SaveInstructionLayer(ctx, scope, key, body, deleted, s.opts.Now(), s.opts.KeepRevisions)
-	if err != nil {
-		return 0, err
+	authorJSON := ""
+	if by != nil {
+		raw, err := json.Marshal(by)
+		if err != nil {
+			return 0, err
+		}
+		authorJSON = string(raw)
 	}
-	if err := s.recordAuthor(ctx, scope, key, revision, by); err != nil {
+	revision, err := s.opts.Store.SaveInstructionLayerBy(ctx, scope, key, body, deleted, s.opts.Now(), s.opts.KeepRevisions, authorJSON)
+	if err != nil {
 		return 0, err
 	}
 	// The human's own save settles a restored layer: their text is not the backup's. An agent
