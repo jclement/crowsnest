@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Chat with a lead from the Projects list.** Each project's row has a chat button beside Start
+  or Stop lead. It opens Chat with that lead, as **Chat with lead** on the project page does, and a
+  tap on it does not open the project. A lead that is off shows "<project>'s lead is off" in Chat,
+  with **Start lead**. An archived project's row has no chat button, as it has no Start.
+
 ## v0.3.3
 
 **Antigravity (`agy`), Google's agent, is a third engine.** Reviewed by nobody but its builder.

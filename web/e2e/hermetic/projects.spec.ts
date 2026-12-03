@@ -5,7 +5,8 @@
 // instruction layers.
 //
 // Journeys, at 1440 and 375 px: create a project from a directory the test makes; start a lead
-// and give it a job "to the lead", held by lead-<slug>; chat with a lead and get its reply;
+// and give it a job "to the lead", held by lead-<slug>; chat with a lead and get its reply; open a
+// lead's chat from its row on the list;
 // filter the board by project (remembered across a reload); edit a role's instructions and see
 // the diff against the built-in; make a schedule and Run it now. The desktop and phone Chromium
 // runs also photograph the views into web/screenshots (projects-*.png), light and dark.
@@ -158,6 +159,39 @@ test("chat with a project's lead: the target is in the URL and the lead replies"
   await expect(page.getByRole("menuitem", { name: "Compact now" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Instructions" }).click();
   await expect(page.getByRole("dialog").getByRole("list", { name: "Layers at start" })).toBeVisible();
+});
+
+test("each row's chat button opens its lead's chat, not the project; an off lead offers Start lead; archived rows have none", async ({ page }, testInfo) => {
+  await page.goto("/projects");
+  const list = page.getByRole("list", { name: "Projects" });
+  const chat = list.getByRole("button", { name: "Chat with lead: Crowsnest" });
+  await expect(chat).toBeVisible();
+  // A phone-size tap target: 44 px on a phone (32 px from md, as every IconButton).
+  const box = await chat.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(isPhone(testInfo) ? 44 : 32);
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(isPhone(testInfo) ? 44 : 32);
+  if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
+  await chat.click();
+  await expect(page).toHaveURL(/\/chat\?target=lead-crowsnest$/);
+  await expect(page.getByRole("textbox", { name: "Message to Crowsnest's lead" })).toBeVisible({ timeout: 15_000 });
+
+  // A lead that is off: Chat says so and offers Start lead, so the button is never a dead end.
+  await page.goto("/projects");
+  await list.getByRole("button", { name: "Chat with lead: Infra" }).click();
+  await expect(page).toHaveURL(/\/chat\?target=lead-infra$/);
+  await expect(page.getByText("Infra's lead is off")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start lead" })).toBeVisible();
+
+  // Archived: neither Start/Stop nor Chat on its row, as on the project page (archived takes no work).
+  const archived = await page.evaluate(() =>
+    fetch("/api/v1/projects/handbook", { method: "PUT", headers: { "Content-Type": "application/json", "X-Crowsnest": "1" }, body: JSON.stringify({ archived: true }) }).then((r) => r.status),
+  );
+  expect(archived).toBe(200);
+  await page.goto("/projects");
+  await page.getByLabel("Show archived").check();
+  await expect(list.getByRole("link", { name: /Handbook/ })).toContainText("archived");
+  await expect(list.getByRole("button", { name: /: Handbook$/ })).toHaveCount(0);
+  await expect(list.getByRole("button", { name: "Chat with lead: Website" })).toBeVisible();
 });
 
 test("filter the board by project; the choice is remembered", async ({ page }) => {

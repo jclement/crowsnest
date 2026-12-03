@@ -17,8 +17,9 @@ and Now](../concepts/attention-and-now.md).
 
 `/projects` · `g` then `p` · [Open Projects](app:/projects)
 
-The list of projects, each with its lead's state and **Start**/**Stop**, its needs-you and running
-counts; **Show archived**; **New project**. A project's page (`/projects/<slug>`) has the lead's
+The list of projects, each with its lead's state, **Start**/**Stop**, and a chat button (**Chat with
+lead**: opens Chat with that lead, not the project; an archived project has neither), its needs-you
+and running counts; **Show archived**; **New project**. A project's page (`/projects/<slug>`) has the lead's
 controls, its jobs, schedules, approval rules, acceptance and budget, and instructions. See [Create
 a project and tune its lead](../how-to/projects.md).
 
