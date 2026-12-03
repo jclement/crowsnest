@@ -4463,7 +4463,8 @@ the key stays on the server.
   order through one hidden `<audio>` element; `chime` is two notes from an AudioContext.
 - **Autoplay**: the speak-mode switch (and "Read aloud", a reply's play button, Preview) calls `player.unlock()` inside the click: it
   plays 50 ms of generated silence (a blob: WAV, as the CSP allows blob: media and not data:)
-  and resumes the AudioContext. A play still refused shows Play in the player bar.
+  and resumes the AudioContext. A play still refused shows Play in the player bar in place of Skip;
+  Stop stays (the same button), so an unwanted line is dismissed without being played.
 - **Push to talk** is a pure reducer (`lib/voice/ptt.ts`) run by `PushToTalkController`: on the
   mic button a press shorter than 300 ms locks recording on and the next press stops it; a longer
   hold sends on release. A key press never tap-locks: shorter than 300 ms it does nothing but say

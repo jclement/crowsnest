@@ -333,6 +333,24 @@ describe("speak mode", () => {
     await act(() => onSayEvent({ kind: "speak", text_id: "t_y", text: "Hello.", agent: "orchestrator" }));
     expect(await screen.findByRole("button", { name: "Play" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Play" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Skip" })).toBeInTheDocument();
+  });
+
+  it("a refused line can be stopped without playing it, with the same Stop button as before", async () => {
+    act(() => setAgentSpeak("orchestrator", true));
+    let refuse: (error: unknown) => void = () => {};
+    play.mockImplementationOnce(() => new Promise<void>((_, reject) => (refuse = reject)));
+    renderWithClient(<NowPlaying />);
+    await act(() => onSayEvent({ kind: "speak", text_id: "t_z", text: "Unwanted.", agent: "orchestrator" }));
+    // Before the browser answers, the line shows as playing, with Stop.
+    const stop = await screen.findByRole("button", { name: "Stop" });
+    await act(async () => refuse(new DOMException("no gesture", "NotAllowedError")));
+    expect(await screen.findByRole("button", { name: "Play" })).toBeInTheDocument();
+    // The refusal swapped Skip for Play but kept the Stop node: a click aimed at it still lands.
+    expect(screen.getByRole("button", { name: "Stop" })).toBe(stop);
+    fireEvent.click(stop);
+    expect(screen.queryByTestId("player-bar")).not.toBeInTheDocument();
+    expect(player.getSnapshot().current).toBeNull();
   });
 });
