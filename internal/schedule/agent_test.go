@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -422,4 +423,88 @@ func TestAgentOneOffRunsOnce(t *testing.T) {
 func isInvalid(err error, want string) bool {
 	var invalid *ValidationError
 	return errors.As(err, &invalid) && strings.Contains(invalid.Message, want)
+}
+
+// An agent that switches off its pending schedule withdraws the question: an Approve that reaches
+// it later must not switch on what the agent switched off. The sheet can still approve it.
+func TestAgentDisableWithdrawsTheOpenQuestion(t *testing.T) {
+	h, service, asker, _ := agentHarness(t)
+	ctx := context.Background()
+	row, err := service.AgentCreate(ctx, orchestrator, named(hourly, "look"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.AgentDisable(ctx, orchestrator, "look"); err != nil {
+		t.Fatal(err)
+	}
+	if asker.byID["q_1"].Status != questions.StatusCancelled {
+		t.Fatalf("the open question stayed %s", asker.byID["q_1"].Status)
+	}
+	// The cancel's settle, and a late Approve of the same question, change nothing.
+	service.ApprovalSettled(ctx, asker.byID["q_1"])
+	service.ApprovalSettled(ctx, asker.settle("q_1", questions.StatusAnswered, "approve", ""))
+	got := taskNamed(t, service.List(ctx), "look")
+	if got.Approval != store.ScheduleApprovalPending || got.QuestionID != "" || len(dueNames(service, h.now, 0)) != 0 {
+		t.Fatalf("after disable and a late answer: approval %s, question %q, due %v", got.Approval, got.QuestionID, dueNames(service, h.now, 0))
+	}
+	if err := service.Approve(ctx, "look", row.Hash); err != nil {
+		t.Fatalf("the sheet's Approve after a disable: %v", err)
+	}
+	if got := dueNames(service, h.now, 0); len(got) != 1 {
+		t.Fatalf("approved in the sheet but not due: %v", got)
+	}
+}
+
+// The sheet's Approve is bound to the content the human saw, even when no question guards it.
+func TestSheetApproveRefusesContentChangedSince(t *testing.T) {
+	_, service, _, _ := agentHarness(t)
+	ctx := context.Background()
+	service.opts.Questions = nil // no question: only the content can guard the approval
+	if _, err := service.AgentCreate(ctx, orchestrator, named(hourly, "look")); err != nil {
+		t.Fatal(err)
+	}
+	seen, err := service.find(ctx, "look")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.AgentUpdate(ctx, orchestrator, "look", ScheduleInput{Every: "2h", BodyMD: "Something else."}); err != nil {
+		t.Fatal(err)
+	}
+	// Approve's hash check passed on what the human saw; the edit landed after it.
+	if err := service.approveApp(ctx, seen); !errors.Is(err, ErrStaleReview) {
+		t.Fatalf("approving content the human did not see: %v", err)
+	}
+	if got := taskNamed(t, service.List(ctx), "look"); got.Approval != store.ScheduleApprovalPending {
+		t.Fatalf("approval = %s", got.Approval)
+	}
+}
+
+// Concurrent creates cannot pass the per-scope limit together.
+func TestAgentLimitHoldsUnderConcurrentCreates(t *testing.T) {
+	_, service, _, _ := agentHarness(t)
+	ctx := context.Background()
+	limit := service.policy().MaxPerScope
+	for i := range limit - 1 {
+		if _, err := service.AgentCreate(ctx, orchestrator, named(hourly, fmt.Sprintf("s%d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	for i := range 5 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = service.AgentCreate(ctx, orchestrator, named(hourly, fmt.Sprintf("race%d", i)))
+		}()
+	}
+	wg.Wait()
+	mine := 0
+	for _, task := range service.List(ctx).Tasks {
+		if task.CreatedBy == SubjectOrchestrator {
+			mine++
+		}
+	}
+	if mine != limit {
+		t.Fatalf("the orchestrator holds %d schedules, want exactly %d", mine, limit)
+	}
 }

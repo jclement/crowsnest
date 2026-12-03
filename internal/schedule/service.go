@@ -131,6 +131,7 @@ type Service struct {
 	opts Options
 
 	mu       sync.Mutex
+	agentMu  sync.Mutex // serialises agent writes with approvals (agent.go): limits and content checks hold
 	loaded   bool
 	state    state
 	pictures map[string]string // task → picture fingerprint offered with its due reason

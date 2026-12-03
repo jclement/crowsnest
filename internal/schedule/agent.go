@@ -218,6 +218,8 @@ func (s *Service) AgentCreate(ctx context.Context, actor Actor, input ScheduleIn
 	if s.fileNames()[record.Name] != "" {
 		return TaskView{}, ErrNameTaken
 	}
+	s.agentMu.Lock() // the count and the insert are one step
+	defer s.agentMu.Unlock()
 	all, err := s.opts.Store.ListSchedules(ctx)
 	if err != nil {
 		return TaskView{}, err
@@ -251,6 +253,8 @@ func (s *Service) AgentCreate(ctx context.Context, actor Actor, input ScheduleIn
 // AgentUpdate replaces every field of a schedule actor made (not its name). The edit is pending
 // again until the human approves it: approval is of content, and this is new content.
 func (s *Service) AgentUpdate(ctx context.Context, actor Actor, name string, input ScheduleInput) (TaskView, error) {
+	s.agentMu.Lock() // an approval in flight sees the old content or the new, never approves the new unseen
+	defer s.agentMu.Unlock()
 	existing, err := s.owned(ctx, actor, name)
 	if err != nil {
 		return TaskView{}, err
@@ -289,23 +293,33 @@ func (s *Service) AgentUpdate(ctx context.Context, actor Actor, name string, inp
 
 // AgentDelete removes a schedule actor made. No approval: removing never makes anything run.
 func (s *Service) AgentDelete(ctx context.Context, actor Actor, name string) error {
-	existing, err := s.owned(ctx, actor, name)
-	if err != nil {
+	if _, err := s.owned(ctx, actor, name); err != nil {
 		return err
 	}
-	if err := s.Delete(ctx, name); err != nil {
+	if err := s.Delete(ctx, name); err != nil { // Delete withdraws its open question
 		return err
 	}
-	s.withdraw(ctx, existing.QuestionID)
 	s.opts.Journal.Add(ctx, journal.KindTask, actor.Subject+" removed its scheduled task "+name, map[string]any{"task": name, "by": actor.Subject})
 	return nil
 }
 
 // AgentDisable switches off a schedule actor made. Switching one on is not an agent's: the
-// human's switch, or the human's approval of an edit, turns it on.
+// human's switch, or the human's approval of an edit, turns it on. An open approval question is
+// withdrawn (its approval state kept): approving it would switch on what the agent switched off,
+// and the question does not say so. The human can still approve it in the Schedule sheet.
 func (s *Service) AgentDisable(ctx context.Context, actor Actor, name string) error {
-	if _, err := s.owned(ctx, actor, name); err != nil {
+	s.agentMu.Lock()
+	defer s.agentMu.Unlock()
+	existing, err := s.owned(ctx, actor, name)
+	if err != nil {
 		return err
+	}
+	if existing.QuestionID != "" {
+		// Detach first, so the cancel's settle finds no schedule carrying the question.
+		if err := s.opts.Store.SetScheduleApproval(ctx, existing.ID, existing.QuestionID, existing.Approval, ""); err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		s.withdraw(ctx, existing.QuestionID)
 	}
 	if err := s.setDisabled(ctx, name, true); err != nil {
 		return err
@@ -450,6 +464,8 @@ func (s *Service) ApprovalSettled(ctx context.Context, question questions.Questi
 		return
 	}
 	name := question.Context[questions.ContextTaskReview]
+	s.agentMu.Lock()
+	defer s.agentMu.Unlock()
 	record, err := s.opts.Store.GetScheduleByName(ctx, name)
 	if err != nil || record.QuestionID != question.ID || record.CreatedBy == "" {
 		return
@@ -499,13 +515,26 @@ func (s *Service) reconcileApprovals(ctx context.Context) {
 // approveApp is the sheet's Approve of an agent's schedule (Approve checked the hash): it is
 // approved and switched on, and its open question withdrawn.
 func (s *Service) approveApp(ctx context.Context, task Task) error {
-	if err := s.opts.Store.SetScheduleApproval(ctx, task.RecordID, task.QuestionID, store.ScheduleApprovalApproved, ""); err != nil {
+	s.agentMu.Lock()
+	defer s.agentMu.Unlock()
+	// Check the content again under the lock: an agent's edit since Approve's check is new content.
+	record, err := s.opts.Store.GetScheduleByName(ctx, task.Name)
+	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return ErrStaleReview
 		}
 		return err
 	}
-	s.withdraw(ctx, task.QuestionID)
+	if current, err := taskFromRecord(record); err != nil || record.ID != task.RecordID || current.Hash != task.Hash {
+		return ErrStaleReview
+	}
+	if err := s.opts.Store.SetScheduleApproval(ctx, record.ID, record.QuestionID, store.ScheduleApprovalApproved, ""); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ErrStaleReview
+		}
+		return err
+	}
+	s.withdraw(ctx, record.QuestionID)
 	_ = s.setDisabled(ctx, task.Name, false)
 	s.opts.Journal.Add(ctx, journal.KindTask, "You approved scheduled task "+task.Name+" by "+task.CreatedBy+" as it reads now",
 		map[string]any{"task": task.Name, "hash": task.Hash})
