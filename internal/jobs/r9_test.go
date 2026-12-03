@@ -15,6 +15,7 @@ import (
 
 	"github.com/jclement/crowsnest/internal/fleet"
 	"github.com/jclement/crowsnest/internal/herdr"
+	"github.com/jclement/crowsnest/internal/orch"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -247,7 +248,7 @@ func TestFeedbackBatchesSettleByID(t *testing.T) {
 	if err != nil || delivery.How != CommentWaiting {
 		t.Fatalf("second send = %+v %v", delivery, err)
 	}
-	r.svc.settleFeedback(ctx, cl, batch, typedYes, nil)
+	r.svc.settleFeedback(ctx, cl, batch, typedYes, nil, orch.PromptResult{})
 	r.svc.Tick(ctx)
 	if n := promptsContaining(r, "FIRST-BATCH"); n != 0 {
 		t.Fatalf("the first batch was typed again (%d) after it settled", n)

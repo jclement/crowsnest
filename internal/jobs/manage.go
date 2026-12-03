@@ -111,6 +111,9 @@ func (s *Service) Manage(ctx context.Context, id string, caller questions.Caller
 	}
 }
 
+// cancelledByPrefix starts a reviewer's cause detail when someone cancelled it on purpose.
+const cancelledByPrefix = "cancelled by "
+
 // actor is who acts on a job and why: the human ("you", no reason) or a standing agent.
 type actor struct {
 	by     string
@@ -170,6 +173,10 @@ func (s *Service) cancelAs(ctx context.Context, id string, act actor) (Job, erro
 			return invalid("job %s is already %s", id, r.State)
 		}
 		r.State, r.Stuck, r.Cause, r.CauseDetail, r.RetryAt = string(StateCancelled), false, "", "", zeroTime
+		if r.ReviewOf != 0 {
+			// A reviewer stopped on purpose is not replaced by crowsnest (review.go).
+			r.CauseDetail = cancelledByPrefix + firstNonEmptyDir(act.by, "you")
+		}
 		kind := EventState
 		if !act.human() {
 			kind = EventManage
@@ -204,7 +211,11 @@ func (s *Service) closeAs(ctx context.Context, job Job, act actor) (ManageResult
 	if !held && !finished {
 		return ManageResult{}, invalid("job %s is %s: close settles a job held for its review or check, or a finished one with its branch undecided; use cancel to stop a live job", job.ID, describeState(job))
 	}
-	if settled, ok := s.settleIfMerged(ctx, job.ID, act.by); ok {
+	settled, ok, merged := s.settleIfMerged(ctx, job.ID, act.by)
+	if merged && !ok {
+		return ManageResult{}, invalid("job %s's branch is already merged and crowsnest is settling or landing it right now; look again in a moment", job.ID)
+	}
+	if ok {
 		_ = s.Journal(ctx, job.ID, EventManage, "Closed by "+act.words()+": its branch was already merged", act.detail(map[string]any{"action": ManageClose}))
 		return ManageResult{Job: settled, Did: "Its branch was already in " + job.BaseBranch + ": recorded merged and torn down (anything uncommitted keeps the worktree; the job says so)."}, nil
 	}
@@ -239,6 +250,14 @@ func (s *Service) retryReviewAs(ctx context.Context, job Job, engine string, act
 	if job.WorktreeBranch == "" || job.WorkDir == "" {
 		return ManageResult{}, invalid("job %s did not run in a worktree, so it has no review", job.ID)
 	}
+	// The swap (hold lifted, old reviewers out, new one in) is one owner's: while it runs the
+	// reconciler and a reviewer's late settle leave the job alone, so no second reviewer starts
+	// for the round (review j_69 finding 2).
+	release, ok := s.takeInflight(job.ID)
+	if !ok {
+		return ManageResult{}, invalid("job %s is busy (a launch, restart or another retry); try again in a moment", job.ID)
+	}
+	defer release()
 	var restart bool
 	updated, err := s.mutate(ctx, job.ID, func(r *store.JobRecord, c *change) error {
 		use := engine
@@ -249,6 +268,11 @@ func (s *Service) retryReviewAs(ctx context.Context, job Job, engine string, act
 			return invalid("job %s has no reviewer configured; give an engine (claude, codex or agy)", job.ID)
 		}
 		switch {
+		case State(r.State) == StateNeedsYou && hasHold(*r, HoldReview) && r.ReviewVerdict != VerdictError:
+			// A review that objected is the human's to overrule (LifterOf(HoldReview)): retrying until
+			// some reviewer approves would wave it through (review j_69 finding 1). close (cancel, the
+			// branch kept) or a message to the builder are the lead's ways out.
+			return invalid("job %s's reviewer objected; only the human overrules a review. Close it (its branch is kept for them), or ask the human", job.ID)
 		case State(r.State) == StateNeedsYou && hasHold(*r, HoldReview):
 			liftHoldLocked(r, c, HoldReview, act.lifter(), nil)
 			s.placeHoldLocked(r, c, HoldReviewing, "a review round runs again ("+act.by+" asked)", "")
@@ -269,22 +293,56 @@ func (s *Service) retryReviewAs(ctx context.Context, job Job, engine string, act
 	if err != nil {
 		return ManageResult{}, err
 	}
+	var stale []int64
 	if restart {
-		s.cancelRoundReviewers(ctx, updated.ID, updated.ReviewRound)
+		stale = s.liveRoundReviewers(ctx, updated.ID, updated.ReviewRound)
 	}
+	// The new reviewer first, then the old ones out: at every moment the round's newest reviewer
+	// is the one that counts.
 	s.startReview(ctx, updated, updated.Reviewer)
+	s.cancelReviewers(ctx, updated.ID, stale)
 	return ManageResult{Job: s.jobNow(ctx, job.ID, updated), Did: "A new reviewer (" + updated.Reviewer + ") is reviewing it; its verdict moves the job on as usual."}, nil
 }
 
-// cancelRoundReviewers cancels the live reviewers of a round without applying their outcome: a
-// new reviewer for the same round replaces them (reconcileReview follows the newest of a round).
-func (s *Service) cancelRoundReviewers(ctx context.Context, id string, round int) {
+// liveRoundReviewers are the ids of a round's reviewers still running.
+func (s *Service) liveRoundReviewers(ctx context.Context, id string, round int) []int64 {
 	reviewers, err := s.opts.Store.ListReviewJobs(ctx, mustParse(id))
 	if err != nil {
-		return
+		return nil
 	}
+	var out []int64
 	for _, record := range reviewers {
-		if State(record.State).Terminal() || record.ReviewRound != round {
+		if !State(record.State).Terminal() && record.ReviewRound == round {
+			out = append(out, record.ID)
+		}
+	}
+	return out
+}
+
+// takeInflight marks job id busy for the caller, as a launch does, and returns its release.
+func (s *Service) takeInflight(id string) (func(), bool) {
+	s.busyMu.Lock()
+	defer s.busyMu.Unlock()
+	if s.busy == nil {
+		s.busy = map[string]bool{}
+	}
+	if s.busy[id] {
+		return nil, false
+	}
+	s.busy[id] = true
+	return func() {
+		s.busyMu.Lock()
+		delete(s.busy, id)
+		s.busyMu.Unlock()
+	}, true
+}
+
+// cancelReviewers cancels the given reviewers of job id without applying their outcome: a new
+// reviewer for the same round has replaced them (reconcileReview follows the newest of a round).
+func (s *Service) cancelReviewers(ctx context.Context, id string, ids []int64) {
+	for _, reviewerID := range ids {
+		record, err := s.opts.Store.GetJob(ctx, reviewerID)
+		if err != nil {
 			continue
 		}
 		reviewer, err := s.mutate(ctx, FormatID(record.ID), func(r *store.JobRecord, c *change) error {

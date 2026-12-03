@@ -5,8 +5,8 @@
 ### Added
 
 - **Leads unstick their own jobs.** A project's lead can cancel one of its project's jobs, close
-  one held after its review or check, run its review again (with another reviewer engine if it
-  likes) or run crowsnest's check again: `job_manage`, or `crowsnest job manage j_N <action>
+  one held after its review or check, run a review that could not run again (with another reviewer
+  engine if it likes; one that objected stays yours) or run crowsnest's check again: `job_manage`, or `crowsnest job manage j_N <action>
   --reason …`. The orchestrator can do the same for any job; a job's own agent cannot. None of
   this lands anything: closing a job whose work is not merged cancels it and keeps its worktree
   and branch for you. Each action is on the job's timeline with who did it and why.
@@ -25,7 +25,8 @@
 - **A brief typed but never submitted is caught.** When herdr typed the text and no turn started,
   crowsnest called it sent. Now it looks at the input box: its own text still sitting there gets
   one more Enter; if even that does not start a turn, the job's timeline says **Not submitted**
-  and you are notified.
+  and you are notified (for a brief, review findings and your review comments; an answer shows
+  as not delivered in the Inbox).
 
 ## v0.3.4
 

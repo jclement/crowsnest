@@ -25,6 +25,7 @@ package jobs
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/jclement/crowsnest/internal/landing"
@@ -80,19 +81,24 @@ func (s *Service) scanMerged(ctx context.Context) {
 }
 
 // settleIfMerged settles job id as merged when its branch already is in its base, and reports
-// whether it did. by names who looked ("crowsnest", or a lead closing the job). The teardown
-// runs after the record is saved; its outcome is on the timeline.
-func (s *Service) settleIfMerged(ctx context.Context, id, by string) (Job, bool) {
+// whether it did and whether the branch was seen merged (merged but not settled: a land or
+// another settle holds it this moment, or it moved while crowsnest looked). by names who looked
+// ("crowsnest", or a lead closing the job). The teardown runs after the record is saved; its
+// outcome is on the timeline.
+func (s *Service) settleIfMerged(ctx context.Context, id, by string) (Job, bool, bool) {
 	record, err := s.opts.Store.GetJob(ctx, mustParse(id))
 	if err != nil || !mergedCandidate(record) {
-		return Job{}, false
+		return Job{}, false, false
+	}
+	if _, err := os.Stat(record.WorkDir); err != nil {
+		return Job{}, false, false // its worktree is gone by hand: nothing for git to read
 	}
 	merged, head := landing.MergedByHand(ctx, record.WorkDir, record.BaseBranch, record.BaseCommit)
 	if !merged {
-		return Job{}, false
+		return Job{}, false, false
 	}
 	if !s.startLanding(id) {
-		return Job{}, false // the human is landing it this moment
+		return Job{}, false, true // the human is landing it this moment
 	}
 	defer s.endLanding(id)
 	detail := fmt.Sprintf("Already in %s: merged outside crowsnest (at %s); nothing was left to review, check or land", record.BaseBranch, shortHash(head))
@@ -114,12 +120,12 @@ func (s *Service) settleIfMerged(ctx context.Context, id, by string) (Job, bool)
 		return nil
 	})
 	if err != nil {
-		return Job{}, false
+		return Job{}, false, true
 	}
 	if wasLive {
 		s.cancelQuestions(ctx, job.ID, "the job's branch was already merged")
 		s.afterSettled(ctx, job)
 	}
 	s.teardown(ctx, job, true, false)
-	return s.jobNow(ctx, id, job), true
+	return s.jobNow(ctx, id, job), true, true
 }

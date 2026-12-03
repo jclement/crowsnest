@@ -1207,7 +1207,7 @@ func (s *Service) deliverFeedback(ctx context.Context, id string) {
 	}); err != nil {
 		return
 	}
-	s.settleFeedback(ctx, cl, batch, typedOutcome(result, sendErr), sendErr)
+	s.settleFeedback(ctx, cl, batch, typedOutcome(result, sendErr), sendErr, result)
 }
 
 // feedbackDeliverable reports whether a batch may be typed to a job in state: findings to a
@@ -1223,7 +1223,7 @@ func feedbackDeliverable(state State, batch feedbackBatch) bool {
 }
 
 // settleFeedback records what became of the batch deliverFeedback typed.
-func (s *Service) settleFeedback(ctx context.Context, cl claim, batch feedbackBatch, outcome typed, sendErr error) {
+func (s *Service) settleFeedback(ctx context.Context, cl claim, batch feedbackBatch, outcome typed, sendErr error, result orch.PromptResult) {
 	watch := s.watchOf(cl.id)
 	what := "The findings"
 	if batch.Kind == FeedbackComments {
@@ -1252,6 +1252,15 @@ func (s *Service) settleFeedback(ctx context.Context, cl claim, batch feedbackBa
 			return // settled already (the job finished meanwhile and handed it back)
 		}
 		rec.NudgeStreak = 0
+		if result.Unsubmitted {
+			// j_66 item 4: typed into the input box, never submitted, even after a second Enter.
+			// Not typed again (it is there); said where the human sees it.
+			c.settleComments(taken, FeedbackUncertain, "typed into the agent's input box but not submitted")
+			c.event(EventAccept, what+": Not submitted: typed into the agent's input box but no turn started, even after crowsnest pressed Enter again. Press Enter in its terminal",
+				map[string]any{"unsubmitted": true})
+			c.notify = fmt.Sprintf("crowsnest: job %s: %s are typed in its agent's input box but were not submitted; press Enter in its terminal", FormatID(rec.ID), strings.ToLower(what[:1])+what[1:])
+			return
+		}
 		if outcome == typedMaybe {
 			c.settleComments(taken, FeedbackUncertain, "crowsnest lost track of typing them")
 			c.event(EventAccept, what+": crowsnest lost track of typing them; counted as delivered, not typed again", nil)

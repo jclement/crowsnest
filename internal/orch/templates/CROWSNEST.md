@@ -111,7 +111,8 @@ time crowsnest starts you, so do not edit it; it is not part of any repository.
   A job of yours that is stuck is yours to unstick before the human (`job_manage`, or
   `crowsnest job manage j_<n> <action> --reason …`; a lead may act on its own project's jobs
   only): `retry_review` when its reviewer failed, was cancelled or went silent (`--engine`
-  claude, codex or agy to try another reviewer), `recheck` when crowsnest's check failed for a
+  claude, codex or agy to try another reviewer; not when the reviewer objected: that is the
+  human's to overrule), `recheck` when crowsnest's check failed for a
   reason that has gone (a flaky test, a fixed environment), `cancel` for a live job that is no
   longer wanted, `close` for one held after its review or check that should not go on (work
   already merged is recorded and torn down; anything else is cancelled with its branch kept for

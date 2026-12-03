@@ -243,12 +243,18 @@ func (s *Service) reviewSettled(ctx context.Context, reviewer Job) {
 	if reviewer.ReviewRound != 0 && reviewer.ReviewRound != parent.ReviewRound {
 		return // a reviewer of an earlier round, settling late: its verdict is not this round's
 	}
+	if s.inflight(parent.ID) {
+		return // a retry is swapping the round's reviewer (manage.go); reconcileReview applies it after
+	}
 	findings, verdict := reviewer.ResultMD, ParseVerdict(reviewer.ResultMD)
 	switch reviewer.State {
 	case StateFailed:
 		findings, verdict = "The reviewer failed: "+reviewer.FailReason, VerdictError
 	case StateCancelled:
 		findings, verdict = "The reviewer was cancelled.", VerdictError
+		if by, ok := strings.CutPrefix(reviewer.CauseDetail, cancelledByPrefix); ok {
+			findings = "The reviewer was cancelled by " + by + "."
+		}
 	}
 	path := s.writeFindings(parent.ID, parent.ReviewRound, findings)
 	switch {
@@ -278,10 +284,17 @@ func (s *Service) reviewSettled(ctx context.Context, reviewer Job) {
 			s.afterSettled(ctx, approved)
 		}
 	case verdict == VerdictError:
-		if s.retryLostReviewer(ctx, parent.Job, reviewer) {
-			return
+		by, deliberate := strings.CutPrefix(reviewer.CauseDetail, cancelledByPrefix)
+		switch {
+		case deliberate && by == "you":
+			// The human stopped the review on purpose: theirs, at once, not replaced.
+			s.reviewNeedsHuman(ctx, parent.ID, findings, findings)
+		case deliberate:
+			s.reviewNeedsLead(ctx, parent.ID, findings, findings) // a lead's or the orchestrator's choice
+		case s.retryLostReviewer(ctx, parent.Job, reviewer):
+		default:
+			s.reviewNeedsLead(ctx, parent.ID, findings, findings)
 		}
-		s.reviewNeedsLead(ctx, parent.ID, findings, findings)
 	case parent.ReviewRound >= maxReviewRounds:
 		s.reviewNeedsHuman(ctx, parent.ID, fmt.Sprintf("The reviewer still objects after %d rounds; decide: land it anyway, message the builder, or discard it", maxReviewRounds), findings)
 	case s.heldWhilePaused(ctx, "review:"+parent.ID, "the review findings for "+parent.ID):
@@ -305,6 +318,9 @@ const reviewAskGrace = time.Minute
 func (s *Service) reconcileReview(ctx context.Context, r store.JobRecord) {
 	if State(r.State) != StateInReview || r.AcceptState == AcceptChecking || r.ReviewRound == 0 {
 		return // a running check is accept.go's to finish
+	}
+	if s.inflight(FormatID(r.ID)) {
+		return // a retry owns the round right now (manage.go)
 	}
 	reviewers, err := s.opts.Store.ListReviewJobs(ctx, r.ID)
 	if err != nil {

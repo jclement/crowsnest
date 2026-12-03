@@ -5779,10 +5779,16 @@ jobs". Four changes, each with its own tests.
     finished one with its branch undecided: work already in its base is settled as merged (below);
     anything else live is cancelled with its worktree and branch kept; finished unmerged work is
     refused, since only the human discards it;
-  - `retry_review`: from needs_you (cause review) the review hold is lifted and a new reviewer
-    starts for the same round; in review with a stuck reviewer, the round's live reviewers are
-    cancelled without applying their outcome and replaced (`reconcileReview` follows the newest
-    of a round). `engine` (claude, codex, agy) becomes the job's reviewer;
+  - `retry_review`: only for a review that **could not run** (verdict `error`: the reviewer
+    failed, was cancelled or could not start) or one whose reviewer is stuck. A review that
+    objected is refused: the human overrules reviews, and retrying until some reviewer approves
+    would wave it through (review j_69). From needs_you the review hold is lifted and a new
+    reviewer starts for the same round; in review, the new reviewer is started first and the
+    round's old live reviewers are then cancelled without applying their outcome
+    (`reconcileReview` follows the newest of a round). The whole swap holds the job in flight
+    (`takeInflight`), and `reconcileReview` and a reviewer's late settle leave an in-flight job
+    alone, so no second reviewer starts for the round. `engine` (claude, codex, agy) becomes the
+    job's reviewer;
   - `recheck`: the human's Run the check again, under the same rules.
 
   **Who may** is decided from the caller's token (`mayManage`), never a parameter: a standing
@@ -5801,11 +5807,17 @@ jobs". Four changes, each with its own tests.
   is merged: the job becomes done (a failed or cancelled one keeps its state), is recorded landed
   `merged` with "merged outside crowsnest (at <commit>)", its land request dropped, its questions
   cancelled, and torn down with `branch -d` and an unforced `worktree.remove`, so a dirty tree
-  stays and the job says why. Without a recorded `base_commit` nothing is judged. Squash and rebase
-  merges are not recognised.
+  stays and the job says why. Without a recorded `base_commit` nothing is judged, nor is a job
+  whose worktree directory is gone. Squash and rebase merges are not recognised. `close` on a
+  merged branch that a land holds this moment is refused, not cancelled. The scan runs git for
+  every finished, undecided worktree job (up to the list limit) each pass: cheap per job, but it
+  grows with the sweep; landing or discarding keeps it small.
 - **A lost reviewer** (`review.go`). A reviewer that failed or was cancelled is replaced once per
   round by crowsnest (counted from the round's reviewer jobs); a reviewer that could not be
-  created is tried twice. A second loss holds the job (`review`) for the project's running lead
+  created is tried twice. A reviewer cancelled **on purpose** is not replaced: Cancel records
+  `cancelled by <who>` on it; the human's own cancel makes the job theirs at once, a lead's or the
+  orchestrator's goes to the lead. A reviewer's own failure no longer notifies the human by
+  itself; the job it reviews reports it. A second loss holds the job (`review`) for the project's running lead
   first: the hold records `lead` and `lead_until` (now + 30 min), the human gets no push, Now lists
   it can-wait ("With its lead (lead-x) until 10:30"), and the lead's poker gets a reason of its own
   naming `job_manage` (`orch.JobInfo.ForLead`; the lead's standing lines say the same). At
@@ -5819,8 +5831,13 @@ jobs". Four changes, each with its own tests.
   hook fired). Now, still under the pane's typing lock, the box is read: if it holds crowsnest's
   own text (`DraftHolds`: the start of what was typed, whitespace ignored, or a "[Pasted text"
   placeholder) Enter is pressed once and a turn awaited (10 s); a turn starting makes it a normal
-  send (`Resubmitted`), text still there is `Unsubmitted`: the job's timeline says "Not submitted"
-  and the human is notified. Text in the box that is not ours is never submitted. The cause was
+  send (`Resubmitted`), text still there is `Unsubmitted`, never typed again, and said where the
+  human sees it: for a brief or a standing agent's job line, the job's timeline ("Not submitted")
+  and a notification; for review findings and the human's review comments, the same (comments
+  settle as uncertain); for an answer, the question's delivery records `ErrUnsubmitted` (the
+  Inbox shows it failed, and Type it again is offered). Not covered: nudges, the "continue" after
+  a limit, pokes and the human's own messages (their result's note says it in the browser), which
+  still count as sent. Text in the box that is not ours is never submitted. The cause was
   established from the code path, not reproduced with a real agent; one real observation (Jeff's
   lead, 2026-12-03: `herdr agent prompt` then an immediate Enter right after an API error ended a
   turn left the text unsubmitted, and a second Enter seconds later submitted it) fits it, and is
