@@ -324,6 +324,7 @@ const (
 	EventWake     = "wake"   // a wait's wake-up, a recheck, a dependency settled (6.18)
 	EventHold     = "hold"   // a hold placed or lifted (6.20)
 	EventPage     = "page"   // a page published (24)
+	EventManage   = "manage" // a lead or the orchestrator acted on the job: who, what, why (manage.go)
 )
 
 // Detail is a job with its timeline and questions (GET /jobs/{id}).

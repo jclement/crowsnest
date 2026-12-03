@@ -19,6 +19,7 @@ Claude agents get these from `crowsnest mcp`, pre-approved (no permission prompt
 | `job_create(brief, role, dir, …)` | Delegates a child job. Inside its own directory it starts at once; anything wider waits for your Allow. |
 | `job_get()` | Reads its own job: brief, state, questions and answers, spend. What it reads after a compaction. |
 | `job_land(merge\|pr\|discard)` | **Asks you** to land a job; only your Allow lands it. |
+| `job_manage(job_id, action, reason, engine?)` | Leads (their own project's jobs) and the orchestrator (any job) only: `cancel`, `close` (a job held after its review or check: merged work is settled, anything else cancelled with its branch kept for you), `retry_review` (a review that could not run or whose reviewer is stuck, optionally with another engine; refused while the reviewer is working, and never over one that objected), `recheck`. Never lands; on the job's timeline with the reason. |
 | `job_adopt(title, brief)` | Standing agents only: records work you gave in conversation as a job it holds. |
 | `publish(path, title?, name?, page_id?, include?)` | Publishes a page for you to read ([below](#publishing-a-page)). |
 | `project_list()`, `project_get(slug)` | The projects, their leads and jobs: what the orchestrator reads before handing work to one. |
@@ -36,6 +37,7 @@ The same verbs for agents without MCP (Codex) and for scripts, run inside an age
 | `crowsnest job get` | Its job as text (`--json` for the full record). |
 | `crowsnest job create "brief" --dir … --role …` | Delegate a child job. |
 | `crowsnest job land j_N merge\|pr\|discard` | Ask you to land. |
+| `crowsnest job manage j_N cancel\|close\|retry_review\|recheck --reason "…" [--engine …]` | A lead's or the orchestrator's action on a job (as `job_manage`). |
 | `crowsnest ask --file q.json [--wait]` | Ask a question (title, body, kind, options, recommend, urgency). Exit 0 answered, 3 expired or cancelled. |
 | `crowsnest publish <file or folder>` | Publish a page: `--title`, `--name`, `--page pg_N`, `--include` (repeatable), `--job`. |
 | `crowsnest question <id>` | A question with its whole answer. |

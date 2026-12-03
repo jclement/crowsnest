@@ -28,6 +28,7 @@ type PauseRequest struct {
 
 func (s *Server) registerLandingRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/jobs/{id}/land", s.handleLandRequest)
+	mux.HandleFunc("POST /api/v1/jobs/{id}/manage", s.handleJobManage)
 	mux.HandleFunc("GET /api/v1/pause", s.handlePauseState)
 	mux.HandleFunc("POST /api/v1/pause", s.handlePause)
 	mux.HandleFunc("POST /api/v1/resume", s.handleResume)

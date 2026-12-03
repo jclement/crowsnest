@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Leads unstick their own jobs.** A project's lead can cancel one of its project's jobs, close
+  one held after its review or check, run a review that could not run again (with another reviewer
+  engine if it likes; one that objected stays yours) or run crowsnest's check again: `job_manage`, or `crowsnest job manage j_N <action>
+  --reason …`. The orchestrator can do the same for any job; a job's own agent cannot. None of
+  this lands anything: closing a job whose work is not merged cancels it and keeps its worktree
+  and branch for you. Each action is on the job's timeline with who did it and why.
+
+### Fixed
+
+- **Work you merged by hand is noticed.** A job whose branch is already in its base (you merged
+  it yourself) stopped asking for review, a check or a land only when you discarded it; Land even
+  said "nothing to merge (discard it)" beside "Review objects". Within a few minutes crowsnest now
+  records it merged and tears it down, deleting the branch only as git agrees it is merged and
+  never removing a worktree with uncommitted or untracked files.
+- **A cancelled or failed reviewer no longer lands on you straight away.** crowsnest starts
+  another reviewer once by itself; if that one is lost too, the job's lead gets it first, for 30
+  minutes, without buzzing your phone (Now lists it as "With its lead until …"). Unresolved by
+  then, or with no lead running, it is yours, and you are told once.
+- **A brief typed but never submitted is caught.** When herdr typed the text and no turn started,
+  crowsnest called it sent. Now it looks at the input box: its own text still sitting there gets
+  one more Enter; if even that does not start a turn, the job's timeline says **Not submitted**
+  and you are notified (for a brief, review findings and your review comments; an answer shows
+  as not delivered in the Inbox).
+
 ## v0.3.4
 
 ### Added

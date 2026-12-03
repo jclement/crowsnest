@@ -422,3 +422,18 @@ func TestLeadSpendSubject(t *testing.T) {
 		t.Fatalf("describe %q", text)
 	}
 }
+
+// TestForLeadWordsTheLeadsJob is j_66 item 3: a review held for its lead is worded as the lead's
+// to resolve, naming job_manage, until its time; then it is nothing special.
+func TestForLeadWordsTheLeadsJob(t *testing.T) {
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	job := jobs.Job{ID: "j_5", State: jobs.StateNeedsYou, Cause: jobs.CauseReview, CauseDetail: "The reviewer was cancelled.",
+		Holds: []jobs.Hold{{Kind: jobs.HoldReview, Lead: "lead-crow", LeadUntil: now.Add(30 * time.Minute)}}}
+	ask, key := forLead(job, now)
+	if !strings.Contains(ask, "job_manage") || !strings.Contains(ask, "retry_review") || key == "" {
+		t.Fatalf("ask %q key %q", ask, key)
+	}
+	if ask, _ := forLead(job, now.Add(time.Hour)); ask != "" {
+		t.Fatalf("after its time: %q", ask)
+	}
+}

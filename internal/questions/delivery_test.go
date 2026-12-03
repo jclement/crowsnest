@@ -514,3 +514,24 @@ func TestCursorResumesAfterTheLastExaminedAnswer(t *testing.T) {
 		t.Fatalf("%s, right behind %d held answers, was skipped on every pass", fresh, deliveryBatch)
 	}
 }
+
+// TestUnsubmittedAnswerIsRecordedNotDelivered (review j_69 finding 3): an answer typed into the
+// box but never submitted, even after crowsnest's second Enter, is recorded with that reason (the
+// Inbox shows it), not as delivered, and is not typed again.
+func TestUnsubmittedAnswerIsRecordedNotDelivered(t *testing.T) {
+	d := newDeliveryFixture(t, herdr.StatusIdle)
+	calls := 0
+	d.deliverer = NewDeliverer(DelivererOptions{Store: d.store, Now: d.clock.Now, Interval: time.Millisecond,
+		Prompt: func(context.Context, string, string) error { calls++; return ErrUnsubmitted }})
+	question := d.askAndAnswer(t, "Ship?")
+	d.deliverer.DeliverPending(context.Background())
+	stored, _ := d.service.Get(context.Background(), question.ID)
+	if stored.DeliveredAt != nil || !strings.Contains(stored.DeliveryError, "not submitted") || ReceiptOf(stored) != ReceiptFailed {
+		t.Fatalf("an unsubmitted answer was recorded as %+v", stored)
+	}
+	d.clock.Advance(time.Hour)
+	d.deliverer.DeliverPending(context.Background())
+	if calls != 1 {
+		t.Fatalf("an unsubmitted answer was typed again (%d sends)", calls)
+	}
+}

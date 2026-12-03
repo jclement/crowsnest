@@ -73,6 +73,11 @@ on the card ("active 2 min ago") says when it last did anything. A job with no a
 minutes whose agent is not working becomes stuck by itself; one that herdr calls working with a
 quiet transcript for 20 minutes becomes **Working but silent**.
 
+If the timeline says **Not submitted**, the brief or message is typed in the agent's input box but
+the agent never took it: herdr typed it, no turn started, and crowsnest pressed Enter once more
+without effect. Open the terminal and press Enter. (Usually that second Enter is enough, and the
+timeline says "pressed Enter again and the turn started".)
+
 ## 6. Nothing starts and nobody moves
 
 Look under the header: **Automation paused** (press **Resume**) or the usage-limit banner with its

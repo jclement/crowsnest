@@ -530,7 +530,11 @@ func (s *Service) Fail(ctx context.Context, id, reason string) (Job, error) {
 		r.State, r.FailReason = string(StateFailed), reason
 		r.Stuck, r.Cause, r.CauseDetail = false, "", ""
 		c.event(EventFail, "Failed: "+oneLine(reason, 160), nil)
-		c.notify = fmt.Sprintf("crowsnest: job %s failed: %s", FormatID(r.ID), oneLine(r.Title, 80))
+		if r.ReviewOf == 0 {
+			// A reviewer's failure is reported through the job it reviews (review.go: retried once,
+			// then its lead, then the human), not to the human's phone by itself (j_66 item 3).
+			c.notify = fmt.Sprintf("crowsnest: job %s failed: %s", FormatID(r.ID), oneLine(r.Title, 80))
+		}
 		return nil
 	})
 	if err == nil {

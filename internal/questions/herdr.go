@@ -25,6 +25,8 @@ func HerdrPrompter(client herdr.Client) Prompter {
 		switch {
 		case err == nil && result.Uncertain:
 			return ErrUncertain
+		case err == nil && result.Unsubmitted:
+			return ErrUnsubmitted
 		case err == nil:
 			return nil
 		case errors.As(err, &blocked):

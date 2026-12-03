@@ -64,6 +64,17 @@ you, pinned to the commit it was asked at, and only your plain **Allow** lands i
 Allow is a condition crowsnest cannot follow, so it drops the request instead. Such questions are
 never answerable from a notification.
 
+## Merged by hand
+
+If you merge a job's branch yourself (a `git merge` in the main checkout, a fast-forward, a pull
+request merged and pulled), crowsnest notices within a few minutes: the branch's tip is new work
+that is already in its base. The job stops asking for review, a check or a land; it is recorded
+**merged** ("merged outside crowsnest", with the commit) and torn down. Nothing is lost: the
+branch is deleted with `git branch -d`, which git refuses unless it sees it merged, and a worktree
+with uncommitted or untracked files is not removed; the job says so, and **Tear down again**
+finishes once it is clean. A squash or rebase merge rewrites the commits and is not recognised:
+discard such a job yourself.
+
 ## The sweep
 
 Finished worktree jobs that were never landed pile up. The board's **N to land** button, and

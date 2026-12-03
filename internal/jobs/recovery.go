@@ -111,6 +111,8 @@ func (s *Service) Tick(ctx context.Context) {
 	}
 	s.tickLimits(ctx)
 	s.tickInvariants(ctx)
+	s.tickLeadHolds(ctx) // j_66: a review hold its lead did not resolve becomes the human's
+	s.scanMerged(ctx)    // j_66: branches merged by hand settle instead of waiting on the human
 }
 
 // tickJob looks at one live job. Every intermediate state a launch, a restart or a crash can

@@ -208,7 +208,7 @@ func (s *Service) landBlocked(job Job, action string, produced *landing.Produced
 			return job.BaseBranch + " is a protected branch: Land never merges into it. Open a pull request instead"
 		}
 		if produced != nil && produced.Ahead == 0 {
-			return "the branch has no commits ahead of " + job.BaseBranch + ": nothing to merge (discard it)"
+			return "the branch has no commits ahead of " + job.BaseBranch + ": nothing to merge. If it was merged by hand, crowsnest settles the job as merged within a few minutes; otherwise discard it"
 		}
 	}
 	if action == LandPR && slices.Contains(s.landing().Protected, job.WorktreeBranch) {

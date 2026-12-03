@@ -554,7 +554,7 @@ func (b *builder) addJobs() {
 			since = *job.SettledAt
 		}
 		item := Item{ID: id, Kind: KindJob, Urgency: urgency, Rank: rank, Since: since, Title: job.Title,
-			Detail: jobDetail(job), Project: b.projectRef(job.ProjectID), JobID: job.ID, JobTitle: job.Title,
+			Detail: jobDetail(job, b.now), Project: b.projectRef(job.ProjectID), JobID: job.ID, JobTitle: job.Title,
 			Agent: job.AgentName, PaneID: job.PaneID, Action: action, Job: &job}
 		b.items = append(b.items, item)
 	}
@@ -583,6 +583,10 @@ func (b *builder) jobDisposition(job jobs.Job) (Urgency, int, Action, bool) {
 		}
 		return CanWait, rankReadyToLand, Action{Kind: "land", Label: "Review and land"}, true
 	case job.State == jobs.StateNeedsYou && job.Cause == jobs.CauseReview:
+		if _, _, ok := jobs.LeadFirst(job, b.now); ok {
+			// Its project's lead has it first (j_66 item 3): listed, but it does not block the human.
+			return CanWait, rankNeedsRebase, Action{Kind: "open", Label: "Look at it"}, true
+		}
 		return Blocking, rankReviewObject, Action{Kind: "land", Label: "Land, message the builder or discard"}, true
 	case job.State == jobs.StateFailed:
 		recent := job.SettledAt != nil && b.now.Sub(*job.SettledAt) < FailedWindow
@@ -681,7 +685,7 @@ func LandStepOf(job jobs.Job) LandStep {
 	return LandReady
 }
 
-func jobDetail(job jobs.Job) string {
+func jobDetail(job jobs.Job, now time.Time) string {
 	switch {
 	case readyToLand(job):
 		step := LandStepOf(job)
@@ -701,6 +705,12 @@ func jobDetail(job jobs.Job) string {
 		}
 		return string(step)
 	case job.State == jobs.StateNeedsYou && job.Cause == jobs.CauseReview:
+		if lead, until, ok := jobs.LeadFirst(job, now); ok {
+			return fmt.Sprintf("With its lead (%s) until %s: %s", lead, until.Local().Format("15:04"), job.CauseDetail)
+		}
+		if job.ReviewVerdict == jobs.VerdictError {
+			return "The review could not run: " + job.CauseDetail
+		}
 		return "Reviewer still objects: " + job.CauseDetail
 	case job.State == jobs.StateFailed:
 		if keepsWorktree(job) {

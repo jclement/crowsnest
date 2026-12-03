@@ -69,24 +69,7 @@ func (s *Service) Message(ctx context.Context, id string, input MessageInput) (o
 // to interrupt the agent's turn. The pane and agent are left alone (the human may want to look),
 // never killed.
 func (s *Service) Cancel(ctx context.Context, id string) (Job, error) {
-	job, err := s.mutate(ctx, id, func(r *store.JobRecord, c *change) error {
-		if State(r.State).Terminal() {
-			return invalid("job %s is already %s", id, r.State)
-		}
-		r.State, r.Stuck, r.Cause, r.CauseDetail, r.RetryAt = string(StateCancelled), false, "", "", zeroTime
-		c.event(EventState, "Cancelled by you (Esc sent to the agent)", nil)
-		return nil
-	})
-	if err != nil {
-		return Job{}, err
-	}
-	// A step typing into the agent right now is stopped, and sends the Esc itself once it has
-	// returned, so the interrupt comes after anything it typed (R2-C08 residual).
-	if !s.cancelEffect(job.ID) {
-		s.interrupt(ctx, job.PaneID)
-	}
-	s.afterSettled(ctx, job)
-	return job, nil
+	return s.cancelAs(ctx, id, actor{by: "you"})
 }
 
 // Nudge sends the nudge text by hand. It does not count against the automatic budget, and it

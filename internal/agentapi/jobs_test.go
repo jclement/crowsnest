@@ -302,3 +302,23 @@ func TestSessionStartStandingContext(t *testing.T) {
 		t.Fatalf("a job agent: %q", out)
 	}
 }
+
+// TestManageNeedsAStandingAgentsToken is j_66 item 1 on the socket: managing a job is decided
+// from the caller's token. No token is 403; a job's own agent (a token for its job) is refused;
+// neither changes the job.
+func TestManageNeedsAStandingAgentsToken(t *testing.T) {
+	f := startSocket(t)
+	ctx := context.Background()
+	id := startRunningJob(t, f)
+	input := jobs.ManageInput{Action: jobs.ManageCancel, Reason: "stuck"}
+	if _, err := NewClient(f.socket, "").ManageJob(ctx, id, input); !isStatus(err, 403) {
+		t.Fatalf("an unidentified caller: %v", err)
+	}
+	if _, err := NewClient(f.socket, f.token(t, "w7:p1", id)).ManageJob(ctx, id, input); err == nil || !strings.Contains(err.Error(), "does not manage") {
+		t.Fatalf("the job's own agent: %v", err)
+	}
+	numeric, _ := jobs.ParseID(id)
+	if record, _ := f.db.GetJob(ctx, numeric); record.State != string(jobs.StateRunning) {
+		t.Fatalf("a refused manage changed the job: %s", record.State)
+	}
+}

@@ -34,6 +34,11 @@ var ErrHold = errors.New("nothing typed; try again later")
 // and never retried; it has its own wording so the Inbox says what to check.
 var ErrUncertain = errors.New("delivery uncertain: crowsnest lost herdr's answer after handing it the line; check the agent's terminal before saying it again")
 
+// ErrUnsubmitted is what a Prompter returns when the text is in the agent's input box but no turn
+// started, even after crowsnest pressed Enter a second time (j_66 item 4). It is recorded, never
+// typed again (it is there), and worded so the Inbox says what to do.
+var ErrUnsubmitted = errors.New("typed into the agent's input box but not submitted, even after crowsnest pressed Enter again; press Enter in its terminal")
+
 // Prompter types text into the agent in paneID. It returns nil when the text was typed (whether
 // or not a turn visibly started), an error wrapping ErrHold when nothing was typed, and any other
 // error when the outcome is unknown.
@@ -204,6 +209,9 @@ func (d *Deliverer) deliver(ctx context.Context, record store.QuestionRecord) {
 		d.hold(ctx, record, err)
 	case errors.Is(err, ErrUncertain):
 		d.opts.Logger.Warn("typing an answer back may or may not have worked; not retried", "question", FormatID(record.ID), "pane", record.SourcePane)
+		d.finish(ctx, record.ID, err.Error())
+	case errors.Is(err, ErrUnsubmitted):
+		d.opts.Logger.Warn("an answer was typed but not submitted; not retried", "question", FormatID(record.ID), "pane", record.SourcePane)
 		d.finish(ctx, record.ID, err.Error())
 	default:
 		d.opts.Logger.Warn("typing an answer back failed; not retried", "question", FormatID(record.ID), "pane", record.SourcePane, "err", err)

@@ -1866,8 +1866,8 @@ the job whose budget ran out.
 | `checking` (crowsnest runs the check) | crowsnest (the result) | in_review |
 | `reviewing` (a review round runs) | crowsnest (the verdict) | in_review |
 | `budget` (own, or an ancestor's) | the human (raise, finish step, stop) | needs_you, cause budget; a queued job does not start |
-| `check` (rounds exhausted, or could not run) | the human (Run again, Land, Discard) | needs_you, cause check |
-| `review` (still objects after the last round) | the human (a message, Land, Discard) | needs_you, cause review |
+| `check` (rounds exhausted, or could not run) | the human (Run again, Land, Discard); a lead or the orchestrator (`recheck`, `close`, 21.2.1) | needs_you, cause check |
+| `review` (still objects after the last round, or could not run) | the human (a message, Land, Discard); a lead or the orchestrator through `job_manage` (21.2.1); a lost reviewer is the lead's first (`lead`, `lead_until`) | needs_you, cause review |
 | `approval_tool` (a tool call waits) | crowsnest (the approval settles) | needs_you, cause approval-tool |
 | `questions` (a blocking question is open; derived from the questions table) | crowsnest (the answer) | needs_you, cause questions |
 | `usage_limit` | crowsnest (the paced retry) or the human (Clear hold) | stuck, cause limit |
@@ -3553,11 +3553,12 @@ The same binary, talking to the unix socket named by `CROWSNEST_SOCKET`, identif
 | `crowsnest hook <event> [--job j_<n>] [--socket PATH] [--token-file PATH] [--rules PATH]` | Claude Code hook entry point (section 6.3): stdin JSON to the server with a 5 s timeout, the server's decision to stdout (`permission-request` instead holds on a long-poll until the human decides, 8.7; `pre-tool-use` decides locally from `--rules`, the guard); silent success when the server is unreachable, slow, or anything else fails |
 | `crowsnest project list\|get <slug>` | The projects with their leads and job counts, or one project with its defaults and live jobs (21.2): what the orchestrator reads before handing a project work |
 | `crowsnest job land j_<n> merge\|pr\|discard [--reason]` | Ask the human to land a finished job (6.11): a question; only their Allow lands it. `job done --walkthrough-file` attaches the walkthrough |
+| `crowsnest job manage j_<n> cancel\|close\|retry_review\|recheck --reason … [--engine]` | A lead's or the orchestrator's action on a job (21.2.1); refused to a job's agent and to a caller with no token; never lands |
 | `crowsnest heavy [--status] [--timeout 1h] -- <command…>` | Run a build, suite or typecheck through the heavy-command gate (6.12); defers to an outside `heavy`; exit 75 when no slot came free |
 | `crowsnest pause [--until HH:MM] [--reason] \| pause --status \| resume` | The pause switch (6.13), from an agent's pane or the human's shell (the socket of `--session`); `resume` refused to an agent; with the server down `pause` writes `~/.config/crowsnest/paused` |
 | `crowsnest publish <file or folder> [--title] [--name] [--page pg_N] [--include file] [--job j_N]` | Publish a page, or a new version of one (24.1); prints the id, the version and every reference left out |
 | `crowsnest digest submit --file f.md [--day]` | The orchestrator delivers the digest it was asked for (7.13) |
-| `crowsnest mcp` | stdio MCP server exposing `job_update`, `ask`, `get_question`, `done` (with `walkthrough_md`), `fail`, `job_land` (a request, 6.11), `job_create` (with `project` and `to` for the orchestrator, 21.2), `job_get`, `job_adopt` (standing agents: work given in conversation becomes a job they hold, 7.10.1), `project_list`, `project_get`, `publish` (24.1), `say`; a thin proxy to the same socket. `ask` with `wait=true` returns the whole answer and note, as text and structured content |
+| `crowsnest mcp` | stdio MCP server exposing `job_update`, `ask`, `get_question`, `done` (with `walkthrough_md`), `fail`, `job_land` (a request, 6.11), `job_manage` (leads and the orchestrator, 21.2.1), `job_create` (with `project` and `to` for the orchestrator, 21.2), `job_get`, `job_adopt` (standing agents: work given in conversation becomes a job they hold, 7.10.1), `project_list`, `project_get`, `publish` (24.1), `say`; a thin proxy to the same socket. `ask` with `wait=true` returns the whole answer and note, as text and structured content |
 
 ## 10. HTTP API
 
@@ -5766,6 +5767,95 @@ project's main checkout, workers in worktrees under it, and a front door above a
   (`<state>/leads/<slug>/handoff.md`), its open questions and the live jobs it holds or created.
 - **Spend** (7.11): a lead's own conversation is metered as `lead:<slug>`, and jobs a lead holds
   are counted on the lead's line, as the orchestrator's are on its line.
+
+### 21.2.1 Unsticking: leads manage their jobs, merged work settles, lost reviewers, unsent text (j_66)
+
+Jeff, 2026-12-03: "i feel like a lot of stuff is getting stuck", then "allow leads to manage
+jobs". Four changes, each with its own tests.
+
+- **Leads manage their jobs** (`internal/jobs/manage.go`, `internal/agentapi/manage.go`).
+  `job_manage` (MCP), `crowsnest job manage` and `POST /api/v1/jobs/{id}/manage` on the agent
+  socket take `action`, a required `reason` and, for a retry, `engine`:
+  - `cancel`: a live job is cancelled as by the human's Cancel (pane, worktree, branch kept);
+  - `close`: a job held after its review or check (needs_you, cause review or check), or a
+    finished one with its branch undecided: work already in its base is settled as merged (below);
+    anything else live is cancelled with its worktree and branch kept; finished unmerged work is
+    refused, since only the human discards it;
+  - `retry_review`: only for a review that **could not run** (verdict `error`: the reviewer
+    failed, was cancelled or could not start) or one whose reviewer is **stuck**, enforced
+    (`reviewerNotStuck`, review j_69 round 2): every live reviewer of the round must be flagged
+    stuck by the supervisor or have had no tool call, heartbeat or progress for
+    `reviewerStuckAfter` (the reconciler's grace, 1 min); a working reviewer is refused, so a lead
+    cannot discard an unfinished review it dislikes and draw another. The same rule holds for a
+    lead's or the orchestrator's `cancel` of a reviewer job; the human's Cancel is unrestricted.
+    A reviewer belongs to the job it reviews for who may act on it (its parent's project). A review that
+    objected is refused: the human overrules reviews, and retrying until some reviewer approves
+    would wave it through (review j_69). From needs_you the review hold is lifted and a new
+    reviewer starts for the same round; in review, the new reviewer is started first and the
+    round's old live reviewers are then cancelled without applying their outcome
+    (`reconcileReview` follows the newest of a round). The whole swap holds the job in flight
+    (`takeInflight`), and `reconcileReview` and a reviewer's late settle leave an in-flight job
+    alone, so no second reviewer starts for the round. `engine` (claude, codex, agy) becomes the
+    job's reviewer;
+  - `recheck`: the human's Run the check again, under the same rules.
+
+  **Who may** is decided from the caller's token (`mayManage`), never a parameter: a standing
+  agent found by its pane (`standingOf`); a lead for its own project's jobs only; the
+  **orchestrator for any job**, because it is the front door and the escalations a lead cannot
+  resolve reach it (decided here, as for `job_land`'s requests). A job's own agent gets nothing
+  new (a token naming a job is refused), nor does a caller with no token (403). **Nothing lands**:
+  no action merges, pushes or deletes unmerged work, and none turns an objecting review or a
+  failing check into done; Land and discard stay the human's. Every action is journalled on the
+  job's timeline as `manage` events with `by` and `reason` (holds lifted by an agent say
+  "by lead"). The leads' and orchestrator's instructions (`CROWSNEST.md`) say when to use each.
+- **Merged by hand** (`internal/jobs/merged.go`, `landing.MergedByHand`). Every
+  `mergedScanEvery` (2 min) the supervisor looks at jobs whose branch is undecided: finished and
+  not landed, or needs_you with a review or check hold, and not busy (a fix job, a land, a check).
+  A tip that is new work (not at or behind `base_commit`) and an ancestor of `refs/heads/<base>`
+  is merged: the job becomes done (a failed or cancelled one keeps its state), is recorded landed
+  `merged` with "merged outside crowsnest (at <commit>)", its land request dropped, its questions
+  cancelled, and torn down with `branch -d` and an unforced `worktree.remove`, so a dirty tree
+  stays and the job says why. Without a recorded `base_commit` nothing is judged, nor is a job
+  whose worktree directory is gone. Squash and rebase merges are not recognised. `close` on a
+  merged branch that a land holds this moment is refused, not cancelled. The scan runs git for
+  every finished, undecided worktree job (up to the list limit) each pass: cheap per job, but it
+  grows with the sweep; landing or discarding keeps it small.
+- **A lost reviewer** (`review.go`). A reviewer that failed or was cancelled is replaced once per
+  round by crowsnest (counted from the round's reviewer jobs); a reviewer that could not be
+  created is tried twice. A reviewer cancelled **on purpose** is not replaced: Cancel records
+  `cancelled by <who>` on it; the human's own cancel makes the job theirs at once, a lead's or the
+  orchestrator's goes to the lead. A reviewer's own failure no longer notifies the human by
+  itself; the job it reviews reports it. A second loss holds the job (`review`) for the project's running lead
+  first: the hold records `lead` and `lead_until` (now + 30 min), the human gets no push, Now lists
+  it can-wait ("With its lead (lead-x) until 10:30"), and the lead's poker gets a reason of its own
+  naming `job_manage` (`orch.JobInfo.ForLead`; the lead's standing lines say the same). At
+  `lead_until`, or as soon as that lead is no longer running, `tickLeadHolds` makes it the human's:
+  one event, one notification. With no lead running it is the human's at once, as before. A review
+  that still objects after its last round is the human's at once, unchanged.
+- **Typed but not submitted** (`orch/send.go`). herdr's `agent.prompt` types the text, presses
+  Enter and waits for a turn; `agent_prompt_stalled` (no turn within 5 s) or a timeout used to be
+  recorded as "typed; the turn had not visibly started yet" and never looked at again, so a brief
+  whose Enter was swallowed sat in the input box while the job read running (no turn ran, so no
+  hook fired). Now, still under the pane's typing lock, the box is read: if it holds crowsnest's
+  own text (`DraftHolds`: the start of what was typed, whitespace ignored, or a "[Pasted text"
+  placeholder) Enter is pressed once and a turn awaited (10 s); a turn starting makes it a normal
+  send (`Resubmitted`), text still there is `Unsubmitted`, never typed again, and said where the
+  human sees it: for a brief or a standing agent's job line, the job's timeline ("Not submitted")
+  and a notification; for review findings and the human's review comments, the same (comments
+  settle as uncertain); for an answer, the question's delivery records `ErrUnsubmitted` (the
+  Inbox shows it failed, and Type it again is offered). Not covered: nudges, the "continue" after
+  a limit, pokes and the human's own messages (their result's note says it in the browser), which
+  still count as sent. Text in the box that is not ours is never submitted. The cause was
+  established from the code path, not reproduced with a real agent; one real observation (Jeff's
+  lead, 2026-12-03: `herdr agent prompt` then an immediate Enter right after an API error ended a
+  turn left the text unsubmitted, and a second Enter seconds later submitted it) fits it, and is
+  one observation, not proof. A second clue, also not a cause: when Enter was pressed on j_74's
+  unsubmitted brief, Claude said "Removed 1 invisible character from your prompt". crowsnest's
+  text has none (`termtext.Block` strips format and private-use characters before typing), so the
+  character came from somewhere else (herdr's typing, or the terminal), and an Enter while Claude
+  is still taking it in may be what gets lost. An idle agent's dim suggested text after the
+  prompt mark (such as "land it") is not a draft (`DetectDraft` skips dim text) and is never
+  submitted: Enter is pressed only on text crowsnest typed (`DraftHolds`), pinned by a test.
 
 ### 21.3 Instruction layers
 

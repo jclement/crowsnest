@@ -307,10 +307,11 @@ func (s *Service) sendBrief(ctx context.Context, cl claim, job Job) error {
 		switch {
 		case outcome == typedMaybe:
 			summary += " (crowsnest lost track of the send; it is not typed again)"
-		case !result.Started:
+		case !result.Started && !result.Unsubmitted:
 			summary += " (typed; the turn had not visibly started yet)"
 		}
 		c.event(EventLaunch, summary, nil)
+		noteUnsubmittedLocked(r, c, result, firstNonEmptyDir(job.AgentName, AgentName(job.ID)))
 	})
 	return err
 }
@@ -763,7 +764,23 @@ func (s *Service) dispatchTo(ctx context.Context, agent StandingAgent) {
 			summary += " (crowsnest lost track of the send; it is not typed again)"
 		}
 		c.event(EventLaunch, summary, map[string]any{"pane": r.PaneID})
+		noteUnsubmittedLocked(r, c, result, agent.Name)
 	})
+}
+
+// noteUnsubmittedLocked says, on the timeline and on the human's phone, that a brief or job line
+// is sitting typed but unsubmitted in an agent's input box (orch.PromptResult.Unsubmitted, j_66
+// item 4): crowsnest pressed Enter once more and it still did not start. Nothing else will notice
+// it soon (no turn ran, so no hook fires), so it must not pass in silence.
+func noteUnsubmittedLocked(r *store.JobRecord, c *change, result orch.PromptResult, agent string) {
+	switch {
+	case result.Unsubmitted:
+		c.event(EventLaunch, "Not submitted: the text is typed in "+agent+"'s input box but no turn started, even after crowsnest pressed Enter again. Press Enter in its terminal",
+			map[string]any{"pane": r.PaneID, "unsubmitted": true})
+		c.notify = fmt.Sprintf("crowsnest: job %s's brief is typed in %s's input box but was not submitted; press Enter in its terminal", FormatID(r.ID), agent)
+	case result.Resubmitted:
+		c.event(EventLaunch, "The first Enter did not submit it; crowsnest pressed Enter again and the turn started", map[string]any{"pane": r.PaneID})
+	}
 }
 
 // reserveFor picks the oldest unassigned no-directory job waiting for agent and reserves it in

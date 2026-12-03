@@ -150,13 +150,21 @@ func (s *Service) startReview(ctx context.Context, job Job, engine string) {
 			return nil
 		})
 	}
-	reviewer, err := s.Create(ctx, CreateInput{
+	input := CreateInput{
 		Brief: reviewBrief(job), Dir: job.WorkDir, Role: "reviewer", Engine: engine, Isolate: &off, Reviewer: ReviewerOff,
 		reviewOf: mustParse(job.ID), reviewRound: job.ReviewRound,
-	}, job.ID)
+	}
+	reviewer, err := s.Create(ctx, input, job.ID)
+	if err != nil {
+		// Once more (j_66 item 3): a reviewer that could not be created is retried before anyone
+		// is asked; a second failure goes to the project's lead first, then the human.
+		s.opts.Logger.Warn("starting a reviewer; trying once more", "job", job.ID, "err", err)
+		_ = s.Journal(ctx, job.ID, EventReview, "The reviewer could not be started ("+oneLine(err.Error(), 160)+"); trying once more", nil)
+		reviewer, err = s.Create(ctx, input, job.ID)
+	}
 	if err != nil {
 		s.opts.Logger.Warn("starting a reviewer", "job", job.ID, "err", err)
-		s.reviewNeedsHuman(ctx, job.ID, "The reviewer could not be started: "+oneLine(err.Error(), 200), "")
+		s.reviewNeedsLead(ctx, job.ID, "The reviewer could not be started: "+oneLine(err.Error(), 200), "")
 		return
 	}
 	_ = s.Journal(ctx, job.ID, EventReview, "Reviewer "+reviewer.ID+" started ("+engine+")", map[string]any{"reviewer": reviewer.ID})
@@ -235,12 +243,18 @@ func (s *Service) reviewSettled(ctx context.Context, reviewer Job) {
 	if reviewer.ReviewRound != 0 && reviewer.ReviewRound != parent.ReviewRound {
 		return // a reviewer of an earlier round, settling late: its verdict is not this round's
 	}
+	if s.inflight(parent.ID) {
+		return // a retry is swapping the round's reviewer (manage.go); reconcileReview applies it after
+	}
 	findings, verdict := reviewer.ResultMD, ParseVerdict(reviewer.ResultMD)
 	switch reviewer.State {
 	case StateFailed:
 		findings, verdict = "The reviewer failed: "+reviewer.FailReason, VerdictError
 	case StateCancelled:
 		findings, verdict = "The reviewer was cancelled.", VerdictError
+		if by, ok := strings.CutPrefix(reviewer.CauseDetail, cancelledByPrefix); ok {
+			findings = "The reviewer was cancelled by " + by + "."
+		}
 	}
 	path := s.writeFindings(parent.ID, parent.ReviewRound, findings)
 	switch {
@@ -270,7 +284,17 @@ func (s *Service) reviewSettled(ctx context.Context, reviewer Job) {
 			s.afterSettled(ctx, approved)
 		}
 	case verdict == VerdictError:
-		s.reviewNeedsHuman(ctx, parent.ID, findings, findings)
+		by, deliberate := strings.CutPrefix(reviewer.CauseDetail, cancelledByPrefix)
+		switch {
+		case deliberate && by == "you":
+			// The human stopped the review on purpose: theirs, at once, not replaced.
+			s.reviewNeedsHuman(ctx, parent.ID, findings, findings)
+		case deliberate:
+			s.reviewNeedsLead(ctx, parent.ID, findings, findings) // a lead's or the orchestrator's choice
+		case s.retryLostReviewer(ctx, parent.Job, reviewer):
+		default:
+			s.reviewNeedsLead(ctx, parent.ID, findings, findings)
+		}
 	case parent.ReviewRound >= maxReviewRounds:
 		s.reviewNeedsHuman(ctx, parent.ID, fmt.Sprintf("The reviewer still objects after %d rounds; decide: land it anyway, message the builder, or discard it", maxReviewRounds), findings)
 	case s.heldWhilePaused(ctx, "review:"+parent.ID, "the review findings for "+parent.ID):
@@ -294,6 +318,9 @@ const reviewAskGrace = time.Minute
 func (s *Service) reconcileReview(ctx context.Context, r store.JobRecord) {
 	if State(r.State) != StateInReview || r.AcceptState == AcceptChecking || r.ReviewRound == 0 {
 		return // a running check is accept.go's to finish
+	}
+	if s.inflight(FormatID(r.ID)) {
+		return // a retry owns the round right now (manage.go)
 	}
 	reviewers, err := s.opts.Store.ListReviewJobs(ctx, r.ID)
 	if err != nil {
@@ -352,8 +379,134 @@ func (s *Service) sendBackForChanges(ctx context.Context, parent Detail, reviewe
 	s.deliverFeedback(ctx, parent.ID)
 }
 
+// retryLostReviewer starts another reviewer for the round when the one that settled failed or
+// was cancelled and it is the round's first loss (j_66 item 3: "retry once"). It reports whether
+// it did; the caller then leaves the job in review.
+func (s *Service) retryLostReviewer(ctx context.Context, parent Job, lost Job) bool {
+	reviewers, err := s.opts.Store.ListReviewJobs(ctx, mustParse(parent.ID))
+	if err != nil {
+		return false
+	}
+	tried := 0
+	for _, record := range reviewers {
+		if record.ReviewRound == parent.ReviewRound {
+			tried++
+		}
+	}
+	record, err := s.opts.Store.GetJob(ctx, mustParse(parent.ID))
+	if err != nil || tried >= 2 {
+		return false
+	}
+	engine := s.reviewEngine(record)
+	if engine == "" {
+		return false
+	}
+	what := "failed"
+	if lost.State == StateCancelled {
+		what = "was cancelled"
+	}
+	_ = s.Journal(ctx, parent.ID, EventReview, fmt.Sprintf("Reviewer %s %s; crowsnest starts another, once (round %d)", lost.ID, what, parent.ReviewRound),
+		map[string]any{"reviewer": lost.ID})
+	s.startReview(ctx, parent, engine)
+	return true
+}
+
+// leadFirstFor is how long a review hold is the project's lead's alone before the human is told.
+const leadFirstFor = 30 * time.Minute
+
+// projectLead is the running lead of the job's project, if any.
+func (s *Service) projectLead(projectID int64) (StandingAgent, bool) {
+	if projectID == 0 || s.opts.Projects == nil {
+		return StandingAgent{}, false
+	}
+	for _, lead := range s.opts.Projects.Leads() {
+		if lead.ProjectID == projectID {
+			return lead, true
+		}
+	}
+	return StandingAgent{}, false
+}
+
+// reviewNeedsLead ends a review that could not run in front of the project's lead first (j_66
+// item 3): the job is held for its review as before, but for leadFirstFor the human is not
+// notified and Now lists it as the lead's; the lead hears it (a poke) and may retry the review,
+// close or cancel the job (job_manage). Unresolved by then, or with no lead running, it is the
+// human's (tickLeadHolds; reviewNeedsHuman).
+func (s *Service) reviewNeedsLead(ctx context.Context, id, why, findings string) {
+	record, err := s.opts.Store.GetJob(ctx, mustParse(id))
+	if err != nil {
+		s.reviewNeedsHuman(ctx, id, why, findings)
+		return
+	}
+	lead, ok := s.projectLead(record.ProjectID)
+	if !ok {
+		s.reviewNeedsHuman(ctx, id, why, findings)
+		return
+	}
+	until := s.opts.Now().Add(leadFirstFor).UTC()
+	s.reviewHeld(ctx, id, why, findings, lead.Name, until)
+}
+
+// tickLeadHolds hands to the human every review hold whose lead-first time is up, or whose lead
+// is no longer running: notified once, on the timeline.
+func (s *Service) tickLeadHolds(ctx context.Context) {
+	now := s.opts.Now()
+	_ = s.eachLive(ctx, []State{StateNeedsYou}, func(r store.JobRecord) {
+		hold, ok := holdOf(r, HoldReview)
+		if !ok || hold.LeadUntil.IsZero() {
+			return
+		}
+		lead, up := s.projectLead(r.ProjectID)
+		if now.Before(hold.LeadUntil) && up && lead.Name == hold.Lead {
+			return
+		}
+		_, _ = s.mutate(ctx, FormatID(r.ID), func(rec *store.JobRecord, c *change) error {
+			holds := holdsOf(*rec)
+			moved := false
+			for i := range holds {
+				if holds[i].Kind == HoldReview && !holds[i].LeadUntil.IsZero() {
+					holds[i].LeadUntil, moved = time.Time{}, true
+				}
+			}
+			if !moved {
+				return errSkip
+			}
+			setHolds(rec, holds)
+			why := hold.Lead + " did not resolve it in " + roundMinutes(leadFirstFor)
+			if !up || lead.Name != hold.Lead {
+				why = hold.Lead + " is not running"
+			}
+			c.event(EventReview, "Review needs you now: "+why, map[string]any{"lead": hold.Lead})
+			c.notify = fmt.Sprintf("crowsnest: job %s needs you after its review (%s): %s", FormatID(rec.ID), why, oneLine(rec.Title, 80))
+			return nil
+		})
+	})
+}
+
+func roundMinutes(d time.Duration) string { return fmt.Sprintf("%d minutes", int(d.Minutes())) }
+
+// LeadFirst reports whether job is held for its review with its project's lead first, and until
+// when (j_66 item 3): Now and the pokes word it as the lead's.
+func LeadFirst(job Job, now time.Time) (lead string, until time.Time, ok bool) {
+	if job.State != StateNeedsYou {
+		return "", time.Time{}, false
+	}
+	for _, hold := range job.Holds {
+		if hold.Kind == HoldReview && !hold.LeadUntil.IsZero() && now.Before(hold.LeadUntil) {
+			return hold.Lead, hold.LeadUntil, true
+		}
+	}
+	return "", time.Time{}, false
+}
+
 // reviewNeedsHuman ends the review in front of the human: needs_you, cause review.
 func (s *Service) reviewNeedsHuman(ctx context.Context, id, why, findings string) {
+	s.reviewHeld(ctx, id, why, findings, "", time.Time{})
+}
+
+// reviewHeld places the review hold; with a lead, the lead has it first and the human is not
+// notified yet.
+func (s *Service) reviewHeld(ctx context.Context, id, why, findings, lead string, until time.Time) {
 	_, _ = s.mutate(ctx, id, func(r *store.JobRecord, c *change) error {
 		if State(r.State).Terminal() {
 			return errSkip
@@ -370,6 +523,18 @@ func (s *Service) reviewNeedsHuman(ctx context.Context, id, why, findings string
 		s.placeHoldLocked(r, c, HoldReview, why, "")
 		if findings != "" {
 			r.ReviewMD = findings
+		}
+		if lead != "" {
+			holds := holdsOf(*r)
+			for i := range holds {
+				if holds[i].Kind == HoldReview {
+					holds[i].Lead, holds[i].LeadUntil = lead, until
+				}
+			}
+			setHolds(r, holds)
+			c.event(EventReview, fmt.Sprintf("Review needs its lead first (%s): %s. The human is told at %s if it is not resolved",
+				lead, oneLine(why, 200), until.Local().Format("15:04")), map[string]any{"lead": lead, "lead_until": until})
+			return nil
 		}
 		c.event(EventReview, "Review needs you: "+oneLine(why, 200), nil)
 		c.notify = fmt.Sprintf("crowsnest: job %s needs you after its review: %s", FormatID(r.ID), oneLine(r.Title, 80))
