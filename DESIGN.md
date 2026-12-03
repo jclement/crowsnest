@@ -5780,7 +5780,13 @@ jobs". Four changes, each with its own tests.
     anything else live is cancelled with its worktree and branch kept; finished unmerged work is
     refused, since only the human discards it;
   - `retry_review`: only for a review that **could not run** (verdict `error`: the reviewer
-    failed, was cancelled or could not start) or one whose reviewer is stuck. A review that
+    failed, was cancelled or could not start) or one whose reviewer is **stuck**, enforced
+    (`reviewerNotStuck`, review j_69 round 2): every live reviewer of the round must be flagged
+    stuck by the supervisor or have had no tool call, heartbeat or progress for
+    `reviewerStuckAfter` (the reconciler's grace, 1 min); a working reviewer is refused, so a lead
+    cannot discard an unfinished review it dislikes and draw another. The same rule holds for a
+    lead's or the orchestrator's `cancel` of a reviewer job; the human's Cancel is unrestricted.
+    A reviewer belongs to the job it reviews for who may act on it (its parent's project). A review that
     objected is refused: the human overrules reviews, and retrying until some reviewer approves
     would wave it through (review j_69). From needs_you the review hold is lifted and a new
     reviewer starts for the same round; in review, the new reviewer is started first and the

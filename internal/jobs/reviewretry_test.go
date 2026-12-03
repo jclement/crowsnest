@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jclement/crowsnest/internal/herdr/fake"
 )
@@ -167,6 +168,7 @@ func TestRetryReviewStartsOneReviewer(t *testing.T) {
 		}
 	})
 	before, _ := m.db.ListReviewJobs(ctx, mustParse(job.ID))
+	m.clock.Advance(reviewerStuckAfter + time.Second) // the reviewer has gone quiet: stuck
 	if _, err := m.svc.Manage(ctx, job.ID, m.alpha, ManageInput{Action: ManageRetryReview, Reason: "its reviewer is silent"}); err != nil {
 		t.Fatal(err)
 	}

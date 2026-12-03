@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jclement/crowsnest/internal/questions"
 )
@@ -118,8 +119,13 @@ func TestManageRetryReview(t *testing.T) {
 	if !hasEvent(d, EventManage, "Review retried by lead-alpha") {
 		t.Fatalf("timeline %+v", d.Timeline)
 	}
-	// Retried again while the new reviewer runs (it is stuck): it is cancelled and replaced.
+	// Retried again while the new reviewer runs: refused while it is working, then, once it has
+	// gone quiet past the grace, it is cancelled and replaced.
 	stuck := FormatID(after[len(after)-1].ID)
+	if _, err := m.svc.Manage(ctx, job.ID, m.alpha, ManageInput{Action: ManageRetryReview, Reason: "x"}); err == nil {
+		t.Fatal("a working reviewer was replaced")
+	}
+	m.clock.Advance(reviewerStuckAfter + time.Second)
 	if _, err := m.svc.Manage(ctx, job.ID, m.alpha, ManageInput{Action: ManageRetryReview, Reason: "its reviewer is silent"}); err != nil {
 		t.Fatal(err)
 	}
@@ -175,5 +181,67 @@ func TestManageRecheckNeedsACheck(t *testing.T) {
 	}
 	if d := m.get(job.ID); d.State != StateNeedsYou {
 		t.Fatalf("a refused recheck changed the job: %s", d.State)
+	}
+}
+
+// TestLeadMayReplaceOnlyAStuckReviewer (review j_69 round 2): a lead cannot discard a review that
+// is running fine, by retry_review or by cancelling the reviewer job; it may once the reviewer is
+// flagged stuck or has gone quiet past the grace. The human's Cancel is not restricted.
+func TestLeadMayReplaceOnlyAStuckReviewer(t *testing.T) {
+	m := newManageRig(t)
+	ctx := context.Background()
+	job := m.create(CreateInput{Brief: "Add a widget", Dir: m.repo})
+	writeIn(t, job.WorkDir, "widget.go", "package widget\n")
+	gitIn(t, job.WorkDir, "add", ".")
+	gitIn(t, job.WorkDir, "commit", "-q", "-m", "widget")
+	if _, err := m.svc.Done(ctx, job.ID, done); err != nil {
+		t.Fatal(err)
+	}
+	reviewers, _ := m.db.ListReviewJobs(ctx, mustParse(job.ID))
+	reviewer := FormatID(reviewers[len(reviewers)-1].ID)
+	// Healthy and recently active: both routes are refused, and nothing changes.
+	if _, err := m.svc.Manage(ctx, job.ID, m.alpha, ManageInput{Action: ManageRetryReview, Reason: "try another engine"}); err == nil || !strings.Contains(err.Error(), "is working") {
+		t.Fatalf("retry_review on a working reviewer: %v", err)
+	}
+	if _, err := m.svc.Manage(ctx, reviewer, m.alpha, ManageInput{Action: ManageCancel, Reason: "I do not like where it is going"}); err == nil || !strings.Contains(err.Error(), "is working") {
+		t.Fatalf("a lead's cancel of a working reviewer: %v", err)
+	}
+	if _, err := m.svc.Manage(ctx, reviewer, m.orchestrat, ManageInput{Action: ManageCancel, Reason: "x"}); err == nil {
+		t.Fatal("the orchestrator cancelled a working reviewer")
+	}
+	if r := m.get(reviewer); r.State.Terminal() {
+		t.Fatalf("the reviewer is %s", r.State)
+	}
+	if after, _ := m.db.ListReviewJobs(ctx, mustParse(job.ID)); len(after) != len(reviewers) {
+		t.Fatal("a refused retry started a reviewer")
+	}
+	// Flagged stuck by the supervisor: the lead may cancel it.
+	record, _ := m.db.GetJob(ctx, mustParse(reviewer))
+	record.Stuck, record.Cause = true, string(CauseSilent)
+	if err := m.db.UpdateJob(ctx, record); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.svc.Manage(ctx, reviewer, m.beta, ManageInput{Action: ManageCancel, Reason: "x"}); err == nil || !strings.Contains(err.Error(), "not in your project") {
+		t.Fatalf("another project's lead on a stuck reviewer: %v", err)
+	}
+	if _, err := m.svc.Manage(ctx, reviewer, m.alpha, ManageInput{Action: ManageCancel, Reason: "silent for 20 minutes"}); err != nil {
+		t.Fatalf("a lead's cancel of a stuck reviewer: %v", err)
+	}
+}
+
+// TestHumanCancelsAWorkingReviewer: the human's Cancel on a reviewer is never restricted.
+func TestHumanCancelsAWorkingReviewer(t *testing.T) {
+	m := newManageRig(t)
+	ctx := context.Background()
+	job := m.create(CreateInput{Brief: "Add a widget", Dir: m.repo})
+	writeIn(t, job.WorkDir, "widget.go", "package widget\n")
+	gitIn(t, job.WorkDir, "add", ".")
+	gitIn(t, job.WorkDir, "commit", "-q", "-m", "widget")
+	if _, err := m.svc.Done(ctx, job.ID, done); err != nil {
+		t.Fatal(err)
+	}
+	reviewers, _ := m.db.ListReviewJobs(ctx, mustParse(job.ID))
+	if _, err := m.svc.Cancel(ctx, FormatID(reviewers[len(reviewers)-1].ID)); err != nil {
+		t.Fatalf("the human's cancel: %v", err)
 	}
 }

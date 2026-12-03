@@ -28,6 +28,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jclement/crowsnest/internal/questions"
 	"github.com/jclement/crowsnest/internal/store"
@@ -86,13 +87,28 @@ func (s *Service) Manage(ctx context.Context, id string, caller questions.Caller
 	if err != nil {
 		return ManageResult{}, err
 	}
-	by, err := s.mayManage(caller, detail.Job)
+	owner := detail.Job
+	if detail.ReviewOf != "" {
+		// A reviewer belongs to the job it reviews: its project decides who may act on it.
+		if parent, err := s.Get(ctx, detail.ReviewOf); err == nil {
+			owner.ProjectID = parent.ProjectID
+		}
+	}
+	by, err := s.mayManage(caller, owner)
 	if err != nil {
 		return ManageResult{}, err
 	}
 	act := actor{by: by, reason: reason}
 	switch action {
 	case ManageCancel:
+		if detail.ReviewOf != "" {
+			// A lead or the orchestrator stops a reviewer only when it is stuck: cancelling a live
+			// reviewer would discard an unfinished review (review j_69, round 2). The human's Cancel
+			// is not restricted.
+			if why := s.reviewerNotStuck(ctx, mustParse(id)); why != "" {
+				return ManageResult{}, invalid("%s; a lead cancels a reviewer only when it is stuck", why)
+			}
+		}
 		job, err := s.cancelAs(ctx, id, act)
 		if err != nil {
 			return ManageResult{}, err
@@ -258,6 +274,15 @@ func (s *Service) retryReviewAs(ctx context.Context, job Job, engine string, act
 		return ManageResult{}, invalid("job %s is busy (a launch, restart or another retry); try again in a moment", job.ID)
 	}
 	defer release()
+	if job.State == StateInReview {
+		// Replacing a running review is for a stuck reviewer only (review j_69, round 2): a lead
+		// must not discard an unfinished review it dislikes and draw another.
+		for _, reviewerID := range s.liveRoundReviewers(ctx, job.ID, job.ReviewRound) {
+			if why := s.reviewerNotStuck(ctx, reviewerID); why != "" {
+				return ManageResult{}, invalid("%s; retry_review replaces a review only when its reviewer is stuck", why)
+			}
+		}
+	}
 	var restart bool
 	updated, err := s.mutate(ctx, job.ID, func(r *store.JobRecord, c *change) error {
 		use := engine
@@ -302,6 +327,32 @@ func (s *Service) retryReviewAs(ctx context.Context, job Job, engine string, act
 	s.startReview(ctx, updated, updated.Reviewer)
 	s.cancelReviewers(ctx, updated.ID, stale)
 	return ManageResult{Job: s.jobNow(ctx, job.ID, updated), Did: "A new reviewer (" + updated.Reviewer + ") is reviewing it; its verdict moves the job on as usual."}, nil
+}
+
+// reviewerStuckAfter is how long a reviewer may go with no activity and no progress before a lead
+// may replace or cancel it: the reconciler's own grace (reviewAskGrace).
+const reviewerStuckAfter = reviewAskGrace
+
+// reviewerNotStuck says why reviewer id is not stuck ("" when it is: flagged stuck by the
+// supervisor, or no tool call, heartbeat or progress for reviewerStuckAfter).
+func (s *Service) reviewerNotStuck(ctx context.Context, id int64) string {
+	r, err := s.opts.Store.GetJob(ctx, id)
+	if err != nil {
+		return fmt.Sprintf("reviewer %s could not be read", FormatID(id))
+	}
+	if State(r.State).Terminal() || r.Stuck {
+		return ""
+	}
+	last := r.CreatedAt
+	for _, at := range []time.Time{r.StartedAt, r.LastActivityAt, r.LastProgressAt} {
+		if at.After(last) {
+			last = at
+		}
+	}
+	if quiet := s.opts.Now().Sub(last); quiet < reviewerStuckAfter {
+		return fmt.Sprintf("reviewer %s is working (last active %s ago)", FormatID(id), quiet.Round(time.Second))
+	}
+	return ""
 }
 
 // liveRoundReviewers are the ids of a round's reviewers still running.
