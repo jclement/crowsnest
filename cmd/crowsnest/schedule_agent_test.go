@@ -62,7 +62,7 @@ func scheduleSocket(t *testing.T) *schedule.Service {
 func TestScheduleCLI(t *testing.T) {
 	service := scheduleSocket(t)
 	out, code, err := runCLI(t, "# Digest\nWrite the digest.\n", "schedule", "add", "digest", "--every", "1d", "--after", "17:00", "--body-file", "-")
-	if code != 0 || err != nil || !strings.Contains(out, "does not run until the human approves it") {
+	if code != 0 || err != nil || !strings.Contains(out, "runs on that schedule without asking") {
 		t.Fatalf("add: %q %d %v", out, code, err)
 	}
 	if out, code, err = runCLI(t, "", "schedule", "edit", "digest", "--after", "-"); code != 0 || err != nil {

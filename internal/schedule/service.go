@@ -452,7 +452,7 @@ func jobBrief(task Task) string {
 	if task.Origin == OriginApp {
 		from = "made in the app"
 		if task.CreatedBy != "" {
-			from = "made by " + task.CreatedBy + ", approved by the human"
+			from = "made by " + task.CreatedBy
 		}
 	}
 	return fmt.Sprintf("%s\n\n(Scheduled task %s %s, %s.)\n\n%s", task.Title, task.Name, from, task.Schedule(), task.Body)

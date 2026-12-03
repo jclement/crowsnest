@@ -58,19 +58,21 @@ start work unattended.
 The orchestrator and project leads can schedule work themselves (a nightly check they offered, a
 reminder for later), with the `schedule_*` tools or `crowsnest schedule`. Job agents cannot.
 
-- **You approve each one.** A new or changed agent schedule does not run until you say so:
-  crowsnest puts a question in your Inbox ("the website lead wants to schedule …") showing every
-  field and the body. **Approve** lets it run; **Deny**, an Approve with a note, or letting it
-  expire leaves it off. The sheet shows it as **waiting for your approval** (or **not approved**)
-  with the same text and an **Approve as it reads now** button, so you can approve it there later.
+- **They run without asking you.** A new or changed agent schedule runs at once. crowsnest puts
+  a notice in your Inbox ("the website lead made scheduled task …") showing every field and the
+  body; there is nothing to answer. To stop one, switch it off, edit it or delete it in the sheet.
+  (A schedule an agent made under v0.4.0 that still shows **waiting for your approval** stays
+  held until you press **Approve as it reads now** or the agent edits it. One you denied, shown
+  **not approved**, stays off whatever the agent does, until you approve it.)
 - **Each row says who made it**: "by the orchestrator", "by the website lead".
 - **Limits**: at most 10 per agent (the orchestrator is one, each lead another), none more often
   than hourly, no "with every poke" or "when something changes". A lead's schedules are its own
   project's, and its jobs run inside the project.
-- **An agent touches only its own**: it may change (which asks you again), switch off or remove
-  the schedules it made, never yours or your task files. Only you switch one back on.
-- **You may do anything to them**: switch off, edit (your edit counts as your approval) or delete.
-  The Journal records every agent's change and every approval.
+- **An agent touches only its own**: it may change (you get a notice), switch off or remove the
+  schedules it made, never yours or your task files. Only you switch one back on: an agent's edit
+  leaves a switched-off schedule off.
+- **You may do anything to them**: switch off, edit or delete. The Journal records every agent's
+  change.
 
 ## The daily digest
 
@@ -79,7 +81,7 @@ day's digest into the Inbox; **Past digests** lists earlier ones.
 
 ## What can go wrong
 
-- **It never ran**: switched off? paused? awaiting review or your approval? a one-off already
+- **It never ran**: switched off? paused? awaiting review (a task file, or an agent's schedule from v0.4.0)? a one-off already
   spent? shadowed by a file of the same name? The row says.
 - **It ran twice**: it cannot on one calendar day; a "with every poke" task rides on every poke by
   design.

@@ -137,7 +137,7 @@ func newScheduleCommand() *cobra.Command {
 	}
 	var add, edit scheduleFlags
 	addCommand := &cobra.Command{
-		Use: "add <name>", Short: "Schedule a task; it runs once the human approves it", Args: cobra.ExactArgs(1),
+		Use: "add <name>", Short: "Schedule a task; it runs at once, and the human is told", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, err := agentClient()
 			if err != nil {

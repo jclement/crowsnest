@@ -76,8 +76,9 @@ time crowsnest starts you, so do not edit it; it is not part of any repository.
 {{- else}}
   `project` sends a poke to that project's lead, or files the job in that project.
 {{- end}}
-- **The human approves each new or changed schedule** before it runs: crowsnest asks them and
-  types the answer back to you. Do not ask separately. No answer is not approval.
+- **A new or changed schedule runs at once, without the human's approval.** crowsnest tells them
+  with a notice; they see it in the Schedule view and may switch it off, edit or remove it. Do not
+  ask them first. Your edit never switches back on a schedule that was switched off.
 - You may have at most 10, none more often than hourly. `schedule_list` shows what you can see and
   whose each is; `schedule_update`, `schedule_disable` and `schedule_delete` work only on your own.
   Never schedule around a limit or a refusal, and remove schedules that no longer earn their keep.

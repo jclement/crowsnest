@@ -1,5 +1,6 @@
-// Tests for schedules agents make: who may do what (scope and ownership), the limits, and
-// approval (pending until a plain Approve of the content shown; anything else is not consent).
+// Tests for schedules agents make: who may do what (scope and ownership), the limits, the
+// default (no approval: it runs at once, and the human gets a notice), and the approval policy
+// (pending until a plain Approve of the content shown; anything else is not consent).
 
 package schedule
 
@@ -74,7 +75,18 @@ var (
 
 func named(input ScheduleInput, name string) ScheduleInput { input.Name = name; return input }
 
+// agentHarness is a service under the approval policy (RequireApproval), which most of these
+// tests exercise; defaultAgentHarness is one under DefaultAgentPolicy (no approval).
 func agentHarness(t *testing.T) (*harness, *Service, *fakeQuestions, Actor) {
+	t.Helper()
+	h, service, asker, lead := defaultAgentHarness(t)
+	policy := DefaultAgentPolicy
+	policy.RequireApproval = true
+	service.opts.AgentPolicy = &policy
+	return h, service, asker, lead
+}
+
+func defaultAgentHarness(t *testing.T) (*harness, *Service, *fakeQuestions, Actor) {
 	t.Helper()
 	h := newHarness(t)
 	projectDir := t.TempDir()
@@ -92,6 +104,73 @@ func dueNames(service *Service, now time.Time, projectID int64) []string {
 		names = append(names, task.Name)
 	}
 	return names
+}
+
+func TestAgentScheduleRunsWithoutApprovalByDefault(t *testing.T) {
+	if DefaultAgentPolicy.RequireApproval || DefaultAgentPolicy.MaxPerScope != 10 || DefaultAgentPolicy.MinInterval != time.Hour {
+		t.Fatalf("default policy = %+v, want no approval, ten per scope, at most hourly", DefaultAgentPolicy)
+	}
+	h, service, asker, lead := defaultAgentHarness(t)
+	ctx := context.Background()
+	row, err := service.AgentCreate(ctx, orchestrator, named(hourly, "look"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.CreatedBy != "orchestrator" || row.Approval != store.ScheduleApprovalApproved || row.Review != ReviewApproved || row.QuestionID != "" || !row.Enabled {
+		t.Fatalf("row = %+v, want made by the orchestrator, approved, on, no question", row)
+	}
+	if got := dueNames(service, h.now, 0); len(got) != 1 || got[0] != "look" {
+		t.Fatalf("an agent's schedule must run without approval: due %v", got)
+	}
+	// The human is told with a notice: no answer wanted, nothing typed back, not a gate.
+	if len(asker.asked) != 1 {
+		t.Fatalf("asked %+v", asker.asked)
+	}
+	notice := asker.last()
+	if notice.Kind != questions.KindNotice || questions.IsGate(notice.Context) || asker.callers[0].PaneID != "" ||
+		!strings.Contains(notice.Title, "orchestrator made scheduled task look") || !strings.Contains(notice.BodyMD, "Check the fleet.") {
+		t.Fatalf("notice = %+v from %+v", notice, asker.callers[0])
+	}
+	// An edit applies at once and tells the human again.
+	edited := hourly
+	edited.BodyMD = "# Look around\nCheck the fleet twice."
+	if row, err = service.AgentUpdate(ctx, orchestrator, "look", edited); err != nil {
+		t.Fatal(err)
+	}
+	if row.Approval != store.ScheduleApprovalApproved || !strings.Contains(row.BodyMD, "twice") || len(asker.asked) != 2 ||
+		asker.last().Kind != questions.KindNotice || !strings.Contains(asker.last().Title, "changed") {
+		t.Fatalf("after the edit: %+v, asked %+v", row, asker.asked)
+	}
+	if got := dueNames(service, h.now, 0); len(got) != 1 {
+		t.Fatalf("edited but not due: %v", got)
+	}
+	// Switched off (by the agent or the human), an edit does not switch it back on.
+	if err := service.AgentDisable(ctx, orchestrator, "look"); err != nil {
+		t.Fatal(err)
+	}
+	if row, err = service.AgentUpdate(ctx, orchestrator, "look", hourly); err != nil || row.Enabled {
+		t.Fatalf("edit of a switched-off schedule: %+v, %v", row, err)
+	}
+	if got := dueNames(service, h.now, 0); len(got) != 0 {
+		t.Fatalf("an edit switched it back on: %v", got)
+	}
+	// The other limits still hold: ownership and cadence.
+	if _, err := service.AgentUpdate(ctx, lead, "look", hourly); !errors.Is(err, ErrNotYours) && !errors.Is(err, ErrNoTask) {
+		t.Fatalf("a lead edits the orchestrator's: %v", err)
+	}
+	fast := named(hourly, "fast")
+	fast.Every = "30m"
+	if _, err := service.AgentCreate(ctx, orchestrator, fast); !isInvalid(err, "too often") {
+		t.Fatalf("30m: %v", err)
+	}
+	page, _ := h.journal.List(ctx, journal.Query{Kinds: []journal.Kind{journal.KindTask}})
+	var summaries []string
+	for _, entry := range page.Entries {
+		summaries = append(summaries, entry.Summary)
+	}
+	if joined := strings.Join(summaries, "\n"); !strings.Contains(joined, "orchestrator made scheduled task look") || strings.Contains(joined, "waiting for your approval") {
+		t.Fatalf("journal = %s", joined)
+	}
 }
 
 func TestAgentScheduleWaitsForApproval(t *testing.T) {
@@ -160,6 +239,46 @@ func TestAgentScheduleNotConsent(t *testing.T) {
 				t.Fatalf("approval = %q, want denied", row.Approval)
 			}
 		})
+	}
+}
+
+// TestAgentEditKeepsAnOldDenial: a schedule the human denied under the approval rule (v0.4.0)
+// stays denied when its agent edits it under the default policy; a pending one runs once edited.
+func TestAgentEditKeepsAnOldDenial(t *testing.T) {
+	h, service, asker, _ := agentHarness(t)
+	ctx := context.Background()
+	for _, name := range []string{"denied", "pending"} {
+		if _, err := service.AgentCreate(ctx, orchestrator, named(hourly, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service.ApprovalSettled(ctx, asker.settle("q_1", questions.StatusAnswered, "deny", ""))
+	service.opts.AgentPolicy = nil // the upgrade: DefaultAgentPolicy, no approval
+	edited := hourly
+	edited.BodyMD = "# Look around\nCheck the fleet again."
+	row, err := service.AgentUpdate(ctx, orchestrator, "denied", edited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Approval != store.ScheduleApprovalDenied {
+		t.Fatalf("approval after the agent's edit = %q, want denied", row.Approval)
+	}
+	notice := asker.last()
+	if notice.Kind != questions.KindNotice || !strings.Contains(notice.BodyMD, "stays off") {
+		t.Fatalf("notice = %+v", notice)
+	}
+	if _, err := service.AgentUpdate(ctx, orchestrator, "pending", edited); err != nil {
+		t.Fatal(err)
+	}
+	if got := dueNames(service, h.now, 0); len(got) != 1 || got[0] != "pending" {
+		t.Fatalf("due = %v, want only the edited pending one", got)
+	}
+	// Only the human's Approve in the sheet brings the denied one back.
+	if err := service.Approve(ctx, "denied", row.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if got := dueNames(service, h.now, 0); len(got) != 2 {
+		t.Fatalf("after the human's approve: due %v", got)
 	}
 }
 
@@ -392,7 +511,7 @@ func TestTickReconcilesAnAnswerItMissed(t *testing.T) {
 	}
 	asker.settle("q_1", questions.StatusAnswered, "approve", "") // the callback never came
 	service.Tick(ctx)
-	if len(h.jobs.created) != 1 || !strings.Contains(h.jobs.created[0].Brief, "made by orchestrator, approved by the human") {
+	if len(h.jobs.created) != 1 || !strings.Contains(h.jobs.created[0].Brief, "made by orchestrator") {
 		t.Fatalf("after the approval: %+v", h.jobs.created)
 	}
 }

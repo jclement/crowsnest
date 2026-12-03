@@ -23,7 +23,7 @@ Claude agents get these from `crowsnest mcp`, pre-approved (no permission prompt
 | `job_adopt(title, brief)` | Standing agents only: records work you gave in conversation as a job it holds. |
 | `publish(path, title?, name?, page_id?, include?)` | Publishes a page for you to read ([below](#publishing-a-page)). |
 | `project_list()`, `project_get(slug)` | The projects, their leads and jobs: what the orchestrator reads before handing work to one. |
-| `schedule_list()`, `schedule_create(name, every, body, …)`, `schedule_update(name, …)`, `schedule_disable(name)`, `schedule_delete(name)` | Orchestrator and leads only: schedule recurring or one-off work (a poke to itself, or a job). Each new or changed schedule waits for your approval ([Schedule recurring work](../how-to/schedule.md#schedules-your-agents-make)). |
+| `schedule_list()`, `schedule_create(name, every, body, …)`, `schedule_update(name, …)`, `schedule_disable(name)`, `schedule_delete(name)` | Orchestrator and leads only: schedule recurring or one-off work (a poke to itself, or a job). A new or changed schedule runs at once, and you get a notice ([Schedule recurring work](../how-to/schedule.md#schedules-your-agents-make)). |
 | `guidance_get(project?)` | Reads its project's guidance and, for the orchestrator or a lead, its own standing instructions ([Instruction layers](../concepts/instruction-layers.md#guidance-agents-read-and-standing-agents-keep)). |
 | `guidance_edit(layer, op, text?, old_text?, human_said, …)` | Orchestrator and leads only: saves, changes or removes a rule **you** told it to keep. You get a notice with the diff. |
 | `say(text)` | Speaks one sentence in browsers with speak mode on (talk mode only). |

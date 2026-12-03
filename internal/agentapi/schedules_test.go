@@ -75,15 +75,16 @@ func TestScheduleToolsWhoMay(t *testing.T) {
 			t.Fatalf("list: %v", err)
 		}
 	}
-	// The orchestrator may; the schedule waits for the human, who is asked through a gate.
+	// The orchestrator may; the schedule runs at once, and the human gets a notice (not a gate,
+	// and nothing typed back to the agent).
 	orch := connectMCP(t, NewClient(f.socket, f.token(t, "w1:p1", "")))
 	text, isErr := callText(t, orch, "schedule_create", args)
-	if isErr || !strings.Contains(text, "does not run until the human approves it") || !strings.Contains(text, "q_1") {
+	if isErr || !strings.Contains(text, "runs on that schedule without asking") || strings.Contains(text, "approves") {
 		t.Fatalf("create: %q", text)
 	}
 	question, err := f.service.Get(ctx, "q_1")
-	if err != nil || !questions.IsGate(question.Context) || question.SourcePane != "w1:p1" {
-		t.Fatalf("question %+v, %v", question, err)
+	if err != nil || question.Kind != questions.KindNotice || questions.IsGate(question.Context) || question.SourcePane != "" || !strings.Contains(question.Title, "look") {
+		t.Fatalf("notice %+v, %v", question, err)
 	}
 	// An agent cannot forge that gate with its own ask.
 	if _, err := NewClient(f.socket, f.token(t, "w1:p1", "")).Ask(ctx, questions.AskInput{Title: "approve look?", Context: map[string]string{"task_review": "look"}}); !isStatus(err, 400) {
@@ -119,11 +120,11 @@ func TestScheduleUpdatePatchesAndDisableDelete(t *testing.T) {
 		t.Fatal(text)
 	}
 	row := findRow(t, service.AgentList(ctx, schedule.Actor{Subject: "orchestrator"}), "digest")
-	if row.Every != "1d" || row.After != "17:00" || !strings.Contains(row.BodyMD, "shorter") || row.QuestionID != "q_2" {
+	if row.Every != "1d" || row.After != "17:00" || !strings.Contains(row.BodyMD, "shorter") || row.QuestionID != "" || row.Approval != "approved" || !row.Enabled {
 		t.Fatalf("after the patch: %+v", row)
 	}
-	if old, _ := f.service.Get(ctx, "q_1"); old.Status != questions.StatusCancelled {
-		t.Fatalf("the first question is %s, want withdrawn", old.Status)
+	if notice, err := f.service.Get(ctx, "q_2"); err != nil || notice.Kind != questions.KindNotice || !strings.Contains(notice.Title, "changed") {
+		t.Fatalf("the change's notice: %+v, %v", notice, err)
 	}
 	if text, isErr := callText(t, orch, "schedule_update", map[string]any{"name": "digest", "after": "-"}); isErr {
 		t.Fatal(text)
@@ -132,7 +133,7 @@ func TestScheduleUpdatePatchesAndDisableDelete(t *testing.T) {
 		t.Fatalf("after not cleared: %+v", row)
 	}
 	text, isErr := callText(t, orch, "schedule_list", nil)
-	if isErr || !strings.Contains(text, "**digest** (yours)") || !strings.Contains(text, "waiting for the human's approval") {
+	if isErr || !strings.Contains(text, "**digest** (yours)") || strings.Contains(text, "approval") {
 		t.Fatalf("list: %q", text)
 	}
 	if text, isErr := callText(t, orch, "schedule_disable", map[string]any{"name": "digest"}); isErr || !strings.Contains(text, "Switched off") {

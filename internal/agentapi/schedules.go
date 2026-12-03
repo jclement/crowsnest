@@ -197,12 +197,12 @@ func (r *scheduleRoutes) disable(w http.ResponseWriter, req *http.Request) {
 		r.answer(w, req, 0, schedule.TaskView{}, err, "")
 		return
 	}
-	writeData(w, http.StatusOK, ScheduleResponse{Text: "Switched off scheduled task " + name + ". Only the human switches it back on (or approves an edit of it)."})
+	writeData(w, http.StatusOK, ScheduleResponse{Text: "Switched off scheduled task " + name + ". Only the human switches it back on."})
 }
 
 func (r *scheduleRoutes) allow(w http.ResponseWriter, actor schedule.Actor) bool {
 	if ok, retry := r.writes.Allow(actor.PaneID); !ok {
-		writeQuota(w, retry, "Too many schedule changes in a short time; each one asks the human. Wait, then make the change you need in one go.")
+		writeQuota(w, retry, "Too many schedule changes in a short time; each one notifies the human. Wait, then make the change you need in one go.")
 		return false
 	}
 	return true
@@ -236,8 +236,14 @@ func (r *scheduleRoutes) answer(w http.ResponseWriter, req *http.Request, status
 				text += " (question " + task.QuestionID + " is in their inbox; the answer is typed back to you)"
 			}
 			text += "."
+		case "denied":
+			text += " The human did not approve an earlier version, so it stays off; only the human can approve it."
 		case "approved":
-			text += " It is approved and runs on that schedule."
+			if task.Enabled {
+				text += " It runs on that schedule without asking; the human is told and may switch it off, edit or remove it."
+			} else {
+				text += " It is switched off, so it does not run; only the human switches it back on."
+			}
 		}
 		writeData(w, status, ScheduleResponse{Text: text, Task: &task})
 	}
@@ -294,7 +300,7 @@ func ScheduleText(actor schedule.Actor, view schedule.View) string {
 				state += " (" + task.QuestionID + ")"
 			}
 		case task.Approval == "denied":
-			state += ", not approved: it does not run (edit it to ask again)"
+			state += ", not approved by the human: it does not run, and only the human can approve it"
 		}
 		fmt.Fprintf(&out, "- **%s** (%s): %s, %s; %s — %s\n", task.Name, owner, task.Schedule, targetText(task), state, termtext.Quote(task.Title))
 		if task.LastRunAt != nil || task.NextDueAt != nil {
@@ -373,12 +379,12 @@ type ScheduleNameArgs struct {
 
 const (
 	scheduleRules = " Orchestrator and project leads only (a lead only within its own project). At most 10 of your own; none more often than every 60 minutes. " +
-		"A new or changed schedule does not run until the human approves it: crowsnest asks them, and the answer is typed back to you. Expiry or no answer is not approval."
+		"A new or changed schedule runs without the human's approval: crowsnest tells them, and they may switch it off, edit or remove it. Your edit never switches back on a schedule that was switched off."
 	scheduleListDescription   = "List the scheduled tasks you can see (the orchestrator: all; a lead: its project's), whose each is, its cadence, state, approval, last run and next time."
 	scheduleCreateDescription = "Schedule recurring (or one-off) work: a poke to yourself telling you to do something, or a crowsnest job started with a brief." + scheduleRules
-	scheduleUpdateDescription = "Change a scheduled task you made: give its name and only the fields to change (\"-\" clears after, at, dir, role or engine). The change asks the human again and it does not run until approved." + scheduleRules
+	scheduleUpdateDescription = "Change a scheduled task you made: give its name and only the fields to change (\"-\" clears after, at, dir, role or engine). The change applies at once and the human is told." + scheduleRules
 	scheduleDeleteDescription = "Remove a scheduled task you made. No approval needed. You cannot remove the human's schedules or task files."
-	scheduleOffDescription    = "Switch off a scheduled task you made, keeping it (no approval needed). Only the human switches it back on, or approves an edit of it."
+	scheduleOffDescription    = "Switch off a scheduled task you made, keeping it (no approval needed). Only the human switches it back on."
 )
 
 // resolveProject turns a project's short name or id into its id (0 for none).
