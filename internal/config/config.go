@@ -171,7 +171,11 @@ type Config struct {
 
 	// ---- Talk mode and notices ----
 
-	ElevenLabsAPIKey string // enables talk mode when set
+	ElevenLabsAPIKey string // enables talk mode when set; a key set in Settings is not here (ElevenLabsKeyFile)
+	// ElevenLabsAPIKeySource says where ElevenLabsAPIKey came from (ELEVENLABS_API_KEY,
+	// --elevenlabs-api-key-file, the config file's name, …), "" when it is not set. Settings shows
+	// it, read-only: a configured key wins over one set in the app.
+	ElevenLabsAPIKeySource string
 	ElevenLabsVoice  string // TTS voice id: the default until one is chosen in the web app
 	// ElevenLabsVoiceSource says where ElevenLabsVoice came from ("--elevenlabs-voice",
 	// "CROWSNEST_ELEVENLABS_VOICE", the config file's name, or "default"), for the settings sheet.
@@ -221,8 +225,15 @@ func (c Config) DatabasePath() string {
 // TLS reports whether the server terminates HTTPS itself.
 func (c Config) TLS() bool { return c.TLSCert != "" }
 
-// VoiceEnabled reports whether talk mode can be offered.
+// VoiceEnabled reports whether the configuration gives talk mode a key. A key set in Settings
+// turns talk mode on too (voice.Service.Enabled says whether it is on now).
 func (c Config) VoiceEnabled() bool { return c.ElevenLabsAPIKey != "" }
+
+// ElevenLabsKeyFile is where a key set in Settings is kept (DESIGN.md 13.6): beside the database,
+// not in it, so no backup carries it. Mode 0600.
+func (c Config) ElevenLabsKeyFile() string {
+	return filepath.Join(c.DataDir, c.Session+".elevenlabs-key")
+}
 
 // LogValue makes Config safe to pass to slog: secrets are reduced to whether they are set.
 func (c Config) LogValue() slog.Value {

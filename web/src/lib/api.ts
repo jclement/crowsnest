@@ -412,6 +412,11 @@ export const endpoints = {
   replySay: (target: string, messageId: string) =>
     api<{ text_id: string; text: string }>("/voice/reply", { method: "POST", body: { target, message_id: messageId } }),
   voiceSettings: () => api<VoiceSettings>("/voice/settings"),
+  /** Talk mode's key (13.6): whether one is set and where from; the key itself is never sent back. */
+  voiceKey: () => api<VoiceKeyStatus>("/voice/key"),
+  /** Tests the key against ElevenLabs and keeps it; talk mode is on from the next request. */
+  setVoiceKey: (key: string) => api<VoiceKeyStatus>("/voice/key", { method: "PUT", body: { key } }),
+  removeVoiceKey: () => api<VoiceKeyStatus>("/voice/key", { method: "DELETE" }),
   saveVoiceSettings: (settings: VoiceSettingsChange) => api<VoiceSettings>("/voice/settings", { method: "PUT", body: settings }),
   voices: () => api<VoiceInfo[]>("/voice/voices"),
   /** The standing agents and the voice each speaks in ("" = the instance voice). */
@@ -431,6 +436,19 @@ export const endpoints = {
   /** A test notification: to this browser when endpoint is given, else to every device. */
   pushTest: (endpoint?: string) => api<PushTestResult>("/push/test", { method: "POST", body: endpoint ? { endpoint } : {} }),
 };
+
+/** GET /voice/key: never the key, only whether there is one and who may change it. */
+export interface VoiceKeyStatus {
+  set: boolean;
+  /** "settings" (set here), the configuration's name for it (ELEVENLABS_API_KEY, …), or "". */
+  source: string;
+  /** Settings may set, replace and remove it. */
+  editable: boolean;
+  /** Why it may not, when that is not the configuration (a demo instance). */
+  locked?: string;
+  /** Where a key set here is kept on the server. */
+  file?: string;
+}
 
 /** GET/PUT /voice/settings: how replies are spoken, and where the voice came from. */
 export interface VoiceSettings {

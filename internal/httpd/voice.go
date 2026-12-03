@@ -1,6 +1,6 @@
-// Talk-mode endpoints (DESIGN.md sections 10 and 13). Every route answers 404 when no ElevenLabs
-// key is configured, so a browser cannot tell a disabled feature from a missing one and no
-// handler below ever runs without the voice service.
+// Talk-mode endpoints (DESIGN.md sections 10 and 13). Every route answers 404 while talk mode has
+// no ElevenLabs key, so no handler below ever runs without a client; /voice/key, which sets the
+// key, is the exception (voice_key.go).
 //
 //	POST /voice/stt              audio body (a MediaRecorder blob, up to five minutes) → {text}
 //	GET  /voice/tts?text_id=     the audio of a server-held text, streamed as it is generated
@@ -56,13 +56,18 @@ func (s *Server) registerVoiceRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/voice/preview", s.requireAuth(s.requireVoice(s.handleVoicePreview)))
 	mux.Handle("GET /api/v1/voice/agents", s.requireAuth(s.requireVoice(s.handleAgentVoices)))
 	mux.Handle("PUT /api/v1/voice/agents/{agent}", s.requireAuth(s.requireVoice(s.handleSetAgentVoice)))
+	s.registerVoiceKeyRoutes(mux)
 }
+
+// voiceOn reports whether talk mode is on now: a key set in Settings turns it on, and removing
+// it turns it off, without a restart.
+func (s *Server) voiceOn() bool { return s.deps.Voice != nil && s.deps.Voice.Enabled() }
 
 // requireVoice answers 404 when talk mode is off.
 func (s *Server) requireVoice(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.deps.Voice == nil {
-			writeError(w, http.StatusNotFound, codeNotFound, "Talk mode is off: start crowsnest with an ElevenLabs API key to use it.")
+		if !s.voiceOn() {
+			writeError(w, http.StatusNotFound, codeNotFound, "Talk mode is off: set an ElevenLabs API key in Settings → Voice to use it.")
 			return
 		}
 		next(w, r)
@@ -220,6 +225,9 @@ func spokenQuestion(question questions.Question) string {
 // text is never passed on (voice.APIError does not even hold it).
 func (s *Server) voiceError(w http.ResponseWriter, r *http.Request, doing string, err error) {
 	switch {
+	case errors.Is(err, voice.ErrOff):
+		writeError(w, http.StatusNotFound, codeNotFound, "Talk mode is off: set an ElevenLabs API key in Settings → Voice to use it.")
+		return
 	case errors.Is(err, voice.ErrUnknownText):
 		writeError(w, http.StatusNotFound, codeNotFound, "That reply is no longer available to play.")
 		return
@@ -234,7 +242,7 @@ func (s *Server) voiceError(w http.ResponseWriter, r *http.Request, doing string
 	s.deps.Logger.Warn("voice request failed", "doing", doing, "path", r.URL.Path, "err", err) // APIError: status only
 	switch {
 	case errors.Is(err, voice.ErrUnauthorized):
-		writeError(w, http.StatusBadGateway, codeVoiceUpstream, "ElevenLabs refused the API key; check ELEVENLABS_API_KEY on the server.")
+		writeError(w, http.StatusBadGateway, codeVoiceUpstream, "ElevenLabs refused the API key; set a working one in Settings → Voice (or where the server's configuration gives it).")
 	case errors.Is(err, voice.ErrRateLimited):
 		w.Header().Set("Retry-After", "30")
 		writeError(w, http.StatusServiceUnavailable, codeVoiceUpstream, "ElevenLabs is rate limiting this account; try again in a minute.")

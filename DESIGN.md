@@ -485,7 +485,7 @@ rebinding against `--no-auth` on localhost); secrets leaking into logs; agent ou
     **What the token is, plainly (R2-M2).** Agents in one session run as one uid, and processes of one uid are not isolated from each other. Any agent can read another agent's environment (`/proc/<pid>/environ`, `ps eww`) or its 0600 files under the state directory (`<state>/jobs/j_N/agent-token`, `<state>/agent-token`, `mcp.json`) with an ordinary file read, and then act as that agent on the socket: update, finish or fail its job, forge its hooks (and so silence its supervision), ask or `say` as it, the orchestrator included. The token stops accidents and forged environment variables (a process that merely sets `CROWSNEST_TOKEN` or names a pane gets nothing); it does not stop a hostile same-uid process. Only running crowsnest as its own uid would make the socket a hard boundary. That is a deployment change, not a code change, and is not done.
 7. **Headers**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, and a CSP of `default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'` (the last three do not fall back to `default-src`, R7-S14). (`worker-src` and `manifest-src` repeat what `default-src` allows, so loosening `default-src` later cannot widen where the service worker comes from. `unsafe-inline` styles are for xterm.js and mermaid; no inline script. Since 24.3 the policy ends with `frame-src` naming this host's `/api/v1/page-content/` only, or `'none'` when `Host` cannot be written into a policy. That is why the no-flash theme bootstrap is a blocking `/theme-init.js` file rather than the usual inline `<script>` in `<head>`.)
 8. **Rendering untrusted text**: transcripts, pane text and question bodies are data. Markdown renders without raw HTML; mermaid runs with `securityLevel: 'strict'`; links open with `rel="noopener noreferrer"`; no `dangerouslySetInnerHTML` outside the sanitised mermaid SVG.
-9. **Secrets**: the password, session ids and the ElevenLabs key are never logged, never returned by any endpoint, never placed in argv or the environment of a child process. Once the config is loaded, `serve` removes `CROWSNEST_PASSWORD`, `CROWSNEST_PASSWORD_FILE`, `ELEVENLABS_API_KEY`, `CROWSNEST_NOTIFY_URL`, `CROWSNEST_NO_AUTH`, `SUPPRESS_AUTH` and `CROWSNEST_I_KNOW_THIS_IS_OPEN` from its own environment (R1 H1). That only changes the process's in-memory copy: the kernel keeps the environment a process was exec'd with, readable by the same user. So when `serve` finds any of the secret variables it re-executes itself once, with them removed from the new environment and handed over through an inherited pipe (`CROWSNEST_SECRETS_FD`); the environment the OS reports for crowsnest then holds no secret (R1b H1 residual; `cmd/crowsnest/secretenv.go`). The process that started crowsnest (a shell, tini in the devbox) keeps its own environment: pass the password as a file to keep it out of that too. Request logs record method, path, status, duration and client IP only. Error responses, the orchestrator's status detail and a terminal's start failure carry a sentence that says what to do, never herdr's or the orchestrator's own error text (which can hold paths and internals); that goes to the server log (R1 I2). A terminal's exit reason is still herdr's (`detached`, `terminal attach taken over`), because the browser acts on it. A `redact` helper scrubs token-shaped strings from anything echoed from panes into logs or notices.
+9. **Secrets**: the password, session ids and the ElevenLabs key are never logged, never returned by any endpoint, never placed in argv or the environment of a child process. An ElevenLabs key set in Settings (13.7) is held the same way: it arrives only in the body of `PUT /voice/key`, lives in the voice client and a 0600 file beside the database, and no route sends it back. Once the config is loaded, `serve` removes `CROWSNEST_PASSWORD`, `CROWSNEST_PASSWORD_FILE`, `ELEVENLABS_API_KEY`, `CROWSNEST_NOTIFY_URL`, `CROWSNEST_NO_AUTH`, `SUPPRESS_AUTH` and `CROWSNEST_I_KNOW_THIS_IS_OPEN` from its own environment (R1 H1). That only changes the process's in-memory copy: the kernel keeps the environment a process was exec'd with, readable by the same user. So when `serve` finds any of the secret variables it re-executes itself once, with them removed from the new environment and handed over through an inherited pipe (`CROWSNEST_SECRETS_FD`); the environment the OS reports for crowsnest then holds no secret (R1b H1 residual; `cmd/crowsnest/secretenv.go`). The process that started crowsnest (a shell, tini in the devbox) keeps its own environment: pass the password as a file to keep it out of that too. Request logs record method, path, status, duration and client IP only. Error responses, the orchestrator's status detail and a terminal's start failure carry a sentence that says what to do, never herdr's or the orchestrator's own error text (which can hold paths and internals); that goes to the server log (R1 I2). A terminal's exit reason is still herdr's (`detached`, `terminal attach taken over`), because the browser acts on it. A `redact` helper scrubs token-shaped strings from anything echoed from panes into logs or notices.
 10. **Child processes** get a scrubbed environment: every `HERDR_*` variable is removed and the session is always addressed by its explicit socket path, so crowsnest started from inside a herdr pane cannot drive the pane's session. Every `CROWSNEST_*` variable except the pane variables (`CROWSNEST`, `CROWSNEST_SESSION`, `CROWSNEST_SOCKET`, `CROWSNEST_JOB`) and every `ELEVENLABS_*` one is removed too. So are the markers a running Claude Code session gives its children (`CLAUDECODE`, `CLAUDE_CODE_MESSAGING_SOCKET` and `_TOKEN`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_SESSION_ID` and the rest of `claudeSessionEnvNames`), by exact name: the user's own `CLAUDE_CODE_*` settings and sign-in (`CLAUDE_CODE_OAUTH_TOKEN`, …) stay. That covers the herdr server crowsnest starts (which spawns every pane and agent, so a prompt-injected `env` in any pane finds no secret), the TUI client and each pane-control process (R1 H1). **A herdr session crowsnest did not start keeps whatever environment its server was started with**: if that shell exported the password or the ElevenLabs key, every pane in it can read them. Start the session through crowsnest, or from a shell without them.
 11. **Resource limits** (R1 L3): request headers are capped at 32 KiB and must arrive within 10 s; a login body must arrive within 5 s; at most 128 connections are open at once across all listeners. Past the cap, new connections wait in the kernel's backlog until one closes rather than being refused, so the event stream and terminal sockets (which stay open for hours and so cannot have a request timeout) keep working, and the header and body deadlines make a slow or silent client give its slot back within seconds. Each non-loopback address may hold at most 32 of them; one more from it is closed at once, so a single unauthenticated peer can no longer take every slot (R1b N4). Loopback is exempt, because a local proxy (`tailscale serve`, a tunnel sharing the network namespace) carries every real user through it; with `--trusted-proxy` those users are capped one by one at the HTTP layer instead (4.2, R2-L2). An SSE frame's write deadline is cleared once the frame is flushed: over HTTP/2 an armed deadline resets an idle stream (R1b-C03).
 12. **Files** (R1 L5): the data and state directories are made `0700` at start even when they already existed with looser modes, and the database is created (or tightened to) `0600`; SQLite gives its `-wal` and `-shm` files the same mode. A `--password-file` that its group or others can read or write is refused (`chmod 600` it). A config file that holds `password` and is readable by others is a startup warning (move the password to `CROWSNEST_PASSWORD` or `--password-file`, or `chmod 600` the file).
@@ -4315,7 +4315,8 @@ manual carries a visible "Coming soon" note and an HTML comment `STUB(wip/…)`
 
 ## 13. Talk mode
 
-Enabled only when an ElevenLabs key is configured; the key stays on the server.
+On while crowsnest has an ElevenLabs key, configured at start or set in Settings → Voice (13.7);
+the key stays on the server.
 
 - **Listen**: hold the mic (or tap to toggle), `MediaRecorder` captures, release uploads to `/voice/stt`, the server calls ElevenLabs speech-to-text, and the text is sent to the orchestrator under the voice header (shown in the composer first for 1.5 s with a cancel, so a mis-hearing can be stopped).
 - **Speak**: when speak mode is on in a browser (13.2), the first `SAY:` line of each final assistant message (and any `crowsnest say`) is turned into audio by `/voice/tts` (server calls ElevenLabs text-to-speech, streams it back) and played. `SAY: -` and `noop` are silent. A message with no `SAY:` line is not summarised in v1; it plays a short chime.
@@ -4515,6 +4516,56 @@ machine, recorder, hold listeners (`useHoldToTalk`) and status (`VoiceStatus`) w
   full-screen diff included, does not drop what was said. A toast says Sent or Queued, with Open
   Chat. With no microphone, or an orchestrator that is off, failed or waiting at a dialog, a press
   says so instead of recording.
+
+**13.7 The key in Settings (2026-12-03).** Jeff wants as much as possible set up inside crowsnest
+rather than through environment variables. Settings → Voice has an **ElevenLabs key** block
+(`components/voice/VoiceKey.tsx`, `internal/voice/key.go`, `internal/httpd/voice_key.go`):
+
+- **Set, test, replace, remove.** Paste a key and press Test and save: the server checks it with
+  ElevenLabs (`GET /v2/voices?page_size=1`, which costs no credits), and only a key ElevenLabs
+  accepts is kept. Talk mode is on from the next request, **without a restart**: the voice
+  service always exists and swaps its `voice.Client` atomically (`Service.Enabled`); every
+  `/voice` route checks it per request, the reply watchers and `say` check it before speaking,
+  and `features.voice` in `/auth/me` follows it. A `voice` hub event makes every browser refetch
+  `/auth/me` and the voice queries. Replace is the same test; a refused replacement leaves the key
+  in force alone. Remove deletes the file and talk mode goes off (the routes 404 again).
+- **Routes.** `GET /voice/key` → `{set, source, editable, locked?, file?}`; `PUT /voice/key`
+  `{key}`; `DELETE /voice/key`. They answer whether talk mode is on or not, since they turn it on.
+  All need a session; PUT and DELETE pass the origin and `X-Crowsnest` checks every state change
+  does (section 4). Six key tests a minute per session (`429`), so a stolen cookie cannot use the
+  server to try keys at speed. A refused key is `422 VOICE_UPSTREAM`, a malformed one `400`
+  (checked before any call: 16 to 256 printable ASCII characters, no spaces), a configured key
+  `409`, a locked instance `403`.
+- **Write-only.** No route returns the key; the field is emptied after every attempt; the log says
+  "ElevenLabs key set in Settings" and the client IP, never the key; error bodies never quote it
+  or ElevenLabs' text. Tests assert all of this against the fake, whose error bodies quote a key.
+- **Where it is kept.** `<data-dir>/<session>.elevenlabs-key`, mode 0600, written to a temporary
+  0600 file and renamed (the directory is made 0700 if crowsnest creates it). Not in the database,
+  so **no backup carries it** (the manifest's "not included" says so): set it again after a
+  restore. A file others can read is refused at start (talk mode stays off, the log says to
+  `chmod 600` or set it again). Honestly: agents run as the same user as crowsnest, so an agent can
+  read this file, exactly as it can read a `--elevenlabs-api-key-file` or crowsnest's database.
+  The real boundary would be a separate uid (16.x, the devbox).
+- **The configuration wins.** A key from `ELEVENLABS_API_KEY`, `--elevenlabs-api-key`,
+  `--elevenlabs-api-key-file` or the config file is used and the key file is not read; Settings
+  shows "the key the server's configuration gives (`ELEVENLABS_API_KEY`)", read-only, and PUT and
+  DELETE answer `409`. `Config.ElevenLabsAPIKeySource` records where it came from.
+- **Not settable from the app: the base URL.** `--elevenlabs-url` stays configuration only. A
+  web login that could change it could point crowsnest at its own server and receive the key in
+  the `xi-api-key` header of the next request.
+- **Who may set it.** Whoever is signed in, like every other setting: the login already gives a
+  shell. Under `--no-auth` that is anyone who reaches the port, as for everything else there. A
+  `--demo` instance takes a key only while `--elevenlabs-url` is loopback (the browser suite's
+  fake): a demo is driven without a login and must never be handed a real key.
+- **Doctor.** `optional.voice` reads the key file when the configuration gives no key ("key set
+  in Settings"; `--deep` checks it with ElevenLabs), and warns about a file it cannot use.
+- **Tests.** `internal/voice/key_test.go` (set, refuse, replace, remove, rate limit, format,
+  config wins, locked, file mode and permission refusal, plain `say` while off, no key in logs,
+  status or events); `internal/httpd/voice_key_test.go` (on and off without a restart through
+  the routes and `/auth/me`, a refused key not kept, session and origin, configured key
+  read-only, the key in no response or log); `web/e2e/hermetic/voice-key.spec.ts` (the form
+  against `--demo` and the fake: refused, accepted, voice settings appear, the key in no response
+  and not in the page, removed).
 
 ## 14. Project layout
 

@@ -279,11 +279,16 @@ VAPID key pair on first start and keeps it in the database; it POSTs only to pub
 push-service addresses. The manual's [Reach it from your phone](docs/manual/how-to/phone.md) and
 [Notifications](docs/manual/reference/notifications.md) cover the kinds, the buttons and routing.
 
-**Talk mode.** Start crowsnest with an ElevenLabs API key (`ELEVENLABS_API_KEY`, or
-`--elevenlabs-api-key-file`; prefer either to the flag, which `ps` shows) and Chat gets a
-microphone and speak mode (each reply's `SAY:` sentence spoken). The key never leaves the server;
-the browser can only ask to hear texts the server holds (by id). Without a key every `/voice`
-route is a 404. How to use it, and speak mode vs the mic: [Talk and
+**Talk mode.** Paste an ElevenLabs API key in **Settings → Voice** (it is tested with ElevenLabs
+first, and takes effect at once, no restart), or start crowsnest with one (`ELEVENLABS_API_KEY`,
+or `--elevenlabs-api-key-file`; prefer either to the flag, which `ps` shows), and Chat gets a
+microphone and speak mode (each reply's `SAY:` sentence spoken). A key from the configuration
+wins, and Settings shows it read-only. The key never leaves the server: no endpoint returns it,
+the browser can only ask to hear texts the server holds (by id). A key set in Settings is kept in
+`<data-dir>/<session>.elevenlabs-key` (mode 0600), not in the database, so backups do not include
+it; agents run as the same user and could read that file, as they could any file of crowsnest's.
+The ElevenLabs URL cannot be changed from the app. Without a key every `/voice` route but
+`/voice/key` is a 404. How to use it, and speak mode vs the mic: [Talk and
 listen](docs/manual/how-to/voice.md).
 
 ## Doctor, System and Settings
@@ -611,8 +616,9 @@ started it with. A login chosen at setup is in no environment at all (only its a
 the database); for a configured one `deploy/compose.yaml` mounts the password as a file
 (`CROWSNEST_PASSWORD_FILE`; `deploy/crowsnest_password`, mode 0600, owned by uid 1000), and each
 sidecar's token lives in that sidecar's own env file (`cloudflared.env`, `tailscale.env`), never
-in `crowsnest.env`. `CROWSNEST_NOTIFY_URL` and `ELEVENLABS_API_KEY` have no file form yet: set in
-`crowsnest.env`, an agent can read them. A file of crowsnest's is readable by the same user too;
+in `crowsnest.env`. `CROWSNEST_NOTIFY_URL` and `ELEVENLABS_API_KEY` set in
+`crowsnest.env` can be read by an agent; both have file forms (`CROWSNEST_NOTIFY_URL_FILE`,
+`ELEVENLABS_API_KEY_FILE`), and the ElevenLabs key can be set in Settings → Voice instead. A file of crowsnest's is readable by the same user too;
 the only hard boundary would be a separate uid for crowsnest, which the image does not have.
 
 **Blast radius.** Whoever logs in has a shell as `crow`, and so does every agent in the
@@ -1073,7 +1079,7 @@ environment, and are a YAML list or string in the file. An unknown key in the fi
 | `--trusted-proxy-header` | `CROWSNEST_TRUSTED_PROXY_HEADER` | `x-forwarded-for` | Which header a trusted proxy names its client in: `x-forwarded-for` (its last hop; tailscale serve, most proxies) or `cf-connecting-ip` (cloudflared only, which overwrites it; any other proxy passes a client's own copy through, R3-L1) |
 | `--tls-cert` | `CROWSNEST_TLS_CERT` | none | PEM certificate: serve HTTPS directly |
 | `--tls-key` | `CROWSNEST_TLS_KEY` | none | PEM key for `--tls-cert` |
-| `--elevenlabs-api-key` | `ELEVENLABS_API_KEY` | none | Enables talk mode |
+| `--elevenlabs-api-key` | `ELEVENLABS_API_KEY` | none | Enables talk mode. Or paste the key in Settings → Voice (no restart); a key given here wins over that one |
 | `--elevenlabs-api-key-file` | `ELEVENLABS_API_KEY_FILE` | none | File holding the ElevenLabs key (first line, mode 600): keeps it out of the environment |
 | `--elevenlabs-voice` | `CROWSNEST_ELEVENLABS_VOICE` | a stock voice id (`21m00Tcm4TlvDq8ikWAM`) | Default voice for spoken replies, until one is chosen in the app (Settings → Voice) |
 | `--elevenlabs-url` | `CROWSNEST_ELEVENLABS_URL` | `https://api.elevenlabs.io` | ElevenLabs API base URL: https, or plain http only to a loopback address (tests point it at a local fake). Redirects are never followed |

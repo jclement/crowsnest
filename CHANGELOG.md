@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **The ElevenLabs key can be set in Settings → Voice.** Paste it and press Test and save: crowsnest
+  checks it with ElevenLabs, keeps it only if it is accepted, and talk mode is on at once, with no
+  restart. Test and replace swaps it; Remove turns talk mode off. Every open browser follows.
+- The key is write-only. No request returns it, the page never shows it again, and the log never
+  names it. It is kept on the server in `<data-dir>/<session>.elevenlabs-key` (mode 0600), not in
+  the database, so backups do not include it. Agents run as the same user and could read the file.
+- A key given by `ELEVENLABS_API_KEY`, `--elevenlabs-api-key-file`, the flag or the config file
+  still wins; Settings shows where it comes from, read-only. The ElevenLabs URL cannot be changed
+  from the app. A `--demo` instance takes no key, except from a local fake.
+- The doctor reports a key set in Settings, and `--deep` checks it.
+
 ## v0.3.3
 
 **Antigravity (`agy`), Google's agent, is a third engine.** Reviewed by nobody but its builder.

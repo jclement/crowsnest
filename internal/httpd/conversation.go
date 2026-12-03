@@ -147,8 +147,8 @@ func (s *Server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 	}
 	body := request.PromptRequest
 	if request.Voice {
-		if s.deps.Voice == nil {
-			writeError(w, http.StatusNotFound, codeNotFound, "Talk mode is off: start crowsnest with an ElevenLabs API key to use it.")
+		if !s.voiceOn() {
+			writeError(w, http.StatusNotFound, codeNotFound, "Talk mode is off: set an ElevenLabs API key in Settings → Voice to use it.")
 			return
 		}
 		body.Text = voicePrompt(body.Text)

@@ -386,6 +386,15 @@ func (c *Client) voicesPage(ctx context.Context, query url.Values) (voicesPage, 
 	return page, nil
 }
 
+// Check asks ElevenLabs whether the key works, for Settings' "test and save": one page of one
+// voice, which every key that can speak may read and which costs no credits.
+func (c *Client) Check(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, voicesTimeout)
+	defer cancel()
+	_, err := c.voicesPage(ctx, url.Values{"page_size": {"1"}, "include_total_count": {"false"}})
+	return err
+}
+
 // ---- Shared ----------------------------------------------------------------------------
 
 // do sends req with the API key and returns a 2xx response, or an APIError that holds only the

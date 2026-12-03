@@ -230,7 +230,7 @@ func (s *Server) me(ctx context.Context) MeResponse {
 	return MeResponse{
 		Username: s.deps.Auth.Username(ctx),
 		Features: Features{
-			Auth: s.deps.Auth.Enabled(), Voice: cfg.VoiceEnabled(), Demo: cfg.Demo, Session: cfg.Session,
+			Auth: s.deps.Auth.Enabled(), Voice: s.voiceOn(), Demo: cfg.Demo, Session: cfg.Session,
 			HerdrVersion: s.herdrVersion(), Name: s.instanceName(), Attachments: s.attachmentLimits(),
 			Onboarding: s.deps.System != nil && s.deps.System.OnboardingPending(ctx),
 		},
