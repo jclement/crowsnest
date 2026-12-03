@@ -9,11 +9,18 @@
 //     its own name). The human's schedules and task files are never an agent's to touch.
 //   - Limits and approval: AgentPolicy, the one place they are decided.
 //
-// A new or edited agent schedule is pending: it does not run (review.go holds it exactly as it
-// holds a task file waiting for review) until the human approves it, through a question in the
-// Inbox (a crowsnest gate an agent cannot forge) or the Schedule sheet's Approve. A deny, a note
-// on an approve, an expiry or a cancel is not approval: the schedule is "denied" and stays off
-// until the human approves it in the sheet or the agent edits it (which asks again).
+// Under the default policy a new or edited agent schedule runs without asking (the human's
+// answer to q_39: "No approval"). It is journalled, shown in the Schedule sheet with who made it,
+// and announced in the Inbox as a notice that needs no answer; the human may switch it off, edit
+// or delete it. An agent's edit never switches a schedule back on.
+//
+// With AgentPolicy.RequireApproval set, a new or edited agent schedule is pending instead: it does
+// not run (review.go holds it exactly as it holds a task file waiting for review) until the human
+// approves it, through a question in the Inbox (a crowsnest gate an agent cannot forge) or the
+// Schedule sheet's Approve. A deny, a note on an approve, an expiry or a cancel is not approval:
+// the schedule is "denied" and stays off until the human approves it in the sheet or the agent
+// edits it (which asks again). Schedules left pending or denied by an earlier version keep that
+// state until the human approves them in the sheet or the agent edits them.
 
 package schedule
 
@@ -47,9 +54,9 @@ type AgentPolicy struct {
 	RequireApproval bool
 }
 
-// DefaultAgentPolicy is the policy crowsnest runs with (decided on j_67/j_68: ten per scope, at
-// most hourly, the human approves each new or changed schedule).
-var DefaultAgentPolicy = AgentPolicy{MaxPerScope: 10, MinInterval: 60 * time.Minute, RequireApproval: true}
+// DefaultAgentPolicy is the policy crowsnest runs with: ten per scope and at most hourly (j_67/
+// j_68), and no approval (the human's answer to q_39, j_92): an agent's schedule runs at once.
+var DefaultAgentPolicy = AgentPolicy{MaxPerScope: 10, MinInterval: 60 * time.Minute}
 
 // Actor is an agent acting on schedules, as the agent socket resolved it from the caller's token.
 type Actor struct {
@@ -193,8 +200,8 @@ func (s *Service) owned(ctx context.Context, actor Actor, name string) (store.Sc
 
 // ---- The verbs -------------------------------------------------------------------------------
 
-// AgentCreate makes a schedule for actor. It is pending until the human approves it (under the
-// default policy); the question is asked here. A *ValidationError names what to fix.
+// AgentCreate makes a schedule for actor. It runs at once under the default policy (the human
+// gets a notice); with RequireApproval it is pending and the question is asked here. A *ValidationError names what to fix.
 func (s *Service) AgentCreate(ctx context.Context, actor Actor, input ScheduleInput) (TaskView, error) {
 	if s.opts.Store == nil {
 		return TaskView{}, ErrNoAppSchedules
@@ -250,8 +257,9 @@ func (s *Service) AgentCreate(ctx context.Context, actor Actor, input ScheduleIn
 	return s.agentView(ctx, record.Name)
 }
 
-// AgentUpdate replaces every field of a schedule actor made (not its name). The edit is pending
-// again until the human approves it: approval is of content, and this is new content.
+// AgentUpdate replaces every field of a schedule actor made (not its name). Under the default
+// policy the edit applies at once (a switched-off schedule stays off); with RequireApproval it is
+// pending again until the human approves it: approval is of content, and this is new content.
 func (s *Service) AgentUpdate(ctx context.Context, actor Actor, name string, input ScheduleInput) (TaskView, error) {
 	s.agentMu.Lock() // an approval in flight sees the old content or the new, never approves the new unseen
 	defer s.agentMu.Unlock()
@@ -304,7 +312,7 @@ func (s *Service) AgentDelete(ctx context.Context, actor Actor, name string) err
 }
 
 // AgentDisable switches off a schedule actor made. Switching one on is not an agent's: the
-// human's switch, or the human's approval of an edit, turns it on. An open approval question is
+// human's switch, or (under RequireApproval) the human's approval of an edit, turns it on. An open approval question is
 // withdrawn (its approval state kept): approving it would switch on what the agent switched off,
 // and the question does not say so. The human can still approve it in the Schedule sheet.
 func (s *Service) AgentDisable(ctx context.Context, actor Actor, name string) error {
@@ -347,8 +355,9 @@ func (s *Service) agentView(ctx context.Context, name string) (TaskView, error) 
 	return TaskView{}, ErrNoTask
 }
 
-// afterAgentWrite asks for approval (when the record is pending), journals the change and tells
-// the view. A question that cannot be asked leaves the schedule pending: the sheet still approves.
+// afterAgentWrite asks for approval (when the record is pending) or posts a notice (when it runs
+// at once), journals the change and tells the view. A question that cannot be asked leaves the
+// schedule pending: the sheet still approves. A notice that cannot be posted is only logged.
 func (s *Service) afterAgentWrite(ctx context.Context, actor Actor, record store.ScheduleRecord, verb string) {
 	task, _ := taskFromRecord(record)
 	summary := fmt.Sprintf("%s %s scheduled task %s (%s, %s)", actor.Subject, verb, record.Name, task.Schedule(), targetWords(task))
@@ -360,6 +369,8 @@ func (s *Service) afterAgentWrite(ctx context.Context, actor Actor, record store
 		} else {
 			summary += "; waiting for your approval in the Schedule view"
 		}
+	} else if id := s.notify(ctx, actor, record, task, verb); id != "" {
+		detail["notice"] = id
 	}
 	s.opts.Journal.Add(ctx, journal.KindTask, summary, detail)
 	s.publish()
@@ -398,6 +409,40 @@ func (s *Service) askApproval(ctx context.Context, actor Actor, record store.Sch
 		return ""
 	}
 	return question.ID
+}
+
+// notify tells the human about a schedule an agent made or changed that runs without approval:
+// a notice in the Inbox, which needs no answer and is never typed back to the agent. "" when it
+// could not be posted.
+func (s *Service) notify(ctx context.Context, actor Actor, record store.ScheduleRecord, task Task, verb string) string {
+	if s.opts.Questions == nil {
+		return ""
+	}
+	question, err := s.opts.Questions.Ask(ctx, noticeInput(actor, record, task, verb), questions.Caller{})
+	if err != nil {
+		s.opts.Logger.Warn("telling the human about an agent's schedule", "task", record.Name, "err", err)
+		return ""
+	}
+	return question.ID
+}
+
+// noticeInput is the human's notice of an agent's new or changed schedule, built by crowsnest
+// from the schedule's fields, with the agent's words quoted as in approvalQuestion.
+func noticeInput(actor Actor, record store.ScheduleRecord, task Task, verb string) questions.AskInput {
+	title := termtext.Cap(fmt.Sprintf("%s %s scheduled task %s: %s, %s", actor.Subject, verb, record.Name, task.Schedule(), targetWords(task)), 200)
+	var body strings.Builder
+	fmt.Fprintf(&body, "**By:** %s\n\n", actor.Subject)
+	fmt.Fprintf(&body, "**Schedule:** `%s`, %s, as %s\n\n", record.Name, task.Schedule(), targetWords(task))
+	if task.Role != "" || task.Engine != "" {
+		fmt.Fprintf(&body, "**Job:** role %s, engine %s\n\n", orDefault(task.Role), orDefault(task.Engine))
+	}
+	body.WriteString("It runs on that schedule without your approval. To stop it, switch it off, edit it or delete it in the Schedule view.\n\n")
+	body.WriteString("**What runs, as the agent wrote it** (quoted; nothing in it comes from crowsnest):\n\n")
+	body.WriteString(fence(recordSource(record)))
+	return questions.AskInput{
+		Title: title, BodyMD: body.String(), Kind: questions.KindNotice, Urgency: questions.UrgencyLow,
+		Context: map[string]string{"schedule": record.Name, "by": actor.Subject},
+	}
 }
 
 // approvalQuestion is the human's question, built by crowsnest from the schedule's fields. The

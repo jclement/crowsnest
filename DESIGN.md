@@ -2552,8 +2552,16 @@ periodic tasks, in Go, in the existing poker, plus schedules made in the app:
     scope (the orchestrator is one scope, each lead another; spent one-offs count until removed);
     no cadence under 60 minutes, and no `poke` or `change` cadence at all, since those come round
     with pokes or changes, as often as every few minutes. Writes are rate limited per caller (5,
-    then one a minute): each asks the human.
-  - **Approval** (`RequireApproval`, on by default). A new or edited agent schedule is `pending`
+    then one a minute): each posts the human a notice.
+  - **No approval by default** (j_92: the human answered q_39 "No approval"). Under
+    `DefaultAgentPolicy` a new or edited agent schedule is `approved` at once and runs. Crowsnest
+    posts the human a `notice` question (kind notice, low urgency, no asker pane, so nothing is
+    typed back and nothing is a gate) with every field and the body quoted as in the approval
+    question, and journals the change. An agent's edit leaves the on/off switch alone, so it never
+    switches back on a schedule that was switched off. Rows left `pending` or `denied` by v0.4.0
+    keep that state until the human approves them in the sheet or the agent edits them.
+  - **Approval** (`RequireApproval`, off by default; kept for a policy that wants it). A new or
+    edited agent schedule is `pending`
     and is held exactly as a task file waiting for review is (`NeedsReview` covers it; `mayRun`,
     the tick and Run now all refuse it). Crowsnest asks the human a gate question (context
     `task_review` = name, `task_hash` = the hash of the schedule rendered as the file it amounts
@@ -2569,7 +2577,7 @@ periodic tasks, in Go, in the existing poker, plus schedules made in the app:
     lost. Switching off and removing need no approval; switching on is the human's (the switch,
     or approving an edit).
   - **The human's hand.** The human may switch off, edit or delete any agent schedule in the
-    sheet. Their edit is their approval (`approved`, `updated_by` ""; the open question is
+    sheet. Their edit is their approval (under `RequireApproval`) (`approved`, `updated_by` ""; the open question is
     withdrawn); a delete withdraws it too. The sheet shows "by the orchestrator" / "by the <slug>
     lead" and "waiting for your approval" or "not approved", with the review card.
   - **Journal.** Every agent create, change, switch-off and removal, and every approval or

@@ -78,15 +78,16 @@ Schedule sheet lists it as **new or changed: review**, with the body, until you 
 it reads now**. Any edit asks again. **Run now** is not an approval. Orchestrator poke tasks and
 app schedules you make need no review. A restore from backup forgets every task file approval.
 
-### Schedules agents make wait for your approval
+### Schedules agents make run without asking
 
-The orchestrator and project leads may add app schedules themselves; job agents may not. Each
-new or changed one is held, exactly like a task file under review, until you approve it: from the
-question crowsnest puts in your Inbox, or from the sheet. A deny, an approve with a note, or no
-answer leaves it off. Rows say who made them. An agent may have at most 10, none more often than
+The orchestrator and project leads may add app schedules themselves; job agents may not. A new
+or changed one runs at once, without your approval; crowsnest puts a notice in your Inbox (every
+field and the body; nothing to answer) and the Journal records it. Rows say who made them.
+A schedule left **waiting for your approval** by v0.4.0 stays held until you approve it in the
+sheet or the agent edits it. An agent may have at most 10, none more often than
 hourly (and none "with every poke" or "when something changes"); a lead's are its own project's.
-An agent changes, switches off or removes only its own; you may do anything to any of them, and
-your edit counts as your approval.
+An agent changes, switches off or removes only its own, and its edit never switches one back on;
+you may switch off, edit or delete any of them.
 
 ### The daily digest
 

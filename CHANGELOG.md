@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Changed
+
+- **Schedules your agents make run without asking you.** You answered "No approval", but v0.4.0
+  held every new or changed agent schedule for your approval. Now one runs at once; crowsnest puts
+  a notice in your Inbox (every field and the body, nothing to answer) and the Journal records it.
+  The limits stay: at most 10 per agent, none more often than hourly, a lead only in its own
+  project, an agent only touching its own. You can still switch off, edit or delete any of them,
+  and an agent's edit never switches a switched-off schedule back on. A schedule still **waiting
+  for your approval** from v0.4.0 stays held until you approve it in the sheet or the agent edits it.
+
 ### Fixed
 
 - **An agent's guidance write can no longer look like yours.** Who wrote a revision is now saved
