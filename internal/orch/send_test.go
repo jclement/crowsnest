@@ -267,6 +267,17 @@ func TestPromptResubmitsTextLeftInTheBox(t *testing.T) {
 			t.Fatalf("result = %+v, %v, keys %+v", result, err, f.SentKeys())
 		}
 	})
+	t.Run("a dim suggestion is not a draft: nothing pressed", func(t *testing.T) {
+		// Idle Claude shows suggested text after the prompt mark, dimmed ("land it"). Only text
+		// crowsnest typed is ever submitted.
+		suggestion := rule + "\n❯ \x1b[7m \x1b[27m\x1b[2mland it\x1b[22m\n" + rule + "\n"
+		f, _ := sendRig(t, herdr.StatusIdle, suggestion)
+		f.FailNext("agent.prompt", herdr.ErrAgentPromptStalled)
+		result, err := Prompt(context.Background(), f, "builder", PromptRequest{Text: "land it"})
+		if err != nil || result.Unsubmitted || len(f.SentKeys()) != 0 {
+			t.Fatalf("result = %+v, %v, keys %+v", result, err, f.SentKeys())
+		}
+	})
 	t.Run("someone else's draft: nothing pressed", func(t *testing.T) {
 		f, _ := sendRig(t, herdr.StatusIdle, draftInput)
 		f.FailNext("agent.prompt", herdr.ErrAgentPromptStalled)

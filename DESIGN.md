@@ -5847,7 +5847,13 @@ jobs". Four changes, each with its own tests.
   established from the code path, not reproduced with a real agent; one real observation (Jeff's
   lead, 2026-12-03: `herdr agent prompt` then an immediate Enter right after an API error ended a
   turn left the text unsubmitted, and a second Enter seconds later submitted it) fits it, and is
-  one observation, not proof.
+  one observation, not proof. A second clue, also not a cause: when Enter was pressed on j_74's
+  unsubmitted brief, Claude said "Removed 1 invisible character from your prompt". crowsnest's
+  text has none (`termtext.Block` strips format and private-use characters before typing), so the
+  character came from somewhere else (herdr's typing, or the terminal), and an Enter while Claude
+  is still taking it in may be what gets lost. An idle agent's dim suggested text after the
+  prompt mark (such as "land it") is not a draft (`DetectDraft` skips dim text) and is never
+  submitted: Enter is pressed only on text crowsnest typed (`DraftHolds`), pinned by a test.
 
 ### 21.3 Instruction layers
 
