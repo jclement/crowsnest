@@ -289,8 +289,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	pageService.pusher.Store(pusher)
 	runApprovals(ctx, approvalService, fleetCache, logger)
 	digests := &digestProxy{}
+	scheduling := &scheduleProxy{refs: refs}
 	questionService, stopQuestions, err := startQuestions(ctx, cfg, client, db, identity, events, jobService, speakerOf(talk), pusher, agentSocket,
-		standingHooks{Context: standingContext(cfg, refs, refs.questions.Load, jobService), Ack: ackStandingContext(refs)}, files, approvalService, refs.instructions, refs.projects.subjectOf, projectReader{w: refs.projects, jobs: jobService}, sys, ctl, digests, pageService, logger)
+		standingHooks{Context: standingContext(cfg, refs, refs.questions.Load, jobService), Ack: ackStandingContext(refs)}, files, approvalService, refs.instructions, refs.projects.subjectOf, projectReader{w: refs.projects, jobs: jobService}, sys, ctl, digests, pageService, scheduling, logger)
 	refs.questions.Store(questionService)
 	defer stopQuestions() // deferred after db.Close, so it runs first
 	if err != nil {
@@ -360,7 +361,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	}
 	startSpend(ctx, cfg, meter, jobService, logger)
 	var pokerRef atomic.Pointer[orch.Poker]
-	scheduleService := startSchedule(ctx, cfg, db, events, journalLog, jobService, client, &pokerRef, ctl, logger)
+	scheduleService := startSchedule(ctx, cfg, db, events, journalLog, jobService, client, &pokerRef, ctl, questionService, logger)
+	scheduling.service.Store(scheduleService)
 	tender := newTender(cfg, client, db, journalLog, orchestrator, conversations, logger)
 	live.tender.Store(tender)
 	poker := startPoker(ctx, cfg, db, events, pokeServices{

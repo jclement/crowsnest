@@ -141,7 +141,7 @@ func (a scheduleTasks) Delivered(ctx context.Context, at time.Time, names []stri
 
 // startSchedule builds the schedule service and runs its job-task ticks until ctx ends. kick is
 // the poker, filled in once it exists.
-func startSchedule(ctx context.Context, cfg config.Config, db *store.Store, events *hub.Hub, journalLog *journal.Journal, jobService *jobs.Service, client herdr.Client, kick *atomic.Pointer[orch.Poker], ctl *controls, logger *slog.Logger) *schedule.Service {
+func startSchedule(ctx context.Context, cfg config.Config, db *store.Store, events *hub.Hub, journalLog *journal.Journal, jobService *jobs.Service, client herdr.Client, kick *atomic.Pointer[orch.Poker], ctl *controls, questionService *questions.Service, logger *slog.Logger) *schedule.Service {
 	options := schedule.Options{
 		Paused: ctl.paused,
 		KV:     db, Sources: taskSources(cfg), Journal: journalLog, Hub: events, Logger: logger,
@@ -155,6 +155,9 @@ func startSchedule(ctx context.Context, cfg config.Config, db *store.Store, even
 	}
 	if jobService != nil {
 		options.Jobs = scheduleJobs{service: jobService}
+	}
+	if questionService != nil {
+		options.Questions = questionService // approval of agents' schedules (DESIGN.md 7.8)
 	}
 	service := schedule.New(options)
 	if !cfg.Demo {
