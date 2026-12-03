@@ -4014,6 +4014,13 @@ key rules in `lib/hotkeys.ts`; all three are pure and unit-tested.
   which stays on its card) and Deny; a job offers Reply, and Merge when ready to land (a
   confirmation, then the Review tab's head is merged); Do not disturb is two rows (an hour, until
   8:00) or one (off). No key hints on a touch screen. Each Settings section is a row.
+- **A lead's chat** is a row of its own per live project, **Chat with <name>'s lead**
+  (`chat:lead:<slug>`, in the Projects group, with the lead's chip), so `chat website` or
+  `website chat` and Enter opens `/chat?target=lead-<slug>`; the project row keeps its Chat action
+  too. The rows are found by typing (or from Recent), never listed before a query. For a project's
+  name alone the project row stays first: the name starts its title, which the matcher scores
+  above the same word later in "Chat with …". `chat` alone puts the Chat view (the orchestrator)
+  first, as a view outranks a live item.
 - **Levels.** Enter runs an item; ⌘/Ctrl Enter runs its `alt` (Give job: the full new-job form
   prefilled through `lib/jobDraft.ts`; Send: send and open Chat; an agent: the other of
   conversation and terminal) or else opens its actions, never anything risky; → or Tab (or the

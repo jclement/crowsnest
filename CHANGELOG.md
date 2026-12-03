@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **The command palette opens a lead's chat directly.** Type `chat website` (or `website chat`)
+  and press Enter on **Chat with Website's lead**; the row shows whether the lead is running.
+  `chat` alone offers the orchestrator's Chat first. The rows appear only when you type.
+
 ## v0.3.3
 
 **Antigravity (`agy`), Google's agent, is a third engine.** Reviewed by nobody but its builder.

@@ -500,6 +500,27 @@ export function projectItem(project: ProjectView): PaletteItem {
   };
 }
 
+/**
+ * "Chat with <name>'s lead": the lead's conversation in one Enter, so "chat website" or
+ * "website chat" opens it without finding the project and its actions first. It is found by
+ * typing (or from Recent), never listed before a query, and the project's own row stays first
+ * for its name alone: "Website" starts its title, here the name is a later word.
+ */
+export function leadChatItem(project: ProjectView): PaletteItem {
+  const agent = leadAgentName(project.slug);
+  return {
+    id: `chat:lead:${project.slug}`,
+    group: "projects",
+    title: `Chat with ${project.name}'s lead`,
+    subtitle: agent,
+    keywords: [project.slug, agent, "lead", "talk", "conversation"],
+    icon: "chat",
+    chip: leadChip(project.lead),
+    command: { kind: "navigate", to: "/chat", search: { target: agent } },
+    verb: "Chat",
+  };
+}
+
 /** One attention item as a palette row: questions and approvals keep their own actions. */
 function needsItem(entry: AttentionItem): PaletteItem | null {
   if (entry.kind === "approval" && entry.approval) return approvalItem(entry.approval, entry);
@@ -631,7 +652,9 @@ export function buildItems(sources: PaletteSources): PaletteItem[] {
 
   const jobs = [...(sources.jobs ?? [])].sort((a, b) => jobRank(a) - jobRank(b) || (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at));
   items.push(...jobs.map(jobItem));
-  items.push(...(sources.projects ?? []).filter((project) => !project.archived).map(projectItem));
+  const live = (sources.projects ?? []).filter((project) => !project.archived);
+  items.push(...live.map(projectItem));
+  items.push(...live.map(leadChatItem));
   items.push(...pageItems(sources.pages ?? []));
   items.push(...changesItems(jobs, (sources.projects ?? []).filter((project) => !project.archived)));
   items.push(...fleetItems(sources.fleet).filter((item) => item.group === "agents"));
@@ -1006,8 +1029,9 @@ export function rankItems(items: PaletteItem[], rawQuery: string, recents: reado
       if (id === "recent") members = recent;
       else if (id === "jobs") members = items.filter((item) => item.group === "jobs" && !taken.has(item.id) && !item.id.startsWith("changes:") && liveJob(item)).slice(0, 6);
       else if (id === "navigate") members = items.filter((item) => item.group === "navigate" && item.id.startsWith("nav:") && !taken.has(item.id));
-      // The diff views ("Changes: …") are found by typing, not listed before a query.
-      else members = items.filter((item) => item.group === id && !taken.has(item.id) && !item.id.startsWith("changes:")).slice(0, GROUP_LIMIT);
+      // The diff views ("Changes: …") and the leads' chats are found by typing (or from Recent),
+      // not listed before a query.
+      else members = items.filter((item) => item.group === id && !taken.has(item.id) && !item.id.startsWith("changes:") && !item.id.startsWith("chat:")).slice(0, GROUP_LIMIT);
       if (members.length > 0) groups.push({ id, label: groupLabels[id], items: members.map(plain) });
     }
     return groups;
