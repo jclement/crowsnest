@@ -314,3 +314,70 @@ func TestIntegrationTUIClientDoesNotSeeSavedMachines(t *testing.T) {
 		t.Errorf("the user's saved-machine catalog changed:\nbefore %s\nafter  %s", before, after)
 	}
 }
+
+// TestIntegrationShellPane checks on real herdr what ShellPanes relies on: herdr reports a
+// terminal id that differs from pane to pane (it is part of what proves a recorded pane is still
+// the shell), a second open reattaches, and typing `exit` makes the pane go away (pane.get then
+// answers not found), so the next open starts a fresh, working shell rather than sticking.
+func TestIntegrationShellPane(t *testing.T) {
+	session, other := testSession(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	client := session.Client
+	panes := &ShellPanes{Herdr: client, Store: &mapStore{}, NotFound: errMissing, Home: t.TempDir()}
+
+	first, err := panes.Pane(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell, err := client.PaneGet(ctx, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	itest, err := client.PaneGet(ctx, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shell.TerminalID == "" || shell.TerminalID == itest.TerminalID {
+		t.Fatalf("terminal ids: shell %q, other pane %q; want distinct and non-empty", shell.TerminalID, itest.TerminalID)
+	}
+	if again, err := panes.Pane(ctx); err != nil || again != first {
+		t.Fatalf("second open = %q, %v; want %q", again, err, first)
+	}
+
+	waitUntil(t, 15*time.Second, "the shell's prompt", func() bool {
+		info, err := client.PaneProcessInfo(ctx, first)
+		return err == nil && len(info.ForegroundProcesses) > 0
+	})
+	time.Sleep(time.Second) // shells print their prompt after the process appears
+	if err := client.PaneRun(ctx, first, "exit"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, 15*time.Second, "the exited shell's pane to go", func() bool {
+		_, err := client.PaneGet(ctx, first)
+		return herdr.IsNotFound(err)
+	})
+
+	second, err := panes.Pane(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second == first {
+		t.Fatal("the exited shell's pane was reused")
+	}
+	waitUntil(t, 15*time.Second, "a fresh shell", func() bool {
+		info, err := client.PaneProcessInfo(ctx, second)
+		return err == nil && len(info.ForegroundProcesses) > 0
+	})
+}
+
+func waitUntil(t *testing.T, timeout time.Duration, what string, done func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for !done() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}

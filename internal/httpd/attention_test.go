@@ -24,8 +24,11 @@ func (k *kvMap) GetKV(_ context.Context, key string) (string, error) {
 	if value, ok := k.m[key]; ok {
 		return value, nil
 	}
-	return "", errors.New("not found")
+	return "", errKVMissing
 }
+
+// errKVMissing is kvMap's error for a missing key.
+var errKVMissing = errors.New("not found")
 
 func (k *kvMap) SetKV(_ context.Context, key, value string) error {
 	k.mu.Lock()

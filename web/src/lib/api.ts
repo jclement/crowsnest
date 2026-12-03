@@ -536,6 +536,8 @@ async function uploadAudio(audio: Blob): Promise<{ text: string }> {
 export const terminalPaths = {
   tui: `${API_BASE}/term/tui`,
   pane: (paneId: string) => `${API_BASE}/term/pane/${encodeURIComponent(paneId)}`,
+  /** The plain shell (More → Terminal): the server finds its pane or opens one. */
+  shell: `${API_BASE}/term/shell`,
 };
 
 /**

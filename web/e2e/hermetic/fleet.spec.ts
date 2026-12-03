@@ -3,7 +3,7 @@
 // need you first), at 1440 and 390 px, the filter, an
 // agent's detail with its Conversation and Terminal tabs, a plain shell pane's terminal, the
 // session terminal beside the tree (a row of its own on a phone), a link that lands on an agent,
-// and the old /fleet and /terminal links landing here.
+// and the old /fleet links landing here.
 //
 // Demo fleet (internal/herdr/fake/demo.go, names in internal/demostory): workspace w1
 // "orchestrator"; one per project (named for it: w2 "Crowsnest" …), each agent named after the job it holds: w2 "crowsnest"
@@ -174,10 +174,8 @@ test("the session terminal: beside the tree when no agent is chosen, its own row
   }
 });
 
-test("old links: /fleet keeps its agent, /terminal opens the session terminal", async ({ page }) => {
+test("old links: /fleet keeps its agent", async ({ page }) => {
   await page.goto("/fleet?agent=w2%3Ap1&view=terminal");
   await expect(page).toHaveURL(/\/agents\?agent=w2(%3A|:)p1&view=terminal$/);
-  await page.goto("/terminal");
-  await expect(page).toHaveURL(/\/agents\?session=true$/);
-  await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
+  // /terminal no longer redirects here: it is the plain shell (terminal.spec.ts).
 });

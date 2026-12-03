@@ -4,6 +4,15 @@
 
 ### Added
 
+- **Terminal, under More: a plain shell.** `g` then `t`, or More → **Terminal**, opens your login
+  shell on this machine, as you, starting in your home directory. It is not an agent's pane and
+  not the herdr session terminal (that stays in Agents). It lives in a herdr workspace called
+  **Terminal**, so a reload or a phone dropping its connection puts you back in the same shell;
+  `exit` ends it and the next open starts a fresh one. It goes through the same socket and checks
+  as every other terminal (session, Origin, the cap), carries none of crowsnest's secrets or agent
+  tokens, and `--demo` still runs no shell. `/terminal` used to redirect to the session terminal;
+  that is `/agents?session=true`.
+
 - **Chat with a lead from the Projects list.** Each project's row has a chat button beside Start
   or Stop lead. It opens Chat with that lead, as **Chat with lead** on the project page does, and a
   tap on it does not open the project. A lead that is off shows "<project>'s lead is off" in Chat,

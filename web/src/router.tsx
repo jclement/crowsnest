@@ -12,6 +12,7 @@ import { LoginPage } from "./routes/LoginPage";
 import { SetupPage } from "./routes/SetupPage";
 import { NotFound } from "./routes/NotFound";
 import { AgentsView } from "./routes/AgentsView";
+import { ShellView } from "./routes/ShellView";
 import { SettingsView } from "./routes/SettingsView";
 import { ChatView } from "./routes/ChatView";
 import { InboxView } from "./routes/InboxView";
@@ -208,13 +209,9 @@ const decideRoute = createRoute({
   }),
   component: DecideView,
 });
-const terminalRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/terminal",
-  beforeLoad: () => {
-    throw redirect({ to: "/agents", search: { session: true } });
-  },
-});
+// More → Terminal: a plain shell on this machine (routes/ShellView.tsx). Until this view existed
+// /terminal redirected to the herdr session terminal, which is /agents?session=true.
+const terminalRoute = createRoute({ getParentRoute: () => appRoute, path: "/terminal", component: ShellView });
 const systemRoute = createRoute({ getParentRoute: () => appRoute, path: "/system", component: SystemView });
 // Settings (R8): the one door to configuration; #<section> lands on a section (lib/settingsSections.ts).
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsView });

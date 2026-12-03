@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/jclement/crowsnest/internal/agentid"
 	"github.com/jclement/crowsnest/internal/config"
 	"github.com/jclement/crowsnest/internal/doctor"
 	"github.com/jclement/crowsnest/internal/fleet"
@@ -30,6 +31,7 @@ import (
 	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/sysstat"
 	"github.com/jclement/crowsnest/internal/system"
+	"github.com/jclement/crowsnest/internal/term"
 	"github.com/jclement/crowsnest/internal/tsserve"
 )
 
@@ -180,6 +182,18 @@ func openShell(cfg config.Config, client herdr.Client) func(ctx context.Context,
 		time.Sleep(500 * time.Millisecond) // the shell prints its prompt after it shows up
 		return paneID, client.PaneRun(ctx, paneID, command)
 	}
+}
+
+// shellPane is More → Terminal's pane (internal/term/shell.go): found by its recorded id, or
+// opened in the home directory. Under --demo the herdr client is the fake and the terminals are
+// the demo toy, so no shell ever runs; the pane is only something for the toy to stand in for.
+func shellPane(client herdr.Client, db *store.Store, identity *agentid.Registry) func(ctx context.Context) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = "" // herdr's own default directory
+	}
+	panes := &term.ShellPanes{Herdr: client, Store: db, NotFound: store.ErrNotFound, AgentPane: identity.HasPane, Home: home}
+	return panes.Pane
 }
 
 // logReady prints the few friendly lines after the server is up: the URL and the doctor's

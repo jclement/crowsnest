@@ -1,12 +1,13 @@
 # Use the terminal views
 
 Most of the time you will not need a terminal: answers, rescue and landing all have buttons. When
-you do, there are two kinds, and both are real: what you type reaches the agent.
+you do, there are three kinds, and all are real: what you type reaches the agent, or your shell.
 
-## The two terminals
+## The three terminals
 
 | | What it is | Where |
 |---|---|---|
+| **Terminal** | A plain shell on this machine, as you, starting in your home directory: for anything that is not an agent's | **More** → **Terminal**; `g` then `t` |
 | **Session terminal** | herdr's own TUI for the whole session: every workspace, tab and pane, exactly as `herdr --session crowsnest` shows it | **Agents** (under **More**), beside the tree when no agent is picked; on a phone its **Session terminal** row; `g` then `a` |
 | **A pane's terminal** | One pane only (an agent's, or a plain shell), sized to fit your screen | A job's **Terminal** tab; Agents → an agent → **Terminal**; **Open terminal** on a stuck card |
 
@@ -14,6 +15,8 @@ Closing a browser tab only closes that client: never the herdr server, never an 
 
 ## When you use which
 
+- **Terminal**: when you just want a shell: look at a file, run `git status`, restart something,
+  start a program by hand. It is the shell you would get from your own terminal app.
 - **A pane's terminal**: to answer something only the screen shows (a login, a form), to look at
   a stuck agent, to type a slash command, or to clear a half-typed draft in its input box.
 - **The session terminal**: to work with herdr itself: move between workspaces, open a new tab,
@@ -42,6 +45,19 @@ shell panes can be opened too. (It was two views, Fleet and Terminal; their old 
 - The `g` shortcuts and `?` do nothing while a terminal has focus.
 - A right click stays in the terminal (for the shell's own menu or selection), not the page menu.
 
+## The plain shell keeps going
+
+**Terminal** is a shell in a herdr workspace of its own, called **Terminal** (it shows in Agents
+under your own workspaces). Closing the tab, reloading, or a phone losing its connection does not
+end it: open Terminal again and you are back in the same shell, with whatever it was running. Type
+`exit` (or close the workspace) to end it; the next Terminal starts a fresh shell in your home
+directory.
+
+It gets your own shell with the environment of the herdr session, which crowsnest strips of its
+own secrets (the password, the ElevenLabs key, the notify URL) when it starts herdr, and no agent
+token. A herdr session you started yourself keeps whatever its shell had. In `--demo` there is no
+shell at all: Terminal opens the same toy as every demo terminal.
+
 ## One browser at a time
 
 One browser controls a pane at a time. Opening it elsewhere takes it over; the first browser says
@@ -59,4 +75,4 @@ so ("Ended: terminal attach taken over") and offers **Reconnect**.
 - **A 44-column phone terminal is cramped**: rotate to landscape (one row of keys), or use the
   Rescue buttons instead ([Rescue a stuck agent](rescue.md)).
 
-[Open the session terminal](app:/agents?session=true).
+[Open Terminal](app:/terminal) · [Open the session terminal](app:/agents?session=true).

@@ -2,7 +2,9 @@
 // serve a built-in toy (line editing, `size`, `exit`; no process is spawned): it connects, typed
 // input reaches it and its output comes back, a resize reaches it, it reconnects after the server
 // goes away and comes back, the phone key bar sends the right bytes, and a ninth terminal is
-// refused with the cap's message. The real herdr TUI and pane bridges are `mise run e2e:real`.
+// refused with the cap's message. More → Terminal (the plain shell) opens the same toy through
+// /term/shell and reconnects after a reload. The real herdr TUI, pane bridges and shell are
+// `mise run e2e:real`.
 import type { Page, WebSocket as PageSocket } from "@playwright/test";
 import { expect, isPhone, test } from "../support/fixtures";
 
@@ -154,4 +156,24 @@ test("a right click stays in the terminal; Shift+right click still gives the bro
     }, shiftKey);
   expect(await prevented(false)).toBe(true);
   expect(await prevented(true)).toBe(false);
+});
+
+test("More → Terminal opens the plain shell, and a reload reconnects to it", async ({ page }, testInfo) => {
+  await page.goto("/");
+  if (isPhone(testInfo)) {
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("dialog", { name: "More" }).getByRole("link", { name: "Terminal", exact: true }).click();
+  } else {
+    await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Terminal", exact: true }).click();
+  }
+  await expect(page).toHaveURL(/\/terminal$/);
+  await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
+  // --demo never runs a shell: the toy stands in for the shell's pane.
+  await expect.poll(() => rows(page).innerText()).toMatch(/standing in for pane w\d+:p\d+/);
+  await run(page, "hello shell");
+  await expect.poll(() => rows(page).innerText()).toContain("you typed: hello shell");
+  const pane = (await rows(page).innerText()).match(/pane (w\d+:p\d+)/)?.[1];
+  await page.reload();
+  await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
+  await expect.poll(() => rows(page).innerText()).toContain(`standing in for pane ${pane}`);
 });

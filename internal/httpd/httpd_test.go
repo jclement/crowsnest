@@ -110,7 +110,8 @@ type harnessOptions struct {
 	// M4: conversations and orchestrator (conversation_test.go)
 	conversations *transcript.Manager
 	orchestrator  *orch.Orchestrator
-	terminals     term.Launcher // nil: the terminal routes answer 503
+	terminals     term.Launcher                         // nil: the terminal routes answer 503
+	shellPane     func(context.Context) (string, error) // nil: /term/shell answers 503
 	termQueue     int
 	maxTerminals  int
 	// M6: the question inbox (questions_test.go); nil: the routes answer 503
@@ -241,6 +242,7 @@ func newHarness(t *testing.T, opts harnessOptions) *harness {
 		HerdrVersion:   "0.9.5-test",
 		Pages:          opts.pages,
 		Terminals:      opts.terminals,
+		ShellPane:      opts.shellPane,
 		TermQueueBytes: opts.termQueue,
 		MaxTerminals:   opts.maxTerminals,
 
