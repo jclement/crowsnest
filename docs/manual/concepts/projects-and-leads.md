@@ -27,7 +27,18 @@ A lead:
 - **owns every job in its project**: it is poked when one finishes, gets stuck or asks, and when a
   question one of them asked is answered;
 - gets the project's scheduled tasks;
-- needs your approval for anything wider than its project (another directory, another engine).
+- needs your approval for anything wider than its project (another directory, another engine);
+- **unsticks its own project's jobs** before they reach you (`job_manage`): it can cancel a job,
+  close one held after its review or check, run a review again (with another reviewer engine if
+  it likes) or run crowsnest's check again. It cannot land anything: closing a job whose work is
+  not merged cancels it and keeps its worktree and branch for you, and nothing it does waves an
+  objecting review or a failing check through. Each action is on the job's timeline with the
+  lead's name and its reason. The orchestrator can do the same for any job.
+
+If a job's reviewer fails or is cancelled, crowsnest starts another one by itself, once. If that
+one is lost too, the job goes to its lead first: **Now** lists it as can-wait, "With its lead
+until 10:30", and your phone is not buzzed. If the lead has not resolved it by then (or no lead
+is running), it is yours, and you are notified once.
 
 When a lead starts is the project's **Start the lead** setting: **Only when I start it** (the
 **Start lead** button), **When I open the project (or give it a job)** (the default), or **When
