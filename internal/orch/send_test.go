@@ -220,3 +220,79 @@ func TestConcurrentPromptsToOnePaneDoNotSeeEachOtherAsADraft(t *testing.T) {
 		t.Fatalf("prompts = %+v", prompts)
 	}
 }
+
+// TestPromptResubmitsTextLeftInTheBox is j_66 item 4: herdr typed the text but no turn started,
+// and the text is still in the input box. crowsnest presses Enter once more; the turn starting
+// then makes it a normal send, and text still there afterwards is reported as unsubmitted.
+func TestPromptResubmitsTextLeftInTheBox(t *testing.T) {
+	defer func(wait, poll time.Duration) { resubmitWait, resubmitPoll = wait, poll }(resubmitWait, resubmitPoll)
+	resubmitWait, resubmitPoll = 200*time.Millisecond, 10*time.Millisecond
+	const text = "[crowsnest job j_9] Your brief for job j_9 is in /tmp/brief.md. Read it and begin."
+	stuck := rule + "\n❯ [crowsnest job j_9] Your brief for job j_9 is in\n  /tmp/brief.md. Read it and begin.\x1b[7m \x1b[27m\n" + rule + "\n"
+
+	t.Run("enter starts the turn", func(t *testing.T) {
+		f, pane := sendRig(t, herdr.StatusIdle, emptyInput)
+		f.FailNext("agent.prompt", herdr.ErrAgentPromptStalled)
+		f.OnKeys(func(f *fake.Fake, _ string, keys []string) {
+			if len(keys) == 1 && keys[0] == "Enter" {
+				_ = f.SetStatus(pane, herdr.StatusWorking)
+			}
+		})
+		// The failure is taken before the fake records the prompt, so put the text on screen now.
+		_ = f.SetScreen(pane, fleet.StripANSI(stuck), stuck)
+		result, err := Prompt(context.Background(), f, "builder", PromptRequest{Text: text, ForceOverDraft: true})
+		if err != nil || !result.Started || !result.Resubmitted || result.Unsubmitted {
+			t.Fatalf("result = %+v, %v", result, err)
+		}
+		if keys := f.SentKeys(); len(keys) != 1 || keys[0].Keys[0] != "Enter" || keys[0].PaneID != pane {
+			t.Fatalf("keys = %+v", keys)
+		}
+	})
+	t.Run("still in the box", func(t *testing.T) {
+		f, pane := sendRig(t, herdr.StatusIdle, stuck)
+		f.FailNext("agent.prompt", herdr.ErrAgentPromptStalled)
+		result, err := Prompt(context.Background(), f, "builder", PromptRequest{Text: text, ForceOverDraft: true})
+		if err != nil || result.Started || !result.Unsubmitted || !strings.Contains(result.Note, "Press Enter") {
+			t.Fatalf("result = %+v, %v", result, err)
+		}
+		if keys := f.SentKeys(); len(keys) != 1 || keys[0].PaneID != pane {
+			t.Fatalf("keys = %+v", keys)
+		}
+	})
+	t.Run("box empty: nothing pressed", func(t *testing.T) {
+		f, _ := sendRig(t, herdr.StatusIdle, emptyInput)
+		f.FailNext("agent.prompt", herdr.ErrAgentPromptStalled)
+		result, err := Prompt(context.Background(), f, "builder", PromptRequest{Text: text})
+		if err != nil || result.Started || result.Unsubmitted || len(f.SentKeys()) != 0 {
+			t.Fatalf("result = %+v, %v, keys %+v", result, err, f.SentKeys())
+		}
+	})
+	t.Run("someone else's draft: nothing pressed", func(t *testing.T) {
+		f, _ := sendRig(t, herdr.StatusIdle, draftInput)
+		f.FailNext("agent.prompt", herdr.ErrAgentPromptStalled)
+		result, err := Prompt(context.Background(), f, "builder", PromptRequest{Text: text, ForceOverDraft: true})
+		if err != nil || result.Unsubmitted || len(f.SentKeys()) != 0 {
+			t.Fatalf("result = %+v, %v, keys %+v", result, err, f.SentKeys())
+		}
+	})
+}
+
+func TestDraftHolds(t *testing.T) {
+	typed := "[crowsnest job j_9] Your brief for job j_9 is in /tmp/brief.md. Read it and begin."
+	for _, tc := range []struct {
+		draft string
+		want  bool
+	}{
+		{"[crowsnest job j_9] Your brief for job j_9 is in\n/tmp/brief.md. Read it and begin.", true},
+		{"half-typed thought [crowsnest job j_9] Your brief for job j_9 is in /tmp/brief.md.", true},
+		{"[Pasted text #1 +40 lines]", true},
+		{"[crowsnest job j_9] Your", true}, // only the start fits on screen
+		{"[crow", false},                   // too little to tell
+		{"half-typed thought", false},
+		{"", false},
+	} {
+		if got := DraftHolds(tc.draft, typed); got != tc.want {
+			t.Errorf("DraftHolds(%q) = %v, want %v", tc.draft, got, tc.want)
+		}
+	}
+}

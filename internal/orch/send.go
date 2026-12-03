@@ -58,8 +58,14 @@ type PromptResult struct {
 	// Uncertain is true when crowsnest handed the text to herdr and then lost the answer, so it
 	// cannot say whether the text was typed (R1b-C05). A caller must neither retry it (that may
 	// type it twice) nor report it as delivered.
-	Uncertain bool   `json:"uncertain,omitempty"`
-	Note      string `json:"note,omitempty"`
+	Uncertain bool `json:"uncertain,omitempty"`
+	// Resubmitted is true when herdr typed the text but no turn started, crowsnest saw its own
+	// text still in the input box and pressed Enter once more, and the turn then started.
+	Resubmitted bool `json:"resubmitted,omitempty"`
+	// Unsubmitted is true when the text is still sitting in the agent's input box after that
+	// extra Enter: typed, never submitted. The caller must say so where a person will see it.
+	Unsubmitted bool   `json:"unsubmitted,omitempty"`
+	Note        string `json:"note,omitempty"`
 }
 
 // DraftError refuses a send because the input box holds text typed at the terminal.
@@ -132,7 +138,82 @@ func Prompt(ctx context.Context, client herdr.Client, target string, request Pro
 	defer cancel()
 	wait := &herdr.PromptWait{Until: []herdr.AgentStatus{herdr.StatusWorking, herdr.StatusBlocked}, TimeoutMS: promptWaitMS}
 	after, err := client.AgentPrompt(sendCtx, agent.PaneID, request.Text, wait)
-	return promptOutcome(ctx, client, agent, after, err)
+	result, err := promptOutcome(ctx, client, agent, after, err)
+	if err == nil && !result.Started && !result.Uncertain {
+		// Still under the pane's lock: nobody else types while crowsnest looks at the box.
+		result = resubmit(ctx, client, agent, request.Text, result)
+	}
+	return result, err
+}
+
+// Resubmitting (job j_66, item 4). herdr's agent.prompt types the text and presses Enter, then
+// waits for a turn; agent_prompt_stalled means the turn did not start within its 5 s. Before this,
+// crowsnest recorded such a send as delivered ("typed; the turn had not visibly started yet") and
+// never looked again, so a brief whose Enter the agent swallowed (still drawing its first screen,
+// a paste it was still taking in) sat in the input box while the job read "running". Now the box
+// is read: if it holds the text crowsnest typed, Enter is pressed once more and the turn awaited;
+// if the text is still there after that, the result says Unsubmitted and the caller shows it.
+var (
+	resubmitWait = 10 * time.Second
+	resubmitPoll = 500 * time.Millisecond
+)
+
+// resubmit looks at the input box after a send whose turn did not start (pane lock held).
+func resubmit(ctx context.Context, client herdr.Client, before herdr.Agent, text string, result PromptResult) PromptResult {
+	screen, err := readScreen(ctx, client, before.PaneID)
+	if err != nil || screen.dialog.Present || !screen.draft.Present || !DraftHolds(screen.draft.Text, text) {
+		return result // not visibly ours sitting there: nothing to press Enter on
+	}
+	if err := client.PaneSendKeys(ctx, before.PaneID, []string{"Enter"}); err != nil {
+		result.Unsubmitted = true
+		result.Note = "The text is in the agent's input box but was not submitted, and crowsnest could not press Enter (" + err.Error() + "). Press Enter in its terminal."
+		return result
+	}
+	deadline := time.Now().Add(resubmitWait)
+	for {
+		agent, err := callAgentGet(ctx, client, before.PaneID)
+		if err == nil && (agent.AgentStatus == herdr.StatusWorking || agent.AgentStatus == herdr.StatusBlocked) {
+			result.Status, result.Started, result.Resubmitted = agent.AgentStatus, true, true
+			result.Note = "The first Enter did not submit it; crowsnest pressed Enter again and the turn started."
+			return result
+		}
+		if time.Now().After(deadline) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return result
+		case <-time.After(resubmitPoll):
+		}
+	}
+	if screen, err := readScreen(ctx, client, before.PaneID); err == nil && screen.draft.Present && DraftHolds(screen.draft.Text, text) {
+		result.Unsubmitted = true
+		result.Note = "The text is still in the agent's input box: typed, never submitted, even after crowsnest pressed Enter again. Press Enter in its terminal."
+	}
+	return result
+}
+
+// DraftHolds reports whether an input box's text is (the start of) text crowsnest typed, or the
+// placeholder an agent shows for a long paste. Whitespace is ignored, since the box wraps lines.
+func DraftHolds(draft, typed string) bool {
+	squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
+	box := squash(draft)
+	if box == "" {
+		return false
+	}
+	if strings.Contains(box, "[Pastedtext") {
+		return true
+	}
+	want := []rune(squash(typed))
+	if len(want) > 40 {
+		want = want[:40]
+	}
+	got := []rune(box)
+	if len(got) < len(want) {
+		// Only the start of a long text fits on screen: the box must be a prefix of it.
+		return len(got) >= 12 && strings.HasPrefix(string(want), string(got))
+	}
+	return strings.Contains(box, string(want))
 }
 
 // paneTypists holds one lock per pane (and per herdr client, so tests with their own fakes do
