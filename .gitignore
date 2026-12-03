@@ -40,3 +40,6 @@ web/e2e/claude/captured/
 
 # The per-view tour shots (e2e/screenshots/tour.spec.ts); only the before/after sheet is committed
 web/screenshots/tour/
+
+# test caches written at the repo root; never commit them
+/node_modules/
