@@ -43,6 +43,17 @@ describe("mayAutoFocus", () => {
     expect(mayAutoFocus(target)).toBe(true);
   });
 
+  it("not when a tab has the focus, so the arrow keys keep moving between tabs", () => {
+    pointer(false);
+    const target = add("textarea");
+    const list = add("div");
+    list.setAttribute("role", "tablist");
+    const tab = add("button", list);
+    tab.setAttribute("role", "tab");
+    tab.focus();
+    expect(mayAutoFocus(target)).toBe(false);
+  });
+
   it("not behind a modal dialog, but inside one is fine", () => {
     pointer(false);
     const dialog = add("div");
