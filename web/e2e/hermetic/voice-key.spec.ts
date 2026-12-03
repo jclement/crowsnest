@@ -56,7 +56,7 @@ test("a key pasted in Settings turns talk mode on and off without a restart, and
   // since uses the key set here.
   const requests = (await (await page.request.get(`${fakeURL}/__requests`)).json()) as { path: string; keyOk: boolean }[];
   expect(requests[0]).toMatchObject({ keyOk: false });
-  expect(requests[0].path).toContain("/v2/voices");
+  expect(requests[0]?.path).toContain("/v2/voices");
   expect(requests.slice(1).length).toBeGreaterThan(0);
   expect(requests.slice(1).every((request) => request.keyOk)).toBe(true);
 
