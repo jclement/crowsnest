@@ -106,8 +106,8 @@ func (s *ShellPanes) Pane(ctx context.Context) (string, error) {
 // the recorded terminal, and it is not an agent's; "" when a fresh shell is needed; an error when
 // that cannot be told.
 func (s *ShellPanes) stillTheShell(ctx context.Context, raw string) (string, error) {
-	var record shellRecord
-	if json.Unmarshal([]byte(raw), &record) != nil || record.Pane == "" || record.Workspace == "" {
+	record, ok := decodeShellRecord(raw)
+	if !ok {
 		return "", nil // unreadable: replace it
 	}
 	pane, err := s.Herdr.PaneGet(ctx, record.Pane)
@@ -130,6 +130,15 @@ func (s *ShellPanes) stillTheShell(ctx context.Context, raw string) (string, err
 		}
 	}
 	return record.Pane, nil
+}
+
+// decodeShellRecord reads kv's record; ok is false for anything unreadable or incomplete.
+func decodeShellRecord(raw string) (shellRecord, bool) {
+	var record shellRecord
+	if err := json.Unmarshal([]byte(raw), &record); err != nil {
+		return shellRecord{}, false
+	}
+	return record, record.Pane != "" && record.Workspace != ""
 }
 
 // open creates the shell's workspace and records its pane.
