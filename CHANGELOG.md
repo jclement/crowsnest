@@ -18,6 +18,9 @@
   still wins; Settings shows where it comes from, read-only. The ElevenLabs URL cannot be changed
   from the app. A `--demo` instance takes no key, except from a local fake.
 - The doctor reports a key set in Settings, and `--deep` checks it.
+- **The command palette opens a lead's chat directly.** Type `chat website` (or `website chat`)
+  and press Enter on **Chat with Website's lead**; the row shows whether the lead is running.
+  `chat` alone offers the orchestrator's Chat first. The rows appear only when you type.
 
 ### Fixed
 

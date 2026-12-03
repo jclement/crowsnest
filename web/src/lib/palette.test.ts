@@ -361,7 +361,7 @@ describe("projects in the palette", () => {
     const list = makeProjectList();
     list.projects.push({ ...list.projects[0]!, id: 9, slug: "old", name: "Old", archived: true });
     const items = buildItems(sources({ projects: list.projects }));
-    const projects = items.filter((item) => item.group === "projects" && !item.id.startsWith("changes:"));
+    const projects = items.filter((item) => item.id.startsWith("project:"));
     expect(projects.map((item) => item.title)).toEqual(["Crowsnest", "Website", "Infra"]);
     // Each live project's main checkout has its diff view too ("Changes: <project>", DESIGN.md 6.21).
     const changes = items.filter((item) => item.id.startsWith("changes:project:"));
@@ -526,5 +526,92 @@ describe("R11 palette order and verbs (Fable F6, Opus F-new 6)", () => {
   it("leads with Give job for a sentence nothing matches, and after strong matches otherwise", () => {
     expect(first("tidy up the changelog formatting")?.id).toBe("do:job");
     expect(rankItems(items(), "migrate the database", [])[0]?.id).not.toBe("do");
+  });
+});
+
+describe("chat with a project's lead from the top level", () => {
+  const withProjects = async (overrides: Partial<PaletteSources> = {}) => {
+    const { makeProjectList } = await import("./projectFixtures");
+    const list = makeProjectList();
+    list.projects.push({ ...list.projects[0]!, id: 9, slug: "old", name: "Old", archived: true });
+    return buildItems(sources({ projects: list.projects, ...overrides }));
+  };
+  const top = (items: PaletteItem[], query: string, recents: string[] = []) => flatten(rankItems(items, query, recents, { projects: [] }))[0]?.item;
+
+  it("is one row per live project that opens the lead's chat, with the lead's chip", async () => {
+    const items = await withProjects();
+    const chats = items.filter((item) => item.id.startsWith("chat:lead:"));
+    expect(chats.map((item) => item.title)).toEqual(["Chat with Crowsnest's lead", "Chat with Website's lead", "Chat with Infra's lead"]);
+    expect(chats[1]!.command).toEqual({ kind: "navigate", to: "/chat", search: { target: "lead-website" } });
+    const infra = items.find((item) => item.id === "project:infra")!;
+    expect(chats[2]!.chip).toEqual(infra.chip);
+    expect(chats[2]!.chip?.label).toBe("Lead off");
+    // The project row keeps its own Chat action.
+    expect(infra.actions?.find((action) => action.id === "chat")?.command).toEqual(chats[2]!.command);
+  });
+
+  it("opens the lead's chat for \"chat <name>\" and \"<name> chat\"", async () => {
+    const items = await withProjects();
+    for (const query of ["chat website", "website chat", "chat web", "Chat Website"]) {
+      expect(top(items, query)?.id, query).toBe("chat:lead:website");
+    }
+    expect(top(items, "chat infra")?.command).toEqual({ kind: "navigate", to: "/chat", search: { target: "lead-infra" } });
+  });
+
+  it("offers the orchestrator's chat first for \"chat\" alone, then the leads", async () => {
+    const items = await withProjects();
+    const rows = ids(flatten(rankItems(items, "chat", [], { projects: [] })));
+    expect(rows[0]).toBe("nav:/chat");
+    expect(rows).toEqual(expect.arrayContaining(["chat:lead:crowsnest", "chat:lead:website", "chat:lead:infra"]));
+    expect(rows.indexOf("chat:lead:crowsnest")).toBeGreaterThan(0);
+  });
+
+  it("keeps the project itself first for its name alone", async () => {
+    const items = await withProjects();
+    for (const [query, id] of [["website", "project:website"], ["web", "project:website"], ["infra", "project:infra"], ["crowsnest", "project:crowsnest"]] as const) {
+      const projects = flatten(rankItems(items, query, [])).filter((row) => row.item.group === "projects");
+      expect(projects[0]?.item.id, query).toBe(id);
+    }
+  });
+
+  it("does not crowd an empty or unrelated query", async () => {
+    const items = await withProjects();
+    const before = rankItems(await withProjects({ projects: [] }), "", []);
+    const empty = rankItems(items, "", []);
+    expect(ids(flatten(empty)).some((id) => id.startsWith("chat:"))).toBe(false);
+    // Everything but the project rows is where it was without any projects.
+    const notProjects = (groups: typeof empty) => groups.filter((group) => group.id !== "projects").map((group) => [group.id, ids(group.items)]);
+    expect(notProjects(empty)).toEqual(notProjects(before));
+    for (const query of ["inbox", "theme", "j_3", "qqqq"]) {
+      expect(ids(flatten(rankItems(items, query, []))).some((id) => id.startsWith("chat:")), query).toBe(false);
+    }
+    expect(top(items, "inbox")?.id).toBe("nav:/inbox");
+  });
+
+  it("is remembered: a recent lead chat is under Recent with no query", async () => {
+    const items = await withProjects();
+    const groups = rankItems(items, "", pushRecent([], "chat:lead:website"));
+    expect(groups[0]?.id).toBe("recent");
+    expect(ids(groups[0]!.items)).toEqual(["chat:lead:website"]);
+  });
+
+  it("never crowds project rows out of the group, with many projects", () => {
+    const many = Array.from({ length: 10 }, (_, index) => makeProject({ id: index + 1, slug: `p${index}`, name: `Proj ${index}` }));
+    const items = buildItems(sources({ projects: many }));
+    const lead = rankItems(items, "lead", []).find((group) => group.id === "projects")!;
+    expect(lead.items.length).toBe(8);
+    expect(ids(lead.items).filter((id) => id.startsWith("project:")).length).toBeGreaterThan(0);
+    // Chat rows only fill places the others leave free.
+    const others = items.filter((item) => item.group === "projects" && !item.id.startsWith("chat:") && scoreItem(["lead"], item));
+    expect(ids(lead.items).filter((id) => !id.startsWith("chat:")).length).toBe(Math.min(8, others.length));
+    // A named lead is still reached among ten.
+    expect(flatten(rankItems(items, "chat proj 7", [], { projects: [] }))[0]?.item.id).toBe("chat:lead:p7");
+    const chat = rankItems(items, "chat", []).find((group) => group.id === "projects")!;
+    expect(chat.items.length).toBeLessThanOrEqual(8);
+  });
+
+  it("leaves archived projects out", async () => {
+    const items = await withProjects();
+    expect(items.some((item) => item.id === "chat:lead:old")).toBe(false);
   });
 });

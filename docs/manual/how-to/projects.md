@@ -89,6 +89,12 @@ Open a project from **Projects** or a row on **Now**. Top to bottom:
 
 ![A project's page: the lead's controls, its jobs, schedules, approval rules](../img/project-1440.jpg)
 
+From anywhere, the command palette (`⌘K`, `Ctrl K` elsewhere) opens a lead's chat in one step:
+type `chat website` (or `website chat`) and press Enter on **Chat with Website's lead**. The row
+shows whether the lead is running. `chat` alone puts the orchestrator's **Chat** first; add a
+project's name to reach its lead. These rows appear only when you type; once used, one is under
+**Recent** in the empty palette.
+
 ## Tune the lead
 
 - **What it should know**: write the project's instructions (its gate command, where things live,
