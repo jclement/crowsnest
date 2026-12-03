@@ -55,6 +55,7 @@ var NotIncluded = []string{
 	"repositories and worktrees jobs worked in",
 	"the config file (it may hold the password) and any password in clear",
 	"credentials: login sessions, agent tokens, API tokens, tokens for other machines, notification action tokens, the Web Push key and subscriptions, the notify URL",
+	"the ElevenLabs key set in Settings: it lives in its own file beside the database (<session>.elevenlabs-key), so set it again after a restore",
 }
 
 // File is one manifest entry.

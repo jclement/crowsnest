@@ -106,8 +106,8 @@ type Deps struct {
 	Jobs *jobs.Service
 	// Browse serves the folder picker's /browse routes (DESIGN.md 4.23). Nil: they answer 503.
 	Browse *browse.Service
-	// Voice is talk mode (M11): nil unless an ElevenLabs key is configured, and then every
-	// /voice route answers 404.
+	// Voice is talk mode (M11). Nil (tests): every /voice route answers 404. Otherwise the
+	// /voice routes answer 404 while it has no key (voice.Service.Enabled), except /voice/key.
 	Voice *voice.Service
 	// Journal is read by GET /journal and written for prompts and answers sent from the web
 	// app (M8). Nil: an empty journal, nothing recorded.

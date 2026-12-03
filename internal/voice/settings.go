@@ -121,7 +121,7 @@ func (s Settings) Validate() error {
 // Settings returns the settings in force.
 func (s *Service) Settings(ctx context.Context) Effective {
 	stored := s.storedSettings(ctx)
-	effective := Effective{VoiceID: s.client.DefaultVoice(), Speed: SpeedDefault, Model: ModelFast}
+	effective := Effective{VoiceID: s.defaultVoice, Speed: SpeedDefault, Model: ModelFast}
 	if stored.VoiceID != "" {
 		effective.VoiceID, effective.VoiceStored = stored.VoiceID, true
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/jclement/crowsnest/internal/service"
 	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/update"
+	"github.com/jclement/crowsnest/internal/voice"
 )
 
 func (r *runner) optionalChecks(ctx context.Context) {
@@ -40,23 +41,35 @@ func (r *runner) optionalChecks(ctx context.Context) {
 func (r *runner) voiceCheck(ctx context.Context) {
 	cfg := r.in.Config
 	check := Check{ID: "optional.voice", Group: GroupOptional, Title: "Talk mode (ElevenLabs)"}
-	if cfg.ElevenLabsAPIKey == "" {
+	key, where := cfg.ElevenLabsAPIKey, "configured"
+	if key == "" {
+		// A key set in Settings → Voice (DESIGN.md 13.6) lives in its own file beside the database.
+		stored, err := voice.ReadKeyFile(cfg.ElevenLabsKeyFile())
+		if err != nil {
+			check.Status, check.Detail = StatusWarn, "the ElevenLabs key set in Settings cannot be used"
+			check.Fix = err.Error()
+			r.add(check)
+			return
+		}
+		key, where = stored, "set in Settings"
+	}
+	if key == "" {
 		check.Status, check.Detail = StatusInfo, "no ElevenLabs key: talk mode is off"
-		check.Fix = "Optional: set ELEVENLABS_API_KEY (or --elevenlabs-api-key-file) to talk to the orchestrator"
+		check.Fix = "Optional: paste a key in Settings → Voice (or set ELEVENLABS_API_KEY or --elevenlabs-api-key-file) to talk to the orchestrator"
 		r.add(check)
 		return
 	}
 	if !r.in.Deep {
-		check.Status, check.Detail = StatusOK, "key present (run with --deep to check it works)"
+		check.Status, check.Detail = StatusOK, "key "+where+" (run with --deep to check it works)"
 		r.add(check)
 		return
 	}
-	status, _, err := r.env.HTTPGet(ctx, cfg.ElevenLabsURL+"/v1/user", map[string]string{"xi-api-key": cfg.ElevenLabsAPIKey})
+	status, _, err := r.env.HTTPGet(ctx, cfg.ElevenLabsURL+"/v1/user", map[string]string{"xi-api-key": key})
 	switch {
 	case err != nil:
 		check.Status, check.Detail = StatusWarn, "could not reach ElevenLabs"
 	case status == 401 || status == 403:
-		check.Status, check.Detail, check.Fix = StatusFail, "ElevenLabs refused the key", "Create a new key at elevenlabs.io and set it again"
+		check.Status, check.Detail, check.Fix = StatusFail, "ElevenLabs refused the key", "Create a new key at elevenlabs.io and set it again (Settings → Voice, unless the configuration gives it)"
 	case status >= 200 && status < 300:
 		check.Status, check.Detail = StatusOK, "key accepted by ElevenLabs"
 	default:

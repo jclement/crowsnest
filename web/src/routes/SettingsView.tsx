@@ -31,6 +31,7 @@ import { NetworkSettings, ServerSettings } from "../components/system/SettingsSh
 import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { SkeletonRows } from "../components/ui/Skeleton";
+import { VoiceKeySection } from "../components/voice/VoiceKey";
 import { VoiceSettingsBody } from "../components/voice/VoiceSettings";
 import { useMe, useSettingsPage } from "../lib/queries";
 import { browserPushEnvironment } from "../lib/push";
@@ -152,7 +153,13 @@ function SectionBody({ id, voice }: { id: SettingsSectionId; voice: boolean }) {
     case "notifications":
       return <NotificationSettingsBody env={browserPushEnvironment()} />;
     case "voice":
-      return voice ? <VoiceSettingsBody /> : <VoiceOff />;
+      // The key first (13.6): it is how talk mode is turned on, so it shows whether voice is on.
+      return (
+        <>
+          <VoiceKeySection />
+          {voice ? <VoiceSettingsBody /> : <VoiceOff />}
+        </>
+      );
     case "account":
       return <AccountSection />;
     case "limits":
@@ -217,14 +224,14 @@ function ServerBody({ page, sections, network, titled }: { page: SettingsPage; s
   );
 }
 
-/** Voice when talk mode is off (R10 O-F9): what it is and the one way to turn it on. */
+/** Voice when talk mode is off (R10 O-F9): what it is; the key above turns it on. */
 function VoiceOff() {
   const palette = usePaletteMaybe();
   return (
     <div className="flex flex-col gap-2 text-xs text-body">
       <p>
-        Talk mode is off. Start crowsnest with an ElevenLabs key (<span className="font-mono">ELEVENLABS_API_KEY</span>, or{" "}
-        <span className="font-mono">--elevenlabs-api-key-file</span>) to talk to the orchestrator and hear its replies.
+        Talk mode lets you talk to the orchestrator and hear its replies. It needs an ElevenLabs API key: paste one above, or start crowsnest with{" "}
+        <span className="font-mono">ELEVENLABS_API_KEY</span> or <span className="font-mono">--elevenlabs-api-key-file</span>.
       </p>
       <Button compact className="self-start" onClick={() => palette?.openHelp("how-to/voice#turn-it-on")}>
         How to turn it on

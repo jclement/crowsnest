@@ -548,6 +548,13 @@ func (l *loader) loadExtras(cfg *Config) error {
 	if cfg.ElevenLabsAPIKey, err = l.secretOrFile(optElevenLabsAPIKey, optElevenLabsKeyFile, "the API key"); err != nil {
 		return err
 	}
+	switch {
+	case cfg.ElevenLabsAPIKey == "":
+	case l.path(optElevenLabsKeyFile) != "":
+		cfg.ElevenLabsAPIKeySource = l.lookup(optElevenLabsKeyFile).where
+	default:
+		cfg.ElevenLabsAPIKeySource = l.lookup(optElevenLabsAPIKey).where
+	}
 	cfg.ElevenLabsVoice = l.str(optElevenLabsVoice)
 	cfg.ElevenLabsVoiceSource = l.lookup(optElevenLabsVoice).where
 	cfg.ElevenLabsURL = strings.TrimRight(l.str(optElevenLabsURL), "/")

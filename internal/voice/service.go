@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jclement/crowsnest/internal/hub"
@@ -66,7 +67,7 @@ const (
 
 // SayEvent is the data of a `say` hub event.
 type SayEvent struct {
-	Kind   string `json:"kind"`              // speak or chime
+	Kind   string `json:"kind,omitempty"`    // speak or chime; empty while talk mode is off
 	Source string `json:"source"`            // say or reply
 	TextID string `json:"text_id,omitempty"` // speak only
 	Text   string `json:"text,omitempty"`    // speak only: shown as a caption
@@ -77,11 +78,14 @@ type SayEvent struct {
 	At    time.Time `json:"at"`
 }
 
-// Service is talk mode. Build it with NewService.
+// Service is talk mode. Build it with NewService. It exists whether or not a key is set, so a key
+// set in Settings takes effect without a restart: Enabled says whether talk mode is on now.
 type Service struct {
-	client   *Client
-	texts    *Texts
-	settings SettingsStore
+	// client is the ElevenLabs client for the key in force; nil while talk mode is off.
+	client       atomic.Pointer[Client]
+	defaultVoice string
+	texts        *Texts
+	settings     SettingsStore
 	// voiceSource names where the default voice came from (config's source), for the sheet.
 	voiceSource string
 	hub         *hub.Hub
@@ -95,11 +99,21 @@ type Service struct {
 	voices    []VoiceInfo
 	voicesAt  time.Time
 	voicesErr error
+
+	// keyMu serialises setting and removing the key (key.go); keySource is where it came from.
+	keyMu     sync.Mutex
+	keySource string
+	keys      KeyOptions
 }
 
-// Options configure a Service. Client is required.
+// Options configure a Service.
 type Options struct {
-	Client   *Client
+	// Client is the client for the key given at start; nil starts with talk mode off.
+	Client *Client
+	// DefaultVoice is the configured voice id (--elevenlabs-voice); empty: Client's.
+	DefaultVoice string
+	// Keys say where the key came from and whether Settings may set one (key.go).
+	Keys     KeyOptions
 	Settings SettingsStore // nil: settings cannot be changed; the defaults are used
 	// DefaultVoiceSource names where --elevenlabs-voice's value came from ("default", the flag,
 	// the environment variable or the config file), shown by the settings sheet.
@@ -117,10 +131,21 @@ func NewService(opts Options) *Service {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	return &Service{
-		client: opts.Client, texts: NewTexts(opts.Now), settings: opts.Settings, voiceSource: opts.DefaultVoiceSource, hub: opts.Hub,
-		logger: opts.Logger, now: opts.Now, usage: map[string][]time.Time{},
+	if opts.DefaultVoice == "" && opts.Client != nil {
+		opts.DefaultVoice = opts.Client.DefaultVoice()
 	}
+	if opts.Client != nil && opts.Keys.Source == "" {
+		opts.Keys.Source = "configuration"
+	}
+	if opts.Client == nil {
+		opts.Keys.Source = ""
+	}
+	service := &Service{
+		defaultVoice: opts.DefaultVoice, texts: NewTexts(opts.Now), settings: opts.Settings, voiceSource: opts.DefaultVoiceSource, hub: opts.Hub,
+		logger: opts.Logger, now: opts.Now, usage: map[string][]time.Time{}, keys: opts.Keys, keySource: opts.Keys.Source,
+	}
+	service.client.Store(opts.Client)
+	return service
 }
 
 // ---- Speaking ------------------------------------------------------------------------
@@ -138,6 +163,12 @@ func (s *Service) SayAs(sentence, source, paneID, agent string) string {
 	if sentence == "" {
 		return ""
 	}
+	if !s.Enabled() {
+		// Talk mode off: the plain event the agent socket publishes without talk mode, which
+		// shows an agent said something and that nothing plays.
+		s.publish(SayEvent{Source: source, Text: sentence, PaneID: paneID, Agent: agent, At: s.now().UTC()})
+		return ""
+	}
 	id := s.texts.AddFor(sentence, agent)
 	s.publish(SayEvent{Kind: KindSpeak, Source: source, TextID: id, Text: sentence, PaneID: paneID, Agent: agent, At: s.now().UTC()})
 	return id
@@ -148,6 +179,9 @@ func (s *Service) Chime(paneID string) { s.ChimeAs(paneID, "") }
 
 // ChimeAs is Chime for a standing agent's reply.
 func (s *Service) ChimeAs(paneID, agent string) {
+	if !s.Enabled() {
+		return
+	}
 	s.publish(SayEvent{Kind: KindChime, Source: SourceReply, PaneID: paneID, Agent: agent, At: s.now().UTC()})
 }
 
@@ -196,10 +230,14 @@ func (s *Service) Speech(ctx context.Context, session, textID string) (*Audio, e
 	if audio, contentType, ok := s.texts.cachedAudio(textID, variant); ok {
 		return &Audio{Reader: bytes.NewReader(audio), ContentType: contentType, PlaybackRate: how.PlaybackRate(), close: func() error { return nil }}, nil
 	}
+	client := s.client.Load()
+	if client == nil {
+		return nil, ErrOff
+	}
 	if !s.allow("tts", session, ttsPerMinute) {
 		return nil, ErrLimited
 	}
-	speech, err := s.client.Speak(ctx, text.Text, options)
+	speech, err := client.Speak(ctx, text.Text, options)
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +251,7 @@ func (s *Service) Speech(ctx context.Context, session, textID string) (*Audio, e
 }
 
 // DefaultVoice is the configured voice id, used when no voice is stored.
-func (s *Service) DefaultVoice() string { return s.client.DefaultVoice() }
+func (s *Service) DefaultVoice() string { return s.defaultVoice }
 
 // DefaultVoiceSource names where the default voice was configured.
 func (s *Service) DefaultVoiceSource() string {
@@ -265,7 +303,11 @@ func (s *Service) Voices(ctx context.Context) ([]VoiceInfo, error) {
 	if s.voicesErr != nil && age < 5*time.Second {
 		return nil, s.voicesErr
 	}
-	voices, err := s.client.Voices(ctx)
+	client := s.client.Load()
+	if client == nil {
+		return nil, ErrOff
+	}
+	voices, err := client.Voices(ctx)
 	s.voices, s.voicesErr, s.voicesAt = voices, err, s.now()
 	if voices == nil && err == nil {
 		s.voices = []VoiceInfo{}
@@ -277,10 +319,14 @@ func (s *Service) Voices(ctx context.Context) ([]VoiceInfo, error) {
 
 // Transcribe turns one recording into text, charged to session.
 func (s *Service) Transcribe(ctx context.Context, session string, audio []byte, contentType string) (string, error) {
+	client := s.client.Load()
+	if client == nil {
+		return "", ErrOff
+	}
 	if !s.allow("stt", session, sttPerMinute) {
 		return "", ErrLimited
 	}
-	return s.client.Transcribe(ctx, audio, contentType)
+	return client.Transcribe(ctx, audio, contentType)
 }
 
 // ---- Rate limit ----------------------------------------------------------------------

@@ -60,6 +60,9 @@ export const invalidations: Record<EventName, QueryKey[] | null> = {
   changes: [["changes", "summary"], ["changes", "project"], ["changes", "progress"], ["changes", "comments"]],
   // A page was published, viewed or deleted (24). A version's content never changes, so it stays.
   page: [pagesKeys.lists, pagesKeys.details, queryKeys.now],
+  // The ElevenLabs key was set or removed in Settings (13.6): talk mode turned on or off, so
+  // features.voice and everything under /voice change in every browser.
+  voice: [queryKeys.me, ["voice"]],
 };
 
 /**

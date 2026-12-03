@@ -105,6 +105,9 @@ func (r *ReplyWatcher) check(ctx context.Context) {
 }
 
 func (r *ReplyWatcher) checkOnce(ctx context.Context) {
+	if !r.service.Enabled() {
+		return // talk mode off (no key yet, or removed in Settings): nothing to read
+	}
 	ctx, cancel := context.WithTimeout(ctx, replyCheckTimeout)
 	defer cancel()
 	page, err := r.source.Messages(ctx, r.target, "", replyPage)

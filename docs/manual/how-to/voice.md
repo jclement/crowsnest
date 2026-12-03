@@ -6,12 +6,27 @@ server; the browser can only ask to hear texts the server holds.
 
 ## Turn it on
 
-Start crowsnest with the key in the environment (not the flag, which `ps` shows), or from a file:
+Open **Settings → Voice**, paste your ElevenLabs API key (elevenlabs.io, Developers → API keys)
+and press **Test and save**. crowsnest checks the key with ElevenLabs first and keeps it only if
+ElevenLabs accepts it; talk mode is on at once, no restart. **Test and replace** swaps it for
+another, **Remove** turns talk mode off. The key is never shown again, by the page or by any
+request.
+
+Where it is kept: on the server, in `<data-dir>/<session>.elevenlabs-key`, readable only by the
+user crowsnest runs as. Agents run as that same user, so an agent could read it, as it could any
+file of crowsnest's. Backups do not include it: after a restore, paste it again.
+
+Or give it to crowsnest at start, in the environment (not the flag, which `ps` shows) or from a
+file:
 
 ```sh
 ELEVENLABS_API_KEY=… crowsnest
 # or: crowsnest --elevenlabs-api-key-file ~/.config/crowsnest/elevenlabs (chmod 600)
 ```
+
+A key given this way wins: Settings shows where it comes from, read-only, and you change it
+there. The ElevenLabs address (`--elevenlabs-url`) can only be set at start, never from the app,
+so nobody signed in can send the key somewhere else. A `--demo` instance does not take a key.
 
 The microphone needs a secure context (HTTPS or localhost): on a phone, use `tailscale serve`
 ([Reach it from your phone](phone.md)). Spoken replies work over plain HTTP too.
@@ -70,6 +85,8 @@ something needs you without looking. The tray has its own **Arrival sound** swit
 
 ## What can go wrong
 
+- **"ElevenLabs refused that key"**: nothing was saved. Copy the key again; a restricted key
+  needs access to voices, text to speech and speech to text.
 - **The mic says it needs HTTPS**: you are on plain HTTP. Use `tailscale serve` or localhost.
 - **Nothing is spoken**: is the header switch on, and is that agent's **Speak** switch on? A reply
   with `SAY: -` is deliberately silent.

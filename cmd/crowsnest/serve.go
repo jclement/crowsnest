@@ -2,7 +2,7 @@
 // session, keep the fleet cache running, and run the HTTP server until SIGINT or SIGTERM. With
 // --demo the herdr session is the in-memory fake with its scripted demo fleet. The orchestrator
 // and the conversation tailer start here too (orchestrator.go), and so do the questions inbox and
-// the agent socket (questions.go), and talk mode when an ElevenLabs key is set (voice.go).
+// the agent socket (questions.go), and talk mode, on while an ElevenLabs key is configured or set in Settings (voice.go).
 
 package main
 
