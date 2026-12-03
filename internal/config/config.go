@@ -176,7 +176,7 @@ type Config struct {
 	// --elevenlabs-api-key-file, the config file's name, …), "" when it is not set. Settings shows
 	// it, read-only: a configured key wins over one set in the app.
 	ElevenLabsAPIKeySource string
-	ElevenLabsVoice  string // TTS voice id: the default until one is chosen in the web app
+	ElevenLabsVoice        string // TTS voice id: the default until one is chosen in the web app
 	// ElevenLabsVoiceSource says where ElevenLabsVoice came from ("--elevenlabs-voice",
 	// "CROWSNEST_ELEVENLABS_VOICE", the config file's name, or "default"), for the settings sheet.
 	ElevenLabsVoiceSource string

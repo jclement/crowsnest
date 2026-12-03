@@ -85,7 +85,7 @@ type Service struct {
 	client       atomic.Pointer[Client]
 	defaultVoice string
 	texts        *Texts
-	settings SettingsStore
+	settings     SettingsStore
 	// voiceSource names where the default voice came from (config's source), for the sheet.
 	voiceSource string
 	hub         *hub.Hub

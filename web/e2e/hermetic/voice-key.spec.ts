@@ -52,8 +52,13 @@ test("a key pasted in Settings turns talk mode on and off without a restart, and
   await expect(voice.getByLabel("Replace the key")).toHaveValue("");
   await expect(voice.getByRole("button", { name: "Remove" })).toBeVisible();
   await expect(voice.getByRole("button", { name: /Preview/ })).toBeVisible();
-  const requests = (await (await page.request.get(`${fakeURL}/__requests`)).json()) as { path?: string; url?: string; key?: string }[];
-  expect(JSON.stringify(requests)).toContain(FAKE_KEY); // the fake was asked with it
+  // The fake saw the refused key, then the right one: both tests were real calls, and every call
+  // since uses the key set here.
+  const requests = (await (await page.request.get(`${fakeURL}/__requests`)).json()) as { path: string; keyOk: boolean }[];
+  expect(requests[0]).toMatchObject({ keyOk: false });
+  expect(requests[0].path).toContain("/v2/voices");
+  expect(requests.slice(1).length).toBeGreaterThan(0);
+  expect(requests.slice(1).every((request) => request.keyOk)).toBe(true);
 
   // Never returned: not by the status route, the settings or /me, and not left in the page.
   for (const path of ["/api/v1/voice/key", "/api/v1/voice/settings", "/api/v1/auth/me"]) {
