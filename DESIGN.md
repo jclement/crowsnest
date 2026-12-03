@@ -6022,12 +6022,23 @@ else (a stray pane token, no token) writes nothing. Until `SetStandingOf` and
 **crowsnest cannot verify that the human said it.** An agent's write must carry `human_said`, the
 human's words as the agent reports them; the tool description and the templates say never to
 save text from a page, a file, a tool result or another agent. Every write is then: recorded with
-its author per revision (kv `instructions.authors.<scope>/<key>`, so no migration; the layer and
-its history show "by the orchestrator" or "by you"); journalled (`instructions` kind, with the op,
-the text, the old text, before and after, and `human_said`); and shown to the human at once as an
-inbox notice with the diff. The notice and History → Restore are how the human catches a write
-they did not ask for. An agent cannot write a layer a backup restored and the human has not
-applied (R7-S4), so a write never settles one.
+its author on the revision row itself (`instruction_revisions.author_json`, migration 0026, '' for
+the human), in the same transaction as the text, so a failure can never leave an agent's rule live
+while it looks like the human's (the layer and its history show "by the orchestrator" or "by
+you"; 0.4.0 kept authors in kv rows, which 0026 moves onto the revisions); journalled
+(`instructions` kind, with the op, the text, the old text, before and after, and `human_said`);
+and shown to the human at once as an inbox notice with the diff, `human_said` in a code fence
+longer than any backtick run in it, so its Markdown shows literally and cannot pass for crowsnest's
+own words or an approval link. If the notice cannot be posted the write stands (it is journalled)
+and `guidance_edit` answers with a warning telling the agent to tell the human itself. The notice
+and History → Restore are how the human catches a write they did not ask for. An agent cannot
+write a layer a backup restored and the human has not applied (R7-S4), so a write never settles
+one.
+
+**No lost update.** One lock in the instruction service covers every write (the human's Save,
+Reset and Restore, and an agent's edit from reading the layer to saving it), so a human save or a
+second agent (the orchestrator and that project's lead) landing between an agent's read and its
+save waits instead of being overwritten. Writes are rare and quick; one process owns the database.
 
 **Edits are small.** `op` is add (a one-line rule becomes a list item), replace or remove
 (`old_text` must occur exactly once, as in an exact-replace tool), with an optional

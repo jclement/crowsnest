@@ -8,7 +8,9 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,6 +26,7 @@ type guidanceFixture struct {
 	other   int64
 	writes  []AgentWrite
 	journal *journal.Journal
+	hookErr error // what the notice hook returns
 }
 
 func newGuidanceFixture(t *testing.T) *guidanceFixture {
@@ -42,7 +45,7 @@ func newGuidanceFixture(t *testing.T) *guidanceFixture {
 		}
 		return ""
 	})
-	f.service.SetAgentWriteHook(func(_ context.Context, write AgentWrite) { f.writes = append(f.writes, write) })
+	f.service.SetAgentWriteHook(func(_ context.Context, write AgentWrite) error { f.writes = append(f.writes, write); return f.hookErr })
 	return f
 }
 
@@ -240,7 +243,7 @@ func TestStandingInstructionsReachEveryStart(t *testing.T) {
 	}
 	service := New(Options{Store: db, RolesDir: t.TempDir()})
 	service.SetStandingOf(func(context.Context, string) string { return "lead:crowsnest" })
-	service.SetAgentWriteHook(func(context.Context, AgentWrite) {})
+	service.SetAgentWriteHook(func(context.Context, AgentWrite) error { return nil })
 	if _, _, err := service.ForStandingAgent(ctx, "lead:crowsnest", project, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -371,5 +374,102 @@ func TestApplyEdit(t *testing.T) {
 	}
 	if _, err := applyEdit("- a\n- a\n", AgentEdit{Op: OpRemove, OldText: "- a"}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("ambiguous old_text: %v", err)
+	}
+}
+
+// An agent's write keeps its author on the revision row, which the store writes in the same
+// transaction as the text (review of j_77, finding 2; the rollback is tested in the store).
+func TestAgentWriteIsAtomicWithItsAuthor(t *testing.T) {
+	f := newGuidanceFixture(t)
+	ctx := context.Background()
+	result, err := f.service.AgentWrite(ctx, f.lead(), AgentEdit{Layer: ScopeProject, Op: OpAdd, Text: "One.", HumanSaid: "add one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The author lives on the revision row itself, not in a separate record.
+	revision, err := f.db.GetInstructionRevision(ctx, ScopeProject, result.Key, result.Revision)
+	if err != nil || !strings.Contains(revision.AuthorJSON, `"by":"lead:crowsnest"`) || !strings.Contains(revision.AuthorJSON, "add one") {
+		t.Fatalf("revision author %q %v", revision.AuthorJSON, err)
+	}
+	if _, err := f.db.GetKV(ctx, "instructions.authors."+ScopeProject+"/"+result.Key); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a separate author record was written: %v", err)
+	}
+	// The human's save after it is the human's.
+	mustSave(t, f.service, ScopeProject, result.Key, "Mine.")
+	detail, err := f.service.Get(ctx, ScopeProject, result.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Layer.Author != nil || len(detail.Revisions) != 2 || detail.Revisions[1].Author == nil || detail.Revisions[1].Author.By != "lead:crowsnest" {
+		t.Fatalf("authors %+v", detail)
+	}
+}
+
+// A notice that cannot be posted is reported to the agent, which must tell the human itself;
+// the write stands and is journalled (finding 3).
+func TestAgentWriteReportsAFailedNotice(t *testing.T) {
+	f := newGuidanceFixture(t)
+	ctx := context.Background()
+	f.hookErr = errors.New("inbox unavailable")
+	result, err := f.service.AgentWrite(ctx, f.orchestrator(), AgentEdit{Layer: ScopeStanding, Op: OpAdd, Text: "Rule.", HumanSaid: "keep this"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Warning, "could not post the notice") || !strings.Contains(result.Warning, "Tell the human") {
+		t.Fatalf("warning %q", result.Warning)
+	}
+	if result.Revision != 1 || result.Text != "- Rule.\n" {
+		t.Fatalf("result %+v", result)
+	}
+	f.hookErr = nil
+	result, err = f.service.AgentWrite(ctx, f.orchestrator(), AgentEdit{Layer: ScopeStanding, Op: OpAdd, Text: "Two.", HumanSaid: "and this"})
+	if err != nil || result.Warning != "" {
+		t.Fatalf("a posted notice warns: %+v %v", result, err)
+	}
+}
+
+// Concurrent edits of one layer are serialised: none is lost to another landing between its
+// read and its save (finding 4).
+func TestConcurrentAgentWritesAreNotLost(t *testing.T) {
+	f := newGuidanceFixture(t)
+	ctx := context.Background()
+	var mu sync.Mutex
+	f.service.SetAgentWriteHook(func(context.Context, AgentWrite) error { mu.Lock(); defer mu.Unlock(); return nil })
+	const n = 12
+	var wg sync.WaitGroup
+	errs := make(chan error, n*2)
+	for i := range n {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			_, err := f.service.AgentWrite(ctx, f.lead(), AgentEdit{Layer: ScopeProject, Op: OpAdd, Text: "Lead rule " + string(rune('A'+i)) + ".", HumanSaid: "y"})
+			errs <- err
+		}()
+		go func() {
+			defer wg.Done()
+			_, err := f.service.AgentWrite(ctx, f.orchestrator(), AgentEdit{Layer: ScopeProject, Project: "crowsnest", Op: OpAdd, Text: "Orch rule " + string(rune('A'+i)) + ".", HumanSaid: "y"})
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	detail, err := f.service.Get(ctx, ScopeProject, strconv.FormatInt(f.project, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range n {
+		for _, who := range []string{"Lead", "Orch"} {
+			if rule := who + " rule " + string(rune('A'+i)) + "."; !strings.Contains(detail.Layer.SavedMD, rule) {
+				t.Fatalf("lost %q; layer at revision %d:\n%s", rule, detail.Layer.Revision, detail.Layer.SavedMD)
+			}
+		}
+	}
+	if detail.Layer.Revision != 2*n {
+		t.Fatalf("revision %d, want %d", detail.Layer.Revision, 2*n)
 	}
 }

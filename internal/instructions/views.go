@@ -139,14 +139,16 @@ func (s *Service) Get(ctx context.Context, scope, key string) (Detail, error) {
 		return Detail{}, err
 	}
 	detail := Detail{Layer: layerView(scope, key, s.displayName(ctx, scope, key), layer), Revisions: []Revision{}}
-	authors := s.authors(ctx, scope, key)
-	detail.Layer.Author = authors.of(layer.Revision)
 	revisions, err := s.opts.Store.ListInstructionRevisions(ctx, scope, key)
 	if err != nil {
 		return Detail{}, err
 	}
 	for _, r := range revisions {
-		detail.Revisions = append(detail.Revisions, Revision{Revision: r.Revision, BodyMD: r.BodyMD, Deleted: r.Deleted, CreatedAt: r.CreatedAt, Size: len(r.BodyMD), Author: authors.of(r.Revision)})
+		author := s.decodeAuthor(r.AuthorJSON)
+		if r.Revision == layer.Revision {
+			detail.Layer.Author = author
+		}
+		detail.Revisions = append(detail.Revisions, Revision{Revision: r.Revision, BodyMD: r.BodyMD, Deleted: r.Deleted, CreatedAt: r.CreatedAt, Size: len(r.BodyMD), Author: author})
 	}
 	return detail, nil
 }
