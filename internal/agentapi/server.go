@@ -56,6 +56,7 @@ import (
 	"github.com/jclement/crowsnest/internal/pause"
 	"github.com/jclement/crowsnest/internal/questions"
 	"github.com/jclement/crowsnest/internal/ratelimit"
+	"github.com/jclement/crowsnest/internal/schedule"
 )
 
 // Error codes, the same words the browser API uses.
@@ -205,6 +206,11 @@ type ServerOptions struct {
 	Projects ProjectReader
 	// Pages takes `crowsnest publish` (DESIGN.md 24). Nil: that route answers 503.
 	Pages PagePublisher
+	// Schedules serves the schedule_* tools (schedules.go, DESIGN.md 7.8), and ScheduleActor
+	// says which standing agent a pane holds (the orchestrator, or a project's lead); ok false
+	// for any other. Either nil: those routes answer 503.
+	Schedules     ScheduleManager
+	ScheduleActor func(ctx context.Context, paneID string) (schedule.Actor, bool)
 }
 
 // LoadedRecorder is what the socket needs of internal/instructions.
@@ -251,6 +257,7 @@ func NewServer(opts ServerOptions) *Server {
 	server.registerJobRoutes(mux)
 	server.registerApprovalRoutes(mux)
 	server.registerLandingRoutes(mux)
+	server.registerScheduleRoutes(mux, opts)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, codeNotFound, "No such endpoint on the crowsnest agent socket.")
 	})

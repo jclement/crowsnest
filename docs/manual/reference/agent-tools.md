@@ -23,6 +23,7 @@ Claude agents get these from `crowsnest mcp`, pre-approved (no permission prompt
 | `job_adopt(title, brief)` | Standing agents only: records work you gave in conversation as a job it holds. |
 | `publish(path, title?, name?, page_id?, include?)` | Publishes a page for you to read ([below](#publishing-a-page)). |
 | `project_list()`, `project_get(slug)` | The projects, their leads and jobs: what the orchestrator reads before handing work to one. |
+| `schedule_list()`, `schedule_create(name, every, body, …)`, `schedule_update(name, …)`, `schedule_disable(name)`, `schedule_delete(name)` | Orchestrator and leads only: schedule recurring or one-off work (a poke to itself, or a job). Each new or changed schedule waits for your approval ([Schedule recurring work](../how-to/schedule.md#schedules-your-agents-make)). |
 | `say(text)` | Speaks one sentence in browsers with speak mode on (talk mode only). |
 
 ## The `crowsnest` command, agent side
@@ -45,6 +46,7 @@ The same verbs for agents without MCP (Codex) and for scripts, run inside an age
 | `crowsnest say "sentence"` | Speak (talk mode only). |
 | `crowsnest heavy -- <command>` | Run a build, test suite or typecheck through the heavy-command slots. |
 | `crowsnest project list`, `crowsnest project get <slug>` | Projects and their leads. |
+| `crowsnest schedule list\|add\|edit\|off\|rm` | Orchestrator and leads: the schedule tools from a shell (`add <name> --every 2h --body "…"`; `edit` changes only the flags given). |
 | `crowsnest pause`, `crowsnest pause --status` | Pause the automation, or read it. `resume` is refused to an agent: only you resume. |
 | `crowsnest hook <event>` | Claude Code's hooks call this; not for people. |
 
@@ -97,6 +99,8 @@ Past a limit, nothing is published and the agent is told which limit it was.
   expiry of at least five minutes. Some context keys are crowsnest's own (the gates), and an agent
   question carrying one is refused.
 - **Landing**: an agent can only ask.
+- **Schedules**: only the orchestrator and leads; at most 10 each, none more often than hourly,
+  and each new or changed one waits for your approval. They change only their own.
 - **The guard**: before every Bash call, a local check refuses a few commands outright: reaching a
   protected host, committing or pushing onto a protected branch (or force-pushing), stopping the
   herdr server, or driving another herdr session. See [Safety](../safety.md).

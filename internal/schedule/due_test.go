@@ -72,6 +72,12 @@ func TestCheckCadences(t *testing.T) {
 		{"change new picture", "every: change", at("2026-11-26 10:00"), Stamp{LastRun: at("2026-11-26 09:00"), Picture: "abc"}, true, "def", Due},
 		{"change too soon", "every: change", at("2026-11-26 09:04"), Stamp{LastRun: at("2026-11-26 09:00"), Picture: "abc"}, true, "def", NotDue},
 		{"change picture unknown", "every: change", at("2026-11-26 10:00"), Stamp{}, true, "", NotDue},
+		{"once before its time", "every: once\nat: 2026-11-26 09:30", at("2026-11-26 09:29"), Stamp{}, true, "", NotDue},
+		{"once at its time", "every: once\nat: 2026-11-26 09:30", at("2026-11-26 09:30"), Stamp{}, true, "", Due},
+		{"once late (held until then)", "every: once\nat: 2026-11-26 09:30", at("2026-11-27 12:00"), Stamp{}, true, "", Due},
+		{"once is spent after a run", "every: once\nat: 2026-11-26 09:30", at("2026-11-26 10:00"), Stamp{LastRun: at("2026-11-26 09:31")}, true, "", NotDue},
+		{"once disabled", "every: once\nat: 2026-11-26 09:30", at("2026-11-26 10:00"), Stamp{}, false, "", NotDue},
+		{"once run now", "every: once\nat: 2026-11-28 09:30", at("2026-11-26 10:00"), Stamp{RunNow: true}, false, "", Due},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -103,6 +109,9 @@ func TestNextDue(t *testing.T) {
 		{"every: 1d\nafter: 17:00", Stamp{}, at("2026-11-26 17:00")},
 		{"every: poke", Stamp{}, time.Time{}},
 		{"every: change", Stamp{}, time.Time{}},
+		{"every: once\nat: 2026-11-26 17:45", Stamp{}, at("2026-11-26 17:45")},
+		{"every: once\nat: 2026-11-25 17:45", Stamp{}, now},                                        // late: now
+		{"every: once\nat: 2026-11-26 17:45", Stamp{LastRun: at("2026-11-26 08:00")}, time.Time{}}, // spent
 	}
 	for _, tc := range cases {
 		got := NextDue(mustTask(t, tc.front), DueInput{Now: now, Location: loc, Stamp: tc.stamp, Enabled: true})
@@ -135,6 +144,9 @@ func TestParse(t *testing.T) {
 		{"project job", "---\nevery: 1h\nas: job\nproject: web-app\n---\nBuild.\n", func(task Task) bool {
 			return task.Project == "web-app" && task.As == RunAsJob
 		}},
+		{"one-off", "---\nevery: once\nat: 2026-12-04T9:05\n---\nOnce.\n", func(task Task) bool {
+			return task.Every.Kind == CadenceOnce && task.At.Text == "2026-12-04 09:05" && task.Schedule() == "once at 2026-12-04 09:05"
+		}},
 	}
 	for _, tc := range good {
 		task, err := Parse("/t/"+"ok.md", OriginUser, []byte(tc.content))
@@ -159,6 +171,11 @@ func TestParse(t *testing.T) {
 		{"/t/x.md", "---\n---\n", "every: is missing"},
 		{"/t/x.md", "---\nevery: 1d\nevery: 2d\n---\n", "twice"},
 		{"/t/x.md", "---\nevery: 1d\nproject: Not A Slug\n---\n", "not a project slug"},
+		{"/t/x.md", "---\nevery: once\n---\nx", "needs at:"},
+		{"/t/x.md", "---\nevery: 1d\nat: 2026-12-04 09:00\n---\nx", "only to every: once"},
+		{"/t/x.md", "---\nevery: once\nat: 2026-02-30 09:00\n---\nx", "not a real date"},
+		{"/t/x.md", "---\nevery: once\nat: tomorrow\n---\nx", "YYYY-MM-DD HH:MM"},
+		{"/t/x.md", "---\nevery: once\nat: 2026-12-04 09:00\nafter: 10:00\n---\nx", "does not apply to every: once"},
 	}
 	for _, tc := range bad {
 		if _, err := Parse(tc.path, OriginDir, []byte(tc.content)); err == nil || !strings.Contains(err.Error(), tc.want) {

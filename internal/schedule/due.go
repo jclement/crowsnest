@@ -77,6 +77,11 @@ func Check(task Task, in DueInput) Verdict {
 		if last.IsZero() || daysBetween(last, in.Now, location(in)) >= task.Every.Days {
 			return Due
 		}
+	case CadenceOnce:
+		// One run, ever: at the first check at or after its time (later, if it was held then).
+		if last.IsZero() && task.At != nil && !in.Now.Before(task.At.In(location(in))) {
+			return Due
+		}
 	}
 	return NotDue
 }
@@ -89,6 +94,15 @@ func NextDue(task Task, in DueInput) time.Time {
 	}
 	loc := location(in)
 	last := in.Stamp.LastRun
+	if task.Every.Kind == CadenceOnce {
+		switch {
+		case in.Stamp.RunNow:
+			return in.Now
+		case !last.IsZero() || task.At == nil:
+			return time.Time{} // spent
+		}
+		return later(task.At.In(loc), in.Now)
+	}
 	var next time.Time
 	switch {
 	case last.IsZero() || in.Stamp.RunNow:
@@ -103,6 +117,13 @@ func NextDue(task Task, in DueInput) time.Time {
 		next = in.Now
 	}
 	return notBeforeAfter(task, next, loc)
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }
 
 // notBeforeAfter moves t to the task's after: time on t's day when t is earlier than it.

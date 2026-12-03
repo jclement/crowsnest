@@ -16,7 +16,7 @@ import { relativeTime } from "../../lib/format";
 import { findHidden } from "../../lib/hidden";
 import type { ProjectView } from "../../lib/projects";
 import { useProjects, useSchedule, useScheduleAction, useScheduleApprove, useScheduleEdit } from "../../lib/queries";
-import { nextDueText, targetOf, type ScheduleInput, type ScheduleTask } from "../../lib/schedule";
+import { madeByText, nextDueText, targetOf, type ScheduleInput, type ScheduleTask } from "../../lib/schedule";
 import { DigestSwitch } from "../control/DigestSwitch";
 import { DigestsSheet } from "../control/DigestsSheet";
 import { Banner } from "../ui/Banner";
@@ -218,9 +218,15 @@ function TaskHeading({ task, projectName }: { task: ScheduleTask; projectName?: 
       {fromFile && (
         <Chip title={`Read-only here: ${task.path}`}>{task.origin === "user" ? "user file" : "from file"}</Chip>
       )}
-      {task.review === "needed" && (
+      {task.created_by && <Chip title={madeByTitle(task)}>by {madeByText(task.created_by)}</Chip>}
+      {task.review === "needed" && task.origin !== "app" && (
         <Chip tone="warning" title="This file starts a job or reaches a lead; it does not run until you approve what it says now">
           new or changed: review
+        </Chip>
+      )}
+      {task.review === "needed" && task.origin === "app" && (
+        <Chip tone="warning" title={`An agent made or changed this schedule; it does not run until you approve it${task.question_id ? ` (${task.question_id} in the Inbox, or here)` : ""}`}>
+          {task.approval === "denied" ? "not approved" : "waiting for your approval"}
         </Chip>
       )}
       {task.shadowed && (
@@ -233,6 +239,13 @@ function TaskHeading({ task, projectName }: { task: ScheduleTask; projectName?: 
       </span>
     </div>
   );
+}
+
+/** Who made and last changed an agent's schedule, for its chip's title. */
+function madeByTitle(task: ScheduleTask): string {
+  const made = `Made by ${madeByText(task.created_by)}`;
+  if (task.updated_by === undefined || task.updated_by === task.created_by) return made;
+  return `${made}, last changed by ${madeByText(task.updated_by) ?? "you"}`;
 }
 
 function Outcome({ task }: { task: ScheduleTask }) {
@@ -265,15 +278,27 @@ function Review({ task }: { task: ScheduleTask }) {
       .catch((error: Error) => toast.show({ tone: "danger", title: "Not approved", description: error.message }));
   return (
     <div className="my-1 flex flex-col gap-1 rounded border border-warning/30 bg-warning/5 p-2 text-xs" aria-label={`Review ${task.name}`}>
-      <div className="text-body">
-        <code className="break-all font-mono">{task.path}</code> {task.as === "job" ? "starts a job" : "pokes a project's lead"}
-        {task.dir && (
-          <>
-            {" "}in <code className="break-all font-mono">{task.dir}</code>
-          </>
-        )}
-        {task.role && ` as ${task.role}`}, {task.schedule}. Any agent can write this file, so it does not run until you approve what it says:
-      </div>
+      {task.origin === "app" ? (
+        <div className="text-body">
+          {madeByText(task.created_by)} {task.as === "job" ? "wants to start a job" : task.project_id ? "wants to poke a project's lead" : "wants to poke the orchestrator"}
+          {task.dir && (
+            <>
+              {" "}in <code className="break-all font-mono">{task.dir}</code>
+            </>
+          )}
+          {task.role && ` as ${task.role}`}, {task.schedule}. It does not run until you approve what it says{task.approval === "denied" ? " (it was not approved before)" : ""}:
+        </div>
+      ) : (
+        <div className="text-body">
+          <code className="break-all font-mono">{task.path}</code> {task.as === "job" ? "starts a job" : "pokes a project's lead"}
+          {task.dir && (
+            <>
+              {" "}in <code className="break-all font-mono">{task.dir}</code>
+            </>
+          )}
+          {task.role && ` as ${task.role}`}, {task.schedule}. Any agent can write this file, so it does not run until you approve what it says:
+        </div>
+      )}
       <HiddenWarning report={findHidden(source)} what="This file" />
       {hidesSomething && (
         <p role="note" className="text-warning">

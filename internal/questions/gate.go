@@ -30,9 +30,10 @@ const (
 	ContextApprovalFor = "approval_for"
 	// ContextRequestedBy is who asked for the held job, in words.
 	ContextRequestedBy = "requested_by"
-	// ContextTaskReview names a scheduled task file waiting for the human's review (R5-S3).
+	// ContextTaskReview names a scheduled task waiting for the human's approval: a schedule an
+	// agent made or changed (internal/schedule agent.go; task files are approved in the sheet).
 	ContextTaskReview = "task_review"
-	// ContextTaskHash is the content hash of the task file that question approves.
+	// ContextTaskHash is the content hash of the schedule that question approves.
 	ContextTaskHash = "task_hash"
 	// ContextGate marks any other crowsnest gate; reserved for future gates so none of them
 	// needs another change here to be safe.

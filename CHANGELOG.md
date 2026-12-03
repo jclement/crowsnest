@@ -10,6 +10,21 @@
   --reason …`. The orchestrator can do the same for any job; a job's own agent cannot. None of
   this lands anything: closing a job whose work is not merged cancels it and keeps its worktree
   and branch for you. Each action is on the job's timeline with who did it and why.
+- **The orchestrator and project leads can schedule work themselves.** New MCP tools
+  `schedule_list`, `schedule_create`, `schedule_update`, `schedule_disable` and `schedule_delete`
+  (and `crowsnest schedule list|add|edit|off|rm`) let them add recurring or one-off work: a poke
+  to themselves, or a crowsnest job. Job agents get nothing; who is calling comes from the agent's
+  token, never from a parameter.
+- **You approve each one.** A new or changed agent schedule does not run until you approve it,
+  from the question in your Inbox (it shows every field and the body) or from the Schedule sheet.
+  Deny, an approve with a note, or no answer leaves it off. The sheet shows who made each schedule
+  ("by the website lead") and "waiting for your approval"; the Journal records every change.
+- **Limits**: at most 10 per agent (the orchestrator is one, each lead another), none more often
+  than hourly, and no "with every poke" or "when something changes". A lead schedules only for its
+  own project, and its jobs run inside it. An agent changes, switches off or removes only its own
+  schedules, never yours or your task files; only you switch one back on.
+- **One-off schedules**: **Once, at a date and time** in the Schedule form, `every: once` with
+  `at: 2026-12-24 09:00` in a task file. It runs at the first check after that time, then is spent.
 
 ### Fixed
 

@@ -2526,7 +2526,54 @@ periodic tasks, in Go, in the existing poker, plus schedules made in the app:
   name and error, remembered across restarts), and listed by `GET /schedule` (`path` for a file,
   `name` for an app schedule).
 - **The instructions** (`CROWSNEST.md`) say a `scheduled task …` reason means read that file and
-  do it, and that there is nothing to mark done.
+  do it, and that there is nothing to mark done; and, for the orchestrator and leads, how to
+  schedule work themselves (below).
+- **One-offs** (`every: once` with `at: YYYY-MM-DD HH:MM`, local; files and app schedules alike,
+  no `after:`): due at the first check at or after that time, then spent (a run stamp means never
+  again; Run now still runs it). A one-off held past its time (switched off, paused, waiting for
+  approval) runs at the first check once it may. The Schedule view says "once at …", then "spent".
+- **Agent schedules** (`internal/schedule/agent.go`, `internal/agentapi/schedules.go`,
+  `cmd/crowsnest/schedule_agent.go`, migration 0025). The orchestrator and project leads add, list,
+  change, switch off and remove app schedules through the agent socket (`GET|POST
+  /api/v1/schedules`, `PATCH|DELETE /api/v1/schedules/{name}`, `POST …/{name}/disable`), the
+  `schedule_*` MCP tools and `crowsnest schedule`. They are ordinary app schedule rows, validated by
+  the same code, plus:
+  - **Who.** The socket resolves the caller's token to a pane, and serve says whether that pane is
+    the orchestrator's or a project lead's (`ScheduleActor`); nothing in the request names the
+    caller. A job agent (its token names a job), an unknown pane or a caller without a token is
+    refused (403). A lead's schedules are its own project's: `project_id` defaults to it and no
+    other is accepted; a lead's `as: job` runs inside the project's directory (default it; a dir
+    outside, symbolic links resolved, is refused). The orchestrator may target any live project.
+  - **Whose.** `created_by` and `updated_by` record `orchestrator` or `lead:<slug>` ("" the
+    human). An agent changes, switches off or removes only rows whose `created_by` is its own name;
+    the human's schedules and task files are never an agent's (403 / 409). A lead sees its
+    project's tasks; the orchestrator all.
+  - **Limits** (`AgentPolicy`, the one place they live; `DefaultAgentPolicy`): at most 10 rows per
+    scope (the orchestrator is one scope, each lead another; spent one-offs count until removed);
+    no cadence under 60 minutes, and no `poke` or `change` cadence at all, since those come round
+    with pokes or changes, as often as every few minutes. Writes are rate limited per caller (5,
+    then one a minute): each asks the human.
+  - **Approval** (`RequireApproval`, on by default). A new or edited agent schedule is `pending`
+    and is held exactly as a task file waiting for review is (`NeedsReview` covers it; `mayRun`,
+    the tick and Run now all refuse it). Crowsnest asks the human a gate question (context
+    `task_review` = name, `task_hash` = the hash of the schedule rendered as the file it amounts
+    to, both reserved, so an agent cannot ask one), the asker being the agent's pane, so the answer
+    is typed back to it; the row keeps the open question's id. Only a plain **Approve** of the
+    content shown approves (the hash must still match). Deny, Approve with a note, expiry or a
+    cancel is `denied`: not run, shown as "not approved". The Schedule view's Approve (the same
+    hash check, `POST /schedule/{name}/approve`) approves too and withdraws the question. An
+    approval switches the schedule on. Each later agent edit is new content: pending again, the
+    old question withdrawn, and an answer to it ignored (`SetScheduleApproval` changes the row
+    only while it still carries that question). The settle callback applies an answer; the
+    30-second tick re-checks pending rows' questions, so an answer missed across a restart is not
+    lost. Switching off and removing need no approval; switching on is the human's (the switch,
+    or approving an edit).
+  - **The human's hand.** The human may switch off, edit or delete any agent schedule in the
+    sheet. Their edit is their approval (`approved`, `updated_by` ""; the open question is
+    withdrawn); a delete withdraws it too. The sheet shows "by the orchestrator" / "by the <slug>
+    lead" and "waiting for your approval" or "not approved", with the review card.
+  - **Journal.** Every agent create, change, switch-off and removal, and every approval or
+    refusal, is a `task` entry naming who; a due-but-unapproved schedule is an `alert` once.
 - **UI**: the Schedule sheet (Chat menu, the Jobs view's Schedule button, and the command
   palette's "Schedule"): per task the name, title, cadence in words, last run, next time (from
   `schedule.NextDue`: "with the next poke" and "on a change" for the clock-free cadences), last
@@ -3558,6 +3605,7 @@ The same binary, talking to the unix socket named by `CROWSNEST_SOCKET`, identif
 | `crowsnest pause [--until HH:MM] [--reason] \| pause --status \| resume` | The pause switch (6.13), from an agent's pane or the human's shell (the socket of `--session`); `resume` refused to an agent; with the server down `pause` writes `~/.config/crowsnest/paused` |
 | `crowsnest publish <file or folder> [--title] [--name] [--page pg_N] [--include file] [--job j_N]` | Publish a page, or a new version of one (24.1); prints the id, the version and every reference left out |
 | `crowsnest digest submit --file f.md [--day]` | The orchestrator delivers the digest it was asked for (7.13) |
+| `crowsnest schedule list\|add\|edit\|off\|rm` | Agent schedules (7.8): the orchestrator and project leads list the tasks they can see, add one (`add <name> --every 2h [--after HH:MM] [--at "YYYY-MM-DD HH:MM"] [--as job] [--project] [--dir] [--role] [--engine] --body\|--body-file`), change one they made (`edit`, only the flags given; `-` clears), switch it off or remove it. Over the socket's `/api/v1/schedules` routes |
 | `crowsnest mcp` | stdio MCP server exposing `job_update`, `ask`, `get_question`, `done` (with `walkthrough_md`), `fail`, `job_land` (a request, 6.11), `job_manage` (leads and the orchestrator, 21.2.1), `job_create` (with `project` and `to` for the orchestrator, 21.2), `job_get`, `job_adopt` (standing agents: work given in conversation becomes a job they hold, 7.10.1), `project_list`, `project_get`, `publish` (24.1), `say`; a thin proxy to the same socket. `ask` with `wait=true` returns the whole answer and note, as text and structured content |
 
 ## 10. HTTP API
@@ -3629,11 +3677,11 @@ times under one page.
 | `GET /spend?from=&to=&group=job\|model\|day`, `GET /spend/summary` | Spend for a range of local days, grouped; today, this week and the orchestrator's line (7.11). Jobs carry `spend` on `/jobs` and `/jobs/{id}` (with `spend_turns` there) |
 | `GET /orchestrator` | The orchestrator's status (added in M4; 7.6), with `remote_control`, `remote_control_note` and `remote_control_url` (the session's `https://claude.ai/code/session_…` link once captured, else absent; 7.10.1) |
 | `GET /orchestrator/context`, `POST /orchestrator/compact` | The orchestrator's context size and upkeep `{tokens, known, at, compacted_at, human_at, threshold, last_compact_at, fresh_at, fresh_day}`; Compact now (409 when it cannot take it) (7.9) |
-| `GET /schedule?project=`, `POST /schedule/{name}/run`, `PUT /schedule/{name}` | Scheduled tasks `{tasks:[{name, title, path, origin: app\|dir\|user, editable, every, after, schedule, as, target: orchestrator\|lead\|job, project_id, project, dir, role, engine, body_md (app schedules, and task files waiting for review), shadowed, enabled, last_run_at, next_due_at, last_outcome, job_id, job_state, run_now, runs:[{at, outcome, job_id}], review: ""\|needed\|approved, hash}], problems:[{path, name, error}], dirs}`, `project=<id>` keeping one project's tasks (0: the orchestrator's and unfiled); Run now (`409` for a task file waiting for review); `{enabled}` for any task and/or every field of an app schedule (a full replacement; a task file's edit is `409` "read-only: edit the file") (7.8). A `schedule` event (`{at}`) says a stamp, switch or app schedule changed |
+| `GET /schedule?project=`, `POST /schedule/{name}/run`, `PUT /schedule/{name}` | Scheduled tasks `{tasks:[{name, title, path, origin: app\|dir\|user, editable, every, after, schedule, as, target: orchestrator\|lead\|job, project_id, project, dir, role, engine, body_md (app schedules, and task files waiting for review), shadowed, enabled, last_run_at, next_due_at, last_outcome, job_id, job_state, run_now, runs:[{at, outcome, job_id}], review: ""\|needed\|approved, hash, source, at, created_by, updated_by, approval: ""\|pending\|approved\|denied, question_id}], problems:[{path, name, error}], dirs}`, `project=<id>` keeping one project's tasks (0: the orchestrator's and unfiled); Run now (`409` for a task file waiting for review); `{enabled}` for any task and/or every field of an app schedule (a full replacement; a task file's edit is `409` "read-only: edit the file") (7.8). A `schedule` event (`{at}`) says a stamp, switch or app schedule changed |
 | `POST /schedule/{name}/approve` | `{hash}`: approve a task file that starts a job or pokes a lead, as the view showed it (4.22, R5-S3) → the list. `409` when the file changed since (read it again) or the task needs no review. Session only: the agent socket has no such verb |
 | `POST /instructions/role/{name}/file-seen` | `{hash}`: mark a role file's text read (4.22, R5-S14) → the layer. `409` when the file changed since, `404` for a role with no file |
 | `POST /instructions/{scope}/{key}/apply-restored` | `{hash}`: a layer a restore brought back may reach agents (4.17, R7-S4) → the layer. `409` when its text changed since, `404` when it is not waiting |
-| `POST /schedule`, `DELETE /schedule/{name}` | An app schedule `{name, every, after, as: poke\|job, project_id, body_md, dir, role, engine}` → `201` and the list (`400` invalid, `409` a taken name); delete one (`409` for a task file, `404` unknown) → the list (7.8) |
+| `POST /schedule`, `DELETE /schedule/{name}` | An app schedule `{name, every, after, at, as: poke\|job, project_id, body_md, dir, role, engine}` → `201` and the list (`400` invalid, `409` a taken name); delete one (`409` for a task file, `404` unknown) → the list (7.8) |
 | `POST /orchestrator/poke`, `/restart`, `/new` | Manual controls (`/restart` and `/new` in M4; `/poke` in M8) |
 | `GET /questions?status=`, `GET /questions/{id}`, `POST /questions/{id}/answer`, `DELETE /questions/{id}` | Inbox (shapes in 8.4) |
 | `GET /approvals?status=pending\|all\|<status>`, `GET /approvals/{id}`, `POST /approvals/{id}/decide` | Tool-call approvals (8.7): `{id, job_id, pane_id, agent_name, session_id, cwd, tool_name, tool_input, suggestions, risk, risk_reasons, status, decided_via, note, status_reason, rule_ids, remember, created_at, settled_at, expires_at, summary}` (`decided_via` `browser`, `notification` or `policy`; `remember` `{kind, pattern}` is the job rule proposed for a pending, non-dangerous call of a live job); decide `{decision: allow\|deny, note, confirm, remember?: {pattern}}` → the approval, `409 CONFLICT` when no longer pending or a remember is refused (a deny, dangerous, no job, the job ended), `400` for a bad pattern, `409 CONFIRM_REQUIRED` for an unconfirmed dangerous allow |

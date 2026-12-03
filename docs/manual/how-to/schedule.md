@@ -16,7 +16,8 @@ now**. The **Project** filter narrows it.
 1. **New schedule**.
 2. **Name** (lower case, for example `evening-review`).
 3. **When**: **Every N minutes** (at least 5), **Every N hours**, **Every N days**, **Daily at a
-   time**, **With every poke**, or **When something changes**.
+   time**, **With every poke**, **When something changes**, or **Once, at a date and time** (it
+   runs at the first check after that time, then is spent).
 4. **Who**: **The orchestrator**, **A project's lead** (choose the **Project**), or **A job**
    (choose where it runs, its role and engine).
 5. **Body**: what to do, in markdown, as you would brief a colleague. **Preview** shows it.
@@ -32,7 +33,7 @@ Put a markdown file in `~/.config/crowsnest/tasks/` (or the orchestrator directo
 
 ```markdown
 ---
-every: 1d          # 15m, 60m, 4h, 1d, 3d, poke or change
+every: 1d          # 15m, 60m, 4h, 1d, 3d, poke, change, or once (with at: 2026-12-24 09:00)
 after: 17:00       # optional: not before this local time
 as: job            # optional: start a job instead of telling the orchestrator
 dir: ~/Work/site   # as: job only: where the job runs
@@ -52,6 +53,25 @@ shows it as **new or changed: review** with its text. Read it, then **Approve as
 Any later edit asks again. This is because agents can write files, and a task file is a way to
 start work unattended.
 
+## Schedules your agents make
+
+The orchestrator and project leads can schedule work themselves (a nightly check they offered, a
+reminder for later), with the `schedule_*` tools or `crowsnest schedule`. Job agents cannot.
+
+- **You approve each one.** A new or changed agent schedule does not run until you say so:
+  crowsnest puts a question in your Inbox ("the website lead wants to schedule …") showing every
+  field and the body. **Approve** lets it run; **Deny**, an Approve with a note, or letting it
+  expire leaves it off. The sheet shows it as **waiting for your approval** (or **not approved**)
+  with the same text and an **Approve as it reads now** button, so you can approve it there later.
+- **Each row says who made it**: "by the orchestrator", "by the website lead".
+- **Limits**: at most 10 per agent (the orchestrator is one, each lead another), none more often
+  than hourly, no "with every poke" or "when something changes". A lead's schedules are its own
+  project's, and its jobs run inside the project.
+- **An agent touches only its own**: it may change (which asks you again), switch off or remove
+  the schedules it made, never yours or your task files. Only you switch one back on.
+- **You may do anything to them**: switch off, edit (your edit counts as your approval) or delete.
+  The Journal records every agent's change and every approval.
+
 ## The daily digest
 
 At the top of the sheet: switch **Daily digest** on and set its time. The orchestrator writes the
@@ -59,8 +79,8 @@ day's digest into the Inbox; **Past digests** lists earlier ones.
 
 ## What can go wrong
 
-- **It never ran**: switched off? paused? awaiting review? shadowed by a file of the same name? The
-  row says.
+- **It never ran**: switched off? paused? awaiting review or your approval? a one-off already
+  spent? shadowed by a file of the same name? The row says.
 - **It ran twice**: it cannot on one calendar day; a "with every poke" task rides on every poke by
   design.
 - **The file is listed as a problem**: bad frontmatter, an unknown key, `every: 1w`, or an unknown
