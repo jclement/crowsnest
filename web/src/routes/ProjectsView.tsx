@@ -1,14 +1,14 @@
 // The Projects view (DESIGN.md 21): /projects lists the projects, each with its directory, its
-// lead's state (and Start or Stop right there), and how many of its jobs need you or are running;
+// lead's state (Start or Stop, and Chat with the lead, right there), and how many of its jobs need you or are running;
 // archived ones behind a toggle. /projects/<slug> opens one (ProjectDetail): beside the list from
 // md, on its own page on a phone. "New project" opens a sheet with the directory picker.
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, CircleStop, FolderKanban, Play, Plus, RefreshCw } from "lucide-react";
+import { ArrowLeft, CircleStop, FolderKanban, MessageSquare, Play, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ProjectDetail } from "../components/projects/ProjectDetail";
 import { NewProjectSheet } from "../components/projects/ProjectSheets";
 import { Banner } from "../components/ui/Banner";
-import { Button } from "../components/ui/Button";
+import { Button, IconButton } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { EmptyState } from "../components/ui/EmptyState";
 import { SkeletonRows } from "../components/ui/Skeleton";
@@ -16,7 +16,7 @@ import { useToast } from "../components/ui/toast-context";
 import { cn } from "../lib/cn";
 import { displayPath } from "../lib/format";
 import { DESKTOP_QUERY, useMediaQuery } from "../lib/media";
-import { leadChip, leadRunning, type ProjectView } from "../lib/projects";
+import { leadAgentName, leadChip, leadRunning, type ProjectView } from "../lib/projects";
 import { useLeadAction, useProjects } from "../lib/queries";
 import { countParts, countsText } from "../lib/counts";
 import { HelpButton } from "../components/help/HelpButton";
@@ -133,6 +133,7 @@ function ProjectRow({ project, selected }: { project: ProjectView; selected: boo
   const running = leadRunning(project.lead);
   const action = useLeadAction(project.slug);
   const toast = useToast();
+  const navigate = useNavigate();
   // Stopping a lead from the list asks first: one tap on a row is easy to make (R11 Opus F-new
   // 16: "☐ Stop" read as an unticked checkbox, and one tap stopped the lead).
   const [confirmStop, setConfirmStop] = useState(false);
@@ -180,7 +181,14 @@ function ProjectRow({ project, selected }: { project: ProjectView; selected: boo
         </span>
       </Link>
       {!project.archived && (
-        <div className="flex shrink-0 items-center pr-2">
+        <div className="flex shrink-0 items-center gap-0.5 pr-2">
+          {/* Chat with the lead, as on the project page: a sibling of the row's link, so a tap
+              opens Chat and not the project. Chat offers Start lead when the lead is off. */}
+          <IconButton
+            icon={MessageSquare}
+            label={`Chat with lead: ${project.name}`}
+            onClick={() => void navigate({ to: "/chat", search: { target: leadAgentName(project.slug) } })}
+          />
           <Button
             compact
             variant={confirmStop ? "danger" : "ghost"}

@@ -98,7 +98,7 @@ pokes](schedules-and-pokes.md).
 - Talk to **the orchestrator** (Chat) for work across projects, for quick one-off jobs with no
   repository, and for "what is going on?".
 - Talk to **a project's lead** (Chat with the lead selected, or **Chat with lead** on the project
-  page) when the work is in that project: it knows the project's instructions and its jobs.
+  page or the chat button on its row in **Projects**) when the work is in that project: it knows the project's instructions and its jobs.
 - **Give a job** directly ("As a job") when you know exactly what one agent should do in that
   directory and do not need the lead to plan it.
 
