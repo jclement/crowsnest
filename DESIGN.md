@@ -3689,12 +3689,22 @@ The client sends a resize first; the server starts the process on that first res
   the upgrade, Origin on the upgrade, the 8-socket cap, the cookie re-checked every heartbeat, the
   byte-bounded queue, the same `terminal started`/`terminal closed` log lines) and none of its
   own. What is new is only which pane: the server finds it, so the browser names no pane id.
-  - **Which pane.** kv `shell.pane` records its id. On each open, `pane.get` on that id: there, it
-    is reused; `pane_not_found` (the user typed `exit`, or closed the workspace), a new workspace
-    labelled `Terminal` is created in `$HOME` and its root pane recorded; any other herdr error is
-    a 503 and nothing is created (herdr being slow must not leave a trail of shells). One mutex
-    covers look-up and create, so two browsers opening it together share one pane. The label is
-    for the human (it shows in Agents among "your own workspaces"); it is never a key (5.2).
+  - **Which pane.** kv `shell.pane` records `{pane, workspace, terminal}`: the pane id, its
+    workspace id and herdr's `terminal_id`. On each open, `pane.get` on that pane id. It is reused
+    only if herdr still has it **in the same workspace with the same terminal id** and crowsnest
+    does not know it as an agent's pane (`agentid.Registry.HasPane`: a live token crowsnest minted
+    for the orchestrator, a lead or a job). A pane id alone is not proof: herdr can give a closed
+    pane's id to a new pane (20, R3-L2), and attaching with `--takeover` to that pane would put
+    the human's typing into a job's session. Any mismatch, `pane_not_found` (the user typed
+    `exit`, verified on real herdr: the pane goes and `pane.get` says not found), or an unreadable
+    record: a new workspace labelled `Terminal` is created in `$HOME` and recorded, and the other
+    pane is never touched. Any other herdr error, a kv read error other than "no such key", or a
+    failed agent check: 503, and nothing is created (a slow herdr or a busy database must not leave
+    a trail of shells). One mutex covers look-up and create, so two browsers opening it together
+    share one pane. The label is for the human (it shows in Agents among "your own workspaces");
+    it is never a key (5.2). Verified on real herdr: the terminal id is non-empty and differs
+    between panes. Not verified: that it changes when herdr reuses a pane id; the workspace check
+    and the agent check stand without it.
   - **Surviving a reload or a dropped phone.** The shell lives in herdr, not in the socket, so the
     next socket reattaches to the same shell and herdr redraws its screen; with `--takeover` the
     newest browser wins, as for any pane. A crowsnest restart keeps it too (the id is in kv).
@@ -3720,11 +3730,15 @@ The client sends a resize first; the server starts the process on that first res
   - **`--demo`** cannot give a real shell: its terminals are the toy (no process at all), and its
     herdr is the fake, so the "pane" is a fake pane the toy names.
   - **Tests**: `internal/term/shell_test.go` (opened once in home with no env; found again, also by
-    a fresh keeper; replaced when gone; not replaced while herdr fails; concurrent opens share one),
+    a fresh keeper; replaced when gone; not replaced while herdr or the store fails; never attached
+    to a pane id that now names another workspace, another terminal or an agent's pane; concurrent
+    opens share one), `TestIntegrationShellPane` (real herdr: distinct terminal ids, reattach,
+    `exit` removes the pane, the next open is a fresh shell), `agentid` `TestHasPane`,
     `internal/httpd/term_test.go` `TestTermShell*` (401, 403 for foreign or missing Origin, 400 for
     a plain GET with no workspace made, reattach to the same pane, 503s), the hermetic
     `terminal.spec.ts` (More → Terminal, reload reconnects) and `e2e:real` `terminal.spec.ts`
-    (starts in `$HOME`, `CROWSNEST_TOKEN` unset, output still on screen after a reload).
+    (starts in `$HOME`, `CROWSNEST_TOKEN` unset, output still on screen after a reload, `exit` then
+    Reconnect gives a fresh, working shell).
 - **The browser** (`web/src/lib/termSocket.ts`) reconnects after a drop with 1, 2, 4 … 30 s
   backoff and resets the screen on every open so the server's redraw lands clean. It does
   **not** reconnect after an `exit` or a 1008: reconnecting after "taken over" would steal the

@@ -7,7 +7,8 @@
 //     runs another, and each command's output must appear in the xterm buffer. The output is
 //     computed by the shell ($((n+1))), so the typed command echoing back does not count. More →
 //     Terminal opens a plain shell in the home directory with no crowsnest token in its
-//     environment, and a reload reattaches to the same shell.
+//     environment, a reload reattaches to the same shell, and after `exit` Reconnect gives a
+//     fresh, working one.
 //     Screenshots of the Terminal view at 375x812 and 1440x900 go to web/screenshots/.
 //
 // Each describe block starts its own instance on a random port and stops it (and, for real
@@ -122,6 +123,16 @@ test.describe("real herdr terminals", () => {
     await page.reload();
     await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible({ timeout: 15_000 });
     await expectTerminalText(page, new RegExp(output));
+    // exit ends the shell; Reconnect starts a fresh, working one (the old pane is gone).
+    await typeInTerminal(page, "exit");
+    await expect(page.getByRole("status").filter({ hasText: /^Ended/ })).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Reconnect" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(1500); // the new shell's first prompt
+    await expect.poll(() => terminalText(page)).not.toMatch(new RegExp(output));
+    const fresh = computedEcho();
+    await typeInTerminal(page, fresh.command);
+    await expectTerminalText(page, new RegExp(fresh.output));
   });
 
   test("the Fleet pane view runs a command in the pane", async ({ page }) => {

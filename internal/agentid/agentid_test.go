@@ -161,3 +161,26 @@ func TestTokensEndWithTheJobAndThePane(t *testing.T) {
 		t.Fatal("a live pane's token was revoked")
 	}
 }
+
+func TestHasPane(t *testing.T) {
+	registry, _ := newRegistry(t)
+	ctx := context.Background()
+	if has, err := registry.HasPane(ctx, "w1:p1"); err != nil || has {
+		t.Fatalf("empty registry: %v %v", has, err)
+	}
+	if _, err := registry.Mint(ctx, Binding{PaneID: "w1:p1", JobID: "j_3", Kind: KindStart}); err != nil {
+		t.Fatal(err)
+	}
+	if has, err := registry.HasPane(ctx, "w1:p1"); err != nil || !has {
+		t.Fatalf("bound pane: %v %v", has, err)
+	}
+	if has, _ := registry.HasPane(ctx, "w2:p1"); has {
+		t.Fatal("an unbound pane reported as an agent's")
+	}
+	if err := registry.RevokeJob(ctx, "j_3"); err != nil {
+		t.Fatal(err)
+	}
+	if has, _ := registry.HasPane(ctx, "w1:p1"); has {
+		t.Fatal("a revoked token still marks its pane")
+	}
+}

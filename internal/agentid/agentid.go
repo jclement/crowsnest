@@ -209,6 +209,23 @@ func (r *Registry) RevokeGonePanes(ctx context.Context, live func(paneID string)
 	return r.revokeWhere(ctx, func(b Binding) bool { return !live(b.PaneID) && b.CreatedAt.Before(cutoff) })
 }
 
+// HasPane reports whether any live token is bound to paneID: crowsnest started an agent there (the
+// orchestrator, a lead, a job). More → Terminal uses it never to attach the human's shell to one.
+func (r *Registry) HasPane(ctx context.Context, paneID string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	all, err := r.list(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, binding := range all {
+		if binding.PaneID == paneID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // Mint returns a new token bound to binding: NewToken then Bind.
 func (r *Registry) Mint(ctx context.Context, binding Binding) (string, error) {
 	token, err := NewToken()

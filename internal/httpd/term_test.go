@@ -554,7 +554,7 @@ func shellHarness(t *testing.T, opts harnessOptions) (*harness, *fakeLauncher, *
 	f := fake.New()
 	f.AddWorkspace("crowsnest", "/src") // w1:p1
 	opts.herdr, opts.fleet, opts.terminals = f, fleet.New(fleet.Options{Client: f, Session: "crowsnest-test"}), launcher
-	panes := &term.ShellPanes{Herdr: f, Store: &kvMap{m: map[string]string{}}, Home: "/home/me"}
+	panes := &term.ShellPanes{Herdr: f, Store: &kvMap{m: map[string]string{}}, NotFound: errKVMissing, Home: "/home/me"}
 	opts.shellPane = panes.Pane
 	h := newHarness(t, opts)
 	server := httptest.NewServer(h.server.Handler())
