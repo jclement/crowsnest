@@ -34,6 +34,9 @@ the job's state declared.
   directory, with your engine, it starts at once; anything wider (another directory, no
   directory, another engine, `isolate: false` when you are isolated) waits for the human's
   approval, and the answer reaches you as a message.
+- `guidance_get()`: your project's guidance, the human's per-project rules kept in crowsnest
+  (such as how pull requests are named). It adds to the repository's CLAUDE.md and wins where
+  they conflict. Read it again after a compaction. You read guidance; you never write it.
 {{else}}- `crowsnest job update "what you are doing now"`: call it when you start a new step, at least
   every few minutes. `--state blocked --reason "…"` with `--recheck-in 30m` (or `--recheck-at
   HH:MM`, `--until-job j_N`, `--until-human`) when you are waiting on something other than the
@@ -51,6 +54,9 @@ the job's state declared.
 - `crowsnest publish report.md`: something worth reading at length (a report, a comparison, a
   mock-up) goes up as a page, never pasted into chat or a result.
 - `crowsnest job get`: your job, its brief and your questions with their answers.
+- `crowsnest guidance`: your project's guidance, the human's per-project rules kept in crowsnest
+  (such as how pull requests are named). It adds to the repository's CLAUDE.md and wins where
+  they conflict. You read guidance; you never write it.
 {{end}}
 Heavy commands: run builds, test suites and typechecks as `crowsnest heavy -- <command>` (for
 example `crowsnest heavy -- go test ./...`). It waits for one of the machine's few heavy slots, so

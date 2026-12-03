@@ -4,7 +4,7 @@
 // an agent's start was recorded under.
 import type { ChipTone } from "../components/ui/Chip";
 
-export type LayerScope = "global" | "role" | "project";
+export type LayerScope = "global" | "role" | "project" | "standing";
 
 /** Where a layer's text comes from. "brief" is a job's own brief (manifests only). */
 export type LayerSource = "none" | "builtin" | "db" | "file" | "brief";
@@ -12,7 +12,7 @@ export type LayerSource = "none" | "builtin" | "db" | "file" | "brief";
 /** One layer as Settings lists it (internal/instructions Layer). */
 export interface Layer {
   scope: LayerScope;
-  /** "" for global, the role's name, or the project's id. */
+  /** "" for global, the role's name, the project's id, or a standing agent's subject ("orchestrator", "lead:<slug>"). */
   key: string;
   /** For display: "Global", the role's name, the project's name. */
   name: string;
@@ -37,6 +37,21 @@ export interface Layer {
   /** Saved text a restore brought back that is withheld from agents until applied (R7-S4); saved_md shows it. */
   restored?: boolean;
   restored_hash?: string;
+  /** Who wrote the saved revision when an agent did (guidance_edit); absent when you did. */
+  author?: LayerAuthor;
+}
+
+/** An agent that wrote a revision, and the words it said you used (crowsnest cannot verify them). */
+export interface LayerAuthor {
+  /** "orchestrator" or "lead:<slug>". */
+  by: string;
+  human_said: string;
+  at: string;
+}
+
+/** "the orchestrator", "the crowsnest lead". */
+export function authorName(author: LayerAuthor): string {
+  return author.by === "orchestrator" ? "the orchestrator" : `the ${author.by.replace(/^lead:/, "")} lead`;
 }
 
 /** GET /instructions. */
@@ -44,6 +59,8 @@ export interface InstructionsList {
   global: Layer;
   roles: Layer[];
   projects: Layer[];
+  /** Each standing agent's own standing instructions: the orchestrator, then each project's lead. */
+  standing?: Layer[];
   /** The most a body may be, in bytes. */
   max_bytes: number;
 }
@@ -52,10 +69,12 @@ export interface InstructionsList {
 export interface LayerRevision {
   revision: number;
   body_md: string;
-  /** A reset (role) or a clear (global, project). */
+  /** A reset (role) or a clear (global, project, standing). */
   deleted: boolean;
   created_at: string;
   size: number;
+  /** Who wrote it when an agent did; absent when you did. */
+  author?: LayerAuthor;
 }
 
 /** GET /instructions/{scope}/{key}. */

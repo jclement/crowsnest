@@ -8,7 +8,7 @@ import { History, RotateCcw, Save } from "lucide-react";
 import { useState } from "react";
 import { relativeTime } from "../../lib/format";
 import { findHidden } from "../../lib/hidden";
-import { byteLength, formatBytes, sourceBadge, type Layer, type LayerDetail, type LayerRevision, type LayerScope } from "../../lib/instructions";
+import { authorName, byteLength, formatBytes, sourceBadge, type Layer, type LayerDetail, type LayerRevision, type LayerScope } from "../../lib/instructions";
 import { useInstructionEdit, useInstructionLayer } from "../../lib/queries";
 import { DiffView } from "../inbox/DiffView";
 import { Markdown } from "../Markdown";
@@ -138,6 +138,12 @@ function Editor({ detail, scope, apiKey, maxBytes, hint }: { detail: LayerDetail
           </pre>
         </Banner>
       )}
+      {layer.author && (
+        <Banner tone="warning" className="rounded">
+          <strong>Last saved by {authorName(layer.author)}</strong>, saying you asked: “{layer.author.human_said}”. crowsnest cannot check that you did; if not, restore an
+          earlier revision in History.
+        </Banner>
+      )}
       <HiddenWarning report={findHidden(layer.restored ? layer.saved_md : layer.effective_md)} what="This layer's text" />
       {hint && !readOnly && <p className="text-2xs text-muted">{hint}</p>}
       <Tabs<EditorTab> id={tabsId} label="Instruction views" value={tab} onChange={setTab} items={tabs} className="w-full overflow-x-auto whitespace-nowrap sm:w-auto" />
@@ -210,6 +216,9 @@ function Revisions({ revisions, current, onRestore, disabled }: { revisions: Lay
               {relativeTime(revision.created_at)}
             </time>
             <span className="text-2xs text-muted">{revision.deleted ? "reset / cleared" : formatBytes(revision.size)}</span>
+            <span className="text-2xs text-muted" title={revision.author ? `It says you asked: ${revision.author.human_said}` : undefined}>
+              {revision.author ? `by ${authorName(revision.author)}` : "by you"}
+            </span>
             <span className="ml-auto flex gap-1">
               <Button compact variant="ghost" onClick={() => setOpen(open === revision.revision ? null : revision.revision)} aria-expanded={open === revision.revision}>
                 {open === revision.revision ? "Hide diff" : "Diff"}

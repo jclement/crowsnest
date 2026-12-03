@@ -17,6 +17,7 @@ import { SkeletonRows } from "../ui/Skeleton";
 
 const kindTones: Record<JournalKind, ChipTone> = {
   poke: "accent",
+  instructions: "warning",
   skip: "neutral",
   send: "neutral",
   answer: "success",

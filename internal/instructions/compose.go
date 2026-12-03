@@ -102,6 +102,10 @@ func targetsOf(subject Subject) []layerTarget {
 	if subject.ProjectID > 0 {
 		targets = append(targets, layerTarget{scope: ScopeProject, key: strconv.FormatInt(subject.ProjectID, 10)})
 	}
+	// A standing agent's own standing instructions come last: the most specific layer.
+	if subject.Kind == KindOrchestrator || subject.Kind == KindLead {
+		targets = append(targets, layerTarget{scope: ScopeStanding, key: subject.Subject})
+	}
 	return targets
 }
 
@@ -115,6 +119,8 @@ func (s *Service) layerLabel(ctx context.Context, subject Subject, target layerT
 			name = s.projectName(ctx, target.key)
 		}
 		return "project " + name
+	case ScopeStanding:
+		return "standing " + target.key
 	}
 	return target.scope
 }
@@ -130,13 +136,24 @@ func sectionOf(target layerTarget, label, text string) string {
 	case ScopeGlobal:
 		return "## Instructions from the human (global)\n\n" + text
 	case ScopeProject:
-		return "## Instructions from the human (" + label + ")\n\n" + text
+		return "## Instructions from the human (" + label + ")\n\n" + projectPreamble + "\n\n" + text
+	case ScopeStanding:
+		return "## Your standing instructions\n\n" + standingPreamble + "\n\n" + text
 	}
 	if strings.HasPrefix(text, "#") {
 		return text
 	}
 	return "# Role: " + target.key + "\n\n" + text
 }
+
+// projectPreamble says how the project layer stands to the repository's own instruction files
+// (the human's model: the repository's CLAUDE.md is the base, this layer adds to it).
+const projectPreamble = "This project's guidance, kept in crowsnest. It adds to the repository's own CLAUDE.md and " +
+	"AGENTS.md and wins where they conflict, but never loosens a safety rule. `guidance_get` (or `crowsnest guidance`) reads its current text."
+
+// standingPreamble introduces a standing agent's own standing instructions.
+const standingPreamble = "Rules the human told you to keep, saved with `guidance_edit` (the human can edit or remove " +
+	"them in Instructions). Follow them as the human's own words. `guidance_get` (or `crowsnest guidance`) reads their current text."
 
 func manifestEntry(label string, target layerTarget, source string, revision int, text string) ManifestLayer {
 	entry := ManifestLayer{Layer: label, Scope: target.scope, Key: target.key, Revision: revision, Source: source, Size: len(text)}

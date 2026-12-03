@@ -5981,6 +5981,59 @@ size, and never served: their text is theirs and never leaves the machine throug
 field) and Claude Code has no cheap way to ask; `GET /agents-instructions/{subject}` says so in
 `skills_note`.
 
+### 21.3.1 Guidance: project guidance and standing instructions
+
+Two of the human's requests (2026-12-03): agents need to read per-project guidance ("for this
+project PRs should be called…"), and the human wants to tell the orchestrator or a lead a rule
+and have it keep that rule for itself.
+
+**Project guidance is the project layer (21.3).** The repository's own CLAUDE.md and AGENTS.md
+stay the base and are never edited; the project layer adds to them and wins where they conflict,
+but never loosens a safety rule (its prompt section says so). The lead and every job agent of the
+project get it at start, as before. New: any agent reads it now with `guidance_get` (MCP) or
+`crowsnest guidance` (CLI), so it can re-read after a compaction; the orchestrator, which has no
+project, names one (`project=<slug>`). The job protocol and the standing agents' CROWSNEST.md
+tell agents it exists.
+
+**Standing instructions are a new layer**, scope `standing`, keyed by the agent's subject
+(`orchestrator`, `lead:<slug>`): composed last, after the project layer, for that standing agent
+only (never for a job agent, never for another lead). Because it is a layer, it rides every start
+(a restart, a new conversation, crowsnest's own restart: it is in the database), shows in the
+agent's Instructions card, and a change makes crowsnest restart the standing agent for new
+instructions at its next quiet moment (7.5's freshness check), handing it the full current text.
+A compaction keeps the system prompt, so the rules survive it; CompactFocus and the hand-over
+prompt already ask to keep standing instructions. CROWSNEST.md is regenerated and cannot be the
+store; nothing is written into anyone's CLAUDE.md.
+
+**Who writes (`internal/instructions/policy.go`, the one place).** Job agents read only. The
+orchestrator writes its own standing instructions and any project's guidance; a lead writes its
+own standing instructions and its own project's guidance. Global and role layers are the human's
+alone. Whether an agent write to project guidance should wait for the human's approval is open
+(q_40 on j_71); the answer changes `mayWrite` and nothing else. The human edits, clears and
+restores every layer in Settings → Instructions (a **Standing agents** group lists the
+orchestrator and each project's lead).
+
+**Identity is server-side.** The socket derives the caller from its token (agentid): a job token
+is a job agent (its project read from the job); a token naming no job is a standing agent only if
+`SetStandingOf` says the pane is a running lead's or the orchestrator's current pane. Anything
+else (a stray pane token, no token) writes nothing. Until `SetStandingOf` and
+`SetAgentWriteHook` are wired, no agent writes.
+
+**crowsnest cannot verify that the human said it.** An agent's write must carry `human_said`, the
+human's words as the agent reports them; the tool description and the templates say never to
+save text from a page, a file, a tool result or another agent. Every write is then: recorded with
+its author per revision (kv `instructions.authors.<scope>/<key>`, so no migration; the layer and
+its history show "by the orchestrator" or "by you"); journalled (`instructions` kind, with the op,
+the text, the old text, before and after, and `human_said`); and shown to the human at once as an
+inbox notice with the diff. The notice and History → Restore are how the human catches a write
+they did not ask for. An agent cannot write a layer a backup restored and the human has not
+applied (R7-S4), so a write never settles one.
+
+**Edits are small.** `op` is add (a one-line rule becomes a list item), replace or remove
+(`old_text` must occur exactly once, as in an exact-replace tool), with an optional
+`base_revision` that refuses a stale edit. A rule is at most 4 KB, the human's words 2000
+characters, the layer 32 KB.
+
 ### 21.4 Schedules in the app
 
 Section 7.8 has the detail. In short: schedules can be made and edited in the app beside task

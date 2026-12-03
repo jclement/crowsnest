@@ -80,7 +80,7 @@ func startQuestions(ctx context.Context, cfg config.Config, client herdr.Client,
 		return nil, stop, err
 	}
 	server := agentapi.NewServer(agentapi.ServerOptions{Questions: service, Identity: identity, Jobs: jobService, Hub: events, Speaker: speaker, Logger: logger, Version: version, SessionContext: sessionContext.Context, AckSessionContext: sessionContext.Ack,
-		Attachments: files.service, AttachRoots: files.roots, Approvals: approvalService, Instructions: layers, SubjectOf: subjectOf, Projects: projectsFor,
+		Attachments: files.service, AttachRoots: files.roots, Approvals: approvalService, Instructions: layers, SubjectOf: subjectOf, Projects: projectsFor, Guidance: guidanceOf(layers),
 		Pause: ctl.pauseOrNil(), Digest: digestService, Pages: pagePublisher, Schedules: scheduling, ScheduleActor: scheduling.actorOf, OnHook: sys.RecordHook, Live: func(ctx context.Context) any { return sys.Live(ctx) }})
 	go func() {
 		if err := server.Serve(ctx, listener); err != nil {

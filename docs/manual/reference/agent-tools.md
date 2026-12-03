@@ -24,6 +24,8 @@ Claude agents get these from `crowsnest mcp`, pre-approved (no permission prompt
 | `publish(path, title?, name?, page_id?, include?)` | Publishes a page for you to read ([below](#publishing-a-page)). |
 | `project_list()`, `project_get(slug)` | The projects, their leads and jobs: what the orchestrator reads before handing work to one. |
 | `schedule_list()`, `schedule_create(name, every, body, …)`, `schedule_update(name, …)`, `schedule_disable(name)`, `schedule_delete(name)` | Orchestrator and leads only: schedule recurring or one-off work (a poke to itself, or a job). Each new or changed schedule waits for your approval ([Schedule recurring work](../how-to/schedule.md#schedules-your-agents-make)). |
+| `guidance_get(project?)` | Reads its project's guidance and, for the orchestrator or a lead, its own standing instructions ([Instruction layers](../concepts/instruction-layers.md#guidance-agents-read-and-standing-agents-keep)). |
+| `guidance_edit(layer, op, text?, old_text?, human_said, …)` | Orchestrator and leads only: saves, changes or removes a rule **you** told it to keep. You get a notice with the diff. |
 | `say(text)` | Speaks one sentence in browsers with speak mode on (talk mode only). |
 
 ## The `crowsnest` command, agent side
@@ -47,6 +49,7 @@ The same verbs for agents without MCP (Codex) and for scripts, run inside an age
 | `crowsnest heavy -- <command>` | Run a build, test suite or typecheck through the heavy-command slots. |
 | `crowsnest project list`, `crowsnest project get <slug>` | Projects and their leads. |
 | `crowsnest schedule list\|add\|edit\|off\|rm` | Orchestrator and leads: the schedule tools from a shell (`add <name> --every 2h --body "…"`; `edit` changes only the flags given). |
+| `crowsnest guidance [--project slug]`, `crowsnest guidance edit …` | Read guidance; edit it (orchestrator and leads, on your word). |
 | `crowsnest pause`, `crowsnest pause --status` | Pause the automation, or read it. `resume` is refused to an agent: only you resume. |
 | `crowsnest hook <event>` | Claude Code's hooks call this; not for people. |
 

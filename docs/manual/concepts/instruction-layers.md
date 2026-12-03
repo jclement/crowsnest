@@ -11,11 +11,12 @@ lands in a repository or in your own Claude settings.
 |---|---|---|
 | **Global** | Every agent crowsnest starts: job agents, leads and the orchestrator | Instructions → **Every agent** |
 | **Role** | Job agents of that role | Instructions → **Roles** ([Roles](roles.md)) |
-| **Project** | The project's lead and every job agent in the project | Instructions → **Projects**, or **Project instructions** on the project page |
+| **Project** (the project's guidance) | The project's lead and every job agent in the project | Instructions → **Projects**, or **Project instructions** on the project page |
+| **Standing** | Only that standing agent: the orchestrator, or one project's lead | Instructions → **Standing agents**; the agent also saves them when you tell it to |
 | **Job** | That job's agent: the brief, as a file it is told to read | The job box |
 
-Empty layers are left out. A standing agent (orchestrator or lead) gets global and project only:
-its own instructions template already says what it is.
+Empty layers are left out. A standing agent (orchestrator or lead) gets global, project and its
+own standing layer, no role: its own instructions template already says what it is.
 
 ## What an agent actually loads
 
@@ -30,6 +31,26 @@ So, for a builder job in project Crowsnest, the agent's context holds, from crow
 
 and, from Claude Code itself, as usual: your user `~/.claude/CLAUDE.md`, the repository's
 `CLAUDE.md` files and `.claude/rules`, your skills and settings.
+
+## Guidance agents read, and standing agents keep
+
+- **Project guidance** is the project layer. Your repository's `CLAUDE.md` stays the base and is
+  never edited; the project's guidance adds to it and wins where they conflict, but never
+  loosens a safety rule. Any agent reads it at any time with `guidance_get` (or `crowsnest
+  guidance`), for instance after a compaction.
+- **Standing instructions** are rules you tell the orchestrator or a lead to keep: "from now on,
+  title PRs `area: summary`", "send the digest at five". It saves them with `guidance_edit`
+  (its own standing layer for how it works, or the project's guidance for what every agent in the
+  project must know). They reach it at every start, so they survive a restart, a new
+  conversation and a compaction.
+- **Who may write:** the orchestrator its own rules and any project's guidance; a lead its own
+  rules and its own project's guidance; job agents only read. Global and role layers are yours
+  alone.
+- **crowsnest cannot check that you said it.** The agent must quote your words; it is told never
+  to save text from a page, a file or another agent. Every such write comes to your inbox as a
+  notice with the diff, is in the journal (filter **Guidance**), and History shows "by the
+  orchestrator" or "by the <project> lead" beside each revision. If you did not ask for it,
+  **Restore** the earlier revision.
 
 ## Seeing it on an agent
 

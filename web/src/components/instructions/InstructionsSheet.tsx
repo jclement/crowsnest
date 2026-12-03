@@ -22,8 +22,11 @@ import { LayerEditor } from "./LayerEditor";
 const hints: Record<Layer["scope"], string> = {
   global: "Every agent crowsnest starts gets this: job agents, project leads and the orchestrator.",
   role: "Job agents with this role get this, after the global layer.",
-  project: "The project's lead and its job agents get this, after the global and role layers.",
+  project: "The project's guidance: its lead and its job agents get this at start, after the global and role layers, and any agent reads it with guidance_get. It adds to the repository's CLAUDE.md and wins where they conflict. The lead or the orchestrator may change it when you tell them to.",
+  standing: "This agent's standing instructions: rules you told it to keep. It gets them at every start, after the project layer; it saves them itself when you ask, and you can edit or remove them here.",
 };
+
+const titles: Record<Layer["scope"], string> = { global: "Global", role: "Role", project: "Project", standing: "Standing" };
 
 /** The layers and the editor. `initial` is a layer id ("global", "role:builder", "project:3"). */
 export function InstructionsPanel({ initial }: { initial?: string }) {
@@ -48,6 +51,7 @@ export function InstructionsPanel({ initial }: { initial?: string }) {
           <LayerGroup title="Global" layers={[list.data.global]} selected={current} onSelect={setSelected} />
           <LayerGroup title="Roles" layers={list.data.roles} selected={current} onSelect={setSelected} />
           <LayerGroup title="Projects" layers={list.data.projects} selected={current} onSelect={setSelected} empty="No projects yet." />
+          <LayerGroup title="Standing agents" layers={list.data.standing ?? []} selected={current} onSelect={setSelected} />
         </nav>
       )}
       {current ? (
@@ -58,7 +62,7 @@ export function InstructionsPanel({ initial }: { initial?: string }) {
             </Button>
           )}
           <h3 className="mb-2 text-sm font-semibold text-heading">
-            {current.scope === "global" ? "Global" : current.scope === "role" ? `Role: ${current.name}` : `Project: ${current.name}`}
+            {current.scope === "global" ? "Global" : current.scope === "standing" ? `${current.name}: standing instructions` : `${titles[current.scope]}: ${current.name}`}
           </h3>
           <LayerEditor key={layerId(current)} scope={current.scope} apiKey={layerKey(current)} maxBytes={list.data.max_bytes} hint={hints[current.scope]} />
         </section>
@@ -74,7 +78,7 @@ export function InstructionsPanel({ initial }: { initial?: string }) {
 }
 
 function allLayers(list: InstructionsList): Layer[] {
-  return [list.global, ...list.roles, ...list.projects];
+  return [list.global, ...list.roles, ...list.projects, ...(list.standing ?? [])];
 }
 
 function LayerGroup({ title, layers, selected, onSelect, empty }: { title: string; layers: Layer[]; selected?: Layer; onSelect: (id: string) => void; empty?: string }) {
