@@ -22,8 +22,8 @@ func (c swallowedEnter) AgentPrompt(ctx context.Context, target, text string, wa
 	}
 	rule := "────────────────────────────────────────"
 	box := rule + "\n❯ " + text + "\n" + rule + "\n"
-	_ = c.Fake.SetScreen(agent.PaneID, box, box)
-	_ = c.Fake.SetStatus(agent.PaneID, herdr.StatusIdle)
+	_ = c.SetScreen(agent.PaneID, box, box)
+	_ = c.SetStatus(agent.PaneID, herdr.StatusIdle)
 	return herdr.Agent{}, herdr.ErrAgentPromptStalled
 }
 
