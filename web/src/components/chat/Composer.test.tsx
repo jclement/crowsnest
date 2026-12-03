@@ -98,4 +98,31 @@ describe("Composer", () => {
     await user.click(screen.getByRole("button", { name: "Answer" }));
     expect(open).toHaveBeenCalled();
   });
+
+  it("puts the cursor in the box when a chat opens or switches, but not on a touch screen", async () => {
+    let coarse = false;
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({ matches: query.includes("coarse") ? coarse : true, addEventListener: () => {}, removeEventListener: () => {} })),
+    );
+    const user = userEvent.setup();
+    stubApi(() => ({ body: { data: {} } }));
+    function Tabs() {
+      const [target, setTarget] = useState("orchestrator");
+      return (
+        <>
+          <button onClick={() => setTarget("w1:p1")}>builder</button>
+          <button onClick={() => setTarget("w2:p1")}>lead</button>
+          <Composer target={target} agentName={target} state="idle" />
+        </>
+      );
+    }
+    renderWithClient(<Tabs />);
+    await waitFor(() => expect(screen.getByRole("textbox", { name: /Message to orchestrator/ })).toHaveFocus());
+    await user.click(screen.getByRole("button", { name: "builder" }));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: /Message to w1:p1/ })).toHaveFocus());
+    coarse = true;
+    await user.click(screen.getByRole("button", { name: "lead" }));
+    expect(screen.getByRole("textbox", { name: /Message to w2:p1/ })).not.toHaveFocus();
+  });
 });
