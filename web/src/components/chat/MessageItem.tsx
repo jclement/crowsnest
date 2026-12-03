@@ -2,7 +2,8 @@
 // renderer, DESIGN.md 4.8); user messages are plain text in a bubble, with a small label when
 // crowsnest typed them (voice, answer) or they are a slash command; a poke is a compact system
 // row (PokeRow), not a bubble; tool calls are cards;
-// thinking is a collapsed block (and hidden altogether unless asked for); the pane-text fallback
+// thinking is a collapsed block (and hidden altogether unless asked for); a compaction is one
+// collapsed line (CompactionRow) holding its summary, command and output; the pane-text fallback
 // is preformatted. A reply's leading `SAY:` line (every orchestrator reply has one) becomes a
 // small caption above the detail, speak mode or not; with voice on it has a play button.
 import { Brain, ChevronRight, Loader2, Play, Volume2 } from "lucide-react";
@@ -17,6 +18,7 @@ import { answerMessage, crowsnestHeader, systemLine, withoutProtocol } from "../
 import { AttachmentList } from "../attach/AttachmentList";
 import { Markdown } from "../Markdown";
 import { Chip, type ChipTone } from "../ui/Chip";
+import { CompactionRow } from "./CompactionRow";
 import { PokeRow } from "./PokeRow";
 import { SystemRow } from "./SystemRow";
 import { ToolCard } from "./ToolCard";
@@ -44,6 +46,8 @@ export function MessageItem({ message, playTarget, speaker }: { message: Message
       return message.tool ? <ToolCard tool={message.tool} /> : null;
     case "thinking":
       return <ThinkingBlock text={message.text ?? ""} />;
+    case "compaction":
+      return <CompactionRow compaction={message.compaction} />;
     case "pane":
       return (
         <div className="min-w-0">

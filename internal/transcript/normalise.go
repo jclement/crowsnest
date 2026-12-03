@@ -5,6 +5,9 @@
 //	assistant, text blocks       → assistant markdown (consecutive blocks of one reply merge)
 //	assistant, tool_use blocks   → a tool card (name, short input), not yet done
 //	assistant, thinking blocks   → a thinking message, when it has text (often it is redacted)
+//	system compact_boundary      → a compaction message (one collapsed line in the UI)
+//	user, isCompactSummary       → folded into that compaction as its summary
+//	/compact and its output      → folded into the compaction too (see compaction.go)
 //	anything else                → ignored
 //
 // Records marked isMeta (context Claude injects, not something anyone typed) are skipped.
@@ -26,15 +29,20 @@ import (
 // record is the part of a transcript line the normaliser reads. Every other field is ignored.
 type record struct {
 	Type             string    `json:"type"`
-	Subtype          string    `json:"subtype"` // system records: compact_boundary
+	Subtype          string    `json:"subtype"` // system records: compact_boundary, local_command
 	UUID             string    `json:"uuid"`
 	IsSidechain      bool      `json:"isSidechain"`
 	IsMeta           bool      `json:"isMeta"`
 	IsCompactSummary bool      `json:"isCompactSummary"` // the summary a compaction starts the conversation with
 	Timestamp        time.Time `json:"timestamp"`
 	CompactMetadata  *struct {
-		PostTokens int `json:"postTokens"`
+		Trigger    string `json:"trigger"` // manual or auto
+		PreTokens  int    `json:"preTokens"`
+		PostTokens int    `json:"postTokens"`
 	} `json:"compactMetadata"`
+	// Content is a system record's own text (a local_command's output); raw, since other record
+	// types may put something else there and one odd field must not lose the whole line.
+	Content json.RawMessage `json:"content"`
 	Message *struct {
 		ID      string          `json:"id"`
 		Content json.RawMessage `json:"content"`
@@ -69,6 +77,9 @@ type Normaliser struct {
 	lastText *Message           // the assistant text message the next text block may extend
 	lastMsg  string             // message.id lastText belongs to
 	usage    Usage              // context size and the human's last word, as read so far
+	// compaction is the compaction whose records are still arriving: from its boundary (or its
+	// /compact) until anything else is said. What Claude injects after a boundary folds into it.
+	compaction *Message
 }
 
 // Usage is what the transcript says about the conversation's size and the human's presence
@@ -112,18 +123,25 @@ func (n *Normaliser) Line(line []byte) []Message {
 		return nil
 	}
 	n.track(rec)
+	if rec.Type == "system" {
+		return n.system(rec)
+	}
 	if rec.Message == nil || rec.IsMeta {
 		return nil
 	}
+	var messages []Message
 	switch rec.Type {
 	case "user":
-		messages := n.user(rec)
+		if rec.IsCompactSummary {
+			return n.compactSummary(rec)
+		}
+		messages = n.user(rec)
 		n.trackHuman(rec, messages)
-		return messages
 	case "assistant":
-		return n.assistant(rec)
+		messages = n.assistant(rec)
 	}
-	return nil
+	n.endCompaction(messages)
+	return messages
 }
 
 // track follows the context size: each assistant call's usage, and compaction boundaries.
@@ -169,6 +187,9 @@ func (n *Normaliser) user(rec record) []Message {
 	var text string
 	if json.Unmarshal(content, &text) == nil {
 		n.lastText = nil
+		if msg, ok := n.compactCommand(rec, text); ok {
+			return []Message{msg}
+		}
 		return userText(rec.UUID, text, rec.Timestamp)
 	}
 	var blocks []block
