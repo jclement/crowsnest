@@ -40,6 +40,31 @@ function serveSchedule(view: ScheduleView = structuredClone(fixtureSchedule)) {
 }
 
 describe("SchedulePanel", () => {
+  it("shows who made an agent's schedule and holds it for approval until approved", async () => {
+    const view = structuredClone(fixtureSchedule);
+    const task = view.tasks[0]!;
+    Object.assign(task, {
+      origin: "app",
+      editable: true,
+      created_by: "lead:website",
+      updated_by: "lead:website",
+      approval: "pending",
+      question_id: "q_9",
+      review: "needed",
+      hash: "h1",
+      source: "---\nevery: 1d\n---\nTidy the backlog.\n",
+      body_md: "Tidy the backlog.",
+    });
+    const calls = serveSchedule(view);
+    renderWithClient(<SchedulePanel />);
+    const table = await screen.findByRole("table", { name: "Scheduled tasks" });
+    expect(within(table).getByText("by the website lead")).toBeInTheDocument();
+    expect(within(table).getByText("waiting for your approval")).toBeInTheDocument();
+    expect(within(table).getByText(/the website lead wants to/)).toBeInTheDocument();
+    await userEvent.click(within(table).getByRole("button", { name: `Approve ${task.name}` }));
+    await waitFor(() => expect(calls.some((c) => c.path === `/schedule/${task.name}/approve` && (c.body as { hash: string }).hash === "h1")).toBe(true));
+  });
+
   it("holds a new or changed task file for review and approves the content it shows (R5-S3)", async () => {
     const view = structuredClone(fixtureSchedule);
     const job = view.tasks.find((t) => t.as === "job")!;

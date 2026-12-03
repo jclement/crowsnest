@@ -56,6 +56,15 @@ export interface ScheduleTask {
   job_state?: string;
   /** Run now was pressed and has not been carried out yet. */
   run_now: boolean;
+  /** every "once": the local date and time it runs, "YYYY-MM-DD HH:MM". */
+  at?: string;
+  /** Who made and last changed an app schedule: absent the human, else "orchestrator" or "lead:<slug>". */
+  created_by?: string;
+  updated_by?: string;
+  /** An agent's schedule: "pending" (does not run until approved), "approved" or "denied". */
+  approval?: "pending" | "approved" | "denied";
+  /** The open question asking the human to approve it. */
+  question_id?: string;
   /** The latest runs, newest first (at most 20). */
   runs?: ScheduleRun[];
 }
@@ -80,6 +89,8 @@ export interface ScheduleInput {
   name: string;
   every: string;
   after: string;
+  /** every "once": the local date and time, "YYYY-MM-DD HH:MM". */
+  at?: string;
   as: "poke" | "job";
   /** poke: 0 the orchestrator, else that project's lead; job: the job's project (0 none). */
   project_id: number;
@@ -100,7 +111,8 @@ export type Cadence =
   | { kind: "days"; count: number }
   | { kind: "daily"; at: string }
   | { kind: "poke" }
-  | { kind: "change" };
+  | { kind: "change" }
+  | { kind: "once"; at: string };
 
 export type CadenceKind = Cadence["kind"];
 
@@ -114,10 +126,11 @@ export const cadenceLabels: Record<CadenceKind, string> = {
   daily: "Daily at a time",
   poke: "With every poke",
   change: "When something changes",
+  once: "Once, at a date and time",
 };
 
 /** The task-file grammar for a cadence: every N minutes → "Nm", daily at 17:00 → "1d" after "17:00". */
-export function cadenceToEvery(cadence: Cadence): { every: string; after: string } {
+export function cadenceToEvery(cadence: Cadence): { every: string; after: string; at?: string } {
   switch (cadence.kind) {
     case "minutes":
       return { every: `${cadence.count}m`, after: "" };
@@ -131,12 +144,15 @@ export function cadenceToEvery(cadence: Cadence): { every: string; after: string
       return { every: "poke", after: "" };
     case "change":
       return { every: "change", after: "" };
+    case "once":
+      return { every: "once", after: "", at: cadence.at.replace("T", " ") };
   }
 }
 
 /** The form's cadence for a task's every/after; an unreadable one reads as hourly. */
-export function everyToCadence(every: string, after = ""): Cadence {
+export function everyToCadence(every: string, after = "", at = ""): Cadence {
   const value = every.trim().toLowerCase();
+  if (value === "once") return { kind: "once", at: at.trim() };
   if (value === "poke") return { kind: "poke" };
   if (value === "change") return { kind: "change" };
   const match = /^(\d{1,4})([mhd])$/.exec(value);
@@ -159,6 +175,8 @@ export function cadenceProblem(cadence: Cadence): string | null {
       return !Number.isInteger(cadence.count) || cadence.count < 1 || cadence.count > 9999 ? "A whole number from 1." : null;
     case "daily":
       return /^([01]?\d|2[0-3]):[0-5]\d$/.test(cadence.at) ? null : "A time of day as HH:MM.";
+    case "once":
+      return /^\d{4}-\d{2}-\d{2}[ T]([01]?\d|2[0-3]):[0-5]\d$/.test(cadence.at) ? null : "A date and time to run it.";
     default:
       return null;
   }
@@ -223,6 +241,13 @@ export function contextLine(info: ContextInfo): string {
   return `${size} · ${rule}`;
 }
 
+/** Who made a schedule, in words: "the orchestrator", "the alpha lead"; null for the human. */
+export function madeByText(by: string | undefined): string | null {
+  if (!by) return null;
+  if (by === "orchestrator") return "the orchestrator";
+  return by.startsWith("lead:") ? `the ${by.slice(5)} lead` : by;
+}
+
 /** When a task runs next, in words relative to now. */
 export function nextDueText(task: ScheduleTask, relative: (iso: string) => string): string {
   if (!task.enabled) return task.run_now ? "now (Run now)" : "off";
@@ -231,5 +256,6 @@ export function nextDueText(task: ScheduleTask, relative: (iso: string) => strin
     const when = relative(task.next_due_at);
     return when === "just now" ? "due now" : when;
   }
+  if (task.every === "once") return "spent (ran once)";
   return task.every === "poke" ? "with the next poke" : task.every === "change" ? "on a change" : "—";
 }

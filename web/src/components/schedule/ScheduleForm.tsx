@@ -58,13 +58,14 @@ const defaultCounts: Partial<Record<CadenceKind, Cadence>> = {
   daily: { kind: "daily", at: "17:00" },
   poke: { kind: "poke" },
   change: { kind: "change" },
+  once: { kind: "once", at: "" },
 };
 
 export function ScheduleForm({ task, projects, defaultProjectId, pending, error, onSubmit, onCancel }: ScheduleFormProps) {
   const ids = useId();
   const editing = !!task;
   const [name, setName] = useState(task?.name ?? "");
-  const [cadence, setCadence] = useState<Cadence>(task ? everyToCadence(task.every, task.after) : { kind: "daily", at: "17:00" });
+  const [cadence, setCadence] = useState<Cadence>(task ? everyToCadence(task.every, task.after, task.at) : { kind: "daily", at: "17:00" });
   const [target, setTarget] = useState<ScheduleTarget>(task ? targetOf(task) : defaultProjectId ? "lead" : "orchestrator");
   const [projectId, setProjectId] = useState<number>(task?.project_id ?? defaultProjectId ?? projects[0]?.id ?? 0);
   const [body, setBody] = useState(task?.body_md ?? "");
@@ -89,13 +90,14 @@ export function ScheduleForm({ task, projects, defaultProjectId, pending, error,
       setTried(true);
       return;
     }
-    const { every, after } = cadenceToEvery(cadence);
+    const { every, after, at } = cadenceToEvery(cadence);
     const job = target === "job";
     onSubmit(
       {
         name: name.trim(),
         every,
         after,
+        ...(at ? { at } : {}),
         ...targetToInput(target, projectId),
         body_md: body,
         dir: job ? dir.trim() : "",
@@ -140,6 +142,15 @@ export function ScheduleForm({ task, projects, defaultProjectId, pending, error,
               className={`${inputClass} w-24`}
             />
           )}
+          {cadence.kind === "once" && (
+            <input
+              type="datetime-local"
+              aria-label="Date and time"
+              value={cadence.at.replace(" ", "T")}
+              onChange={(event) => setCadence({ kind: "once", at: event.target.value })}
+              className={`${inputClass} w-56`}
+            />
+          )}
           {cadence.kind === "daily" && (
             <input type="time" aria-label="Time of day" value={cadence.at} onChange={(event) => setCadence({ kind: "daily", at: event.target.value })} className={`${inputClass} w-32`} />
           )}
@@ -149,7 +160,9 @@ export function ScheduleForm({ task, projects, defaultProjectId, pending, error,
             ? "Rides along with every poke the agent gets."
             : cadence.kind === "change"
               ? "Runs when the fleet or a job changes."
-              : `As a task file says it: every: ${cadenceToEvery(cadence).every}${cadenceToEvery(cadence).after ? `, after: ${cadenceToEvery(cadence).after}` : ""}.`}
+              : cadence.kind === "once"
+                ? "Runs once, at the first check after that local time."
+                : `As a task file says it: every: ${cadenceToEvery(cadence).every}${cadenceToEvery(cadence).after ? `, after: ${cadenceToEvery(cadence).after}` : ""}.`}
         </span>
       </fieldset>
 

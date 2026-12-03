@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cadenceProblem, cadenceToEvery, everyToCadence, nameProblem, targetOf, targetToInput, type Cadence } from "./schedule";
+import { cadenceProblem, cadenceToEvery, everyToCadence, madeByText, nameProblem, targetOf, targetToInput, type Cadence } from "./schedule";
 
 describe("the cadence picker", () => {
   const cases: Array<[Cadence, string, string]> = [
@@ -30,6 +30,21 @@ describe("the cadence picker", () => {
     expect(cadenceProblem({ kind: "daily", at: "24:00" })).not.toBeNull();
     expect(cadenceProblem({ kind: "daily", at: "7:30" })).toBeNull();
     expect(cadenceProblem({ kind: "poke" })).toBeNull();
+  });
+});
+
+describe("one-off schedules", () => {
+  it("round-trips once at a date and time, and refuses a missing one", () => {
+    expect(cadenceToEvery({ kind: "once", at: "2026-12-24T09:00" })).toEqual({ every: "once", after: "", at: "2026-12-24 09:00" });
+    expect(everyToCadence("once", "", "2026-12-24 09:00")).toEqual({ kind: "once", at: "2026-12-24 09:00" });
+    expect(cadenceProblem({ kind: "once", at: "" })).not.toBeNull();
+    expect(cadenceProblem({ kind: "once", at: "2026-12-24T09:00" })).toBeNull();
+  });
+
+  it("names who made a schedule", () => {
+    expect(madeByText(undefined)).toBeNull();
+    expect(madeByText("orchestrator")).toBe("the orchestrator");
+    expect(madeByText("lead:website")).toBe("the website lead");
   });
 });
 
