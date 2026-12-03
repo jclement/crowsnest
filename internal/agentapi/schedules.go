@@ -236,6 +236,8 @@ func (r *scheduleRoutes) answer(w http.ResponseWriter, req *http.Request, status
 				text += " (question " + task.QuestionID + " is in their inbox; the answer is typed back to you)"
 			}
 			text += "."
+		case "denied":
+			text += " The human did not approve an earlier version, so it stays off; only the human can approve it."
 		case "approved":
 			if task.Enabled {
 				text += " It runs on that schedule without asking; the human is told and may switch it off, edit or remove it."
@@ -298,7 +300,7 @@ func ScheduleText(actor schedule.Actor, view schedule.View) string {
 				state += " (" + task.QuestionID + ")"
 			}
 		case task.Approval == "denied":
-			state += ", not approved: it does not run (edit it to ask again)"
+			state += ", not approved by the human: it does not run, and only the human can approve it"
 		}
 		fmt.Fprintf(&out, "- **%s** (%s): %s, %s; %s — %s\n", task.Name, owner, task.Schedule, targetText(task), state, termtext.Quote(task.Title))
 		if task.LastRunAt != nil || task.NextDueAt != nil {

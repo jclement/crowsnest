@@ -2558,8 +2558,10 @@ periodic tasks, in Go, in the existing poker, plus schedules made in the app:
     posts the human a `notice` question (kind notice, low urgency, no asker pane, so nothing is
     typed back and nothing is a gate) with every field and the body quoted as in the approval
     question, and journals the change. An agent's edit leaves the on/off switch alone, so it never
-    switches back on a schedule that was switched off. Rows left `pending` or `denied` by v0.4.0
-    keep that state until the human approves them in the sheet or the agent edits them.
+    switches back on a schedule that was switched off. A row left `pending` by v0.4.0 stays held
+    until the human approves it in the sheet or its agent edits it (then it runs, with a notice). A
+    row the human `denied` stays denied whatever its agent edits: only the sheet's Approve brings
+    it back.
   - **Approval** (`RequireApproval`, off by default; kept for a policy that wants it). A new or
     edited agent schedule is `pending`
     and is held exactly as a task file waiting for review is (`NeedsReview` covers it; `mayRun`,
@@ -2577,7 +2579,7 @@ periodic tasks, in Go, in the existing poker, plus schedules made in the app:
     lost. Switching off and removing need no approval; switching on is the human's (the switch,
     or approving an edit).
   - **The human's hand.** The human may switch off, edit or delete any agent schedule in the
-    sheet. Their edit is their approval (under `RequireApproval`) (`approved`, `updated_by` ""; the open question is
+    sheet. Their edit is their approval under `RequireApproval` (`approved`, `updated_by` ""; the open question is
     withdrawn); a delete withdraws it too. The sheet shows "by the orchestrator" / "by the <slug>
     lead" and "waiting for your approval" or "not approved", with the review card.
   - **Journal.** Every agent create, change, switch-off and removal, and every approval or

@@ -11,6 +11,7 @@
   project, an agent only touching its own. You can still switch off, edit or delete any of them,
   and an agent's edit never switches a switched-off schedule back on. A schedule still **waiting
   for your approval** from v0.4.0 stays held until you approve it in the sheet or the agent edits it.
+  One you denied stays off whatever the agent does, until you approve it in the sheet.
 
 ### Fixed
 

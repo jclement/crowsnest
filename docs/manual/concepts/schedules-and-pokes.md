@@ -84,7 +84,7 @@ The orchestrator and project leads may add app schedules themselves; job agents 
 or changed one runs at once, without your approval; crowsnest puts a notice in your Inbox (every
 field and the body; nothing to answer) and the Journal records it. Rows say who made them.
 A schedule left **waiting for your approval** by v0.4.0 stays held until you approve it in the
-sheet or the agent edits it. An agent may have at most 10, none more often than
+sheet or the agent edits it; one you denied stays off until you approve it. An agent may have at most 10, none more often than
 hourly (and none "with every poke" or "when something changes"); a lead's are its own project's.
 An agent changes, switches off or removes only its own, and its edit never switches one back on;
 you may switch off, edit or delete any of them.

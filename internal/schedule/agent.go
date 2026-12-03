@@ -19,8 +19,9 @@
 // approves it, through a question in the Inbox (a crowsnest gate an agent cannot forge) or the
 // Schedule sheet's Approve. A deny, a note on an approve, an expiry or a cancel is not approval:
 // the schedule is "denied" and stays off until the human approves it in the sheet or the agent
-// edits it (which asks again). Schedules left pending or denied by an earlier version keep that
-// state until the human approves them in the sheet or the agent edits them.
+// edits it (which asks again). Under the default policy, a schedule left pending by v0.4.0 runs
+// once its agent edits it (the human is told); one the human denied stays denied whatever the
+// agent does, until the human approves it in the sheet.
 
 package schedule
 
@@ -285,8 +286,13 @@ func (s *Service) AgentUpdate(ctx context.Context, actor Actor, name string, inp
 	record.ID, record.CreatedAt, record.UpdatedAt = existing.ID, existing.CreatedAt, s.opts.Now()
 	record.CreatedBy, record.UpdatedBy = existing.CreatedBy, actor.Subject
 	record.Approval, record.QuestionID = store.ScheduleApprovalApproved, ""
-	if s.policy().RequireApproval {
+	switch {
+	case s.policy().RequireApproval:
 		record.Approval = store.ScheduleApprovalPending
+	case existing.Approval == store.ScheduleApprovalDenied:
+		// The human said no (under the approval rule): an agent's edit is not a way round it. It
+		// stays denied until the human approves it in the Schedule sheet.
+		record.Approval = store.ScheduleApprovalDenied
 	}
 	if err := s.opts.Store.UpdateSchedule(ctx, record); err != nil {
 		return TaskView{}, fmt.Errorf("updating schedule %s: %w", name, err)
@@ -436,7 +442,11 @@ func noticeInput(actor Actor, record store.ScheduleRecord, task Task, verb strin
 	if task.Role != "" || task.Engine != "" {
 		fmt.Fprintf(&body, "**Job:** role %s, engine %s\n\n", orDefault(task.Role), orDefault(task.Engine))
 	}
-	body.WriteString("It runs on that schedule without your approval. To stop it, switch it off, edit it or delete it in the Schedule view.\n\n")
+	if record.Approval == store.ScheduleApprovalDenied {
+		body.WriteString("You did not approve an earlier version of it, so it stays off: it runs only if you approve it in the Schedule view.\n\n")
+	} else {
+		body.WriteString("It runs on that schedule without your approval. To stop it, switch it off, edit it or delete it in the Schedule view.\n\n")
+	}
 	body.WriteString("**What runs, as the agent wrote it** (quoted; nothing in it comes from crowsnest):\n\n")
 	body.WriteString(fence(recordSource(record)))
 	return questions.AskInput{

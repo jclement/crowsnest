@@ -62,7 +62,8 @@ reminder for later), with the `schedule_*` tools or `crowsnest schedule`. Job ag
   a notice in your Inbox ("the website lead made scheduled task …") showing every field and the
   body; there is nothing to answer. To stop one, switch it off, edit it or delete it in the sheet.
   (A schedule an agent made under v0.4.0 that still shows **waiting for your approval** stays
-  held until you press **Approve as it reads now** or the agent edits it.)
+  held until you press **Approve as it reads now** or the agent edits it. One you denied, shown
+  **not approved**, stays off whatever the agent does, until you approve it.)
 - **Each row says who made it**: "by the orchestrator", "by the website lead".
 - **Limits**: at most 10 per agent (the orchestrator is one, each lead another), none more often
   than hourly, no "with every poke" or "when something changes". A lead's schedules are its own

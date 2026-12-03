@@ -242,6 +242,46 @@ func TestAgentScheduleNotConsent(t *testing.T) {
 	}
 }
 
+// TestAgentEditKeepsAnOldDenial: a schedule the human denied under the approval rule (v0.4.0)
+// stays denied when its agent edits it under the default policy; a pending one runs once edited.
+func TestAgentEditKeepsAnOldDenial(t *testing.T) {
+	h, service, asker, _ := agentHarness(t)
+	ctx := context.Background()
+	for _, name := range []string{"denied", "pending"} {
+		if _, err := service.AgentCreate(ctx, orchestrator, named(hourly, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service.ApprovalSettled(ctx, asker.settle("q_1", questions.StatusAnswered, "deny", ""))
+	service.opts.AgentPolicy = nil // the upgrade: DefaultAgentPolicy, no approval
+	edited := hourly
+	edited.BodyMD = "# Look around\nCheck the fleet again."
+	row, err := service.AgentUpdate(ctx, orchestrator, "denied", edited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Approval != store.ScheduleApprovalDenied {
+		t.Fatalf("approval after the agent's edit = %q, want denied", row.Approval)
+	}
+	notice := asker.last()
+	if notice.Kind != questions.KindNotice || !strings.Contains(notice.BodyMD, "stays off") {
+		t.Fatalf("notice = %+v", notice)
+	}
+	if _, err := service.AgentUpdate(ctx, orchestrator, "pending", edited); err != nil {
+		t.Fatal(err)
+	}
+	if got := dueNames(service, h.now, 0); len(got) != 1 || got[0] != "pending" {
+		t.Fatalf("due = %v, want only the edited pending one", got)
+	}
+	// Only the human's Approve in the sheet brings the denied one back.
+	if err := service.Approve(ctx, "denied", row.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if got := dueNames(service, h.now, 0); len(got) != 2 {
+		t.Fatalf("after the human's approve: due %v", got)
+	}
+}
+
 func TestAgentEditAsksAgainAndIgnoresTheOldAnswer(t *testing.T) {
 	h, service, asker, _ := agentHarness(t)
 	ctx := context.Background()
