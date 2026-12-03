@@ -595,6 +595,21 @@ describe("chat with a project's lead from the top level", () => {
     expect(ids(groups[0]!.items)).toEqual(["chat:lead:website"]);
   });
 
+  it("never crowds project rows out of the group, with many projects", () => {
+    const many = Array.from({ length: 10 }, (_, index) => makeProject({ id: index + 1, slug: `p${index}`, name: `Proj ${index}` }));
+    const items = buildItems(sources({ projects: many }));
+    const lead = rankItems(items, "lead", []).find((group) => group.id === "projects")!;
+    expect(lead.items.length).toBe(8);
+    expect(ids(lead.items).filter((id) => id.startsWith("project:")).length).toBeGreaterThan(0);
+    // Chat rows only fill places the others leave free.
+    const others = items.filter((item) => item.group === "projects" && !item.id.startsWith("chat:") && scoreItem(["lead"], item));
+    expect(ids(lead.items).filter((id) => !id.startsWith("chat:")).length).toBe(Math.min(8, others.length));
+    // A named lead is still reached among ten.
+    expect(flatten(rankItems(items, "chat proj 7", [], { projects: [] }))[0]?.item.id).toBe("chat:lead:p7");
+    const chat = rankItems(items, "chat", []).find((group) => group.id === "projects")!;
+    expect(chat.items.length).toBeLessThanOrEqual(8);
+  });
+
   it("leaves archived projects out", async () => {
     const items = await withProjects();
     expect(items.some((item) => item.id === "chat:lead:old")).toBe(false);

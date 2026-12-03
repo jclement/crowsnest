@@ -4020,7 +4020,8 @@ key rules in `lib/hotkeys.ts`; all three are pure and unit-tested.
   too. The rows are found by typing (or from Recent), never listed before a query. For a project's
   name alone the project row stays first: the name starts its title, which the matcher scores
   above the same word later in "Chat with …". `chat` alone puts the Chat view (the orchestrator)
-  first, as a view outranks a live item.
+  first, as a view outranks a live item. Chat rows only take the places in the Projects group
+  (8) that project and Changes rows leave free, so "lead" with many projects still lists them.
 - **Levels.** Enter runs an item; ⌘/Ctrl Enter runs its `alt` (Give job: the full new-job form
   prefilled through `lib/jobDraft.ts`; Send: send and open Chat; an agent: the other of
   conversation and terminal) or else opens its actions, never anything risky; → or Tab (or the

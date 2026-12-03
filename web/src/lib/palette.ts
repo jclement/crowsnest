@@ -1053,7 +1053,7 @@ export function rankItems(items: PaletteItem[], rawQuery: string, recents: reado
   if (verbs) groups.push({ id: "verbs", label: groupLabels.verbs, items: verbs });
   for (const [id, list] of byGroup) {
     list.sort((a, b) => b.score - a.score);
-    groups.push({ id, label: groupLabels[id], items: list.slice(0, id === "jobs" ? JOB_GROUP_LIMIT : GROUP_LIMIT) });
+    groups.push({ id, label: groupLabels[id], items: capGroup(list, id === "jobs" ? JOB_GROUP_LIMIT : GROUP_LIMIT) });
   }
   // R11 (Fable F6, Opus F-new 6): strong matches first, then weak ones; within each, a verb, then
   // commands (actions, views, Settings), then live items (needs, jobs, projects); the manual is
@@ -1082,6 +1082,17 @@ export function rankItems(items: PaletteItem[], rawQuery: string, recents: reado
   const strongCount = groups.filter((group) => group.id === "verbs" || strongGroup(group, tokens)).length;
   groups.splice(strongCount, 0, doGroup);
   return groups;
+}
+
+/**
+ * The first `limit` rows of a sorted group, where the leads' chat rows only take the places the
+ * other rows leave free: with many projects, "lead" must still show the projects themselves.
+ */
+function capGroup(list: RankedItem[], limit: number): RankedItem[] {
+  const isChat = (row: RankedItem) => row.item.id.startsWith("chat:lead:");
+  const others = list.filter((row) => !isChat(row)).slice(0, limit);
+  const kept = new Set([...others, ...list.filter(isChat).slice(0, limit - others.length)]);
+  return list.filter((row) => kept.has(row));
 }
 
 function liveJob(item: PaletteItem): boolean {
