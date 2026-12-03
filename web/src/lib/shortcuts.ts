@@ -48,6 +48,7 @@ export function shortcutSections(mac: boolean): ShortcutSection[] {
         { keys: ["/"], what: "Fleet: filter the agents" },
         { keys: ["Space"], what: "Chat: hold to talk, let go to send (outside a text field; a quick tap does nothing)" },
         { keys: [`${talkChord} Space`], what: "Chat, in the message box: hold to talk" },
+        { keys: ["esc"], what: "A chat's message box, when empty: leave it, so the one-key shortcuts work (opening a chat puts the cursor there)" },
         { keys: ["esc"], what: "Close a sheet or menu; cancel a recording" },
         { keys: ["←", "→"], what: "Move between tabs" },
         { keys: ["j", "k"], what: "Jobs and the Inbox: next and previous row (↵ opens it)" },

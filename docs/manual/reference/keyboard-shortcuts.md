@@ -46,6 +46,7 @@ The `g` sequences and `?` do nothing while you type in a field or a terminal, so
 | `/` | `/` | Fleet: filter the agents |
 | `Space` | `Space` | Chat: hold to talk, let go to send (outside a text field; a quick tap does nothing) |
 | `⌥ Space` | `Ctrl Space` | Chat, in the message box: hold to talk |
+| `esc` | `esc` | A chat's message box, when empty: leave it, so the one-key shortcuts work (opening a chat puts the cursor there) |
 | `esc` | `esc` | Close a sheet or menu; cancel a recording |
 | `←` / `→` | `←` / `→` | Move between tabs |
 | `j` / `k` | `j` / `k` | Jobs and the Inbox: next and previous row (↵ opens it) |

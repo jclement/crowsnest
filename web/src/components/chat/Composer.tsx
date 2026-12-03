@@ -6,7 +6,8 @@
 // Files (DESIGN.md 8.6) come by paste (a screenshot; a long text becomes a file), by a drop on
 // the box or on the whole conversation pane, or by the paperclip; a send waits for their uploads.
 // Opening or switching a chat puts the cursor in the box (once per target, when it can take text),
-// unless mayAutoFocus says the person is busy elsewhere or on a touch screen.
+// unless mayAutoFocus says the person is busy elsewhere or on a touch screen; Escape in an empty
+// box gives the cursor back to the page.
 import { Send, SquareTerminal } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
 import { ApiError } from "../../lib/api";
@@ -132,6 +133,11 @@ export function Composer({ target, agentName, state, onSent, onOpenTerminal, acc
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Escape in an empty box lets go of the cursor, so the one-key shortcuts (g j, ?, Space) work.
+    if (event.key === "Escape" && !text && !event.nativeEvent.isComposing) {
+      event.currentTarget.blur();
+      return;
+    }
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || !desktop) return;
     event.preventDefault();
     submit();

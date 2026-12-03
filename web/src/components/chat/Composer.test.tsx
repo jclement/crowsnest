@@ -121,6 +121,8 @@ describe("Composer", () => {
     await waitFor(() => expect(screen.getByRole("textbox", { name: /Message to orchestrator/ })).toHaveFocus());
     await user.click(screen.getByRole("button", { name: "builder" }));
     await waitFor(() => expect(screen.getByRole("textbox", { name: /Message to w1:p1/ })).toHaveFocus());
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("textbox", { name: /Message to w1:p1/ })).not.toHaveFocus();
     coarse = true;
     await user.click(screen.getByRole("button", { name: "lead" }));
     expect(screen.getByRole("textbox", { name: /Message to w2:p1/ })).not.toHaveFocus();
