@@ -148,23 +148,22 @@ test.describe("real herdr with the login on", () => {
 
   test("terminal WebSockets need a session and the right Origin", async ({ page }) => {
     const ws = `ws://127.0.0.1:${instance.port}/api/v1`;
-    for (const path of ["/term/tui", "/term/pane/w1%3Ap1"]) {
+    for (const path of ["/term/tui", "/term/pane/w1%3Ap1", "/term/shell"]) {
       expect(await tryWebSocket(`${ws}${path}`, { Origin: instance.baseURL }), `${path} without a session`).toBe("refused");
     }
     const cookie = await signIn(page, instance);
-    for (const path of ["/term/tui", "/term/pane/w1%3Ap1"]) {
+    for (const path of ["/term/tui", "/term/pane/w1%3Ap1", "/term/shell"]) {
       expect(await tryWebSocket(`${ws}${path}`, { Cookie: cookie, Origin: "http://evil.example" }), `${path} cross-origin`).toBe("refused");
       expect(await tryWebSocket(`${ws}${path}`, { Cookie: cookie }), `${path} with no Origin`).toBe("refused");
       expect(await tryWebSocket(`${ws}${path}`, { Cookie: cookie, Origin: instance.baseURL }), `${path} done properly`).toBe("open");
     }
     // The page itself: unauthenticated it goes to the login, and after it the terminal connects.
     await page.context().clearCookies();
-    await page.goto(`${instance.baseURL}/terminal`);
+    await page.goto(`${instance.baseURL}/agents?session=true`);
     await expect(page).toHaveURL(/\/login/);
     await page.getByLabel("Username").fill(LOGIN.username);
     await page.getByLabel("Password").fill(LOGIN.password);
     await page.getByRole("button", { name: "Sign in" }).click();
-    // /terminal is the old door: it redirects to the session terminal in the Agents view.
     await expect(page).toHaveURL(/\/agents\?session=true$/);
     await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible({ timeout: 15_000 });
   });

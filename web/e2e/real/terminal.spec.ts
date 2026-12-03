@@ -1,11 +1,13 @@
 // Terminals end to end, through the real binary and real WebSockets (DESIGN.md section 10).
 //
-//   - demo: `crowsnest --demo` serves the built-in toy terminal on both routes; the Terminal view
-//     and a shell pane in Fleet both echo what is typed.
+//   - demo: `crowsnest --demo` serves the built-in toy terminal on every route; the Terminal view
+//     (the plain shell) and a shell pane in Fleet both echo what is typed.
 //   - real herdr: a throwaway crowsnest-test-* session with one workspace. The Terminal view (the
 //     herdr TUI in a PTY) runs a command in the focused pane, the Fleet pane view (pane control)
 //     runs another, and each command's output must appear in the xterm buffer. The output is
-//     computed by the shell ($((n+1))), so the typed command echoing back does not count.
+//     computed by the shell ($((n+1))), so the typed command echoing back does not count. More →
+//     Terminal opens a plain shell in the home directory with no crowsnest token in its
+//     environment, and a reload reattaches to the same shell.
 //     Screenshots of the Terminal view at 375x812 and 1440x900 go to web/screenshots/.
 //
 // Each describe block starts its own instance on a random port and stops it (and, for real
@@ -84,9 +86,9 @@ test.describe("real herdr terminals", () => {
     await instance?.stop();
   });
 
-  test("the Terminal view drives the herdr TUI", async ({ page }) => {
+  test("the session terminal drives the herdr TUI", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${instance.baseURL}/terminal`);
+    await page.goto(`${instance.baseURL}/agents?session=true`);
     await expectTerminalText(page, /e2e/); // the workspace in herdr's sidebar
     const { command, output } = computedEcho();
     await typeInTerminal(page, command);
@@ -101,6 +103,24 @@ test.describe("real herdr terminals", () => {
     await page.screenshot({ path: "screenshots/terminal-375.png", animations: "disabled", caret: "hide" });
     const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(scroll, "no sideways page scroll at 375 px").toBeLessThanOrEqual(0);
+  });
+
+  test("More → Terminal is a plain shell at home, without crowsnest's token, that survives a reload", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${instance.baseURL}/terminal`);
+    await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(1500); // the shell's first prompt
+    await typeInTerminal(page, 'test "$PWD" = "$HOME" && echo "at-$((40+2))-home"');
+    await expectTerminalText(page, /at-42-home/);
+    await typeInTerminal(page, 'echo "token-${CROWSNEST_TOKEN:-none}-$((1+1))"');
+    await expectTerminalText(page, /token-none-2/);
+    const { command, output } = computedEcho();
+    await typeInTerminal(page, command);
+    await expectTerminalText(page, new RegExp(output));
+    // A reload is a new socket onto the same shell: what it printed is still on its screen.
+    await page.reload();
+    await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible({ timeout: 15_000 });
+    await expectTerminalText(page, new RegExp(output));
   });
 
   test("the Fleet pane view runs a command in the pane", async ({ page }) => {

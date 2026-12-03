@@ -1,6 +1,7 @@
 // The Agents view (DESIGN.md section 12), under More: herdr's model in one place, for recovery and
 // debugging. R8 merged the Fleet view (the tree of workspaces, tabs and agents) and the Terminal
-// view (the whole herdr session's TUI) into it; /fleet and /terminal redirect here.
+// view (the whole herdr session's TUI) into it; /fleet redirects here. (/terminal is now the plain
+// shell, routes/ShellView.tsx.)
 //
 // The tree at left; at right the selected agent (or a plain shell pane), else the session
 // terminal. On a phone the tree fills the page, an agent opens in a full-screen sheet, and the

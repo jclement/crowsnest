@@ -24,7 +24,7 @@ import type { ChipTone } from "../components/ui/Chip";
 
 // ---- Commands -------------------------------------------------------------------------------
 
-export type ViewPath = "/" | "/jobs" | "/projects" | "/chat" | "/inbox" | "/decide" | "/agents" | "/system" | "/settings" | "/help" | "/diff" | "/pages";
+export type ViewPath = "/" | "/jobs" | "/projects" | "/chat" | "/inbox" | "/decide" | "/agents" | "/terminal" | "/system" | "/settings" | "/help" | "/diff" | "/pages";
 /** The sheets the palette (and the manual's "open" buttons) can open. */
 export const PALETTE_SHEETS = ["appearance", "journal", "notifications", "shortcuts", "voice", "schedule", "spend", "instructions", "settings", "digests", "worktrees", "limits", "pause"] as const;
 export type PaletteSheet = (typeof PALETTE_SHEETS)[number];
@@ -216,6 +216,8 @@ const views: Array<{ to: ViewPath; label: string; icon: PaletteIcon; keywords: s
   { to: "/inbox", label: "Inbox", icon: "inbox", keywords: ["questions", "dialogs", "answer"], key: "i" },
   { to: "/pages", label: "Pages", icon: "pages", keywords: ["published", "reports", "documents", "mock-ups", "read"], key: "r" },
   { to: "/agents", label: "Agents", icon: "fleet", keywords: ["fleet", "terminal", "workspaces", "panes", "herdr", "tui", "shell"], key: "a" },
+  // A plain shell on this machine (More → Terminal), not an agent's pane.
+  { to: "/terminal", label: "Terminal", icon: "terminal", keywords: ["shell", "bash", "zsh", "console", "command line", "home"], key: "t" },
   { to: "/help", label: "Help", icon: "help", keywords: ["manual", "docs", "documentation", "guide", "how", "concepts"], key: "m" },
   // R10 F-F8: Settings is a view with a g key, under More and on the rail, not only in the account menu.
   { to: "/settings", label: "Settings", icon: "settings", keywords: ["preferences", "model", "poke", "engine", "permission", "configuration"], key: "s" },

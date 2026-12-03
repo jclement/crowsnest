@@ -5,7 +5,8 @@ and to be honest about where its protection ends. In plain words:
 
 ## One user
 
-crowsnest has **one login**, and whoever has it has a shell as the user crowsnest runs as. There
+crowsnest has **one login**, and whoever has it has a shell as the user crowsnest runs as (More →
+**Terminal** is exactly that). There
 are no roles, no read-only users, no sharing. Treat the password like your SSH key.
 
 - **Before setup** it serves nothing but a setup page that needs a one-time token from its log.

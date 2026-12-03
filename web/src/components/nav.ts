@@ -3,11 +3,12 @@
 // needs you, every project, since you left), Projects, the Inbox (the badge) and Chat. The rest
 // are one tap further: on a phone under "More" (a sheet), on the desktop rail below a divider
 // in the same order. The Jobs board stays a view of its own; Agents (the herdr tree and the session
-// terminal) is the recovery and debugging tool, reachable from any agent's "Open terminal" as well. Help (the
+// terminal) is the recovery and debugging tool, reachable from any agent's "Open terminal" as well.
+// Terminal is a plain shell on this machine, in the home directory, for anything else. Help (the
 // manual) and Settings are last.
-import { BookOpenText, FolderKanban, Gauge, Inbox, LifeBuoy, ListTodo, MessageSquare, Settings, Ship, type LucideIcon } from "lucide-react";
+import { BookOpenText, FolderKanban, Gauge, Inbox, LifeBuoy, ListTodo, MessageSquare, Settings, Ship, SquareTerminal, type LucideIcon } from "lucide-react";
 
-export type NavPath = "/" | "/jobs" | "/projects" | "/chat" | "/inbox" | "/pages" | "/agents" | "/help" | "/settings";
+export type NavPath = "/" | "/jobs" | "/projects" | "/chat" | "/inbox" | "/pages" | "/agents" | "/terminal" | "/help" | "/settings";
 
 export interface NavItem {
   to: NavPath;
@@ -32,6 +33,9 @@ export const moreNav: NavItem[] = [
   { to: "/pages", label: "Pages", icon: BookOpenText },
   // The herdr tree and the session terminal, one view (R8: Fleet and Terminal were two).
   { to: "/agents", label: "Agents", icon: Ship },
+  // A plain shell as the user, in the home directory (DESIGN.md 12): not an agent's pane, not
+  // the herdr session. It reattaches to the same shell after a reload.
+  { to: "/terminal", label: "Terminal", icon: SquareTerminal },
   // The built-in manual (docs/manual): how crowsnest works and how to do things with it.
   { to: "/help", label: "Help", icon: LifeBuoy },
   // R10 F-F8 / O-F8: Settings was only behind the account icon; it is the last of More.

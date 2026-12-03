@@ -1,7 +1,7 @@
 # Every view
 
 On a phone the bottom bar is **Now**, **Projects**, **Inbox**, **Chat** and **More**; More holds
-**Jobs**, **Pages**, **Agents**, **Help**, **Settings** and **System**. On a desktop the left rail shows the
+**Jobs**, **Pages**, **Agents**, **Terminal**, **Help**, **Settings** and **System**. On a desktop the left rail shows the
 same, with the More views under a heading. The account menu (top right) holds **System**,
 **Settings**, and two switches, **Pause automation** and **Do not disturb** (and **Sign out** with a login).
 
@@ -92,8 +92,19 @@ herdr](../concepts/projects-and-leads.md#how-it-looks-in-herdr)). Pick an agent
 for its **Conversation** or **Terminal**; plain shell panes open too. With nothing picked, the
 right side is the **Session terminal**, herdr's own TUI for the whole session (on a phone, the
 **Session terminal** row at the top opens it; `/agents?session=true`). The old Fleet and Terminal
-views were merged into it: `/fleet` and `/terminal` links land here. See [Use the terminal
-views](../how-to/terminals.md).
+views were merged into it: `/fleet` links land here (`/terminal` is now the plain shell, below).
+See [Use the terminal views](../how-to/terminals.md).
+
+## Terminal
+
+`/terminal` · `g` then `t` · [Open Terminal](app:/terminal)
+
+A plain shell on this machine, under **More**: your own shell, as you, starting in your home
+directory. Not an agent's pane and not the herdr session. A reload, or your phone dropping off
+the network, reconnects you to the **same** shell, with what it was running; type `exit` to end it,
+and **Reconnect** then starts a fresh one. It lives in a herdr workspace called **Terminal**, which
+you will see in Agents. It carries none of crowsnest's secrets or agent tokens. See [Use the
+terminal views](../how-to/terminals.md).
 
 ## Help
 

@@ -9,7 +9,7 @@
 // fresh shell. No label is ever a key (DESIGN.md 5.2): the workspace is called "Terminal" so the
 // human can see what it is, but the pane is found by its recorded id.
 //
-// What the shell gets: herdr's default shell for a new pane (the user's login shell, $SHELL) in
+// What the shell gets: herdr's default shell for a new pane ($SHELL, as herdr starts every pane) in
 // the home directory, and the environment of the herdr server, which crowsnest scrubbed when it
 // started it (DESIGN.md 4.10). workspace.create is given no env, so no agent token
 // (CROWSNEST_TOKEN) or any other crowsnest secret is put into it. It is not an agent and not a

@@ -523,7 +523,7 @@ carrying the keys that pick it, `down` then `Enter`; crowsnest still never answe
 and once the orchestrator is idle the browser goes to Chat, where a greeting typed by crowsnest as
 a poke (`[crowsnest poke …]` with one reason: greet the person) brings its first message.
 
-Residual risk, stated plainly: anyone with the password has a shell as the user. Basic password
+Residual risk, stated plainly: anyone with the password has a shell as the user. More → Terminal (a plain shell in the home directory, section 10 "The plain shell") makes that shell one tap away; it adds no capability, since the session terminal could always open one, and it goes through the same pane socket with the same checks. Basic password
 login over plain HTTP on a tailnet relies on WireGuard for confidentiality.
 
 **Cookies are shared across ports (R1 M2).** A browser sends `crowsnest_session` to every
@@ -3633,7 +3633,7 @@ times under one page.
 | `GET`/`PUT /voice/settings`, `GET /voice/voices`, `POST /voice/preview` `{voice_id, speed, model}` → `{text_id, playback_rate}` | Voice, speed and model of spoken replies, the account's voices, and a preview (13.3). 404 when disabled |
 | `POST /attachments` (raw body + `X-Filename`, or multipart `file`) → `201` the pending attachment; `GET /attachments/{id}` (the bytes), `/thumb`, `/meta`; `GET /attachments?owner=job:j_3[&role=]` or `?answer=q_7`; `DELETE /attachments/{id}` (pending only) | Attachments (8.6). `POST /agents/{target}/prompt`, `POST /jobs` (which also takes `project_id` and `to`, 21.1), `POST /jobs/{id}/message` and `POST /questions/{id}/answer` take `attachments: [ids]`; questions carry `attachments` and `answer_attachments`; `/auth/me` reports `features.attachments` `{max_bytes, max_files}`; an `attachment` event `{owner}` says an owner's files changed |
 | `GET /push/key`, `GET`/`PUT /push/settings`, `POST`/`DELETE /push/subscriptions`, `DELETE /push/subscriptions/{id}`, `POST /push/test` | Web Push (8.5) |
-| `GET /term/tui` (WebSocket), `GET /term/pane/{pane_id}` (WebSocket) | Terminals |
+| `GET /term/tui` (WebSocket), `GET /term/pane/{pane_id}` (WebSocket), `GET /term/shell` (WebSocket) | Terminals (`/term/shell`: the plain shell, below) |
 | `GET /backup` | A fresh backup as a download (4.17) |
 | `GET /updated`, `POST /updated/seen` | The "what changed" notice `{from, to, at, release_url}` or `null` (4.18) |
 | `GET /storage`, `POST /storage/cleanup` | The Storage card; `{dry_run (default true), confirm: [j_…]}` → the retention report (4.19) |
@@ -3680,8 +3680,51 @@ The client sends a resize first; the server starts the process on that first res
 - **Keepalive**: a ping every heartbeat (20 s) that also re-checks the session cookie, as SSE
   does; a logout or password change closes open terminals with 1008 ("signed out") within one
   heartbeat. Server shutdown closes them with 1001.
-- **`--demo`** serves a built-in toy on both routes (a coloured banner, line editing, `colors`,
+- **`--demo`** serves a built-in toy on every route (a coloured banner, line editing, `colors`,
   `size`, `exit`), written in Go: no process is spawned, let alone a shell.
+- **The plain shell** (`/term/shell`, More → Terminal, `internal/term/shell.go`; added
+  2026-12-03 because "we need a Terminal option under more that just gives me a normal terminal").
+  An ordinary shell as the user on this machine, for work that is not an agent's: it is **a herdr
+  pane, served by the pane bridge** like any other, so it has every guard above (session before
+  the upgrade, Origin on the upgrade, the 8-socket cap, the cookie re-checked every heartbeat, the
+  byte-bounded queue, the same `terminal started`/`terminal closed` log lines) and none of its
+  own. What is new is only which pane: the server finds it, so the browser names no pane id.
+  - **Which pane.** kv `shell.pane` records its id. On each open, `pane.get` on that id: there, it
+    is reused; `pane_not_found` (the user typed `exit`, or closed the workspace), a new workspace
+    labelled `Terminal` is created in `$HOME` and its root pane recorded; any other herdr error is
+    a 503 and nothing is created (herdr being slow must not leave a trail of shells). One mutex
+    covers look-up and create, so two browsers opening it together share one pane. The label is
+    for the human (it shows in Agents among "your own workspaces"); it is never a key (5.2).
+  - **Surviving a reload or a dropped phone.** The shell lives in herdr, not in the socket, so the
+    next socket reattaches to the same shell and herdr redraws its screen; with `--takeover` the
+    newest browser wins, as for any pane. A crowsnest restart keeps it too (the id is in kv).
+    Considered and not taken: a PTY per socket running `$SHELL -l` from crowsnest itself. It is
+    simpler, but a reload or a phone dropping off Wi-Fi would kill the shell and whatever ran in
+    it, and it would be a second way of spawning a shell to secure.
+  - **What it is not.** Not an agent or a job: no agent is started in it, no token is minted for
+    it, crowsnest never types into it, and `layout.spaces` does not record its workspace (so the
+    layout keeper leaves it alone). If the human starts `claude` in it, herdr sees an agent like any
+    the human starts by hand.
+  - **What it gets.** herdr's ordinary new-pane shell (`$SHELL`, as herdr starts every pane) in the
+    home directory, with the herdr server's environment. `workspace.create` is given **no env**
+    (herdr hands that env to the first pane, which is how an agent gets `CROWSNEST_TOKEN`), and the
+    herdr server crowsnest starts already has every secret removed (4.10), so the shell holds no
+    password, ElevenLabs key, notify URL or agent token. It does hold what every pane holds: herdr's
+    own `HERDR_*` variables and the pane variables (`CROWSNEST_SOCKET`, …), which give an
+    unidentified caller no more than any process of the user's. A herdr session crowsnest did not
+    start keeps its own environment (4.10).
+  - **CSRF.** Opening it creates a workspace, so the handler refuses anything that is not a
+    WebSocket upgrade (400) before it looks for the pane: only an upgrade passes the Origin check,
+    and a plain cross-site `GET` (an `<img>`) must not be able to open a shell. A pane id from kv
+    is checked against the pane-id pattern before it reaches argv.
+  - **`--demo`** cannot give a real shell: its terminals are the toy (no process at all), and its
+    herdr is the fake, so the "pane" is a fake pane the toy names.
+  - **Tests**: `internal/term/shell_test.go` (opened once in home with no env; found again, also by
+    a fresh keeper; replaced when gone; not replaced while herdr fails; concurrent opens share one),
+    `internal/httpd/term_test.go` `TestTermShell*` (401, 403 for foreign or missing Origin, 400 for
+    a plain GET with no workspace made, reattach to the same pane, 503s), the hermetic
+    `terminal.spec.ts` (More → Terminal, reload reconnects) and `e2e:real` `terminal.spec.ts`
+    (starts in `$HOME`, `CROWSNEST_TOKEN` unset, output still on screen after a reload).
 - **The browser** (`web/src/lib/termSocket.ts`) reconnects after a drop with 1, 2, 4 … 30 s
   backoff and resets the screen on every open so the server's redraw lands clean. It does
   **not** reconnect after an `exit` or a 1008: reconnecting after "taken over" would steal the
@@ -3857,16 +3900,18 @@ with no flash, 44 px tap targets, safe-area insets, no horizontal page scroll, c
 | **Agents** (`/agents`; R8 merged the Fleet and Terminal views into it) | The session by the model (`lib/fleetTree.ts`, 5.2), collapsible: the orchestrator, unfiled jobs, each project with its lead and its work (title, `j_<n> · state`), then the human's own workspaces with their tabs; among projects, and a project's work, what waits on you first; tap an agent for Conversation or Terminal; a **Session terminal** row at the top opens the herdr TUI full screen (`?session=true`) with the key bar (Esc, Tab, Ctrl, arrows, Enter, paste, font size) | Tree at left; at right the selected agent with Conversation/Terminal toggle, or with nothing selected the session terminal, full height, font size in the status line |
 
 Since R4 (section 22) the nav has four primary destinations, Now, Projects, Inbox and Chat, which
-are the phone's bottom bar, plus **More** (a sheet: Jobs, Agents, Help, Settings, System); the
-desktop rail shows the same order with Jobs, Agents, Help and Settings under a "More" heading (R10: Settings joined them, with `g s`)
+are the phone's bottom bar, plus **More** (a sheet: Jobs, Pages, Agents, Terminal, Help, Settings, System); the
+desktop rail shows the same order with Jobs, Pages, Agents, Terminal, Help and Settings under a "More" heading (R10: Settings joined them, with `g s`; Terminal, a plain shell, with `g t`)
 (`components/nav.ts` is the one list; Help is the manual, 12.11). Now is the default route (`/`, `g h`); a link made before it (`/?job=j_12`,
 `/?project=<slug>`) is redirected to the board at `/jobs` (`g j`); the others are `/projects`
 (`/projects/<slug>` a project), `/chat` (`?target=lead-<slug>` a project's lead), `/inbox` and `/agents` (`g a`;
 `?agent=<pane id>` selects an agent, so links and reloads land on it; `?session=true` the session
-terminal). `/fleet` and `/terminal`, the two views Agents replaced (R8: both were herdr's model and
-both for debugging), redirect to it, search and all, so old links and notifications still land.
-Where older sections of this document say "the Fleet view" or "the Terminal view", read the
-Agents view's tree and its session terminal. A web app manifest and icons
+terminal). `/fleet`, one of the two views Agents replaced (R8: both were herdr's model and
+both for debugging), redirects to it, search and all, so old links and notifications still land.
+`/terminal` did too until 2026-12-03; it is now **Terminal** (`g t`), a plain shell as the user in
+the home directory (`routes/ShellView.tsx` on `/term/shell`, section 10), so an old `/terminal`
+link opens a shell rather than the herdr session. Where older sections of this document say "the
+Fleet view" or "the Terminal view", read the Agents view's tree and its session terminal. A web app manifest and icons
 make it installable to a home screen.
 
 **Web app structure (M3).** `web/src/components/ui/` is the design system: Button, IconButton,
