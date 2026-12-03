@@ -110,7 +110,8 @@ test.describe("real herdr terminals", () => {
     await page.goto(`${instance.baseURL}/terminal`);
     await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible({ timeout: 15_000 });
     await page.waitForTimeout(1500); // the shell's first prompt
-    await typeInTerminal(page, 'test "$PWD" = "$HOME" && echo "at-$((40+2))-home"');
+    // -ef, not =: on macOS the throwaway HOME is under /var, which is a link to /private/var.
+    await typeInTerminal(page, '[ "$PWD" -ef "$HOME" ] && echo "at-$((40+2))-home"');
     await expectTerminalText(page, /at-42-home/);
     await typeInTerminal(page, 'echo "token-${CROWSNEST_TOKEN:-none}-$((1+1))"');
     await expectTerminalText(page, /token-none-2/);
