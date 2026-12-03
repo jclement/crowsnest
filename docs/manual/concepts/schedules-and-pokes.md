@@ -44,7 +44,8 @@ markdown).
 **Cadence**: **Every N minutes** (at least 5), **Every N hours**, **Every N days** (calendar days,
 local time), **Daily at a time**, **With every poke** (rides along with a poke that has something
 else to say; never makes one by itself), **When something changes** (the fleet or the jobs changed
-since its last run, at most every 5 minutes).
+since its last run, at most every 5 minutes), or **Once** at a local date and time (`every: once`,
+`at: 2026-12-24 09:00`): it runs at the first check after that time and is then spent.
 
 **Target**:
 
@@ -59,7 +60,8 @@ because the model forgot, and never runs twice on one calendar day.
 
 ### Two kinds: app schedules and task files
 
-- **App schedules** are made and edited in the **Schedule** sheet.
+- **App schedules** are made and edited in the **Schedule** sheet, by you, or by the orchestrator
+  and project leads through their schedule tools (below).
 - **Task files** are markdown files with frontmatter (`every:`, `after:`, `as: job`, `dir:`,
   `role:`, `project:`) in `<orchestrator dir>/tasks/` or `~/.config/crowsnest/tasks/`. They are
   read at every check (no restart), and shown read-only "from file". The format is claude-agent's
@@ -74,7 +76,17 @@ Agents can write files, including the tasks directories. So a task file that **s
 (`as: job`) or **pokes a lead** (`project:`) runs only after you approve its exact text: the
 Schedule sheet lists it as **new or changed: review**, with the body, until you press **Approve as
 it reads now**. Any edit asks again. **Run now** is not an approval. Orchestrator poke tasks and
-app schedules need no review. A restore from backup forgets every approval.
+app schedules you make need no review. A restore from backup forgets every task file approval.
+
+### Schedules agents make wait for your approval
+
+The orchestrator and project leads may add app schedules themselves; job agents may not. Each
+new or changed one is held, exactly like a task file under review, until you approve it: from the
+question crowsnest puts in your Inbox, or from the sheet. A deny, an approve with a note, or no
+answer leaves it off. Rows say who made them. An agent may have at most 10, none more often than
+hourly (and none "with every poke" or "when something changes"); a lead's are its own project's.
+An agent changes, switches off or removes only its own; you may do anything to any of them, and
+your edit counts as your approval.
 
 ### The daily digest
 

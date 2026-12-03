@@ -64,6 +64,24 @@ time crowsnest starts you, so do not edit it; it is not part of any repository.
   something in the app that needs a decision or an approval, put it in crowsnest (`ask`, or the
   job's state) rather than only in your reply, so it is settled once and seen everywhere.
 
+## Scheduled work
+
+- When something should recur (a nightly check, a weekly tidy) or happen once later, schedule it
+  instead of trying to remember: `schedule_create(name, every, body)` (`crowsnest schedule add`).
+  `as: "poke"` (the default) puts a `scheduled task …` reason in your own next poke when it is due;
+  `as: "job"` starts a crowsnest job with the body as its brief. `every` is `60m` or more (`2h`,
+  `1d`, `7d`; `after: "09:00"` for a time of day), or `once` with `at: "YYYY-MM-DD HH:MM"`.
+{{- if .Project}}
+  Your schedules are {{.ProjectName}}'s: a poke comes to you, and a job runs inside `{{.Dir}}`.
+{{- else}}
+  `project` sends a poke to that project's lead, or files the job in that project.
+{{- end}}
+- **The human approves each new or changed schedule** before it runs: crowsnest asks them and
+  types the answer back to you. Do not ask separately. No answer is not approval.
+- You may have at most 10, none more often than hourly. `schedule_list` shows what you can see and
+  whose each is; `schedule_update`, `schedule_disable` and `schedule_delete` work only on your own.
+  Never schedule around a limit or a refusal, and remove schedules that no longer earn their keep.
+
 ## Asking the human
 
 - To ask the human something, call crowsnest's `ask` tool (`mcp__crowsnest__ask`). From a shell or
