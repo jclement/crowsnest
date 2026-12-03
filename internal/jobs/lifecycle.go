@@ -45,7 +45,7 @@ const (
 )
 
 // claimTTL is how long a claim held by this process counts as live. Every step finishes well
-// inside it (a start is bounded by ShellWait, startRetryWait and LaunchTimeout); a claim older
+// inside it (a start is bounded by ShellWait, shellPromptWait and LaunchTimeout); a claim older
 // than this was lost (a panic, a bug) and is settled like one left by a dead process.
 const claimTTL = 10 * time.Minute
 

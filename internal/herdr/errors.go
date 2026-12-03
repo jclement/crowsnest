@@ -7,6 +7,7 @@ package herdr
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Error codes herdr returns that crowsnest handles specifically. The list is not exhaustive;
@@ -22,6 +23,10 @@ const (
 	CodeTimeout            = "timeout"
 	CodeEventsLost         = "events_lost" // subscriber fell behind; resync from a snapshot
 	CodeInvalidRequest     = "invalid_request"
+	// CodeAgentStartInputFailed: agent.start could not type the launch command into the pane.
+	// One cause is transient: a pane whose shell has not reached its prompt yet (see
+	// IsShellNotReady). Found in the herdr 0.9.5 binary next to that message.
+	CodeAgentStartInputFailed = "agent_start_input_failed"
 )
 
 // Error is an error answer from herdr.
@@ -76,4 +81,19 @@ func IsNotFound(err error) bool {
 		return true
 	}
 	return false
+}
+
+// IsShellNotReady reports whether agent.start was refused because the pane's terminal is still in
+// canonical (cooked) mode: its shell has not drawn its prompt yet, so the kernel's line limit
+// (1024 bytes on macOS) applies and herdr will not type a longer command line. herdr 0.9.5 says
+// "input contains a N-byte line but the terminal is in canonical mode with a 1024-byte limit; wait
+// for the shell prompt and retry" with code agent_start_input_failed. That code may cover other
+// input failures too, so the message has to say canonical mode or ask to wait for the prompt.
+func IsShellNotReady(err error) bool {
+	var herdrErr *Error
+	if !errors.As(err, &herdrErr) || herdrErr.Code != CodeAgentStartInputFailed {
+		return false
+	}
+	message := strings.ToLower(herdrErr.Message)
+	return strings.Contains(message, "canonical mode") || strings.Contains(message, "wait for the shell prompt")
 }

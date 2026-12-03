@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- An agent started on a busy machine no longer fails because its pane's shell is slow to start.
+  Until the shell draws its prompt, herdr will not type a command line over 1024 bytes ("the
+  terminal is in canonical mode", `agent_start_input_failed`), and a Codex job's line is longer.
+  Jobs, reviewers, leads and the orchestrator now retry that refusal for up to a minute. If the
+  prompt never comes, the start fails and says so.
+
 ## v0.3.3
 
 **Antigravity (`agy`), Google's agent, is a third engine.** Reviewed by nobody but its builder.

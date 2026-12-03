@@ -315,6 +315,11 @@ const (
 // startRetryWait bounds how long a start keeps retrying those answers.
 const startRetryWait = 15 * time.Second
 
+// shellPromptWait bounds how long a start keeps retrying a pane whose shell has not drawn its
+// prompt yet (herdr.IsShellNotReady): on a heavily loaded machine that takes far longer than
+// startRetryWait.
+const shellPromptWait = 60 * time.Second
+
 // agentStart calls agent.start, riding out two transient refusals seen against real herdr:
 //
 //   - agent_pane_busy right after a workspace is created: the shell process exists (so the pane
@@ -323,22 +328,37 @@ const startRetryWait = 15 * time.Second
 //   - agent_name_taken right after Claude exits: herdr keeps the named record for a while, so the
 //     dead record's name is cleared and the start retried. Only a record whose pane is at a bare
 //     shell is touched.
+//
+// Both are retried for up to startRetryWait. A third, agent_start_input_failed saying the terminal
+// is in canonical mode (herdr.IsShellNotReady), means the shell has not drawn its prompt yet, so
+// herdr will not type a command line over the kernel's line limit; on a loaded machine that lasts
+// a while, so it is retried for up to shellPromptWait. Whatever is still refused when its wait
+// runs out is returned, so a start always ends in bounded time.
 func (o *Orchestrator) agentStart(ctx context.Context, params herdr.AgentStartParams) (herdr.Agent, error) {
-	deadline := o.opts.Now().Add(startRetryWait)
+	started := o.opts.Now()
 	for {
 		startCtx, cancel := context.WithTimeout(ctx, startTimeoutMS*time.Millisecond+10*time.Second)
 		agent, err := o.opts.Client.AgentStart(startCtx, params)
 		cancel()
 		var herdrErr *herdr.Error
-		if !errors.As(err, &herdrErr) || o.opts.Now().After(deadline) {
+		if !errors.As(err, &herdrErr) {
 			return agent, err
 		}
-		switch herdrErr.Code {
-		case codeAgentNameTaken:
-			o.releaseStaleName(ctx)
-		case codeAgentPaneBusy:
-		default:
-			return agent, err
+		if herdr.IsShellNotReady(err) {
+			if o.opts.Now().After(started.Add(shellPromptWait)) {
+				return agent, fmt.Errorf("the pane's shell did not reach its prompt within %s: %w", shellPromptWait, err)
+			}
+		} else {
+			if o.opts.Now().After(started.Add(startRetryWait)) {
+				return agent, err
+			}
+			switch herdrErr.Code {
+			case codeAgentNameTaken:
+				o.releaseStaleName(ctx)
+			case codeAgentPaneBusy:
+			default:
+				return agent, err
+			}
 		}
 		select {
 		case <-ctx.Done():

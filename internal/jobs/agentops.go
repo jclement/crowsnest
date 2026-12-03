@@ -2,8 +2,9 @@
 // one, start an agent riding out herdr's transient refusals, and wait for it to become
 // interactive-ready. They follow what M4 learnt starting the orchestrator against real herdr
 // (DESIGN.md 7.6): agent.start answers at once with launch_pending, so readiness is polled; a
-// brand-new pane can refuse with agent_pane_busy for a moment; a dead agent's record keeps its
-// name for a while (agent_name_taken). internal/orch has the orchestrator's own copy of this
+// brand-new pane can refuse with agent_pane_busy for a moment, or refuse a long command line while
+// its shell has not drawn its prompt (the terminal still in canonical mode); a dead agent's record
+// keeps its name for a while (agent_name_taken). internal/orch has the orchestrator's own copy of this
 // logic; it is repeated here rather than shared so the orchestrator's lifecycle code (under
 // review fixes at the time) stayed untouched.
 
@@ -27,6 +28,12 @@ const (
 	startTimeoutMS = 60_000
 	// startRetryWait bounds how long a start keeps retrying transient refusals.
 	startRetryWait = 15 * time.Second
+	// shellPromptWait bounds how long a start keeps retrying a pane whose shell has not drawn its
+	// prompt yet (herdr.IsShellNotReady). A shell sourcing its rc files on a heavily loaded machine
+	// can take far longer than startRetryWait; seen in real use with a codex reviewer.
+	shellPromptWait = 60 * time.Second
+	// startRetryPause is the pause between two attempts.
+	startRetryPause = 500 * time.Millisecond
 	// launchPollInterval is how often a launching agent is checked.
 	launchPollInterval = 250 * time.Millisecond
 )
@@ -56,9 +63,9 @@ func (s *Service) waitForShell(ctx context.Context, paneID string) error {
 	}
 }
 
-// startAgent calls agent.start, retrying agent_pane_busy and clearing a stale name on
-// agent_name_taken, then waits until the agent is interactive-ready. herdr.ErrAgentNotReady
-// means it stopped at a start-up dialog (folder trust, login).
+// startAgent calls agent.start, retrying agent_pane_busy and a shell not yet at its prompt, and
+// clearing a stale name on agent_name_taken, then waits until the agent is interactive-ready.
+// herdr.ErrAgentNotReady means it stopped at a start-up dialog (folder trust, login).
 func (s *Service) startAgent(ctx context.Context, params herdr.AgentStartParams) (herdr.Agent, error) {
 	agent, err := s.agentStart(ctx, params)
 	if err != nil {
@@ -67,24 +74,37 @@ func (s *Service) startAgent(ctx context.Context, params herdr.AgentStartParams)
 	return s.waitForLaunch(ctx, params.PaneID, agent)
 }
 
+// agentStart calls agent.start, riding out herdr's transient refusals: agent_pane_busy and
+// agent_name_taken for up to startRetryWait, and a shell not yet at its prompt (herdr refuses a
+// command line longer than the terminal's canonical-mode limit) for up to shellPromptWait. A
+// refusal still there when its wait runs out is returned, so a start always ends in bounded time.
 func (s *Service) agentStart(ctx context.Context, params herdr.AgentStartParams) (herdr.Agent, error) {
-	deadline := s.opts.Now().Add(startRetryWait)
+	started := s.opts.Now()
 	for {
 		startCtx, cancel := context.WithTimeout(ctx, startTimeoutMS*time.Millisecond+10*time.Second)
 		agent, err := s.opts.Herdr.AgentStart(startCtx, params)
 		cancel()
 		var herdrErr *herdr.Error
-		if !errors.As(err, &herdrErr) || s.opts.Now().After(deadline) {
+		if !errors.As(err, &herdrErr) {
 			return agent, err
 		}
-		switch herdrErr.Code {
-		case "agent_name_taken":
-			s.releaseStaleName(ctx, params.Name)
-		case "agent_pane_busy":
-		default:
-			return agent, err
+		if herdr.IsShellNotReady(err) {
+			if s.opts.Now().After(started.Add(shellPromptWait)) {
+				return agent, fmt.Errorf("the pane's shell did not reach its prompt within %s: %w", shellPromptWait, err)
+			}
+		} else {
+			if s.opts.Now().After(started.Add(startRetryWait)) {
+				return agent, err
+			}
+			switch herdrErr.Code {
+			case "agent_name_taken":
+				s.releaseStaleName(ctx, params.Name)
+			case "agent_pane_busy":
+			default:
+				return agent, err
+			}
 		}
-		if err := sleep(ctx, 500*time.Millisecond); err != nil {
+		if err := sleep(ctx, startRetryPause); err != nil {
 			return agent, err
 		}
 	}

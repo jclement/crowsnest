@@ -603,6 +603,8 @@ func failureDetail(err error) string {
 	switch {
 	case errors.Is(err, errNoShell):
 		return "No pane at a shell prompt could be found or made for Claude. Open the session's terminal to see why, then use Restart."
+	case herdr.IsShellNotReady(err):
+		return "The pane's shell did not reach its prompt within a minute, so herdr would not type Claude's command line. The machine may be overloaded, or the shell's start-up files stuck; open the session's terminal to see, then use Restart."
 	case errors.As(err, &herdrErr):
 		return fmt.Sprintf("herdr refused to start Claude (%s). Open the session's terminal to see why, then use Restart; the server log has the detail.", herdrErr.Code)
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, herdr.ErrNoResponse):

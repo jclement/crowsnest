@@ -1191,7 +1191,7 @@ and Claude Code 2.1.332 (haiku) by the stop test (`mise run test:claude`).
   supervisor tick sends the brief once someone has answered it. Codex: `--ask-for-approval never
   --sandbox workspace-write [--model]` (codex-cli 0.167 has no `--no-daemon`), with the protocol
   (CLI wording) at the top of its brief file. The herdr start-up helpers repeat `internal/orch`'s (poll for
-  ready, retry `agent_pane_busy`, clear a stale name) rather than share them, so the orchestrator
+  ready, retry `agent_pane_busy` and a shell not yet at its prompt, clear a stale name) rather than share them, so the orchestrator
   code under review fixes was not touched.
 - **The orchestrator** takes jobs with no directory one at a time (an agent holds at most one
   running job): the oldest queued one is sent when it is idle or working and holds no running job,
@@ -2322,6 +2322,17 @@ Claude Code 2.1.332 by `mise run test:claude`):
 - **A brand-new pane can refuse `agent.start` with `agent_pane_busy`** for a moment: its shell
   process already shows in `pane.process_info`, but herdr does not count it as an available
   prompt yet (one run in five on the tip). Start retries that refusal every 500 ms for up to 15 s.
+- **A pane whose shell has not drawn its prompt refuses a long command line.** Until then the
+  terminal is in canonical mode, where the kernel caps a line at 1024 bytes (macOS), so herdr
+  (0.9.5) refuses a longer `agent.start` with `agent_start_input_failed`: "input contains a
+  1317-byte line but the terminal is in canonical mode with a 1024-byte limit; wait for the shell
+  prompt and retry". The bare-shell check cannot see this (the shell process is already in the
+  foreground), and on a heavily loaded machine it lasts well past 15 s (a Codex reviewer's start,
+  whose command line carries its instructions and hooks, failed this way). Start retries that
+  refusal, and only it (`herdr.IsShellNotReady`: that code with a message about canonical mode
+  or waiting for the prompt), every 500 ms for up to 60 s, then fails with "the pane's shell did
+  not reach its prompt within 1m0s" in front of herdr's own message. Jobs and reviewers
+  (`internal/jobs`) and the orchestrator and project leads (`internal/orch`) do the same.
 - **Claude writes the transcript on the first prompt**, not at start (in a fresh directory, no
   file existed until the first turn). A conversation with no transcript shows the pane-text
   fallback, and switches to the transcript (a reset page) when the file appears. After "New
