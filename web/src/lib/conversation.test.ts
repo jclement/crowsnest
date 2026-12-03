@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatStateOf, mergePage, visibleMessages, type Message, type MessagePage } from "./conversation";
+import { chatStateOf, compactionLine, mergePage, visibleMessages, type Message, type MessagePage } from "./conversation";
 
 function message(id: string, index: number, seq: number, extra: Partial<Message> = {}): Message {
   return { id, index, seq, kind: "user", text: id, at: "2026-11-26T00:00:00Z", ...extra };
@@ -54,5 +54,18 @@ describe("visibleMessages", () => {
     const messages = [message("a", 0, 1), message("t", 1, 2, { kind: "thinking" })];
     expect(visibleMessages(messages, false).map((m) => m.id)).toEqual(["a"]);
     expect(visibleMessages(messages, true)).toHaveLength(2);
+  });
+});
+
+describe("compactionLine", () => {
+  it("names the trigger and the sizes", () => {
+    expect(compactionLine({ trigger: "manual", pre_tokens: 104_489, post_tokens: 40_554 })).toBe("Compacted · manual · 104k → 41k tokens");
+    expect(compactionLine({ trigger: "auto" })).toBe("Compacted · auto");
+  });
+
+  it("says a /compact without a boundary failed, or is still running", () => {
+    expect(compactionLine({ command: "/compact", output: "Error during compaction: API Error" })).toBe("Compaction failed");
+    expect(compactionLine({ command: "/compact" })).toBe("Compacting…");
+    expect(compactionLine(undefined)).toBe("Compacting…");
   });
 });

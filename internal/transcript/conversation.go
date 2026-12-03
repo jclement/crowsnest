@@ -130,10 +130,10 @@ func (c *Conversation) Apply(upserts []Message) bool {
 }
 
 func sameMessage(a, b Message) bool {
-	if a.Kind != b.Kind || a.Tag != b.Tag || a.Text != b.Text || (a.Tool == nil) != (b.Tool == nil) {
+	if a.Kind != b.Kind || a.Tag != b.Tag || a.Text != b.Text || (a.Tool == nil) != (b.Tool == nil) || (a.Compaction == nil) != (b.Compaction == nil) {
 		return false
 	}
-	return a.Tool == nil || *a.Tool == *b.Tool
+	return (a.Tool == nil || *a.Tool == *b.Tool) && (a.Compaction == nil || *a.Compaction == *b.Compaction)
 }
 
 // SessionID is the session the conversation belongs to.

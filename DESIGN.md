@@ -2211,6 +2211,7 @@ works. (On Jeff's machines `new-project` records trust; a project created in the
 | `assistant` `text` blocks | assistant markdown |
 | `assistant` `tool_use` / `user` `tool_result` | one collapsed tool card (name, short input, truncated result) |
 | `assistant` `thinking` | collapsed, off by default |
+| `system` `compact_boundary`, `user` `isCompactSummary`, and a `/compact` with its output | one `compaction` message: a single collapsed line ("Compacted · manual · 104k → 41k tokens") holding the summary, the command and its output; a `/compact` that failed is "Compaction failed" |
 | everything else (`attachment`, `api-request*`, `mode`, …) | ignored |
 
 Sidechain (subagent) records are skipped in the conversation (as built in M4; spend counts them, 7.11: Claude 2.1.x writes a subagent's
@@ -3995,7 +3996,8 @@ a field inside a sheet that asked for focus (`autoFocus`) keeps it.
 **Chat (M4).** `routes/ChatView.tsx` is the orchestrator's conversation; the Fleet panel's
 `AgentConversation` slot shows any agent's with the same `components/chat/ConversationView`.
 Assistant text renders through `Markdown`; tool calls are one-line cards that expand to the input
-and truncated result; thinking is hidden unless the menu shows it; user messages crowsnest typed
+and truncated result; thinking is hidden unless the menu shows it; a compaction is one collapsed
+line (`CompactionRow`) with its summary, command and output behind it; user messages crowsnest typed
 carry a `poke`, `voice`, `answer` or `command` label. The list follows new messages only while the
 reader is at the bottom, and otherwise offers an "N new messages" pill. The composer is sticky;
 Enter sends from `md` up (Shift+Enter for a line), the button sends on a phone. While the agent

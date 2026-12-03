@@ -7,9 +7,11 @@
 // pages carry only what changed after the cursor the client holds, including tool cards that
 // gained their result. mergePage folds a page into what the client has.
 import type { RemoteControlFields } from "./remote";
+import { formatTokens } from "./schedule";
 
-/** What a message is. `pane` is the fallback when no transcript exists: the pane's text. */
-export type MessageKind = "user" | "assistant" | "tool" | "thinking" | "pane";
+/** What a message is. `pane` is the fallback when no transcript exists: the pane's text.
+ * `compaction` is one compaction, with what it injected (summary, /compact and its output). */
+export type MessageKind = "user" | "assistant" | "tool" | "thinking" | "pane" | "compaction";
 
 /** How a user message got there: typed (none), or one of crowsnest's automatic headers. */
 export type MessageTag = "poke" | "voice" | "answer" | "command";
@@ -28,6 +30,20 @@ export interface ToolCall {
   done: boolean;
 }
 
+/** One compaction, as the server gathered it from Claude's records. Any part may be missing. */
+export interface Compaction {
+  /** manual or auto; empty for a /compact that never reached its boundary (it failed). */
+  trigger?: string;
+  pre_tokens?: number;
+  post_tokens?: number;
+  /** The /compact line with its arguments. */
+  command?: string;
+  /** The continuation summary the conversation resumed from. */
+  summary?: string;
+  /** What the command printed: "Compacted …", or an error. */
+  output?: string;
+}
+
 export interface Message {
   id: string;
   /** Position in the conversation; stable. */
@@ -38,6 +54,7 @@ export interface Message {
   tag?: MessageTag;
   text?: string;
   tool?: ToolCall;
+  compaction?: Compaction;
   at: string;
 }
 
@@ -196,4 +213,14 @@ export function chatStateOf(state: OrchestratorState | string | undefined): Chat
 /** A message the conversation view shows, after the thinking filter. */
 export function visibleMessages(messages: Message[], showThinking: boolean): Message[] {
   return showThinking ? messages : messages.filter((message) => message.kind !== "thinking");
+}
+
+/** The one line a compaction collapses to (short enough for a phone): "Compacted · manual · 104k → 41k tokens",
+ * or "Compaction failed" for a /compact that never reached its boundary. */
+export function compactionLine(compaction: Compaction | undefined): string {
+  const c = compaction ?? {};
+  if (!c.trigger) return c.output ? "Compaction failed" : "Compacting…";
+  const parts = ["Compacted", c.trigger];
+  if (c.pre_tokens && c.post_tokens) parts.push(`${formatTokens(c.pre_tokens)} → ${formatTokens(c.post_tokens)} tokens`);
+  return parts.join(" · ");
 }

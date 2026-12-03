@@ -182,6 +182,19 @@ func (w *transcriptWriter) tool(name string, input map[string]any, result string
 	}}})
 }
 
+// compaction writes what a /compact leaves in a transcript (Claude Code 2.1.x): the boundary, the
+// continuation summary, the command's caveat, the command and its output.
+func (w *transcriptWriter) compaction(args, summary string) {
+	w.write(map[string]any{"type": "system", "subtype": "compact_boundary", "content": "Conversation compacted", "level": "info",
+		"compactMetadata": map[string]any{"trigger": "manual", "preTokens": 152400, "postTokens": 41800}})
+	w.write(map[string]any{"type": "user", "isCompactSummary": true, "isVisibleInTranscriptOnly": true, "message": map[string]any{"role": "user",
+		"content": "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n" + summary}})
+	w.write(map[string]any{"type": "user", "isMeta": true, "message": map[string]any{"role": "user",
+		"content": "<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request.</local-command-caveat>"}})
+	w.user("<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args>" + args + "</command-args>")
+	w.user("<local-command-stdout>\x1b[2mCompacted (ctrl+o to see full summary)\x1b[22m</local-command-stdout>")
+}
+
 // ---- The scripts -----------------------------------------------------------------------
 
 func seedOrchestrator(w *transcriptWriter) {
@@ -193,6 +206,8 @@ func seedOrchestrator(w *transcriptWriter) {
 		"| Project | What waits on you |\n|---|---|\n| Crowsnest | **j_13** wants to `git push --force origin main` (dangerous), and **j_11** asks whether to apply the fleet cache refactor |\n" +
 		"| Website | **j_15** needs the homepage's first sentence before it goes on |\n| Handbook | **j_5** is at a dialog: `rm -rf dist && npm run build` |\n" +
 		"| Mobile | **j_3** hit the usage limit; it retries on its own at the reset |\n\nInfra is quiet: **j_17** is rebuilding the devbox image.")
+	w.compaction("Keep: every open job with its id and state, questions asked and not yet answered.",
+		"Summary:\n1. Open jobs: j_1 running, j_3 stuck on usage, j_5, j_11, j_13 and j_15 need the human, j_17 rebuilding the devbox.\n2. Nothing the human asked for is unfinished.")
 	w.user("[crowsnest poke 2026-11-26T03:10Z]\n- job-5 is blocked on a dialog (10 min)\n- j_12 asked q_2: Which findings should the builder fix before merge?")
 	w.tool("Read", map[string]any{"file_path": "~/src/crowsnest/REVIEW.md"}, "# Review: fleet cache\n\n1. race: Publish reads subscribers without the lock\n2. leak: the SSE subscription is not closed\n3. names: handleX helpers\n4. docs: the 150 ms window", false)
 	w.text("SAY: The cache review found four things, and the handbook job still needs you.\n\nThe reviewer (**j_12**) found **four issues** in the fleet cache and asked you which the builder should fix before merge.\n\nThe handbook job is still waiting on you: it wants to run\n\n```sh\nrm -rf dist && npm run build\n```\n\nAnswer it from **Now** or the Inbox.")

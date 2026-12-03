@@ -25,6 +25,10 @@ const (
 	KindTool      Kind = "tool"      // one tool call and, once it arrives, its result
 	KindThinking  Kind = "thinking"  // extended thinking; the UI hides it by default
 	KindPane      Kind = "pane"      // fallback: the pane's recent text, preformatted
+	// KindCompaction is one compaction: the boundary Claude records, with what it injected after
+	// it (the continuation summary, the /compact command and its output) folded in, so the UI can
+	// draw it as one collapsed line. Nothing is dropped; it is all in Compaction.
+	KindCompaction Kind = "compaction"
 )
 
 // User-message tags, taken from the header crowsnest puts on what it types (DESIGN.md 7.1).
@@ -49,7 +53,23 @@ type Message struct {
 	Tag   string    `json:"tag,omitempty"`  // user messages only: poke, voice, answer, command
 	Text  string    `json:"text,omitempty"` // markdown for assistant, plain for the rest
 	Tool  *ToolCall `json:"tool,omitempty"` // KindTool only
-	At    time.Time `json:"at"`
+	// Compaction is what a compaction recorded and injected. KindCompaction only.
+	Compaction *Compaction `json:"compaction,omitempty"`
+	At         time.Time   `json:"at"`
+}
+
+// Compaction is one compaction of the conversation (automatic or /compact), gathered from the
+// records Claude writes for it: the compact_boundary, the isCompactSummary user message, and for
+// a /compact the command and its local output. Any part may be missing: a /compact that failed
+// has a command and an error but no boundary, and a transcript picked up mid-way may start at
+// the summary.
+type Compaction struct {
+	Trigger    string `json:"trigger,omitempty"`     // manual or auto, from the boundary
+	PreTokens  int    `json:"pre_tokens,omitempty"`  // context size before
+	PostTokens int    `json:"post_tokens,omitempty"` // context size after
+	Command    string `json:"command,omitempty"`     // the /compact line with its arguments
+	Summary    string `json:"summary,omitempty"`     // the continuation summary the conversation resumes from
+	Output     string `json:"output,omitempty"`      // what the command printed ("Compacted …", an error)
 }
 
 // ToolCall is a tool card: the call, and its result once Claude records it.
@@ -80,6 +100,10 @@ func (m Message) clone() Message {
 	if m.Tool != nil {
 		tool := *m.Tool
 		m.Tool = &tool
+	}
+	if m.Compaction != nil {
+		compaction := *m.Compaction
+		m.Compaction = &compaction
 	}
 	return m
 }
