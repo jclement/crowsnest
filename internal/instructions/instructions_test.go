@@ -148,7 +148,7 @@ func TestComposeOrderAndManifest(t *testing.T) {
 	}
 	global := strings.Index(text, "## Instructions from the human (global)\n\nNever push.")
 	role := strings.Index(text, "# Role: reviewer\n\nRead only, please.")
-	proj := strings.Index(text, "## Instructions from the human (project Crowsnest)\n\nRun heavy for builds.")
+	proj := strings.Index(text, "## Instructions from the human (project Crowsnest)\n\n"+projectPreamble+"\n\nRun heavy for builds.")
 	if global != 0 || role <= global || proj <= role {
 		t.Fatalf("order global %d, role %d, project %d in:\n%s", global, role, proj, text)
 	}
@@ -173,12 +173,12 @@ func TestComposeOrderAndManifest(t *testing.T) {
 
 	// Empty layers are left out of the text but stay in the manifest.
 	text, manifest, err = f.service.Compose(ctx, Subject{Kind: KindOrchestrator, Subject: "orchestrator"})
-	if err != nil || text != "## Instructions from the human (global)\n\nNever push." || len(manifest.Layers) != 1 {
+	if err != nil || text != "## Instructions from the human (global)\n\nNever push." || len(manifest.Layers) != 2 {
 		t.Fatalf("orchestrator: %q %+v %v", text, manifest, err)
 	}
 	other := f.project(t, "Other")
 	_, manifest, _ = f.service.Compose(ctx, Subject{Kind: KindLead, Subject: "lead:other", ProjectID: other})
-	if len(manifest.Layers) != 2 || manifest.Layers[1].Source != SourceNone || manifest.Layers[1].Hash != "" {
+	if len(manifest.Layers) != 3 || manifest.Layers[1].Source != SourceNone || manifest.Layers[1].Hash != "" {
 		t.Fatalf("an empty project layer: %+v", manifest.Layers)
 	}
 	if _, _, err := f.service.Compose(ctx, Subject{Kind: KindJob, Subject: "j_5", Role: "nobody"}); !errors.Is(err, ErrNotFound) {
@@ -345,7 +345,7 @@ func TestForStandingAgent(t *testing.T) {
 	mustSave(t, f.service, ScopeProject, itoa(project), "Project rule.")
 	mustSave(t, f.service, ScopeRole, "lead", "# Role: lead\n\nEdited lead.")
 	text, manifest, err := f.service.ForStandingAgent(ctx, "lead:crowsnest", project, "")
-	if err != nil || !strings.Contains(text, "(project Crowsnest)") || strings.Contains(text, "Edited lead.") || len(manifest.Layers) != 2 {
+	if err != nil || !strings.Contains(text, "(project Crowsnest)") || strings.Contains(text, "Edited lead.") || len(manifest.Layers) != 3 {
 		t.Fatalf("lead: %q %+v %v", text, manifest, err)
 	}
 	if record, err := f.db.GetAgentLayers(ctx, "lead:crowsnest"); err != nil || record.Hash != manifest.Hash {

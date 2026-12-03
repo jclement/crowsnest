@@ -147,6 +147,7 @@ type Server struct {
 	pause        *pause.Switch
 	digest       DigestSubmitter
 	pages        PagePublisher
+	guidance     Guidance
 }
 
 // DigestSubmitter takes the orchestrator's digest (internal/digest).
@@ -205,6 +206,8 @@ type ServerOptions struct {
 	Projects ProjectReader
 	// Pages takes `crowsnest publish` (DESIGN.md 24). Nil: that route answers 503.
 	Pages PagePublisher
+	// Guidance serves guidance_get and guidance_edit (DESIGN.md 21.3.1). Nil: those routes answer 503.
+	Guidance Guidance
 }
 
 // LoadedRecorder is what the socket needs of internal/instructions.
@@ -229,7 +232,7 @@ func NewServer(opts ServerOptions) *Server {
 		logger: opts.Logger, version: opts.Version, sessionContext: opts.SessionContext, ackSessionContext: opts.AckSessionContext,
 		attachments: opts.Attachments, attachRoots: opts.AttachRoots, approvals: opts.Approvals,
 		instructions: opts.Instructions, subjectOf: opts.SubjectOf, projects: opts.Projects,
-		pause: opts.Pause, digest: opts.Digest, pages: opts.Pages, onHook: opts.OnHook, live: opts.Live,
+		pause: opts.Pause, digest: opts.Digest, pages: opts.Pages, onHook: opts.OnHook, live: opts.Live, guidance: opts.Guidance,
 		asks:      ratelimit.New(askBurst, askRefill, opts.Now),
 		says:      ratelimit.New(sayBurst, sayRefill, opts.Now),
 		creates:   ratelimit.New(createBurst, createRefill, opts.Now),
@@ -251,6 +254,7 @@ func NewServer(opts ServerOptions) *Server {
 	server.registerJobRoutes(mux)
 	server.registerApprovalRoutes(mux)
 	server.registerLandingRoutes(mux)
+	server.registerGuidanceRoutes(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, codeNotFound, "No such endpoint on the crowsnest agent socket.")
 	})

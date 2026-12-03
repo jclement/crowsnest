@@ -253,7 +253,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	ctl.run(ctx, cfg.Demo)
 	live.ctl.Store(ctl)
 	keeper := layout.New(layout.Options{Herdr: client, Store: db, OrchestratorDir: cfg.Dir, Logger: logger})
-	refs := &jobRefs{ctl: ctl, layout: keeper, guard: guardRules(cfg, logger), projects: newProjectWiring(cfg, db, events), instructions: instructions.New(instructions.Options{Store: db, RolesDir: rolesDir(cfg), Hub: events, Logger: logger})}
+	refs := &jobRefs{ctl: ctl, layout: keeper, guard: guardRules(cfg, logger), projects: newProjectWiring(cfg, db, events), instructions: instructions.New(instructions.Options{Store: db, RolesDir: rolesDir(cfg), Hub: events, Logger: logger, Journal: journalLog})}
 	approvalLinks := &approvalWiring{journal: journalLog, projects: refs.projects.service}
 	approvalService, err := newApprovals(cfg, db, events, refs.guard, approvalLinks, logger)
 	if err != nil {
@@ -318,6 +318,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		}
 		return false
 	})
+	wireGuidance(refs, orchestrator, questionService, logger)
 	var projectOf func(string) (int64, string)
 	if cfg.Demo {
 		projectOf = seedDemoProjects(ctx, cfg, refs.projects, logger)

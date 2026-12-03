@@ -29,6 +29,7 @@ import (
 
 	"github.com/jclement/crowsnest/internal/hub"
 	"github.com/jclement/crowsnest/internal/jobs"
+	"github.com/jclement/crowsnest/internal/journal"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -37,7 +38,11 @@ const (
 	ScopeGlobal  = "global"
 	ScopeRole    = "role"
 	ScopeProject = "project"
-	ScopeJob     = "job"
+	// ScopeStanding is a standing agent's own standing instructions (agent.go): key is the
+	// agent's subject, "orchestrator" or "lead:<slug>". The agent saves them on the human's word,
+	// the human edits them here, and the agent gets them at every start.
+	ScopeStanding = "standing"
+	ScopeJob      = "job"
 )
 
 // Sources of a layer's text.
@@ -63,6 +68,10 @@ var (
 	ErrInvalid  = errors.New("invalid")   // 400
 	ErrNotFound = errors.New("not found") // 404
 	ErrReadOnly = errors.New("read-only") // 409: the role comes from a file
+	// ErrForbidden refuses an agent's write the write policy does not allow (policy.go): 403.
+	ErrForbidden = errors.New("forbidden")
+	// ErrConflict refuses an agent's edit made against an older revision: 409.
+	ErrConflict = errors.New("conflict")
 )
 
 // userError carries a message meant for the human alongside the kind it wraps.
@@ -90,6 +99,8 @@ type Options struct {
 	Now    func() time.Time
 	// KeepRevisions is how many revisions of each layer are kept; 0 means DefaultKeepRevisions.
 	KeepRevisions int
+	// Journal records every write an agent makes (agent.go). Nil records nothing.
+	Journal *journal.Journal
 }
 
 // Service is the instruction layers. Build it with New.
@@ -99,6 +110,12 @@ type Service struct {
 	// crowsnest files (its prompt template, hooks, settings, MCP config) than a start would
 	// write now (orch freshness.go); set once the agents exist.
 	standingStale atomic.Pointer[func(subject string) bool]
+	// standingOf names the standing agent in a pane, "orchestrator" or "lead:<slug>", and ""
+	// for any other pane (agent.go); unset, no caller is a standing agent.
+	standingOf atomic.Pointer[func(ctx context.Context, paneID string) string]
+	// agentWrites is told of every write an agent makes, to show it to the human (agent.go);
+	// unset, agents may not write.
+	agentWrites atomic.Pointer[func(ctx context.Context, write AgentWrite)]
 }
 
 // SetStandingStale wires the check of a standing agent's own files ("orchestrator",
@@ -299,8 +316,12 @@ func (s *Service) checkTarget(ctx context.Context, scope, key string) (*jobs.Rol
 		} else if err != nil {
 			return nil, err
 		}
+	case ScopeStanding:
+		if err := s.checkStandingKey(ctx, key); err != nil {
+			return nil, err
+		}
 	default:
-		return nil, failure(ErrInvalid, "The scope is global, role or project.")
+		return nil, failure(ErrInvalid, "The scope is global, role, project or standing.")
 	}
 	return roles, nil
 }
@@ -308,9 +329,10 @@ func (s *Service) checkTarget(ctx context.Context, scope, key string) (*jobs.Rol
 // ---- Changing layers -----------------------------------------------------------------------
 
 // Save makes body the layer's text, as a new revision. A role that comes from a file refuses
-// (ErrReadOnly): the file would win anyway. An empty global or project layer is cleared (a
-// revision marked deleted); an empty role is refused, since a role with no text is never meant:
-// Reset brings back the built-in.
+// (ErrReadOnly): the file would win anyway. An empty global, project or standing layer is
+// cleared (a revision marked deleted); an empty role is refused, since a role with no text is
+// never meant: Reset brings back the built-in. Save is the human's (the web app's); an agent
+// writes through AgentWrite.
 func (s *Service) Save(ctx context.Context, scope, key, body string) error {
 	roles, err := s.checkTarget(ctx, scope, key)
 	if err != nil {
@@ -332,7 +354,8 @@ func (s *Service) Save(ctx context.Context, scope, key, body string) error {
 	if deleted {
 		body = ""
 	}
-	return s.write(ctx, scope, key, body, deleted)
+	_, err = s.write(ctx, scope, key, body, deleted, nil)
+	return err
 }
 
 // Reset removes a role's saved text so its built-in (or its file) applies again. Nothing saved
@@ -346,7 +369,8 @@ func (s *Service) Reset(ctx context.Context, role string) error {
 	} else if err != nil {
 		return err
 	}
-	return s.write(ctx, ScopeRole, role, "", true)
+	_, err := s.write(ctx, ScopeRole, role, "", true, nil)
+	return err
 }
 
 // Restore makes an old revision current again, as a new revision (history only grows). A
@@ -371,19 +395,25 @@ func (s *Service) Restore(ctx context.Context, scope, key string, revision int) 
 	return s.Save(ctx, scope, key, old.BodyMD)
 }
 
-// write records the revision and tells the browsers.
-func (s *Service) write(ctx context.Context, scope, key, body string, deleted bool) error {
-	if _, err := s.opts.Store.SaveInstructionLayer(ctx, scope, key, body, deleted, s.opts.Now(), s.opts.KeepRevisions); err != nil {
-		return err
+// write records the revision, who wrote it, and tells the browsers. by is nil for the human
+// (the web app); an agent's write names the agent and the words it says the human used.
+func (s *Service) write(ctx context.Context, scope, key, body string, deleted bool, by *Author) (int, error) {
+	revision, err := s.opts.Store.SaveInstructionLayer(ctx, scope, key, body, deleted, s.opts.Now(), s.opts.KeepRevisions)
+	if err != nil {
+		return 0, err
 	}
-	// The human's own save settles a restored layer: their text is not the backup's.
+	if err := s.recordAuthor(ctx, scope, key, revision, by); err != nil {
+		return 0, err
+	}
+	// The human's own save settles a restored layer: their text is not the backup's. An agent
+	// never reaches here for such a layer (AgentWrite refuses it).
 	if err := s.opts.Store.DeleteKV(ctx, store.RestoredLayerKey(scope, key)); err != nil {
-		return err
+		return 0, err
 	}
 	if s.opts.Hub != nil {
 		s.opts.Hub.Publish(hub.Event{Type: EventType, Data: map[string]any{"at": s.opts.Now().UTC()}})
 	}
-	return nil
+	return revision, nil
 }
 
 func isNotFound(err error) bool { return errors.Is(err, ErrNotFound) }

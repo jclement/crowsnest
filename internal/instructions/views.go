@@ -13,9 +13,9 @@ import (
 
 // Layer is one layer as Settings shows it.
 type Layer struct {
-	Scope string `json:"scope"` // global | role | project
-	Key   string `json:"key"`   // '' (global), the role name, or the project id
-	Name  string `json:"name"`  // for display: "Global", the role name, the project's name
+	Scope string `json:"scope"` // global | role | project | standing
+	Key   string `json:"key"`   // '' (global), the role name, the project id, or the agent's subject
+	Name  string `json:"name"`  // for display: "Global", the role name, the project's name, "Orchestrator"
 	// Source is where EffectiveMD comes from: none | builtin | db | file.
 	Source      string `json:"source"`
 	EffectiveMD string `json:"effective_md"` // the text an agent started now gets
@@ -36,6 +36,9 @@ type Layer struct {
 	// it for POST …/apply-restored.
 	Restored     bool   `json:"restored"`
 	RestoredHash string `json:"restored_hash,omitempty"`
+	// Author is who wrote the saved revision: nil for the human (the app), else the agent and
+	// the words it said the human used (agent.go).
+	Author *Author `json:"author,omitempty"`
 }
 
 // Listing is GET /instructions.
@@ -43,6 +46,9 @@ type Listing struct {
 	Global   Layer   `json:"global"`
 	Roles    []Layer `json:"roles"`
 	Projects []Layer `json:"projects"`
+	// Standing is each standing agent's own standing instructions: the orchestrator, then each
+	// live project's lead (an archived project's only while it still has text saved).
+	Standing []Layer `json:"standing"`
 	MaxBytes int     `json:"max_bytes"`
 }
 
@@ -50,9 +56,11 @@ type Listing struct {
 type Revision struct {
 	Revision  int       `json:"revision"`
 	BodyMD    string    `json:"body_md"`
-	Deleted   bool      `json:"deleted"` // a reset (role) or a clear (global, project)
+	Deleted   bool      `json:"deleted"` // a reset (role) or a clear (global, project, standing)
 	CreatedAt time.Time `json:"created_at"`
 	Size      int       `json:"size"`
+	// Author is who wrote this revision: nil for the human (the app).
+	Author *Author `json:"author,omitempty"`
 }
 
 // Detail is one layer with its revisions, newest first.
@@ -65,7 +73,7 @@ type Detail struct {
 // archived one only while it still has text saved).
 func (s *Service) List(ctx context.Context) (Listing, error) {
 	roles := s.roleSet()
-	out := Listing{Roles: []Layer{}, Projects: []Layer{}, MaxBytes: MaxBodyBytes}
+	out := Listing{Roles: []Layer{}, Projects: []Layer{}, Standing: []Layer{}, MaxBytes: MaxBodyBytes}
 	global, err := s.resolve(ctx, roles, ScopeGlobal, "")
 	if err != nil {
 		return Listing{}, err
@@ -93,6 +101,30 @@ func (s *Service) List(ctx context.Context) (Listing, error) {
 		}
 		out.Projects = append(out.Projects, layerView(ScopeProject, key, project.Name, layer))
 	}
+	authors := func(scope, key string, view Layer) Layer {
+		view.Author = s.authorOf(ctx, scope, key, view.Revision)
+		return view
+	}
+	out.Global = authors(ScopeGlobal, "", out.Global)
+	for i, view := range out.Projects {
+		out.Projects[i] = authors(ScopeProject, view.Key, view)
+	}
+	orchestrator, err := s.resolve(ctx, roles, ScopeStanding, KindOrchestrator)
+	if err != nil {
+		return Listing{}, err
+	}
+	out.Standing = append(out.Standing, authors(ScopeStanding, KindOrchestrator, layerView(ScopeStanding, KindOrchestrator, "Orchestrator", orchestrator)))
+	for _, project := range projects {
+		key := leadSubject(project.Slug)
+		layer, err := s.resolve(ctx, roles, ScopeStanding, key)
+		if err != nil {
+			return Listing{}, err
+		}
+		if !project.ArchivedAt.IsZero() && layer.Source == SourceNone {
+			continue
+		}
+		out.Standing = append(out.Standing, authors(ScopeStanding, key, layerView(ScopeStanding, key, "Lead of "+project.Name, layer)))
+	}
 	return out, nil
 }
 
@@ -107,12 +139,14 @@ func (s *Service) Get(ctx context.Context, scope, key string) (Detail, error) {
 		return Detail{}, err
 	}
 	detail := Detail{Layer: layerView(scope, key, s.displayName(ctx, scope, key), layer), Revisions: []Revision{}}
+	authors := s.authors(ctx, scope, key)
+	detail.Layer.Author = authors.of(layer.Revision)
 	revisions, err := s.opts.Store.ListInstructionRevisions(ctx, scope, key)
 	if err != nil {
 		return Detail{}, err
 	}
 	for _, r := range revisions {
-		detail.Revisions = append(detail.Revisions, Revision{Revision: r.Revision, BodyMD: r.BodyMD, Deleted: r.Deleted, CreatedAt: r.CreatedAt, Size: len(r.BodyMD)})
+		detail.Revisions = append(detail.Revisions, Revision{Revision: r.Revision, BodyMD: r.BodyMD, Deleted: r.Deleted, CreatedAt: r.CreatedAt, Size: len(r.BodyMD), Author: authors.of(r.Revision)})
 	}
 	return detail, nil
 }
@@ -124,6 +158,8 @@ func (s *Service) displayName(ctx context.Context, scope, key string) string {
 		return "Global"
 	case ScopeProject:
 		return s.projectName(ctx, key)
+	case ScopeStanding:
+		return standingName(ctx, s, key)
 	}
 	return key
 }

@@ -43,10 +43,13 @@ const (
 	// KindApproval records the approval policy at work: a call a rule allowed, a rule added,
 	// remembered or removed, a batch allow (8.7).
 	KindApproval Kind = "approval"
+	// KindInstructions records an agent's write to guidance: its standing instructions or a
+	// project's guidance, with the text and the words it said the human used (21.3.1).
+	KindInstructions Kind = "instructions"
 )
 
 // Kinds lists every kind, for validating a filter.
-var Kinds = []Kind{KindPoke, KindSkip, KindSend, KindAnswer, KindRestart, KindAlert, KindBackstop, KindTask, KindUpkeep, KindSettings, KindPause, KindLand, KindReview, KindDigest, KindStorage, KindApproval}
+var Kinds = []Kind{KindPoke, KindSkip, KindSend, KindAnswer, KindRestart, KindAlert, KindBackstop, KindTask, KindUpkeep, KindSettings, KindPause, KindLand, KindReview, KindDigest, KindStorage, KindApproval, KindInstructions}
 
 // Valid reports whether k is a known kind.
 func (k Kind) Valid() bool {
