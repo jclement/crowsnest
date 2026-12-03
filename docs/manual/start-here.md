@@ -72,8 +72,10 @@ everything away when it exits. On a real install, run `crowsnest` and follow its
    (`⌘ Enter`, `Ctrl Enter` elsewhere). A job for a project goes to its lead, which may do it
    itself or hand it to a job agent in a worktree.
 3. **Watch it.** Open **Jobs** ([Open Jobs](app:/jobs)): the board lists needs-you and stuck jobs
-   first, then in progress, then finished today. Each card has the job's state, its one-line
-   "doing now" and how long ago it last did anything. Pick one to see its timeline, its
+   first, then in progress, then finished today. Cards stay where they are while agents work: in
+   progress lists the newest job first, and a card moves only when its job changes section. Each
+   card has the job's state, its one-line "doing now" and how long ago it last did anything. Pick
+   one to see its timeline, its
    conversation and its terminal.
 4. **Answer something.** When an agent asks, the question appears in Needs you, in the Inbox and
    in the tray on every other view (docked at the right on a desktop, a bar at the bottom on a phone). Press it, pick an option (the agent's recommendation is

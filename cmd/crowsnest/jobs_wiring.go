@@ -169,7 +169,8 @@ func transcriptActivity(claudeDir, orchestratorDir string, refs *jobRefs) jobs.A
 	}
 }
 
-// lastTool is the summary of the newest tool card in the agent's conversation.
+// lastTool is the summary of the newest tool card in the agent's conversation that is not plumbing
+// (jobs.IsPlumbingTool).
 func lastTool(ctx context.Context, conversations *transcript.Manager, paneID string) string {
 	if conversations == nil || paneID == "" {
 		return ""
@@ -179,7 +180,7 @@ func lastTool(ctx context.Context, conversations *transcript.Manager, paneID str
 		return ""
 	}
 	for i := len(page.Messages) - 1; i >= 0; i-- {
-		if tool := page.Messages[i].Tool; tool != nil {
+		if tool := page.Messages[i].Tool; tool != nil && !jobs.IsPlumbingTool(tool.Name) {
 			if tool.Summary != "" {
 				return tool.Name + ": " + tool.Summary
 			}

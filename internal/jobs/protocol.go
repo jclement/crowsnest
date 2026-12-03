@@ -556,11 +556,23 @@ func (s *Service) RecordToolUse(ctx context.Context, id, toolName string, toolIn
 		}
 		s.markProgressLocked(r)
 		r.Denials = 0
-		if summary != "" {
+		if summary != "" && !IsPlumbingTool(toolName) {
 			r.LastTool = oneLine(summary, maxProgressRunes)
 		}
 		return nil
 	})
+}
+
+// IsPlumbingTool reports whether a tool call is the agent's own plumbing, which never becomes the
+// job's last tool, the "doing now" a card falls back to: loading tool schemas, its to-do list,
+// crowsnest's own tools. The card read "ToolSearch: select:mcp__crowsnest__job_update,…" on
+// every job that had not yet said what it was doing. Such a call still counts as progress.
+func IsPlumbingTool(name string) bool {
+	switch name {
+	case "ToolSearch", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "ListMcpResourcesTool", "ReadMcpResourceTool":
+		return true
+	}
+	return strings.HasPrefix(name, "mcp__crowsnest__")
 }
 
 // isBookkeepingTool reports whether a tool call is one of crowsnest's own: an MCP tool of the

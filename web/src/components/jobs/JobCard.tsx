@@ -1,7 +1,7 @@
 // JobCard: one row of the board (DESIGN.md 12): title, its one chip (what happens next and who
 // owns it, lib/jobs.ts nextStep; R8 replaced the state chip plus the acceptance chip), the
-// progress line, "active 2m ago", open questions, nudges when there were any, the estimated
-// spend, and the agent. A stuck job says why in words, and a job waiting on a retry counts down
+// progress line (one line of fixed height), "active 2m ago", open questions, nudges when there
+// were any, the estimated spend, and the agent. A stuck job says why in words, and a job waiting on a retry counts down
 // to it. The job's detail keeps the full facts.
 import { FolderKanban, MessageCircleQuestion, RotateCcw, Zap } from "lucide-react";
 import { cn } from "../../lib/cn";
@@ -48,7 +48,16 @@ export function JobCard({ job, selected, onSelect, projectName, progress }: JobC
             {chip.label}
           </Chip>
         </span>
-        {line && <span className={cn("line-clamp-2 text-xs", (job.stuck && !limitHeld) || job.state === "needs_you" ? "text-warning" : "text-body")}>{line}</span>}
+        {/* One line, always there, cut with an ellipsis: a line that grew to two, shrank or went
+            empty as the agent worked moved every card below it (the full line is its title and
+            the job's detail). */}
+        <span
+          data-card-line
+          title={line || undefined}
+          className={cn("block h-4 w-full truncate text-xs leading-4", (job.stuck && !limitHeld) || job.state === "needs_you" ? "text-warning" : "text-body")}
+        >
+          {line}
+        </span>
         {job.wake && job.state === "blocked" && (
           <span className="text-2xs text-muted">
             Waits on {waitOwnerText(job)}: {job.wake}

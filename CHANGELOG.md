@@ -9,6 +9,18 @@
   tap on it does not open the project. A lead that is off shows "<project>'s lead is off" in Chat,
   with **Start lead**. An archived project's row has no chat button, as it has no Start.
 
+### Fixed
+
+- **The Jobs board no longer jumps while jobs work.** In progress lists the newest job first, and
+  needs-you and stuck lists needs-you first, then the oldest job. Neither order follows activity,
+  so a card stays put until its job changes section. Before, each tool call of any agent could
+  swap the rows. A project's own board gets the same fix.
+- A card's "doing now" line is always one line, cut with an ellipsis, so a line that changes length
+  no longer moves the cards below it.
+- "Doing now" is the progress the agent last reported. It is no longer replaced by the last tool
+  call after five quiet minutes, and a job that has reported nothing yet shows its last real tool
+  call, never plumbing such as `ToolSearch: select:mcp__crowsnest__…`.
+
 ## v0.3.3
 
 **Antigravity (`agy`), Google's agent, is a third engine.** Reviewed by nobody but its builder.

@@ -584,3 +584,46 @@ func TestSupervisorSeesJobsBeyondTheBoardPage(t *testing.T) {
 		t.Fatalf("the oldest live job was not supervised: %+v", d.Job)
 	}
 }
+
+// "Doing now" on the card is never the agent's plumbing (j_49: a card read "ToolSearch:
+// select:mcp__crowsnest__job_update,…"), and once the agent has said what it is doing, that line
+// stays however long it works without saying more.
+func TestDoingNowIsProgressNotPlumbing(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	job := r.create(CreateInput{Brief: "Do it", Dir: t.TempDir()})
+	tool := func(name, input string) {
+		t.Helper()
+		if _, err := r.svc.HandleHook(ctx, HookPostToolUse, job.ID, "", HookInput{ToolName: name, ToolInput: json.RawMessage(input)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tool("ToolSearch", `{"query":"select:mcp__crowsnest__job_update,mcp__crowsnest__done"}`)
+	if d := r.get(job.ID); d.DoingNow != "" || d.LastTool != "" {
+		t.Fatalf("plumbing became doing now: %q (last tool %q)", d.DoingNow, d.LastTool)
+	}
+	tool("Read", `{"file_path":"web/src/lib/jobs.ts"}`)
+	tool("TodoWrite", `{"todos":[]}`)
+	if d := r.get(job.ID); d.DoingNow != "Read: web/src/lib/jobs.ts" {
+		t.Fatalf("no progress yet: doing now %q, want the last real tool call", d.DoingNow)
+	}
+	if _, err := r.svc.Update(ctx, job.ID, UpdateInput{Progress: "Reading the board code"}); err != nil {
+		t.Fatal(err)
+	}
+	r.clock.Advance(30 * time.Minute) // well past the old five-minute fallback
+	tool("Bash", `{"command":"go test ./..."}`)
+	if d := r.get(job.ID); d.DoingNow != "Reading the board code" {
+		t.Fatalf("doing now %q, want the reported progress however old", d.DoingNow)
+	}
+}
+
+func TestPlumbingTools(t *testing.T) {
+	for name, want := range map[string]bool{
+		"ToolSearch": true, "TodoWrite": true, "mcp__crowsnest__job_update": true,
+		"Bash": false, "Edit": false, "Read": false, "mcp__other__tool": false, "Agent": false,
+	} {
+		if got := IsPlumbingTool(name); got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+}

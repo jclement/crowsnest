@@ -8,15 +8,47 @@ describe("the board", () => {
   it("puts needs-you and stuck first, then running, then finished today, older last", () => {
     const sections = boardSections(makeBoard(now.getTime()), now);
     expect(sections.attention.map((job) => job.id)).toEqual(["j_4", "j_3"]); // needs-you before stuck
-    expect(sections.running.map((job) => job.id)).toEqual(["j_2", "j_1"]); // most recently active first
+    expect(sections.running.map((job) => job.id)).toEqual(["j_2", "j_1"]); // same creation time: the newer id first
     expect(sections.today.map((job) => job.id)).toEqual(["j_5"]);
     expect(sections.older.map((job) => job.id)).toEqual(["j_6"]);
   });
 
-  it("orders stuck jobs by how long they have waited", () => {
-    const older = makeJob({ id: "j_a", stuck: true, cause: "idle", last_activity_at: "2026-11-26T10:00:00Z" });
-    const newer = makeJob({ id: "j_b", stuck: true, cause: "idle", last_activity_at: "2026-11-26T11:00:00Z" });
-    expect(boardSections([newer, older], now).attention.map((job) => job.id)).toEqual(["j_a", "j_b"]);
+  it("orders running jobs newest created first, whatever they did last", () => {
+    const first = makeJob({ id: "j_7", created_at: "2026-11-26T09:00:00Z", last_activity_at: "2026-11-26T11:59:00Z" });
+    const second = makeJob({ id: "j_8", created_at: "2026-11-26T10:00:00Z", last_activity_at: "2026-11-26T10:05:00Z" });
+    expect(boardSections([first, second], now).running.map((job) => job.id)).toEqual(["j_8", "j_7"]);
+  });
+
+  it("keeps every section's order while the jobs in it are active", () => {
+    // Two agents taking turns at tool calls: each call moved its job to the top before (the board
+    // jumped under the human's finger). The order must not change at all.
+    const board = [
+      makeJob({ id: "j_7", created_at: "2026-11-26T09:00:00Z" }),
+      makeJob({ id: "j_8", created_at: "2026-11-26T10:00:00Z" }),
+      makeJob({ id: "j_9", created_at: "2026-11-26T10:00:00Z" }), // a tie: the id decides
+      makeJob({ id: "j_10", state: "needs_you", created_at: "2026-11-26T10:30:00Z" }),
+      makeJob({ id: "j_11", stuck: true, cause: "idle", created_at: "2026-11-26T08:00:00Z" }),
+      makeJob({ id: "j_12", state: "needs_you", created_at: "2026-11-26T07:00:00Z" }),
+    ];
+    const order = (jobs: Job[]) => {
+      const sections = boardSections(jobs, now);
+      return { attention: sections.attention.map((job) => job.id), running: sections.running.map((job) => job.id) };
+    };
+    const before = order(board);
+    expect(before).toEqual({ attention: ["j_12", "j_10", "j_11"], running: ["j_9", "j_8", "j_7"] });
+    for (let minute = 0; minute < 30; minute++) {
+      const busy = board[minute % board.length]!;
+      busy.last_activity_at = new Date(now.getTime() + minute * 60_000).toISOString();
+      busy.doing_now = `Bash: step ${minute}`;
+      expect(order([...board].reverse())).toEqual(before); // and the API's own order does not matter
+    }
+  });
+
+  it("orders needs-you before stuck, then by when each was created, not by its last activity", () => {
+    const older = makeJob({ id: "j_a", stuck: true, cause: "idle", created_at: "2026-11-26T09:00:00Z", last_activity_at: "2026-11-26T11:00:00Z" });
+    const newer = makeJob({ id: "j_b", stuck: true, cause: "idle", created_at: "2026-11-26T10:00:00Z", last_activity_at: "2026-11-26T10:00:00Z" });
+    const asking = makeJob({ id: "j_c", state: "needs_you", created_at: "2026-11-26T11:00:00Z" });
+    expect(boardSections([newer, older, asking], now).attention.map((job) => job.id)).toEqual(["j_c", "j_a", "j_b"]);
   });
 
   it("files a queued or blocked job with the running ones", () => {
