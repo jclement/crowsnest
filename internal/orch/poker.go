@@ -90,6 +90,9 @@ type JobInfo struct {
 	// HandedOver words the reason as the outcome of work this agent handed to a project
 	// ("job j_N you handed it is done").
 	HandedOver bool
+	// ForLead, when set, is what the job's lead is asked to resolve before the human is told
+	// (j_66: a review that could not run); ForLeadKey makes each such hand-over one reason.
+	ForLead, ForLeadKey string
 }
 
 // PokerOptions configure a Poker. Client, KV and Status are required.
@@ -333,6 +336,8 @@ func (p *Poker) JobChanged(ctx context.Context, job JobInfo) {
 		if job.Cause != "" {
 			what += " (" + job.Cause + ")"
 		}
+	case job.ForLead != "":
+		key, what = "job:"+job.ID+":lead:"+job.ForLeadKey, job.ForLead
 	default:
 		return
 	}

@@ -447,3 +447,20 @@ func TestDialogTitleIsTheQuestion(t *testing.T) {
 		}
 	}
 }
+
+// TestReviewWithItsLeadFirstDoesNotBlock is j_66 item 3: a job whose lost review is its lead's
+// for now is listed as can-wait, saying whose it is and until when; past that it blocks, as an
+// objecting review always did.
+func TestReviewWithItsLeadFirstDoesNotBlock(t *testing.T) {
+	held := job("j_1", 1, "w1:p1", jobs.StateNeedsYou, false, jobs.CauseReview)
+	held.CauseDetail, held.ReviewVerdict = "The reviewer was cancelled.", jobs.VerdictError
+	held.Holds = []jobs.Hold{{Kind: jobs.HoldReview, Lift: jobs.LiftHuman, Lead: "lead-crow", LeadUntil: testNow.Add(20 * time.Minute)}}
+	items := Build(Sources{Projects: []projects.Project{crow}, Jobs: []jobs.Job{held}}, testNow)
+	if len(items) != 1 || items[0].Urgency != CanWait || !strings.Contains(items[0].Detail, "With its lead (lead-crow)") {
+		t.Fatalf("lead first: %+v", items)
+	}
+	items = Build(Sources{Projects: []projects.Project{crow}, Jobs: []jobs.Job{held}}, testNow.Add(time.Hour))
+	if len(items) != 1 || items[0].Urgency != Blocking || !strings.Contains(items[0].Detail, "could not run") {
+		t.Fatalf("after the lead's time: %+v", items)
+	}
+}

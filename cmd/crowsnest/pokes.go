@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"github.com/jclement/crowsnest/internal/spend"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -122,6 +123,7 @@ func handlePokeEvent(ctx context.Context, event hub.Event, poker *orch.Poker, se
 			ID: data.ID, Title: data.Title, State: string(data.State), Stuck: data.Stuck,
 			Cause: detail.CauseText, PaneID: detail.PaneID,
 		}
+		info.ForLead, info.ForLeadKey = forLead(detail.Job, time.Now())
 		router.job(ctx, info, detail.ProjectID, detail.Origin)
 	case questions.Event:
 		if data.Change != "answered" && data.Change != "expired" && data.Change != "cancelled" {
@@ -303,6 +305,9 @@ func replaySettled(ctx context.Context, since time.Time, poker *orch.Poker, serv
 			if settled || (job.Stuck && !job.State.Terminal()) {
 				info := orch.JobInfo{ID: job.ID, Title: job.Title, State: string(job.State), Stuck: job.Stuck, Cause: job.CauseText, PaneID: job.PaneID}
 				router.job(ctx, info, job.ProjectID, job.Origin)
+			} else if ask, key := forLead(job, time.Now()); ask != "" {
+				info := orch.JobInfo{ID: job.ID, Title: job.Title, State: string(job.State), PaneID: job.PaneID, ForLead: ask, ForLeadKey: key}
+				router.job(ctx, info, job.ProjectID, job.Origin)
 			}
 		}
 	}
@@ -378,6 +383,10 @@ func standingJobs(ctx context.Context, service *jobs.Service, keep func(jobs.Job
 		case job.Stuck:
 			lines = append(lines, fmt.Sprintf("job %s is stuck (%s): %s", job.ID, job.CauseText, termtext.Quote(job.Title)))
 		case job.State == jobs.StateNeedsYou:
+			if ask, _ := forLead(job, time.Now()); ask != "" {
+				lines = append(lines, fmt.Sprintf("job %s %s: %s", job.ID, ask, termtext.Quote(job.Title)))
+				continue
+			}
 			lines = append(lines, fmt.Sprintf("job %s needs the human: %s", job.ID, termtext.Quote(job.Title)))
 		case job.State == jobs.StateBlocked:
 			lines = append(lines, fmt.Sprintf("job %s is blocked: %s", job.ID, termtext.Quote(job.Title)))
@@ -467,4 +476,26 @@ func (w *leadWatch) observe(now time.Time, running []*projects.Lead) []orch.Reas
 		}
 	}
 	return out
+}
+
+// forLead is what a job's lead is asked to resolve before the human is told, with a key for the
+// poker's delivered set ("" when nothing is the lead's alone): a review that could not run, held
+// lead-first (j_66 item 3).
+func forLead(job jobs.Job, now time.Time) (string, string) {
+	_, until, ok := jobs.LeadFirst(job, now)
+	if !ok {
+		return "", ""
+	}
+	return fmt.Sprintf("is yours to resolve before %s, when the human is told: its review could not run (%s). "+
+		"Use job_manage: retry_review (another engine with engine=), close, or cancel; or ask the human",
+		until.Local().Format("15:04"), termtext.Quote(oneLineText(job.CauseDetail, 160))), fmt.Sprint(until.Unix())
+}
+
+// oneLineText cuts text to one line of at most limit runes.
+func oneLineText(text string, limit int) string {
+	text = strings.Join(strings.Fields(text), " ")
+	if runes := []rune(text); len(runes) > limit {
+		return string(runes[:limit-1]) + "…"
+	}
+	return text
 }

@@ -718,3 +718,21 @@ func TestPokerTenderTakesTheCheckFirst(t *testing.T) {
 		t.Fatalf("next check: %+v", got)
 	}
 }
+
+// TestPokerJobForItsLead is j_66 item 3: a job held for its lead (a review that could not run) is
+// a reason of its own, said once per hand-over.
+func TestPokerJobForItsLead(t *testing.T) {
+	r := newPokeRig(t)
+	ctx := context.Background()
+	info := JobInfo{ID: "j_5", Title: "Widget", State: "needs_you", PaneID: r.builder, ForLead: "is yours to resolve before 10:30", ForLeadKey: "1"}
+	r.poker.JobChanged(ctx, info)
+	got := r.check()
+	if got.Outcome != OutcomeSent || !slices.Equal(got.Reasons, []string{`job j_5 is yours to resolve before 10:30: "Widget"`}) {
+		t.Fatalf("for its lead: %+v", got)
+	}
+	r.settleOrchestrator()
+	r.poker.JobChanged(ctx, info)
+	if got := r.check(); got.Outcome != OutcomeNothing {
+		t.Fatalf("the same hand-over pushed twice: %+v", got)
+	}
+}

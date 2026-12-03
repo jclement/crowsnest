@@ -78,6 +78,10 @@ type Hold struct {
 	Since time.Time `json:"since"`
 	// From is, for a budget hold, the job whose budget ran out ("" for the job's own).
 	From string `json:"from,omitempty"`
+	// Lead and LeadUntil route a review hold to the project's lead first (j_66 item 3, review.go):
+	// until LeadUntil it is the lead's to resolve and the human is not told; then it is theirs.
+	Lead      string    `json:"lead,omitempty"`
+	LeadUntil time.Time `json:"lead_until,omitzero"`
 }
 
 // LifterOf is who lifts a kind: the human decides budgets, failed checks, objecting reviews and
