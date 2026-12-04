@@ -315,6 +315,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/v1/fleet", s.requireAuth(http.HandlerFunc(s.handleFleet)))
 	mux.Handle("GET /api/v1/agents/{target}/screen", s.requireAuth(http.HandlerFunc(s.handleScreen)))
 	mux.Handle("POST /api/v1/agents/{target}/keys", s.requireAuth(http.HandlerFunc(s.handleKeys)))
+	mux.Handle("POST /api/v1/agents/{target}/end", s.requireAuth(http.HandlerFunc(s.handleEndAgent)))
 	s.registerConversationRoutes(mux)
 	s.registerQuestionRoutes(mux)
 	s.registerJobRoutes(mux)

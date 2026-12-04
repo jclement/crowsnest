@@ -175,9 +175,14 @@ func (o *Orchestrator) paneEnv() (map[string]string, string, error) {
 
 // atShell reports whether a pane's foreground holds only a shell.
 func (o *Orchestrator) atShell(ctx context.Context, paneID string) bool {
+	return PaneAtShell(ctx, o.opts.Client, paneID)
+}
+
+// PaneAtShell reports whether the pane's foreground is a bare shell (nothing running in it).
+func PaneAtShell(ctx context.Context, client herdr.Client, paneID string) bool {
 	ctx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
 	defer cancel()
-	info, err := o.opts.Client.PaneProcessInfo(ctx, paneID)
+	info, err := client.PaneProcessInfo(ctx, paneID)
 	if err != nil {
 		return false
 	}

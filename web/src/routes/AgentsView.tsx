@@ -95,11 +95,12 @@ export function AgentsView() {
   // A plain shell pane (no agent) opens a terminal on it instead of the agent panel.
   const shell = selected && !found ? findPane(fleet.data, selected) : null;
   // The same name as its row in the tree.
-  const name = found
-    ? (fleetTree(fleet.data, jobs ?? [], projects ?? [])
+  const row = found
+    ? fleetTree(fleet.data, jobs ?? [], projects ?? [])
         .flatMap((group) => (group.kind === "workspace" ? [] : group.rows))
-        .find((row) => row.pane.id === found.agent.pane_id)?.label ?? found.agent.name)
-    : "";
+        .find((entry) => entry.pane.id === found.agent.pane_id)
+    : undefined;
+  const name = found ? (row?.label ?? found.agent.name) : "";
   const close = desktop ? () => select(undefined) : undefined;
   const sessionRow = (
     <button
@@ -121,6 +122,7 @@ export function AgentsView() {
       key={`${found.agent.pane_id}:${view ?? ""}`}
       agent={found.agent}
       heading={name}
+      job={row?.job}
       initialView={view}
       workspace={found.workspace}
       tab={found.tab}

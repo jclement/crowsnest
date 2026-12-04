@@ -360,3 +360,39 @@ func TestFleetEventsReachSSE(t *testing.T) {
 		t.Fatal("no fleet event on the hub")
 	}
 }
+
+// End agent ends a free-standing agent (its pane goes back to a shell) and refuses the
+// orchestrator and a lead, whose owners would only start them again.
+func TestEndAgent(t *testing.T) {
+	f := fake.New()
+	_, _, stray := f.AddWorkspace("scratch", "/src")
+	if err := f.AddAgent(stray, "scratchpad", "claude", herdr.StatusIdle, ""); err != nil {
+		t.Fatal(err)
+	}
+	_, leadPane := f.AddTab("w1", "lead", "/src")
+	if err := f.AddAgent(leadPane, "lead-infra", "claude", herdr.StatusIdle, ""); err != nil {
+		t.Fatal(err)
+	}
+	_, orchPane := f.AddTab("w1", "orch", "/src")
+	if err := f.AddAgent(orchPane, "orchestrator", "claude", herdr.StatusIdle, ""); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, harnessOptions{noAuth: true, herdr: f, fleet: fleet.New(fleet.Options{Client: f})})
+
+	for _, name := range []string{"lead-infra", "orchestrator"} {
+		if response := h.do(request(http.MethodPost, "/api/v1/agents/"+name+"/end", "")); response.Code != http.StatusConflict {
+			t.Fatalf("end %s = %d %s, want 409", name, response.Code, response.Body)
+		}
+	}
+	response := h.do(request(http.MethodPost, "/api/v1/agents/scratchpad/end", ""))
+	if response.Code != http.StatusOK {
+		t.Fatalf("end scratchpad = %d %s", response.Code, response.Body)
+	}
+	if _, err := f.AgentGet(context.Background(), "scratchpad"); !herdr.IsNotFound(err) {
+		t.Fatalf("scratchpad still there after end: %v", err)
+	}
+	// The pane is a shell now: nothing to end.
+	if response := h.do(request(http.MethodPost, "/api/v1/agents/"+stray+"/end", "")); response.Code != http.StatusConflict {
+		t.Fatalf("end a shell = %d %s, want 409", response.Code, response.Body)
+	}
+}

@@ -60,6 +60,19 @@ export function useSendKeys(target: string) {
   });
 }
 
+/** Ends a free-standing agent from the Agents view. */
+export function useEndAgent(target: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => endpoints.endAgent(target),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.agent(target) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.fleet }),
+      ]),
+  });
+}
+
 // ---- Questions (M6) ----------------------------------------------------------------
 
 /** How often question data is refetched without events: a safety net for expiries. */

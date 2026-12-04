@@ -20,6 +20,8 @@ import (
 
 	"github.com/jclement/crowsnest/internal/fleet"
 	"github.com/jclement/crowsnest/internal/herdr"
+	"github.com/jclement/crowsnest/internal/jobs"
+	"github.com/jclement/crowsnest/internal/orch"
 )
 
 const (
@@ -353,4 +355,61 @@ func (s *Server) herdrError(w http.ResponseWriter, r *http.Request, doing string
 		s.deps.Logger.Warn("herdr call failed", "doing", doing, "path", r.URL.Path, "err", err)
 		writeHerdrUnavailable(w)
 	}
+}
+
+// EndAgentResponse confirms an agent was ended: its pane is back at a shell.
+type EndAgentResponse struct {
+	PaneID string `json:"pane_id"`
+	Name   string `json:"name"`
+}
+
+// handleEndAgent ends one free-standing agent (one Jeff started by hand, or one left behind):
+// Esc, /exit, and Ctrl+C if it lingers, as a lead's Stop does (orch.EndAgent). Its pane stays, at a
+// shell. The orchestrator, a lead and a live job's agent are refused with where to stop them
+// instead: their owner would start them again, or the job would be left with no agent.
+func (s *Server) handleEndAgent(w http.ResponseWriter, r *http.Request) {
+	target, ok := s.resolveTarget(w, r)
+	if !ok {
+		return
+	}
+	if target.agent == nil {
+		writeError(w, http.StatusConflict, codeConflict, "No agent runs in this pane; it is already a shell.")
+		return
+	}
+	name := target.agent.Name
+	switch {
+	case name == "orchestrator":
+		writeError(w, http.StatusConflict, codeConflict, "The orchestrator is stopped from Chat's menu or Settings, not here.")
+		return
+	case strings.HasPrefix(name, jobs.LeadPrefix):
+		writeError(w, http.StatusConflict, codeConflict, "A lead is stopped from its project page (More, Stop lead), so it is not started again.")
+		return
+	}
+	if s.deps.Jobs != nil {
+		live, err := s.deps.Jobs.List(r.Context(), []jobs.State{jobs.StateQueued, jobs.StateRunning, jobs.StateNeedsYou, jobs.StateBlocked, jobs.StateInReview})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, codeInternal, "Could not check the jobs: "+err.Error())
+			return
+		}
+		for _, job := range live {
+			if job.PaneID == target.paneID || (job.AgentName != "" && job.AgentName == name) {
+				writeError(w, http.StatusConflict, codeConflict, "This agent works on "+job.ID+". Cancel the job instead, so it is not left with no agent.")
+				return
+			}
+		}
+	}
+	err := orch.EndAgent(r.Context(), orch.Ending{
+		Client: s.deps.Herdr, PaneID: target.paneID, Blocked: target.agent.AgentStatus == herdr.StatusBlocked,
+		AtShell: func(ctx context.Context) bool { return orch.PaneAtShell(ctx, s.deps.Herdr, target.paneID) },
+		Wait:    10 * time.Second, Logger: s.deps.Logger, Now: time.Now,
+	})
+	if err != nil {
+		s.herdrError(w, r, "ending the agent", err)
+		return
+	}
+	s.deps.Logger.Info("ended agent", "agent", name, "pane", target.paneID)
+	if s.deps.Fleet != nil {
+		s.deps.Fleet.Invalidate()
+	}
+	writeData(w, http.StatusOK, EndAgentResponse{PaneID: target.paneID, Name: name})
 }
