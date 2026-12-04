@@ -79,7 +79,7 @@ function Detail({ project }: { project: ProjectView }) {
             <Button compact variant="ghost" icon={Pencil} onClick={() => setEditing(true)}>
               Edit
             </Button>
-            <ArchiveButton project={project} />
+            {project.archived && <ArchiveButton project={project} />}
           </span>
         </div>
         <p className="text-2xs text-muted">
