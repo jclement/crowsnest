@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.4.2
+
+### Changed
+
+- **The Jobs view's project picker is a dropdown.** With many projects the row of chips scrolled
+  sideways and hid most of them. Each option still shows its live counts, and the badge for jobs
+  that need you sits beside the dropdown.
+- **The Projects list is quieter.** Each row has one bigger **Chat** button. Stop lead is gone from
+  the list; Chat still offers Start lead when the lead is off.
+- **The lead card has fewer buttons.** The main row is Chat with lead (or Start lead), Open in
+  Claude, Terminal and Changes. A **More** menu holds Poke now, Restart, New conversation, Stop lead
+  and **Archive project**. Unarchive stays in the project header.
+- **Leads and the orchestrator work inline more readily.** Their instructions now say that a small
+  or medium change, or one you ask them to make themselves, is made in their own checkout, with no
+  child job or worktree. They run only the tests for what they touch, and the full suite once at the
+  end. When you explicitly waive checks, tests or review for a while, they do as you say for that
+  long and report once what they skipped. The absolute rules still hold.
+
+### Added
+
+- **Stop an agent from the Agents view.** The agent panel now names how each agent is stopped: a
+  job's agent by **Cancel job**, a lead from its project, the orchestrator from Chat. Any other agent
+  (one you started by hand, or one left behind) gets **End agent**, which asks it to exit and leaves
+  its pane at a shell (`POST /api/v1/agents/{target}/end`). The panel's ✕ is now labelled "Close
+  panel", because it only closes the panel and never stopped anything.
+
+### Fixed
+
+- **Deleting a page no longer fails with "Cannot read properties of null".** Any call that answers
+  204 No Content broke the same way; deleting an attachment did too.
+
 ## v0.4.1
 
 ### Changed
