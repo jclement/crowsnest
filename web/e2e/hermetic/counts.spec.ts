@@ -63,16 +63,17 @@ test("every surface counts the fleet as the jobs list does, and queued is never 
     expect(t.jobs.some((job) => job.state === "queued")).toBeTruthy();
   }).toPass({ timeout: 20_000 });
 
-  // The Jobs view's chips: each says its project's counts in words, in its accessible name.
+  // The Jobs view's project dropdown: each option says its project's counts in words.
   await page.goto("/jobs");
-  const chips = page.getByRole("radiogroup", { name: "Project" });
-  await expect(chips).toBeVisible();
+  const picker = page.getByRole("combobox", { name: "Project" });
+  await expect(picker).toBeVisible();
+  const optionText = (name: string, counts: string) => (counts ? `${name} — ${counts}` : name);
   await expect(async () => {
     const t = await truth(request);
     for (const project of t.projects) {
-      await expect(chips.getByRole("radio", { name: new RegExp(`^${project.name}:`) })).toHaveAttribute("aria-label", `${project.name}: ${countsText(t.of(project.id), "nothing live")}`, { timeout: 1000 });
+      await expect(picker.locator(`option[value="${project.slug}"]`)).toHaveText(optionText(project.name, countsText(t.of(project.id), "")), { timeout: 1000 });
     }
-    await expect(chips.getByRole("radio", { name: /^Unfiled:/ })).toHaveAttribute("aria-label", `Unfiled: ${countsText(t.of(0), "nothing live")}`, { timeout: 1000 });
+    await expect(picker.locator('option[value="unfiled"]')).toHaveText(optionText("Unfiled", countsText(t.of(0), "")), { timeout: 1000 });
   }).toPass({ timeout: 20_000 });
 
   // The Projects list: each row's chips and the Unfiled line.

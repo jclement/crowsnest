@@ -105,7 +105,7 @@ test("start a lead and give it a job to the lead: filed in the project, for its 
   await expect(project.getByTestId("lead-state")).not.toHaveText("Lead off", { timeout: 20_000 });
 
   await page.goto("/?project=infra");
-  await expect(page.getByRole("radio", { name: /^Infra/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("combobox", { name: "Project" })).toHaveValue("infra");
   // The board has no composer; New job opens the form, given to the board's project.
   await page.getByRole("button", { name: "New job" }).click();
   await expect(page.getByRole("dialog", { name: "New job for Infra" })).toBeVisible();
@@ -197,15 +197,15 @@ test("each row's chat button opens its lead's chat, not the project; an off lead
 test("filter the board by project; the choice is remembered", async ({ page }) => {
   await page.goto("/jobs");
   await expect(page.getByRole("region", { name: "Needs you or stuck" })).toBeVisible();
-  await page.getByRole("radio", { name: /^Website/ }).click();
+  await page.getByRole("combobox", { name: "Project" }).selectOption("website");
   await expect(page).toHaveURL(/project=website/);
   const cards = page.locator('ul > li > button[class*="min-h-14"]');
   await expect(cards.first()).toBeVisible();
   const allCount = await page.evaluate(() => fetch("/api/v1/jobs").then((r) => r.json()).then((body: { data: unknown[] }) => body.data.length));
   expect(await cards.count()).toBeLessThan(allCount);
   await page.goto("/jobs");
-  await expect(page.getByRole("radio", { name: /^Website/ })).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("radio", { name: /^All/ }).click();
+  await expect(page.getByRole("combobox", { name: "Project" })).toHaveValue("website");
+  await page.getByRole("combobox", { name: "Project" }).selectOption("");
   await expect(page.getByRole("button", { name: /Crowsnest/ }).first()).toBeVisible();
 });
 
