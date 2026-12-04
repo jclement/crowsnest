@@ -13,6 +13,7 @@ import (
 // Option names for this file's settings.
 const (
 	optName             = "name"
+	optColor            = "color"
 	optNoRemoteControl  = "no-remote-control"
 	optJobRemoteControl = "job-remote-control"
 	optCompactAt        = "compact-at"
@@ -31,6 +32,7 @@ const FallbackName = "crowsnest"
 func init() {
 	options = append(options,
 		option{name: optName, env: []string{"CROWSNEST_NAME"}, usage: "this instance's name, shown in the header, the page title, notices and Remote Control (default: the short hostname)"},
+		option{name: optColor, env: []string{"CROWSNEST_COLOR"}, usage: "this instance's highlight colour, #rrggbb: the header's name badge and a ring on the tab icon (default none)"},
 		option{name: optNoRemoteControl, env: []string{"CROWSNEST_NO_REMOTE_CONTROL"}, kind: kindBool, def: "false", usage: "start the orchestrator without Claude Code's Remote Control"},
 		option{name: optJobRemoteControl, env: []string{"CROWSNEST_JOB_REMOTE_CONTROL"}, kind: kindBool, def: "false", usage: "start job agents with Remote Control too, named \"<name> <job id> <title>\""},
 		option{name: optCompactAt, env: []string{"CROWSNEST_COMPACT_AT"}, kind: kindInt, def: fmt.Sprint(DefaultCompactAt), usage: "compact the orchestrator once its context passes this many tokens; 0 disables"},
@@ -72,6 +74,15 @@ func NameFromHostname(host string) string {
 // app too.
 func ValidName(name string) bool { return namePattern.MatchString(name) }
 
+// colorPattern is a highlight colour: #rrggbb.
+var colorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// NormalizeColor returns a highlight colour lower-cased, and whether it is one: "" (none) or #rrggbb.
+func NormalizeColor(color string) (string, bool) {
+	color = strings.ToLower(strings.TrimSpace(color))
+	return color, color == "" || colorPattern.MatchString(color)
+}
+
 // RemoteControlName is the orchestrator's Remote Control session name: "<name> crowsnest", plus
 // the herdr session when it is not the default one.
 func (c Config) RemoteControlName() string {
@@ -89,6 +100,11 @@ func (l *loader) loadUpkeep(cfg *Config) error {
 	} else if !namePattern.MatchString(cfg.Name) {
 		return fmt.Errorf("--name %q must be 1 to 32 letters, digits, '-' or '_', starting with a letter or digit", cfg.Name)
 	}
+	var ok bool
+	if cfg.Color, ok = NormalizeColor(l.str(optColor)); !ok {
+		return fmt.Errorf("--color %q is not a colour; use #rrggbb, such as #e5484d", l.str(optColor))
+	}
+	cfg.ColorExplicit = cfg.Color != ""
 	var err error
 	if cfg.NoRemoteControl, err = l.boolean(optNoRemoteControl); err != nil {
 		return err

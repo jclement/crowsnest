@@ -72,9 +72,16 @@ func logLoginMode(logger *slog.Logger, cfg config.Config, mode loginMode) {
 	}
 }
 
-// storedName applies the instance name saved at setup or in the Account sheet, unless --name or
+// storedName applies the instance name (and highlight colour) saved at setup or in the Account sheet, unless --name or
 // CROWSNEST_NAME gave one (those win).
 func storedName(ctx context.Context, cfg config.Config, db *store.Store) config.Config {
+	if !cfg.ColorExplicit {
+		if stored, err := db.GetKV(ctx, store.InstanceColorKey); err == nil {
+			if color, ok := config.NormalizeColor(stored); ok {
+				cfg.Color = color
+			}
+		}
+	}
 	if cfg.NameExplicit {
 		return cfg
 	}

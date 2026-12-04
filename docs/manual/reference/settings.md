@@ -177,6 +177,7 @@ All of them, in `crowsnest --help` order. The config-file key is the flag's name
 | `--tailscale-serve` | `CROWSNEST_TAILSCALE_SERVE` | `false` | Tailnet → Publish to your tailnet | publish crowsnest to your tailnet while it runs, with a foreground `tailscale serve` (needs a login; never Funnel) |
 | `--tailscale-serve-port` | `CROWSNEST_TAILSCALE_SERVE_PORT` | `0` | no | the tailnet HTTPS port --tailscale-serve publishes on; 0 picks the first free of 443, 8443 and 10000 |
 | `--name` | `CROWSNEST_NAME` | none | no | this instance's name, shown in the header, the page title, notices and Remote Control (default: the short hostname) |
+| `--color` | `CROWSNEST_COLOR` | none | no | this instance's highlight colour, #rrggbb: the header's name badge and a ring on the tab icon (default none) |
 | `--no-remote-control` | `CROWSNEST_NO_REMOTE_CONTROL` | `false` | Agents → Remote Control | start the orchestrator without Claude Code's Remote Control |
 | `--job-remote-control` | `CROWSNEST_JOB_REMOTE_CONTROL` | `false` | Agents → Remote Control for jobs | start job agents with Remote Control too, named "<name> <job id> <title>" |
 | `--compact-at` | `CROWSNEST_COMPACT_AT` | `150000` | Orchestrator upkeep → Compact past (tokens) | compact the orchestrator once its context passes this many tokens; 0 disables |

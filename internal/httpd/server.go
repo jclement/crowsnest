@@ -253,6 +253,8 @@ type Server struct {
 
 	// name is the instance name once the Account sheet has changed it (nil: Config.Name).
 	name atomic.Pointer[string]
+	// color is the highlight colour once the Account sheet has changed it (nil: Config.Color).
+	color atomic.Pointer[string]
 	// OnListening, when set, is called with each listener's URL once it is bound: serve prints
 	// the setup link from it, with the real port.
 	OnListening func(url string)

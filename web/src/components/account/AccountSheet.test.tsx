@@ -5,7 +5,7 @@ import type { Account } from "../../lib/api";
 import { renderWithClient, stubApi } from "../../test/render";
 import { AccountBody } from "./AccountSheet";
 
-const stored: Account = { username: "jeff", source: "database", name: "quark", name_managed: false, min_password_length: 12 };
+const stored: Account = { username: "jeff", source: "database", name: "quark", name_managed: false, min_password_length: 12, color: "", color_managed: false };
 
 describe("AccountBody", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -57,5 +57,19 @@ describe("AccountBody", () => {
     await user.click(save);
     expect(await screen.findByText("Name saved")).toBeInTheDocument();
     expect(calls[0]).toEqual({ method: "PUT", path: "/account/name", body: { name: "devbox" } });
+  });
+
+  it("saves a highlight colour from a swatch, and shows a --color one read-only", async () => {
+    const calls = stubApi((call) => (call.path === "/account/color" ? { body: { data: { color: "#e5484d" } } } : { body: { data: {} } }));
+    const user = userEvent.setup();
+    const { unmount } = renderWithClient(<AccountBody account={stored} />);
+    expect(screen.getByRole("radio", { name: "None" })).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("radio", { name: "#e5484d" }));
+    expect(await screen.findByText("Colour saved")).toBeInTheDocument();
+    expect(calls[0]).toEqual({ method: "PUT", path: "/account/color", body: { color: "#e5484d" } });
+    unmount();
+    renderWithClient(<AccountBody account={{ ...stored, color: "#0090ff", color_managed: true }} />);
+    expect(screen.queryByRole("radiogroup", { name: "Highlight colour" })).not.toBeInTheDocument();
+    expect(screen.getByText(/CROWSNEST_COLOR/)).toBeInTheDocument();
   });
 });

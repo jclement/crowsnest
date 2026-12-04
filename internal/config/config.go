@@ -97,9 +97,13 @@ type Config struct {
 
 	// ---- Name, Remote Control and upkeep (upkeep.go) ----
 
-	Name            string // this instance's name: --name, else the short hostname
-	NameExplicit    bool   // Name came from --name, CROWSNEST_NAME or the config file, so it beats a stored name
-	NoRemoteControl bool   // start the orchestrator without Remote Control
+	Name         string // this instance's name: --name, else the short hostname
+	NameExplicit bool   // Name came from --name, CROWSNEST_NAME or the config file, so it beats a stored name
+	// Color is this instance's highlight colour (#rrggbb, or "" for none): the header's name badge
+	// and a ring around the tab icon, so instances' tabs tell apart.
+	Color           string
+	ColorExplicit   bool // Color came from --color or CROWSNEST_COLOR, so it beats a stored colour
+	NoRemoteControl bool // start the orchestrator without Remote Control
 	// NoInstructionRestart: a standing agent whose instructions changed since its start is only
 	// marked, not restarted by itself (7.5).
 	NoInstructionRestart bool

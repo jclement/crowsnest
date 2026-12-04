@@ -30,6 +30,7 @@ func (s *Server) registerAccountRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/account", s.requireAuth(http.HandlerFunc(s.handleAccount)))
 	mux.Handle("POST /api/v1/account/password", s.requireAuth(http.HandlerFunc(s.handleChangePassword)))
 	mux.Handle("PUT /api/v1/account/name", s.requireAuth(http.HandlerFunc(s.handleSetName)))
+	mux.Handle("PUT /api/v1/account/color", s.requireAuth(http.HandlerFunc(s.handleSetColor)))
 }
 
 // Account is GET /api/v1/account.
@@ -41,12 +42,15 @@ type Account struct {
 	Name              string `json:"name"`
 	NameManaged       bool   `json:"name_managed"` // set by --name or CROWSNEST_NAME: read-only here
 	MinPasswordLength int    `json:"min_password_length"`
+	Color             string `json:"color"`         // highlight colour, #rrggbb, or "" for none
+	ColorManaged      bool   `json:"color_managed"` // set by --color or CROWSNEST_COLOR: read-only here
 }
 
 func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 	writeData(w, http.StatusOK, Account{
 		Username: s.deps.Auth.Username(r.Context()), Source: string(s.deps.Auth.Source()),
 		Name: s.instanceName(), NameManaged: s.deps.Config.NameExplicit, MinPasswordLength: auth.MinPasswordLength,
+		Color: s.instanceColor(), ColorManaged: s.deps.Config.ColorExplicit,
 	})
 }
 
@@ -143,4 +147,45 @@ func (s *Server) instanceName() string {
 		return *name
 	}
 	return s.deps.Config.Name
+}
+
+type setColorRequest struct {
+	Color string `json:"color"`
+}
+
+// handleSetColor stores the highlight colour ("" clears it). The header badge and the tab icon
+// follow at once, through /auth/me.
+func (s *Server) handleSetColor(w http.ResponseWriter, r *http.Request) {
+	if s.deps.Config.ColorExplicit {
+		writeError(w, http.StatusConflict, codeConflict, "The colour is set by --color or CROWSNEST_COLOR. Change it there and restart crowsnest.")
+		return
+	}
+	if s.deps.Names == nil {
+		writeError(w, http.StatusServiceUnavailable, codeUnavailable, "The colour cannot be changed on this server.")
+		return
+	}
+	var body setColorRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, codeValidation, "Send JSON with a color.")
+		return
+	}
+	color, ok := config.NormalizeColor(body.Color)
+	if !ok {
+		writeError(w, http.StatusBadRequest, codeValidation, "A colour is #rrggbb, such as #e5484d, or empty for none.")
+		return
+	}
+	if err := s.deps.Names.SetKV(r.Context(), store.InstanceColorKey, color); err != nil {
+		s.internalError(w, r, "saving the colour", err)
+		return
+	}
+	s.color.Store(&color)
+	writeData(w, http.StatusOK, map[string]string{"color": color})
+}
+
+// instanceColor is the highlight colour in effect: the configured one, or the last one saved here.
+func (s *Server) instanceColor() string {
+	if color := s.color.Load(); color != nil {
+		return *color
+	}
+	return s.deps.Config.Color
 }

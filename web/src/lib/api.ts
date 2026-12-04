@@ -167,6 +167,8 @@ export interface Features {
   session: string;
   /** This instance's name (--name, else the short hostname): header, page title. */
   name?: string;
+  /** Highlight colour, #rrggbb, or "" for none: the name badge and a ring on the tab icon. */
+  color?: string;
   /** Upload limits; absent when attachments are off (DESIGN.md 8.6). */
   attachments?: AttachmentLimits;
   /** True while the first-run checklist is unfinished: the app opens /welcome. */
@@ -201,6 +203,10 @@ export interface Account {
   /** The name is set by --name or CROWSNEST_NAME: read-only here. */
   name_managed: boolean;
   min_password_length: number;
+  /** Highlight colour, #rrggbb, or "" for none. */
+  color: string;
+  /** The colour is set by --color or CROWSNEST_COLOR: read-only here. */
+  color_managed: boolean;
 }
 
 /** The API's answer while crowsnest is locked for first-run setup. */
@@ -227,6 +233,7 @@ export const endpoints = {
   changePassword: (currentPassword: string, newPassword: string) =>
     api<{ changed: boolean }>("/account/password", { method: "POST", body: { current_password: currentPassword, new_password: newPassword } }),
   setName: (name: string) => api<{ name: string }>("/account/name", { method: "PUT", body: { name } }),
+  setColor: (color: string) => api<{ color: string }>("/account/color", { method: "PUT", body: { color } }),
   fleet: () => api<Fleet>("/fleet"),
   agentScreen: (target: string) => api<AgentScreen>(`/agents/${encodeURIComponent(target)}/screen`),
   /** Sends keys to an agent, bound to the screen they answer: 409 CONFLICT if it changed. */

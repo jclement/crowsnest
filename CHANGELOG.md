@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.3
+
+### Added
+
+- **A highlight colour per instance.** Pick one in Settings → Account (or set `--color` /
+  `CROWSNEST_COLOR` to `#rrggbb`). The instance name in the header becomes a badge in that colour,
+  and the tab icon gets a ring of it, so quark's tabs and bedev's tell apart at a glance.
+
+### Fixed
+
+- The agent panel's **Open j_N** link is a full 44 px tap target on a phone.
+
 ## v0.4.2
 
 ### Changed

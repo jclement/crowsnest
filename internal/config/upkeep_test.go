@@ -56,3 +56,16 @@ func TestUpkeepOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeColor(t *testing.T) {
+	for in, want := range map[string]string{"": "", " #E5484D ": "#e5484d", "#0090ff": "#0090ff"} {
+		if got, ok := NormalizeColor(in); !ok || got != want {
+			t.Errorf("NormalizeColor(%q) = %q, %v; want %q", in, got, ok, want)
+		}
+	}
+	for _, in := range []string{"red", "#fff", "#12345g", "0090ff"} {
+		if _, ok := NormalizeColor(in); ok {
+			t.Errorf("NormalizeColor(%q) accepted", in)
+		}
+	}
+}

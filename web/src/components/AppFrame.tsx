@@ -5,12 +5,19 @@
 // badge and the tab title show the attention queue's one number (counts.total from the server,
 // DESIGN.md 22), the same number the tray, the palette, the Inbox and the Now view show.
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import {
+  Link,
+  Outlet,
+  useNavigate,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Activity, MoreHorizontal } from "lucide-react";
 import { endpoints, fixturesEnabled } from "../lib/api";
 import { cn } from "../lib/cn";
 import { pageTitle } from "../lib/fleet";
+import { isHighlightColor, textOn, useHighlightIcon } from "../lib/highlight";
 import { listenForNavigation, registerServiceWorker } from "../lib/push";
 import { useLiveQueries } from "../lib/live";
 import { useAttention, useMe } from "../lib/queries";
@@ -61,10 +68,15 @@ export function AppFrame() {
  */
 function useDocumentStaysPut() {
   useEffect(() => {
-    if (typeof window.matchMedia !== "function" || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    if (
+      typeof window.matchMedia !== "function" ||
+      !window.matchMedia("(hover: hover) and (pointer: fine)").matches
+    )
+      return;
     const putBack = () => {
       const root = document.scrollingElement;
-      if (root && (root.scrollTop !== 0 || root.scrollLeft !== 0)) root.scrollTo(0, 0);
+      if (root && (root.scrollTop !== 0 || root.scrollLeft !== 0))
+        root.scrollTo(0, 0);
     };
     window.addEventListener("scroll", putBack, { passive: true });
     putBack();
@@ -78,7 +90,9 @@ function Frame() {
   useDocumentStaysPut();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
   const me = useMe();
   const stream = useLiveQueries();
   const attention = useAttention();
@@ -94,7 +108,8 @@ function Frame() {
     previousPath.current = pathname;
     const settle = () => {
       const active = document.activeElement;
-      if (!active || active === document.body || active.closest("nav")) mainRef.current?.focus({ preventScroll: true });
+      if (!active || active === document.body || active.closest("nav"))
+        mainRef.current?.focus({ preventScroll: true });
     };
     settle();
     // A view loaded on demand (Jobs, Settings) replaces what had focus once it arrives, and focus
@@ -108,6 +123,8 @@ function Frame() {
   useSyncPlaybackRate(voice);
 
   const name = me.data?.features.name;
+  const color = me.data?.features.color;
+  useHighlightIcon(color);
   useEffect(() => {
     document.title = pageTitle(needsYou, name);
   }, [needsYou, name]);
@@ -117,7 +134,12 @@ function Frame() {
   const previousNeeds = useRef<number | null>(null);
   useEffect(() => {
     if (!attention.data) return;
-    if (previousNeeds.current !== null && needsYou > previousNeeds.current && speakModeOn()) playEarcon("needs-you");
+    if (
+      previousNeeds.current !== null &&
+      needsYou > previousNeeds.current &&
+      speakModeOn()
+    )
+      playEarcon("needs-you");
     previousNeeds.current = needsYou;
   }, [needsYou, attention.data]);
 
@@ -155,136 +177,176 @@ function Frame() {
 
   return (
     <PaletteProvider onSignOut={() => void signOut()}>
-    {/* overflow-clip: nothing inside the frame can make the document taller than the window, so
+      {/* overflow-clip: nothing inside the frame can make the document taller than the window, so
         the document cannot scroll and the whole app cannot slide up and leave a blank band under
         it (Jeff, v0.2.0; twice patched one cause at a time before: R10 F-B1, R11 N-B1). clip, not
         hidden: a hidden box can still be scrolled by scrollIntoView and by focus. */}
-    <div className="flex h-full flex-col overflow-clip">
-      {/* R10 O-F22: ten tab stops of chrome came before the view's first item. */}
-      <a
-        href="#main"
-        onClick={(event) => {
-          event.preventDefault();
-          mainRef.current?.focus();
-        }}
-        className="absolute -top-20 left-2 z-50 inline-flex min-h-11 items-center rounded border border-border bg-surface px-3 text-sm text-accent focus:top-2"
-      >
-        Skip to content
-      </a>
-      <header className="box-content flex h-11 shrink-0 items-center gap-2 border-b border-chrome-border bg-chrome pl-3 pr-1 pt-[env(safe-area-inset-top)] text-chrome-fg md:h-10">
-        <Wordmark compact />
-        {me.data?.features.name && (
-          <span className="min-w-0 max-w-[40%] truncate text-sm font-semibold text-chrome-fg" title={`This crowsnest is ${me.data.features.name}`}>
-            {me.data.features.name}
-          </span>
-        )}
-        {me.data && (
-          <span
-            className="hidden min-w-0 truncate rounded bg-chrome-hover px-1.5 py-0.5 font-mono text-xs text-chrome-fg sm:inline"
-            title={`herdr session ${me.data.features.session}`}
-          >
-            {me.data.features.session}
-          </span>
-        )}
-        {/* Not below 400 px, where with talk mode's speaker and New job it pushed the header past the
+      <div className="flex h-full flex-col overflow-clip">
+        {/* R10 O-F22: ten tab stops of chrome came before the view's first item. */}
+        <a
+          href="#main"
+          onClick={(event) => {
+            event.preventDefault();
+            mainRef.current?.focus();
+          }}
+          className="absolute -top-20 left-2 z-50 inline-flex min-h-11 items-center rounded border border-border bg-surface px-3 text-sm text-accent focus:top-2"
+        >
+          Skip to content
+        </a>
+        <header className="box-content flex h-11 shrink-0 items-center gap-2 border-b border-chrome-border bg-chrome pl-3 pr-1 pt-[env(safe-area-inset-top)] text-chrome-fg md:h-10">
+          <Wordmark compact />
+          {me.data?.features.name && (
+            <span
+              className={cn(
+                "min-w-0 max-w-[40%] truncate text-sm font-semibold text-chrome-fg",
+                isHighlightColor(color) && "rounded px-1.5 py-0.5",
+              )}
+              style={
+                isHighlightColor(color)
+                  ? { backgroundColor: color, color: textOn(color) }
+                  : undefined
+              }
+              title={`This crowsnest is ${me.data.features.name}`}
+            >
+              {me.data.features.name}
+            </span>
+          )}
+          {me.data && (
+            <span
+              className="hidden min-w-0 truncate rounded bg-chrome-hover px-1.5 py-0.5 font-mono text-xs text-chrome-fg sm:inline"
+              title={`herdr session ${me.data.features.session}`}
+            >
+              {me.data.features.session}
+            </span>
+          )}
+          {/* Not below 400 px, where with talk mode's speaker and New job it pushed the header past the
             screen's edge (R10). */}
-        {me.data?.features.demo && <span className="hidden rounded bg-chrome-warning/20 px-1.5 py-0.5 text-xs text-chrome-warning min-[400px]:inline">demo</span>}
-        {fixturesEnabled() && (
-          <span className="rounded bg-chrome-warning/20 px-1.5 py-0.5 text-xs text-chrome-warning" title="Data comes from lib/fixtures.ts">
-            fixtures
-          </span>
-        )}
-        <MachineStrip className="ml-auto" />
-        <HeavyChip />
-        <UpdateNotice />
-        <NewJobButton className="md:hidden" />
-        <PaletteButton className="sm:mr-1" />
-        <div className="flex items-center">
-          <Heartbeat status={stream.status} />
-          {voice && <SpeakToggle />}
-          {/* On a phone its room goes to New job and the machine name (R10 F-F3, Fable polish):
+          {me.data?.features.demo && (
+            <span className="hidden rounded bg-chrome-warning/20 px-1.5 py-0.5 text-xs text-chrome-warning min-[400px]:inline">
+              demo
+            </span>
+          )}
+          {fixturesEnabled() && (
+            <span
+              className="rounded bg-chrome-warning/20 px-1.5 py-0.5 text-xs text-chrome-warning"
+              title="Data comes from lib/fixtures.ts"
+            >
+              fixtures
+            </span>
+          )}
+          <MachineStrip className="ml-auto" />
+          <HeavyChip />
+          <UpdateNotice />
+          <NewJobButton className="md:hidden" />
+          <PaletteButton className="sm:mr-1" />
+          <div className="flex items-center">
+            <Heartbeat status={stream.status} />
+            {voice && <SpeakToggle />}
+            {/* On a phone its room goes to New job and the machine name (R10 F-F3, Fable polish):
               the mode is in Settings → Appearance and the palette there. */}
-          <span className="hidden sm:contents">
-            <ThemeToggle />
-          </span>
-          {me.data && <UserMenu me={me.data} onSignOut={() => void signOut()} />}
-        </div>
-      </header>
-      <ConnectionBanner stream={stream} />
-      <PauseBanner />
-      <LimitBanner />
-      {voice && <NowPlaying />}
-      <div className="flex min-h-0 flex-1">
-        <nav aria-label="Views" className="hidden w-44 shrink-0 flex-col gap-0.5 border-r border-border bg-surface-raised p-2 md:flex">
-          {primaryNav.map((item) => (
-            <RailLink key={item.to} item={item} count={needsYou} />
-          ))}
-          <p className="mt-3 px-2 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-muted">More</p>
-          {moreNav.map((item) => (
-            <RailLink key={item.to} item={item} count={needsYou} />
-          ))}
-          <Footer stacked className="mt-auto px-2 pt-2" />
-        </nav>
-        <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-w-0 flex-1 flex-col overflow-y-auto outline-none">
-          {/* min-h-0 only from md: on a phone the view grows with its content and the footer
-              follows it; on desktop views like Fleet fill the height and scroll inside. */}
-          <div className="flex-1 md:min-h-0">
-            <Outlet />
+            <span className="hidden sm:contents">
+              <ThemeToggle />
+            </span>
+            {me.data && (
+              <UserMenu me={me.data} onSignOut={() => void signOut()} />
+            )}
           </div>
-          {/* Not under Chat on a phone: its composer sticks to the bottom, and a footer below it
+        </header>
+        <ConnectionBanner stream={stream} />
+        <PauseBanner />
+        <LimitBanner />
+        {voice && <NowPlaying />}
+        <div className="flex min-h-0 flex-1">
+          <nav
+            aria-label="Views"
+            className="hidden w-44 shrink-0 flex-col gap-0.5 border-r border-border bg-surface-raised p-2 md:flex"
+          >
+            {primaryNav.map((item) => (
+              <RailLink key={item.to} item={item} count={needsYou} />
+            ))}
+            <p className="mt-3 px-2 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-muted">
+              More
+            </p>
+            {moreNav.map((item) => (
+              <RailLink key={item.to} item={item} count={needsYou} />
+            ))}
+            <Footer stacked className="mt-auto px-2 pt-2" />
+          </nav>
+          <main
+            id="main"
+            ref={mainRef}
+            tabIndex={-1}
+            className="relative flex min-w-0 flex-1 flex-col overflow-y-auto outline-none"
+          >
+            {/* min-h-0 only from md: on a phone the view grows with its content and the footer
+              follows it; on desktop views like Fleet fill the height and scroll inside. */}
+            <div className="flex-1 md:min-h-0">
+              <Outlet />
+            </div>
+            {/* Not under Chat on a phone: its composer sticks to the bottom, and a footer below it
               would show up under the composer at the end of the conversation. */}
-          {pathname !== "/chat" && pathname !== "/decide" && <Footer className="border-t border-border px-3 py-2 md:hidden" />}
-        </main>
-        {/* Docked beside the view, in the layout: it never floats over content (R8). */}
-        <TrayPanel />
-      </div>
-      <TrayBar />
-      <nav
-        aria-label="Views"
-        className="flex shrink-0 border-t border-border bg-surface-raised pb-[env(safe-area-inset-bottom)] md:hidden"
-      >
-        {primaryNav.map((item) => (
-          <Link
-            key={item.to}
-            to={item.to}
-            activeOptions={{ exact: item.to === "/", includeSearch: false }}
+            {pathname !== "/chat" && pathname !== "/decide" && (
+              <Footer className="border-t border-border px-3 py-2 md:hidden" />
+            )}
+          </main>
+          {/* Docked beside the view, in the layout: it never floats over content (R8). */}
+          <TrayPanel />
+        </div>
+        <TrayBar />
+        <nav
+          aria-label="Views"
+          className="flex shrink-0 border-t border-border bg-surface-raised pb-[env(safe-area-inset-bottom)] md:hidden"
+        >
+          {primaryNav.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              activeOptions={{ exact: item.to === "/", includeSearch: false }}
+              className={bottomItemClass}
+            >
+              <span className="relative">
+                <item.icon className="h-5 w-5" aria-hidden />
+                {item.badge && (
+                  <Badge
+                    count={needsYou}
+                    className="absolute -right-2.5 -top-1.5"
+                  />
+                )}
+              </span>
+              {item.label}
+            </Link>
+          ))}
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            aria-haspopup="dialog"
+            data-status={inMore(pathname) ? "active" : undefined}
             className={bottomItemClass}
           >
-            <span className="relative">
-              <item.icon className="h-5 w-5" aria-hidden />
-              {item.badge && <Badge count={needsYou} className="absolute -right-2.5 -top-1.5" />}
-            </span>
-            {item.label}
-          </Link>
-        ))}
-        <button
-          type="button"
-          onClick={() => setMoreOpen(true)}
-          aria-haspopup="dialog"
-          data-status={inMore(pathname) ? "active" : undefined}
-          className={bottomItemClass}
-        >
-          <MoreHorizontal className="h-5 w-5" aria-hidden />
-          More
-        </button>
-      </nav>
-      <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="More">
-        <ul aria-label="More views" className="divide-y divide-border">
-          {[...moreNav, { to: "/system" as const, label: "System", icon: Activity }].map((item) => (
-            <li key={item.to}>
-              <Link
-                to={item.to}
-                onClick={() => setMoreOpen(false)}
-                className="flex min-h-12 items-center gap-3 px-3 text-sm text-heading hover:bg-hover data-[status=active]:font-medium data-[status=active]:text-accent"
-              >
-                <item.icon className="h-5 w-5 text-muted" aria-hidden />
-                {item.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Sheet>
-    </div>
+            <MoreHorizontal className="h-5 w-5" aria-hidden />
+            More
+          </button>
+        </nav>
+        <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="More">
+          <ul aria-label="More views" className="divide-y divide-border">
+            {[
+              ...moreNav,
+              { to: "/system" as const, label: "System", icon: Activity },
+            ].map((item) => (
+              <li key={item.to}>
+                <Link
+                  to={item.to}
+                  onClick={() => setMoreOpen(false)}
+                  className="flex min-h-12 items-center gap-3 px-3 text-sm text-heading hover:bg-hover data-[status=active]:font-medium data-[status=active]:text-accent"
+                >
+                  <item.icon className="h-5 w-5 text-muted" aria-hidden />
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
+      </div>
     </PaletteProvider>
   );
 }

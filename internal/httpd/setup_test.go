@@ -86,6 +86,7 @@ func (h *setupHarness) fullServer(nameExplicit bool) *harness {
 	cfg := testConfig(false)
 	cfg.Username, cfg.Password = "", ""
 	cfg.Name, cfg.NameExplicit = "quark", nameExplicit
+	cfg.ColorExplicit = nameExplicit
 	server, err := New(Deps{Config: cfg, Auth: service, Hub: hub.New(), Logger: slog.New(slog.NewTextHandler(logs, nil)),
 		Version: "v9.9.9-test", Web: testWeb, Names: h.db})
 	if err != nil {
@@ -312,6 +313,35 @@ func TestSetName(t *testing.T) {
 	managed := h.fullServer(true)
 	if r := managed.do(withCookie(request(http.MethodPut, "/api/v1/account/name", `{"name":"other"}`), cookie)); r.Code != http.StatusConflict {
 		t.Fatalf("rename under --name: %d", r.Code)
+	}
+}
+
+// The highlight colour (Jeff, 2026-12-04): stored lower-cased, cleared with "", served in /auth/me,
+// and read-only under --color.
+func TestSetColor(t *testing.T) {
+	h, full, cookie := setUpAndSignIn(t)
+	if r := full.do(withCookie(request(http.MethodPut, "/api/v1/account/color", `{"color":"red"}`), cookie)); r.Code != http.StatusBadRequest {
+		t.Fatalf("bad colour: %d", r.Code)
+	}
+	if r := full.do(withCookie(request(http.MethodPut, "/api/v1/account/color", `{"color":"#E5484D"}`), cookie)); r.Code != http.StatusOK {
+		t.Fatalf("set colour: %d %s", r.Code, r.Body)
+	}
+	if r := full.do(withCookie(request(http.MethodGet, "/api/v1/auth/me", ""), cookie)); !strings.Contains(r.Body.String(), `"color":"#e5484d"`) {
+		t.Fatalf("me after a colour: %s", r.Body)
+	}
+	if color, _ := h.db.GetKV(context.Background(), store.InstanceColorKey); color != "#e5484d" {
+		t.Fatalf("stored colour %q", color)
+	}
+	if r := full.do(withCookie(request(http.MethodPut, "/api/v1/account/color", `{"color":""}`), cookie)); r.Code != http.StatusOK {
+		t.Fatalf("clear colour: %d %s", r.Code, r.Body)
+	}
+	if r := full.do(withCookie(request(http.MethodGet, "/api/v1/account", ""), cookie)); !strings.Contains(r.Body.String(), `"color":""`) {
+		t.Fatalf("account after clearing: %s", r.Body)
+	}
+
+	managed := h.fullServer(true)
+	if r := managed.do(withCookie(request(http.MethodPut, "/api/v1/account/color", `{"color":"#000000"}`), cookie)); r.Code != http.StatusConflict {
+		t.Fatalf("colour under --color: %d", r.Code)
 	}
 }
 

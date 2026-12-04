@@ -185,6 +185,10 @@ func (s *Store) ListKV(ctx context.Context, prefix string) (map[string]string, e
 // sheet. --name and CROWSNEST_NAME win over it (DESIGN.md section 3).
 const InstanceNameKey = "instance.name"
 
+// InstanceColorKey is the kv row holding the highlight colour chosen in the Account sheet;
+// --color and CROWSNEST_COLOR win over it.
+const InstanceColorKey = "instance.color"
+
 // InsertKVIfAbsent sets key to value only if key does not exist yet, and when it does set it,
 // writes every extra pair too, all in one transaction. It reports whether it inserted. First-run
 // setup stores the owner this way, so two racing submissions cannot both create one.
