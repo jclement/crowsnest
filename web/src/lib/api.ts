@@ -132,7 +132,8 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     const error = (payload as { error?: { code?: string; message?: string; detail?: unknown } } | null)?.error;
     throw new ApiError(response.status, error?.code ?? "HTTP_" + response.status, error?.message ?? response.statusText, error?.detail);
   }
-  return (payload as { data: T }).data;
+  // A 204 has no body: payload is null, and there is no data to return.
+  return (payload as { data: T } | null)?.data as T;
 }
 
 async function readJSON(response: Response): Promise<unknown> {
@@ -231,6 +232,8 @@ export const endpoints = {
   /** Sends keys to an agent, bound to the screen they answer: 409 CONFLICT if it changed. */
   sendKeys: (target: string, request: SendKeysRequest) =>
     api<KeysResponse>(`/agents/${encodeURIComponent(target)}/keys`, { method: "POST", body: request }),
+  /** Ends a free-standing agent (its pane stays, at a shell); the orchestrator, leads and job agents are refused. */
+  endAgent: (target: string) => api<{ pane_id: string; name: string }>(`/agents/${encodeURIComponent(target)}/end`, { method: "POST" }),
   // ---- M4: conversations and the orchestrator ----
   /** A page of the agent's conversation: changes after `after`, or the newest messages. */
   messages: (target: string, after?: string) =>

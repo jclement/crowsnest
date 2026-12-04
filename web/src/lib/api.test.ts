@@ -37,6 +37,11 @@ describe("api", () => {
     await expect(endpoints.transcribe(new Blob(["x"], { type: "audio/webm" }))).resolves.toEqual({ text: "ship it" });
   });
 
+  it("a 204 with no body resolves instead of throwing on null (deleting a page blew up)", async () => {
+    mockFetch(204, undefined);
+    await expect(api("/pages/pg_1", { method: "DELETE" })).resolves.toBeUndefined();
+  });
+
   it("posts JSON bodies", async () => {
     const fetchMock = mockFetch(200, { data: { username: "jeff", features: {} } });
     await endpoints.login("jeff", "pw");
