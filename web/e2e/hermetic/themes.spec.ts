@@ -124,7 +124,8 @@ test("T moves on to the next theme, and the palette names one directly", async (
   await page.keyboard.press("Shift+T");
   await expect(html).toHaveAttribute("data-theme", "phosphor");
   await page.getByRole("button", { name: "Search or run…" }).click();
-  await page.getByRole("combobox").fill("theme ember");
+  // The palette's box, not the Jobs view's project dropdown (also a combobox).
+  await page.getByRole("dialog").getByRole("combobox").fill("theme ember");
   await page.keyboard.press("Enter");
   await expect(html).toHaveAttribute("data-theme", "ember");
 });

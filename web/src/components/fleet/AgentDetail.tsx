@@ -127,7 +127,7 @@ function StopAgent({ agent, job }: { agent: Agent; job?: Job }) {
     return (
       <p className="text-2xs text-muted">
         A project's lead: stop it from{" "}
-        <Link to="/projects/$slug" params={{ slug: lead }} className="text-accent underline">
+        <Link to="/projects/$slug" params={{ slug: lead }} className="inline-flex min-h-11 items-center text-accent underline md:min-h-0">
           its project
         </Link>{" "}
         (More, Stop lead).
@@ -147,7 +147,7 @@ function StopAgent({ agent, job }: { agent: Agent; job?: Job }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {liveJob && (
-        <Link to="/jobs" search={{ job: liveJob.id }} className="text-2xs text-accent underline">
+        <Link to="/jobs" search={{ job: liveJob.id }} className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 text-2xs text-accent underline md:min-h-0">
           Open {liveJob.id}
         </Link>
       )}
