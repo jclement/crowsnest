@@ -320,7 +320,9 @@ func TestLandFollowsARenamedPushedBranch(t *testing.T) {
 	}
 
 	remote := t.TempDir()
-	gitIn(t, remote, "init", "-q", "--bare")
+	if err := scratchgit.InitBare(remote); err != nil {
+		t.Fatal(err)
+	}
 	gitIn(t, job.WorkDir, "remote", "add", "origin", remote)
 	gitIn(t, job.WorkDir, "push", "-q", "-u", "origin", "feature/widget")
 

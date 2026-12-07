@@ -328,15 +328,24 @@ func (s *Service) Kick() {
 // Run rebuilds the snapshot whenever a source event arrives (coalesced), and every
 // refreshEvery, until ctx ends. A subscription the hub drops for falling behind is renewed.
 func (s *Service) Run(ctx context.Context) {
+	// Subscribe before the first snapshot: a source event that lands while it is built must not
+	// be missed (the first snapshot is what a waiting subscriber reacts to).
+	var sub *hub.Subscription
+	if s.opts.Hub != nil {
+		sub = s.opts.Hub.Subscribe(0)
+	}
 	s.Snapshot(ctx)
 	for ctx.Err() == nil {
 		if s.opts.Hub == nil {
 			s.loop(ctx, nil)
 			return
 		}
-		sub := s.opts.Hub.Subscribe(0)
+		if sub == nil {
+			sub = s.opts.Hub.Subscribe(0)
+		}
 		s.loop(ctx, sub.Events())
 		sub.Close()
+		sub = nil
 	}
 }
 
