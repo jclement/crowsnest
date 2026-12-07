@@ -297,6 +297,52 @@ func TestLandRefusals(t *testing.T) {
 	})
 }
 
+// TestLandFollowsARenamedPushedBranch: a builder renames job/<n>-… to feature/…, pushes it and opens
+// a pull request. The card follows the checked-out branch, offers no merge into the base, and a
+// discard deletes the renamed branch, not a name that is gone.
+func TestLandFollowsARenamedPushedBranch(t *testing.T) {
+	ctx := context.Background()
+	r := newLandRig(t, LandingOptions{}, nil)
+	repo := landRepo(t)
+	job := landedJob(t, r, repo)
+	was := job.WorktreeBranch
+	gitIn(t, job.WorkDir, "branch", "-m", "feature/widget")
+
+	view, err := r.svc.ReviewOf(ctx, job.ID)
+	if err != nil || view.Land.Branch != "feature/widget" || view.Produced == nil || view.InspectErr != "" {
+		t.Fatalf("view %+v %v", view.Land, err)
+	}
+	if view.Land.Pushed != "" || !view.Land.Allowed[LandMerge] {
+		t.Fatalf("not pushed yet, so a merge is open: %+v", view.Land)
+	}
+	if d := r.get(job.ID); d.WorktreeBranch != "feature/widget" || !hasEvent(d, EventLand, "now feature/widget (it was "+was+")") {
+		t.Fatalf("the job did not follow the branch: %q", d.WorktreeBranch)
+	}
+
+	remote := t.TempDir()
+	gitIn(t, remote, "init", "-q", "--bare")
+	gitIn(t, job.WorkDir, "remote", "add", "origin", remote)
+	gitIn(t, job.WorkDir, "push", "-q", "-u", "origin", "feature/widget")
+
+	view, err = r.svc.ReviewOf(ctx, job.ID)
+	if err != nil || view.Land.Pushed != "origin/feature/widget" || view.Land.Allowed[LandMerge] || !strings.Contains(view.Land.Why[LandMerge], "pull request") {
+		t.Fatalf("pushed: %+v %v", view.Land, err)
+	}
+	if _, err := r.svc.Land(ctx, job.ID, LandMerge, "you"); err == nil || !strings.Contains(err.Error(), "already pushed") {
+		t.Fatalf("merge err %v", err)
+	}
+	if !view.Land.Allowed[LandDiscard] {
+		t.Fatalf("discard must stay open: %+v", view.Land)
+	}
+	result, err := r.svc.Land(ctx, job.ID, LandDiscard, "you")
+	if err != nil || !result.TornDown {
+		t.Fatalf("discard: %+v %v", result, err)
+	}
+	if out := gitIn(t, repo, "branch", "--list", "feature/widget"); out != "" {
+		t.Fatalf("the renamed branch was not deleted: %q", out)
+	}
+}
+
 // storeRecord is store.JobRecord, named here to keep the defaults table short.
 type storeRecord = store.JobRecord
 

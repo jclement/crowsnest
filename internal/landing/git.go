@@ -488,6 +488,19 @@ func readUpstream(ctx context.Context, dir string, produced *Produced) {
 	produced.Pushed = err == nil && strings.TrimSpace(remoteHead) == produced.Head
 }
 
+// PushedTo reports the upstream the checked-out branch tracks and whether it holds exactly the
+// branch's commit ("" and false when it has no upstream or the commit is not there).
+func PushedTo(ctx context.Context, dir string) (string, bool) {
+	var produced Produced
+	head, err := Head(ctx, dir)
+	if err != nil {
+		return "", false
+	}
+	produced.Head = head
+	readUpstream(ctx, dir, &produced)
+	return produced.Upstream, produced.Pushed
+}
+
 // FileDiff is one file's diff from..HEAD as unified text, cut at maxFileDiffBytes (cut says so).
 // A binary file returns "" with binary true. oldPath is a rename's source, so the diff shows the
 // rename rather than an added file.

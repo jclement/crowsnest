@@ -71,11 +71,13 @@ type ReviewView struct {
 
 // LandOptions says what the human may do now, with a sentence for each action that is closed.
 type LandOptions struct {
-	State     string            `json:"state"` // land_state
-	Detail    string            `json:"detail"`
-	TornDown  bool              `json:"torn_down"`
-	Base      string            `json:"base"`
-	Branch    string            `json:"branch"`
+	State    string `json:"state"` // land_state
+	Detail   string `json:"detail"`
+	TornDown bool   `json:"torn_down"`
+	Base     string `json:"base"`
+	Branch   string `json:"branch"`
+	// Pushed is the upstream that already holds the branch's exact commit ("" when none does).
+	Pushed    string            `json:"pushed,omitempty"`
 	MergeMode string            `json:"merge_mode"`
 	Protected bool              `json:"base_protected"`
 	Allowed   map[string]bool   `json:"allowed"`
@@ -107,7 +109,7 @@ func (s *Service) ReviewOf(ctx context.Context, id string) (ReviewView, error) {
 	if err != nil {
 		return ReviewView{}, err
 	}
-	job := detail.Job
+	job := s.followBranch(ctx, detail.Job)
 	view := ReviewView{JobID: job.ID, ResultMD: job.ResultMD, Walkthrough: job.WalkthroughMD, Verified: job.Verified,
 		NotVerified: job.NotVerified, Reviews: []ReviewRound{}}
 	if job.WorktreeBranch != "" && job.TornDownAt == nil && job.WorkDir != "" {
@@ -156,19 +158,58 @@ func (s *Service) landOptions(job Job, produced *landing.Produced) LandOptions {
 	if produced != nil {
 		head = produced.Head
 	}
-	opts := LandOptions{State: job.LandState, Detail: job.LandDetail, TornDown: job.TornDownAt != nil, Base: job.BaseBranch, Head: head,
+	pushedUpstream := ""
+	if produced != nil && produced.Pushed {
+		pushedUpstream = produced.Upstream
+	}
+	opts := LandOptions{Pushed: pushedUpstream, State: job.LandState, Detail: job.LandDetail, TornDown: job.TornDownAt != nil, Base: job.BaseBranch, Head: head,
 		Branch: job.WorktreeBranch, MergeMode: firstNonEmptyDir(s.landing().MergeMode, landing.ModeMerge),
 		Protected: slices.Contains(s.landing().Protected, job.BaseBranch), Request: job.LandRequest,
 		Allowed: map[string]bool{}, Why: map[string]string{}, Confirm: map[string]string{}}
 	for _, action := range []string{LandMerge, LandPR, LandDiscard} {
 		if why := s.landBlocked(job, action, produced); why != "" {
 			opts.Why[action] = why
+		} else if action == LandMerge && pushedUpstream != "" {
+			opts.Why[action] = pushedWhy(pushedUpstream)
 		} else {
 			opts.Allowed[action] = true
 		}
 		opts.Confirm[action] = confirmText(job, action, opts.MergeMode, head)
 	}
 	return opts
+}
+
+// pushedWhy is why a branch that is already pushed is not merged here.
+func pushedWhy(upstream string) string {
+	return "the branch is already pushed to " + upstream + ", so it is for its pull request: merge it there. " +
+		"Discard removes only this worktree and branch; the pushed copy stays"
+}
+
+// followBranch keeps the job's branch name in step with the branch its worktree has checked out:
+// a builder may rename job/<n>-<slug> (a repository can demand feature/…), push it and open a
+// pull request, and the Land card must follow, not look for a branch that is gone. A detached or
+// unreadable worktree changes nothing.
+func (s *Service) followBranch(ctx context.Context, job Job) Job {
+	if job.WorktreeBranch == "" || job.WorkDir == "" || job.TornDownAt != nil || job.LandState != "" {
+		return job
+	}
+	now, err := landing.CurrentBranch(ctx, job.WorkDir)
+	if err != nil || now == "" || now == job.WorktreeBranch {
+		return job
+	}
+	was := job.WorktreeBranch
+	updated, err := s.mutate(ctx, job.ID, func(r *store.JobRecord, c *change) error {
+		if r.WorktreeBranch != was || r.LandState != "" {
+			return nil // changed meanwhile
+		}
+		r.WorktreeBranch = now
+		c.event(EventLand, "The worktree's branch is now "+now+" (it was "+was+"); Land follows it", map[string]any{"from": was, "to": now})
+		return nil
+	})
+	if err != nil {
+		return job
+	}
+	return updated
 }
 
 // landBlocked is why action cannot run on job now ("" when it can).
@@ -325,9 +366,16 @@ func (s *Service) LandWith(ctx context.Context, id, action, by string, flags Lan
 	if err != nil {
 		return LandResult{}, err
 	}
-	job := detail.Job
+	job := s.followBranch(ctx, detail.Job)
 	if why := s.landBlocked(job, action, nil); why != "" {
 		return LandResult{}, invalid("%s", why)
+	}
+	if action == LandMerge {
+		// A branch already pushed is for its pull request (a builder may have opened one itself,
+		// on a host crowsnest cannot see): merging it locally would go round that.
+		if upstream, pushed := landing.PushedTo(ctx, job.WorkDir); pushed {
+			return LandResult{}, invalid("%s", pushedWhy(upstream))
+		}
 	}
 	// R9-C2: the branch is reserved for this land, so no fix job or check starts on it meanwhile
 	// (and none is running: takeLand refuses then). The requested-changes state is read again

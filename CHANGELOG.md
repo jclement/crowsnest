@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Land follows a branch the builder renamed.** A builder may rename `job/<n>-…` to `feature/…`
+  (a repository can demand it), push it and open a pull request. The Review tab now follows the
+  branch the worktree has checked out, so it no longer says the branch cannot be read, and Discard
+  deletes the renamed branch. A branch already pushed to its upstream no longer offers **Merge**
+  (it is for its pull request, and the card says so); Discard stays open and leaves the pushed copy.
+  Still to do: a per-project branch prefix, and showing the pull request on hosts other than GitHub.
+
 ## v0.4.3
 
 ### Added
