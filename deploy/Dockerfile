@@ -79,7 +79,9 @@ ARG MISE_SHA256_ARM64=7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce
 # gh is pinned to a version, and its apt keyring must hold exactly the primary keys GitHub
 # publishes (https://github.com/cli/cli/blob/trunk/docs/install_linux.md, checked 2026-11-26),
 # so a keyring swapped on the way in fails the build instead of signing what apt installs.
-ARG GH_VERSION=2.106.0
+# GitHub's apt repo keeps only the newest gh, so an exact pin breaks the build at the next gh
+# release (v0.4.5 failed on it). Empty means "the version the signed repo carries"; set it to pin.
+ARG GH_VERSION=
 ARG GH_APT_FINGERPRINTS="2C6106201985B60E6C7AC87323F3D4EA75716059 7F38BBB59D064DBCB3D84D725612B36462313325"
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -109,7 +111,7 @@ RUN install -d -m 0755 /etc/apt/keyrings \
  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
       > /etc/apt/sources.list.d/github-cli.list \
  && apt-get update \
- && apt-get install -y --no-install-recommends "gh=${GH_VERSION}" \
+ && apt-get install -y --no-install-recommends "gh${GH_VERSION:+=$GH_VERSION}" \
  && rm -rf /var/lib/apt/lists/*
 
 # herdr: the release binary its installer would fetch, but for a pinned version rather than
