@@ -151,9 +151,9 @@ func TestDemoFleet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The orchestrator's workspace plus one per demo project; 12 job agents, the orchestrator and
-	// the hand-started linter.
-	if len(snapshot.Workspaces) != 6 || len(snapshot.Agents) != 14 {
+	// The orchestrator's workspace, one per demo project and the human's notes; 12 job agents,
+	// the orchestrator and the hand-started linter.
+	if len(snapshot.Workspaces) != 7 || len(snapshot.Agents) != 14 {
 		t.Fatalf("demo has %d workspaces and %d agents", len(snapshot.Workspaces), len(snapshot.Agents))
 	}
 	labels := map[string]string{}

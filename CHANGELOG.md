@@ -19,6 +19,11 @@
 - **A project's page is its Space.** It opens on the lead's tab, whose Chat is the lead's chat
   (menu, Changes, Open in Claude, voice; Start lead while it is off). The header has **Jobs** (the
   board for the project) and **Settings**, a sheet with everything the page used to list.
+- **Other spaces have a page, and Make a project.** A herdr Space you opened yourself opens on its
+  own page with its tabs and + Terminal; crowsnest still never renames, moves or closes it. On a
+  folder, its page offers **Make a project**: New project filled in from it, and the Space becomes
+  the project's. A Claude you started yourself there gets Chat when its conversation's file is
+  found, Screen otherwise.
 
 - **Closed Spaces and Reopen.** A cancelled or failed job's herdr Space is closed a minute later,
   keeping its worktree and branch. The Review tab says it is read only and offers **Reopen**, which

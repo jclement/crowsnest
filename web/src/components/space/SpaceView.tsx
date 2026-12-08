@@ -2,9 +2,10 @@
 // the orchestrator's Space, and the Spaces crowsnest did not make (Other spaces). Its tab strip is
 // its herdr tabs with + Terminal; a tab opens below as what is in it. Home opens on the
 // orchestrator's tab; Home's header has Jobs (the board's Home jobs). crowsnest never renames,
-// moves or closes an Other Space.
+// moves or closes an Other Space; its header offers Make a project when it sits on a folder (not
+// a worktree): New project, filled in from it, and the Space becomes the project's own.
 import { useNavigate } from "@tanstack/react-router";
-import { Home as HomeIcon, ListTodo, SquareTerminal } from "lucide-react";
+import { FolderPlus, Home as HomeIcon, ListTodo, SquareTerminal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useAddTerminal, useFleet } from "../../lib/queries";
 import { herdrTone, herdrWord, tabAgent } from "../../lib/spaceTree";
@@ -16,6 +17,7 @@ import { SkeletonRows } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 import { PathText } from "../ui/PathText";
 import { SpaceTabBody, SpaceTabStrip, type AgentView } from "./SpaceTabs";
+import { NewProjectSheet } from "../projects/ProjectSheets";
 
 /** Which Space: Home, or one by its herdr id. */
 export type SpaceRef = { home: true } | { id: string };
@@ -88,6 +90,7 @@ function Open({ workspace, home, tab, view, actions }: { workspace: Workspace; h
           <h2 className="min-w-0 break-words text-base font-semibold text-heading">{name}</h2>
           {state !== "unknown" && <Chip tone={herdrTone(state)}>{home ? `orchestrator ${state}` : state}</Chip>}
           <span className="ml-auto flex flex-wrap gap-1">
+            {workspace.kind === "other" && folder && !workspace.worktree?.is_linked_worktree && <MakeProject workspace={workspace} folder={folder} />}
             {home && (
               <Button compact variant="ghost" icon={ListTodo} onClick={() => void navigate({ to: "/jobs", search: { project: "unfiled" } })}>
                 Jobs
@@ -124,5 +127,24 @@ function Open({ workspace, home, tab, view, actions }: { workspace: Workspace; h
         <SpaceTabBody key={open?.id ?? ""} id={id} tab={open} view={open?.id === tab ? view : undefined} empty={<p className="text-2xs text-muted">This Space has no tabs.</p>} />
       </section>
     </article>
+  );
+}
+
+/** Make a project from an Other Space on a folder: New project, filled in, taking the Space over. */
+function MakeProject({ workspace, folder }: { workspace: Workspace; folder: string }) {
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  return (
+    <>
+      <Button compact variant="primary" icon={FolderPlus} onClick={() => setOpen(true)} aria-haspopup="dialog">
+        Make a project
+      </Button>
+      <NewProjectSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        space={{ workspaceId: workspace.id, dir: folder, name: workspace.label }}
+        onCreated={(project) => void navigate({ to: "/projects/$slug", params: { slug: project.slug } })}
+      />
+    </>
   );
 }

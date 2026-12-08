@@ -168,6 +168,9 @@ type Deps struct {
 	// SpaceTerminal opens or reuses a shell tab in a Space's folder (+ Terminal, POST
 	// /spaces/{id}/terminal, DESIGN.md 12.12). Nil: 503.
 	SpaceTerminal func(ctx context.Context, workspaceID string) (SpaceTerminal, error)
+	// AdoptSpace makes a Space crowsnest did not make a new project's own (Make a project,
+	// layout.Keeper.AdoptSpace). Nil: a create's workspace_id is answered with a note.
+	AdoptSpace func(ctx context.Context, workspaceID string, projectID int64) error
 	// HerdrVersionNow, when set, reports herdr's version now (it may connect after start);
 	// HerdrVersion is used otherwise.
 	HerdrVersionNow func() string

@@ -89,6 +89,7 @@ func (d *Demo) build() {
 	d.buildMobile()
 	d.buildInfra()
 	d.buildHandbook()
+	d.buildNotes()
 }
 
 func (d *Demo) buildCrowsnest() {
@@ -145,6 +146,18 @@ func (d *Demo) buildHandbook() {
 	d.agent(publish, demostory.HandbookPublish, "claude", herdr.StatusBlocked, "e5b3a8f0-7d21-4c9e-b6f4-1a0c3e8d5f27")
 	d.terminalDialog(publish, demoHandbookBuild, "Rebuild the handbook site from scratch")
 }
+
+// buildNotes adds a Space the human opened by hand on a folder of notes, with only a shell in it:
+// one of Projects' Other spaces, which offers Make a project (DESIGN.md 12.12).
+func (d *Demo) buildNotes() {
+	d.AddWorkspace(DemoNotesSpace, DemoNotesDir)
+}
+
+// The demo's Space crowsnest did not make, and its folder.
+const (
+	DemoNotesSpace = "notes"
+	DemoNotesDir   = "~/notes"
+)
 
 // jobAgent adds a working Claude job agent on its first task.
 func (d *Demo) jobAgent(paneID, name, session string) {

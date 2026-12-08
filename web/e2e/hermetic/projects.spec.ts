@@ -297,3 +297,20 @@ test("Home is the orchestrator's Space: first in Projects, its page opens on the
   await expect(page).toHaveURL(/\/home\?tab=/);
   await expect(page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /^terminal/ })).toHaveCount(1);
 });
+
+test("Other spaces: a Space crowsnest did not make has its own page, its tabs, and Make a project filled in from it", async ({ page }) => {
+  await page.goto("/projects");
+  const other = page.getByRole("list", { name: "Other spaces" });
+  await expect(other).toContainText("notes");
+  await other.getByRole("link", { name: /^notes/ }).first().click();
+  await expect(page).toHaveURL(/\/spaces\/w\d+$/);
+  const space = page.getByRole("article", { name: "notes" });
+  // Its one tab, a shell, opens as a terminal.
+  await expect(space.getByRole("tablist", { name: "Tabs in notes" }).getByRole("tab")).toHaveCount(1);
+  await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
+  await space.getByRole("button", { name: "Make a project" }).click();
+  const form = page.getByRole("form", { name: "New project" });
+  await expect(form.getByLabel(/Directory/)).toHaveValue("~/notes");
+  await expect(form.getByLabel("Name", { exact: true })).toHaveValue("notes");
+  await expect(page.getByRole("dialog", { name: "Make a project" })).toBeVisible();
+});

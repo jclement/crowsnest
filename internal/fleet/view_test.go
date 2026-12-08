@@ -65,3 +65,42 @@ func TestSpaceTree(t *testing.T) {
 		t.Errorf("no source: %+v", plain.Workspaces)
 	}
 }
+
+// TestChatForAgentsCrowsnestDidNotStart: in a Space crowsnest did not make, an agent has Chat only
+// when its transcript is found; crowsnest's own agents keep it from their session id alone.
+func TestChatForAgentsCrowsnestDidNotStart(t *testing.T) {
+	session := func(id string) *herdr.AgentSession { return &herdr.AgentSession{Kind: "id", Value: id} }
+	snapshot := herdr.Snapshot{
+		Workspaces: []herdr.Workspace{{ID: "w1", Label: "Home"}, {ID: "w2", Label: "mine"}},
+		Tabs:       []herdr.Tab{{ID: "w1:t1", WorkspaceID: "w1"}, {ID: "w2:t1", WorkspaceID: "w2"}, {ID: "w2:t2", WorkspaceID: "w2"}},
+		Panes: []herdr.Pane{
+			{ID: "w1:p1", TabID: "w1:t1", WorkspaceID: "w1", Cwd: "/orch"},
+			{ID: "w2:p1", TabID: "w2:t1", WorkspaceID: "w2", Cwd: "/kept"},
+			{ID: "w2:p2", TabID: "w2:t2", WorkspaceID: "w2", Cwd: "/gone"},
+		},
+		Agents: []herdr.Agent{
+			{PaneID: "w1:p1", Name: "orchestrator", Agent: "claude", AgentSession: session("s-orch")},
+			{PaneID: "w2:p1", Agent: "claude", AgentSession: session("s-kept")},
+			{PaneID: "w2:p2", Agent: "claude", AgentSession: session("s-gone")},
+		},
+	}
+	fleet := buildFleet("s", snapshot, nil, []SpaceRef{{ID: "w1", Kind: SpaceHome}})
+	var asked []string
+	checkTranscripts(&fleet, func(cwd, sessionID string) bool {
+		asked = append(asked, sessionID)
+		return cwd == "/kept" && sessionID == "s-kept"
+	})
+	chat := map[string]bool{}
+	for _, agent := range fleet.Agents {
+		chat[agent.PaneID] = agent.HasTranscript
+	}
+	if !chat["w1:p1"] || !chat["w2:p1"] || chat["w2:p2"] {
+		t.Fatalf("chat per pane %v: want the orchestrator and the kept one, not the gone one", chat)
+	}
+	if pane := fleet.Workspaces[1].Tabs[1].Panes[0]; pane.Agent.HasTranscript {
+		t.Error("the tree still offers Chat for the agent whose transcript is gone")
+	}
+	if len(asked) != 2 {
+		t.Errorf("looked up %v: only the agents in a Space crowsnest did not make are checked", asked)
+	}
+}

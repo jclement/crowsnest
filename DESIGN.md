@@ -4632,6 +4632,25 @@ tab (the lead off, or no Space open) the lead's chat stands under the strip and 
 - Every Space page (`/projects/<slug>`, `/home`, `/spaces/<id>`, `/jobs?job=`) takes
   `?view=chat|screen` for the tab it opens (the old words conversation|terminal are read too).
 
+**Other spaces and Make a project (step 8).** A Space crowsnest did not make is listed under
+Other spaces (step 3) and has its own page, `/spaces/<id>` (`SpaceView`): its tabs (an agent's on
+Chat or Screen, a shell's as a terminal), + Terminal, nothing renamed, moved or closed. Its header
+offers **Make a project** when it sits on a folder (its checkout, else its first pane's folder) and
+is not a linked worktree: New project, filled in with that folder and the Space's name, sends
+`workspace_id`, and the server makes the Space the new project's own (`layout.Keeper.AdoptSpace`,
+`Deps.AdoptSpace`) only while it is open, not crowsnest's already, on the project's folder, and the
+project has no Space; the next pass names it for the project. A refusal leaves the Space as it
+was and comes back as `space_note` on a project that is made either way. This is the one path by
+which a Space crowsnest did not make becomes crowsnest's, and only at the human's press.
+
+- **Chat for agents crowsnest did not start.** herdr's session id says nothing about where the
+  conversation is kept, so for an agent in an Other Space `has_transcript` is true only when the
+  transcript is found (`fleet.Options.TranscriptFound`: `transcript.Locate` under the Claude config
+  dir; a hit is kept, a miss looked for again after 30 s); otherwise its tab opens on Screen only.
+  crowsnest's own agents keep it from the session id alone (a Claude just started has one before
+  its transcript is written). It gets no token and no job.
+- `--demo` has one Other Space, `notes` on `~/notes`, a shell only (`fake.DemoNotesSpace`).
+
 ## 13. Talk mode
 
 On while crowsnest has an ElevenLabs key, configured at start or set in Settings → Voice (13.7);

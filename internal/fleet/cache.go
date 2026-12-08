@@ -49,6 +49,10 @@ type Options struct {
 	// Spaces says which workspaces are crowsnest's and what for (layout.Keeper.OpenSpaces). Nil:
 	// every Space is "other". SetSpaces sets it after New, when the keeper is made later.
 	Spaces func() []SpaceRef
+	// TranscriptFound reports whether a Claude conversation's transcript is on disk under cwd's
+	// folder (DESIGN.md 12.12): an agent crowsnest did not start, in a Space it did not make, has
+	// Chat only then. Nil: a known session id is enough, as for crowsnest's own agents.
+	TranscriptFound func(cwd, sessionID string) bool
 }
 
 // Cache holds the latest Fleet. Create it with New and start it with Run.
@@ -197,7 +201,11 @@ func (c *Cache) fetch(ctx context.Context) (Fleet, []string, error) {
 	if spacesOf != nil {
 		spaces = spacesOf()
 	}
-	return buildFleet(c.opts.Session, snapshot, dialogs, spaces), panes, nil
+	fleet := buildFleet(c.opts.Session, snapshot, dialogs, spaces)
+	if c.opts.TranscriptFound != nil {
+		checkTranscripts(&fleet, c.opts.TranscriptFound)
+	}
+	return fleet, panes, nil
 }
 
 // paneDialog is what one agent's screen showed: a dialog, and whether it is a folder-trust

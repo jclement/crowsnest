@@ -19,9 +19,11 @@ interface NewProjectSheetProps {
   onCreated?: (project: ProjectView) => void;
   /** Open the folder picker as the sheet opens. */
   browse?: boolean;
+  /** Make a project from a herdr Space (DESIGN.md 12.12): its folder and name to start from, and the Space the project takes over. */
+  space?: { workspaceId: string; dir: string; name: string };
 }
 
-export function NewProjectSheet({ open, onClose, onCreated, browse }: NewProjectSheetProps) {
+export function NewProjectSheet({ open, onClose, onCreated, browse, space }: NewProjectSheetProps) {
   const create = useCreateProject();
   // The folder as the picker showed it: ~ for home (R10: three lines of temporary path in a toast).
   const home = useBrowsePlaces(open).data?.home;
@@ -33,6 +35,7 @@ export function NewProjectSheet({ open, onClose, onCreated, browse }: NewProject
       trust_folder: extras.trustFolder,
       ...(extras.trustFolder && extras.codexFingerprint !== undefined ? { codex_fingerprint: extras.codexFingerprint } : {}),
       ...(extras.trustFolder && extras.agyFingerprint !== undefined ? { agy_fingerprint: extras.agyFingerprint } : {}),
+      ...(space ? { workspace_id: space.workspaceId } : {}),
     }, {
       onSuccess: (project) => {
         toast.show({ tone: "success", title: `Project ${project.name} created`, description: tildePath(project.dir, home) });
@@ -44,6 +47,7 @@ export function NewProjectSheet({ open, onClose, onCreated, browse }: NewProject
             description: `${trustProblem.detail ?? trustProblem.status}. Its first agent will ask in its terminal; the question comes to you as a card.`,
           });
         }
+        if (project.space_note) toast.show({ tone: "warning", title: "Its Space stayed as it was", description: project.space_note });
         create.reset();
         onClose();
         onCreated?.(project);
@@ -61,8 +65,18 @@ export function NewProjectSheet({ open, onClose, onCreated, browse }: NewProject
     onClose();
   };
   return (
-    <Sheet open={open} onClose={close} title="New project" size="md">
-      {open && <ProjectForm submitLabel="Create project" pending={create.isPending} error={create.error?.message} onSubmit={submit} onCancel={close} startBrowsing={browse} />}
+    <Sheet open={open} onClose={close} title={space ? "Make a project" : "New project"} size="md">
+      {open && (
+        <ProjectForm
+          submitLabel="Create project"
+          pending={create.isPending}
+          error={create.error?.message}
+          onSubmit={submit}
+          onCancel={close}
+          startBrowsing={browse}
+          initial={space ? { dir: space.dir, name: space.name } : undefined}
+        />
+      )}
     </Sheet>
   );
 }

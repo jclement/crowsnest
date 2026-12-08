@@ -113,6 +113,7 @@ type harnessOptions struct {
 	terminals     term.Launcher                         // nil: the terminal routes answer 503
 	shellPane     func(context.Context) (string, error) // nil: /term/shell answers 503
 	spaceTerminal func(context.Context, string) (SpaceTerminal, error)
+	adoptSpace    func(context.Context, string, int64) error
 	termQueue     int
 	maxTerminals  int
 	// M6: the question inbox (questions_test.go); nil: the routes answer 503
@@ -245,6 +246,7 @@ func newHarness(t *testing.T, opts harnessOptions) *harness {
 		Terminals:      opts.terminals,
 		ShellPane:      opts.shellPane,
 		SpaceTerminal:  opts.spaceTerminal,
+		AdoptSpace:     opts.adoptSpace,
 		TermQueueBytes: opts.termQueue,
 		MaxTerminals:   opts.maxTerminals,
 

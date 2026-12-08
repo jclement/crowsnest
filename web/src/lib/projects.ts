@@ -71,6 +71,8 @@ export interface ProjectView extends Project {
   folder_trusted?: boolean;
   /** What recording the folder's trust did, on a create or POST …/trust that asked. */
   trust?: FolderTrustResult[];
+  /** Why the Space a create named did not become the project's (the project was made). */
+  space_note?: string;
   /** What the folder carries that an agent runs or reads at its start (R9-S4). */
   agent_start?: AgentStartFinding[];
   /** The folder's own .codex/ and whether it is allowed for Codex jobs as it is now (R9-S5). */
@@ -147,6 +149,8 @@ export interface ProjectCreateInput extends ProjectInput {
   codex_fingerprint?: string;
   /** The same for the folder's agy configuration (.agents/). */
   agy_fingerprint?: string;
+  /** The herdr Space to make the project's own (Make a project, DESIGN.md 12.12). */
+  workspace_id?: string;
 }
 
 /** The lead actions the server offers (POST /projects/{ref}/lead/{action}). */

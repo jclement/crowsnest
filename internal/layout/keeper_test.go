@@ -473,3 +473,38 @@ func TestATerminalInHomeStartsInTheHomeDirectory(t *testing.T) {
 		t.Fatalf("Home's terminal opened in %s, want %s", shell.Cwd, home)
 	}
 }
+
+// TestMakeAProjectAdoptsItsSpace: a Space the human opened on a folder becomes the new project's,
+// named for it; one elsewhere, one crowsnest's already, or a second for the same project is not.
+func TestMakeAProjectAdoptsItsSpace(t *testing.T) {
+	r := newRig(t)
+	alpha := r.project("Alpha", "alpha")
+	beta := r.project("Beta", "beta")
+	mine, _, _ := r.fake.AddWorkspace("my alpha", r.dir("alpha"))
+	elsewhere, _, _ := r.fake.AddWorkspace("notes", r.dir("notes"))
+	if err := r.keeper.AdoptSpace(r.ctx, elsewhere, beta); !errors.Is(err, ErrSpaceElsewhere) {
+		t.Fatalf("a Space on another folder: %v, want ErrSpaceElsewhere", err)
+	}
+	if err := r.keeper.AdoptSpace(r.ctx, "w99", alpha); !errors.Is(err, ErrNoSpace) {
+		t.Fatalf("a closed Space: %v, want ErrNoSpace", err)
+	}
+	if err := r.keeper.AdoptSpace(r.ctx, mine, alpha); err != nil {
+		t.Fatal(err)
+	}
+	r.want("Alpha [1]", "notes [1]")
+	if spaces := r.keeper.OpenSpaces(); len(spaces) != 1 || spaces[0].Kind != KindProject || spaces[0].ProjectID != alpha {
+		t.Fatalf("open spaces %+v, want the Space as Alpha's", spaces)
+	}
+	if err := r.keeper.AdoptSpace(r.ctx, mine, beta); !errors.Is(err, ErrSpaceTaken) {
+		t.Fatalf("adopting crowsnest's own Space: %v, want ErrSpaceTaken", err)
+	}
+	again, _, _ := r.fake.AddWorkspace("alpha again", r.dir("alpha"))
+	if err := r.keeper.AdoptSpace(r.ctx, again, alpha); !errors.Is(err, ErrProjectHasSpace) {
+		t.Fatalf("a second Space for Alpha: %v, want ErrProjectHasSpace", err)
+	}
+	// A lead starting now joins it rather than opening another.
+	if _, err := r.keeper.LeadPane(alpha)(r.ctx, r.dir("alpha"), nil); err != nil {
+		t.Fatal(err)
+	}
+	r.want("Alpha [1, lead]", "notes [1]", "alpha again [1]")
+}

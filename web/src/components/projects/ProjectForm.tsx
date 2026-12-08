@@ -53,18 +53,20 @@ interface ProjectFormProps {
   onCancel: () => void;
   /** Open the folder picker at once (the palette's "New project in…"). */
   startBrowsing?: boolean;
+  /** A new project's folder and name to start from (Make a project from a Space). */
+  initial?: { dir: string; name: string };
 }
 
 function isolateValue(value: boolean | null | undefined): "-1" | "0" | "1" {
   return value === true ? "1" : value === false ? "0" : "-1";
 }
 
-export function ProjectForm({ project, submitLabel, pending, error, onSubmit, onCancel, startBrowsing }: ProjectFormProps) {
+export function ProjectForm({ project, submitLabel, pending, error, onSubmit, onCancel, startBrowsing, initial }: ProjectFormProps) {
   const ids = useId();
   const creating = !project;
-  const [dir, setDir] = useState(project?.dir ?? "");
-  const [name, setName] = useState(project?.name ?? "");
-  const [nameTouched, setNameTouched] = useState(!creating);
+  const [dir, setDir] = useState(project?.dir ?? initial?.dir ?? "");
+  const [name, setName] = useState(project?.name ?? initial?.name ?? "");
+  const [nameTouched, setNameTouched] = useState(!creating || !!initial?.name);
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState(project?.description ?? "");
   const [role, setRole] = useState(project?.default_role ?? "");

@@ -199,6 +199,32 @@ func buildFleet(session string, snapshot herdr.Snapshot, dialogs map[string]pane
 	return fleet
 }
 
+// checkTranscripts gives Chat (HasTranscript) to an agent in a Space crowsnest did not make only
+// when its transcript is found: herdr reporting a session id says nothing about where its
+// conversation is kept (DESIGN.md 12.12). crowsnest's own agents are left as they are: a Claude it
+// just started has a session id before its transcript is written.
+func checkTranscripts(fleet *Fleet, found func(cwd, sessionID string) bool) {
+	lost := map[string]bool{}
+	for _, ws := range fleet.Workspaces {
+		if ws.Kind != SpaceOther {
+			continue
+		}
+		for _, tab := range ws.Tabs {
+			for _, pane := range tab.Panes {
+				if agent := pane.Agent; agent != nil && agent.HasTranscript && !found(pane.Cwd, agent.SessionID) {
+					agent.HasTranscript = false
+					lost[pane.ID] = true
+				}
+			}
+		}
+	}
+	for i := range fleet.Agents {
+		if lost[fleet.Agents[i].PaneID] {
+			fleet.Agents[i].HasTranscript = false
+		}
+	}
+}
+
 // classify says what each Space is and which one it is listed under. A linked worktree goes under
 // the open Space on the same repository that is not a worktree, as herdr's sidebar groups it; a
 // job's Space with no such Space open goes under its project's own, when that is open. Otherwise

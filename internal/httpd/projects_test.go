@@ -7,6 +7,7 @@ package httpd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -374,5 +375,53 @@ func TestProjectAgyConfig(t *testing.T) {
 	}
 	if code, _ := call(http.MethodPost, "/api/v1/projects/stale/trust", fmt.Sprintf(`{"agy_fingerprint":%q}`, before.Fingerprint)); code != http.StatusConflict {
 		t.Fatalf("Trust this folder over a changed .agents/: %d", code)
+	}
+}
+
+// TestMakeAProjectFromASpace: a create with workspace_id asks for that Space to be the project's;
+// a refusal is a note on a project that is made either way.
+func TestMakeAProjectFromASpace(t *testing.T) {
+	db, err := store.OpenMemory(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	home := t.TempDir()
+	dir := filepath.Join(home, "garden")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	adopt := func(_ context.Context, workspaceID string, projectID int64) error {
+		asked = append(asked, fmt.Sprintf("%s→%d", workspaceID, projectID))
+		if workspaceID == "w9" {
+			return errors.New("that Space is not on the project's folder")
+		}
+		return nil
+	}
+	h := newHarness(t, harnessOptions{projects: projects.New(projects.Options{Store: db, Home: home}), adoptSpace: adopt})
+	cookie := h.login()
+	create := func(body string) (int, map[string]any) {
+		response := h.do(withCookie(request(http.MethodPost, "/api/v1/projects", body), cookie))
+		var out struct {
+			Data map[string]any `json:"data"`
+		}
+		_ = json.Unmarshal(response.Body.Bytes(), &out)
+		return response.Code, out.Data
+	}
+	code, view := create(fmt.Sprintf(`{"name":"Garden","dir":%q,"workspace_id":"w3"}`, dir))
+	if code != http.StatusCreated || view["space_note"] != nil {
+		t.Fatalf("adopted: %d %v", code, view)
+	}
+	other := filepath.Join(home, "shed")
+	if err := os.MkdirAll(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	code, view = create(fmt.Sprintf(`{"name":"Shed","dir":%q,"workspace_id":"w9"}`, other))
+	if code != http.StatusCreated || !strings.Contains(fmt.Sprint(view["space_note"]), "left as it was") {
+		t.Fatalf("refused: %d %v", code, view)
+	}
+	if len(asked) != 2 || asked[0] != "w3→1" {
+		t.Errorf("asked %v", asked)
 	}
 }

@@ -42,6 +42,9 @@ type projectView struct {
 	FolderTrusted *bool `json:"folder_trusted,omitempty"`
 	// Trust is what recording the folder's trust did, on a create or POST …/trust that asked.
 	Trust []agenttrust.Result `json:"trust,omitempty"`
+	// SpaceNote says why the Space a create asked for (workspace_id) did not become the project's;
+	// the project is made either way.
+	SpaceNote string `json:"space_note,omitempty"`
 	// AgentStart is what the folder carries that an agent runs (hooks, MCP servers, Codex config)
 	// or reads (CLAUDE.md, AGENTS.md) the moment it starts there (R9-S4): the trust banner names
 	// it, because trusting lets it run with no prompt.
@@ -76,6 +79,9 @@ type projectCreateRequest struct {
 	CodexFingerprint *string `json:"codex_fingerprint"`
 	// AgyFingerprint is the same for the folder's agy configuration (.agents/, DESIGN 20.2).
 	AgyFingerprint *string `json:"agy_fingerprint"`
+	// WorkspaceID is the herdr Space to make the new project's own (Make a project, from a Space
+	// crowsnest did not make; DESIGN.md 12.12). Empty: none.
+	WorkspaceID string `json:"workspace_id,omitempty"`
 }
 
 // projectTrustRequest is POST /projects/{ref}/trust's optional body: the .codex/ and .agents/
@@ -225,6 +231,9 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	view := s.viewOf(r.Context(), project, nil)
 	view.Trust = trust
+	if request.WorkspaceID != "" {
+		view.SpaceNote = s.adoptSpace(r, request.WorkspaceID, project.ID)
+	}
 	writeData(w, http.StatusCreated, view)
 }
 
@@ -526,4 +535,17 @@ func (s *Server) projectCounts(ctx context.Context, service *projects.Service) m
 		}
 	}
 	return counts
+}
+
+// adoptSpace makes the Space a create named the new project's own (Deps.AdoptSpace). It returns
+// "" when it did, else why not, in words for the person.
+func (s *Server) adoptSpace(r *http.Request, workspaceID string, projectID int64) string {
+	if s.deps.AdoptSpace == nil {
+		return "The project was made; its Space could not be taken over here."
+	}
+	if err := s.deps.AdoptSpace(r.Context(), workspaceID, projectID); err != nil {
+		s.deps.Logger.Warn("making a Space a project's own", "workspace", workspaceID, "project", projectID, "err", err)
+		return "The project was made, but its Space was left as it was: " + err.Error() + "."
+	}
+	return ""
 }

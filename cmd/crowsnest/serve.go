@@ -44,6 +44,7 @@ import (
 	"github.com/jclement/crowsnest/internal/sysstat"
 	"github.com/jclement/crowsnest/internal/system"
 	"github.com/jclement/crowsnest/internal/term"
+	"github.com/jclement/crowsnest/internal/transcript"
 	"github.com/jclement/crowsnest/web"
 )
 
@@ -236,7 +237,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	if err != nil {
 		return err
 	}
-	fleetCache := fleet.New(fleet.Options{Client: client, Hub: events, Session: cfg.Session, Logger: logger})
+	fleetCache := fleet.New(fleet.Options{Client: client, Hub: events, Session: cfg.Session, Logger: logger, TranscriptFound: transcriptFound(claudeConfigDir(cfg))})
 	go fleetCache.Run(ctx)
 	talk, err := startVoice(cfg, db, events, logger)
 	if err != nil {
@@ -420,7 +421,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		Journal: journalLog, Poker: poker, Push: pushService, Schedule: scheduleService, Tender: tender,
 		Attachments: files.service, AttachLayout: files.layout, Spend: meter,
 		Names: db, Projects: refs.projects.service, Leads: leads, Instructions: refs.instructions, Approvals: approvalService, Actions: &actions.Tokens{Store: db},
-		System: sys, OpenShell: openShell(cfg, client), ShellPane: shellPane(client, db, identity), SpaceTerminal: spaceTerminal(keeper, identity), HerdrVersionNow: herdrVersionNow(client),
+		System: sys, OpenShell: openShell(cfg, client), ShellPane: shellPane(client, db, identity), SpaceTerminal: spaceTerminal(keeper, identity), AdoptSpace: keeper.AdoptSpace, HerdrVersionNow: herdrVersionNow(client),
 		Processes: sysstat.NewProcesses(), Attention: attentionService, Now: nowSources,
 		Pages:   pageService.Service,
 		Changes: changeService, RequireViewed: func() bool { return live.config.get().RequireViewedBeforeLand },
@@ -556,5 +557,38 @@ func spaceTerminal(keeper *layout.Keeper, identity *agentid.Registry) func(conte
 			return httpd.SpaceTerminal{}, httpd.ErrNoSpace
 		}
 		return httpd.SpaceTerminal{PaneID: opened.PaneID, TabID: opened.TabID, Label: opened.Label, Reused: opened.Reused}, err
+	}
+}
+
+// transcriptFound tells the fleet whether a Claude conversation's transcript is on disk
+// (fleet.Options.TranscriptFound), for agents crowsnest did not start. A transcript found stays
+// found; one not found is looked for again after a while, not on every poll of the fleet.
+func transcriptFound(configDir string) func(cwd, sessionID string) bool {
+	if configDir == "" {
+		return nil
+	}
+	const retry = 30 * time.Second
+	var mu sync.Mutex
+	found := map[string]bool{}
+	missedAt := map[string]time.Time{}
+	return func(cwd, sessionID string) bool {
+		key := cwd + "\x00" + sessionID
+		mu.Lock()
+		if found[key] || time.Since(missedAt[key]) < retry {
+			ok := found[key]
+			mu.Unlock()
+			return ok
+		}
+		mu.Unlock()
+		_, err := transcript.Locate(configDir, cwd, sessionID)
+		mu.Lock()
+		defer mu.Unlock()
+		if err == nil {
+			found[key] = true
+			delete(missedAt, key)
+			return true
+		}
+		missedAt[key] = time.Now()
+		return false
 	}
 }

@@ -22,6 +22,10 @@ orchestrator](../concepts/projects-and-leads.md).
 
 The palette's **New project in…** opens New project with the folder picker already up.
 
+**From a Space you opened yourself**: open it under **Other spaces** in Projects and press **Make
+a project**. New project opens with its folder and name filled in; when the project is made, that
+Space becomes the project's own (renamed for it) instead of crowsnest opening another.
+
 ## Choosing the folder
 
 **Browse…** opens **Choose the project's folder**:
