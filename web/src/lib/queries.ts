@@ -2,7 +2,9 @@
 // from queryKeys so the event stream (lib/live.ts) can invalidate exactly what changed.
 import type { SpendGroup } from "./spend";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { endpoints, queryKeys } from "./api";
+import { pageTitle } from "./fleet";
 import { rememberAnsweredHere } from "./attention";
 import { systemEndpoints, systemKeys } from "./system";
 import type { CreateJobRequest } from "./jobs";
@@ -26,6 +28,15 @@ const SCREEN_POLL_MS = 2_000;
 
 export function useMe() {
   return useQuery({ queryKey: queryKeys.me, queryFn: endpoints.me });
+}
+
+/** Sets the tab title for a view with its own part: the host first, then the part ("quark ·
+ * Pages · crowsnest"), as AppFrame's title does (lib/fleet.ts pageTitle). */
+export function usePageTitle(part: string) {
+  const name = useMe().data?.features.name;
+  useEffect(() => {
+    document.title = pageTitle(0, name, part);
+  }, [name, part]);
 }
 
 /** The fleet snapshot (GET /fleet). Refetched on every `fleet` and `hello` event. */

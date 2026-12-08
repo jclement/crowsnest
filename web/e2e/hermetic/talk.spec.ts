@@ -8,7 +8,8 @@
 //   demand.
 // - Hold Space, driven with real key events (Playwright keyboard.down/up): holds of 3 s and 30 s
 //   from the page, from a focused button and with auto-repeat; a quick tap that must not lock the
-//   mic on or send; Option/Ctrl+Space from the composer while plain Space types; blur mid-hold.
+//   mic on or send; in the composer a tap types, a hold talks and takes its space back, and
+//   Option/Ctrl+Space talks at once; blur mid-hold.
 //   These are the cases that were broken (see the voice-fix report); they run in Chromium and
 //   in WebKit.
 // - The orchestrator's chord (Option+Space, Ctrl+Space off a Mac) from views that are not Chat: the
@@ -410,15 +411,41 @@ test.describe("hold Space", () => {
     expect(uploads()).toBe(0);
   });
 
-  test("in the composer Space types a space, and the chord talks", async ({ page }) => {
+  test("in the composer a tapped Space types a space, a held one talks and takes its space back", async ({ page, browserName }) => {
     const box = page.getByRole("textbox", { name: /Message to/ });
     await box.click();
+    await page.keyboard.type("check the");
     const uploads = countUploads(page);
     await page.keyboard.down("Space");
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(100);
+    await page.keyboard.up("Space");
+    await expect(box).toHaveValue("check the ");
+    expect(uploads()).toBe(0);
+    // Held past FIELD_HOLD_MS: the space it typed goes, and the recording runs until Space is up.
+    await page.keyboard.down("Space");
+    await expect(page.getByTestId("mic-button")).toHaveAttribute("data-phase", "recording");
+    await expect(box).toHaveValue("check the ");
+    await page.waitForTimeout(1_500);
+    await page.keyboard.up("Space");
+    await expect(page.getByTestId("voice-transcript")).toBeVisible();
+    expect(uploads()).toBe(1);
+    await expect(box).toHaveValue("check the ");
+    // The edit was an ordinary one: undo puts the space back. Chromium only: WebKit groups the
+    // typing and the edit into one undo step, so there undo empties the box, which is its own way.
+    if (browserName !== "chromium") return;
+    await box.focus();
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+    await expect(box).toHaveValue("check the  ");
+  });
+
+  test("in the composer the chord talks at once", async ({ page }) => {
+    const box = page.getByRole("textbox", { name: /Message to/ });
+    await box.click();
+    await page.keyboard.down("Space");
+    await page.waitForTimeout(100);
     await page.keyboard.up("Space");
     await expect(box).toHaveValue(" ");
-    expect(uploads()).toBe(0);
+    const uploads = countUploads(page);
     await page.keyboard.down("Alt");
     await page.keyboard.down("Space");
     await expect(page.getByTestId("mic-button")).toHaveAttribute("data-phase", "recording");

@@ -6,21 +6,20 @@
 // the job or project.
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useCallback, useEffect } from "react";
+import { useCallback } from "react";
 import { type ChangeScope } from "../lib/changes";
 import { whoFromSearch, type DiffSearch } from "../lib/diffSearch";
 import { LazyDiffViewer as DiffViewer } from "../components/changes/JobChanges";
 import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
+import { usePageTitle } from "../lib/queries";
 
 export function DiffView({ search }: { search: DiffSearch }) {
   const navigate = useNavigate();
   const router = useRouter();
   const who = whoFromSearch(search);
   const label = who?.kind === "job" ? who.id : who?.kind === "project" ? who.ref : "orchestrator";
-  useEffect(() => {
-    document.title = `Changes: ${label} · crowsnest`;
-  }, [label]);
+  usePageTitle(`Changes: ${label}`);
   const leave = useCallback(() => {
     if (search.from) {
       router.history.push(search.from);

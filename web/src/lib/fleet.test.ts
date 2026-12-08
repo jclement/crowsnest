@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeFleet } from "./fixtures";
-import { allAgents, cleanTitle, cwdTail, filterFleet, findAgent, needsYou, needsYouCount, pageTitle, sortFleet } from "./fleet";
+import { allAgents, cleanTitle, cwdTail, filterFleet, findAgent, needsYou, needsYouCount, pageTitle, shortHost, sortFleet } from "./fleet";
 import type { Workspace } from "./types";
 
 const labels = (workspaces: Workspace[]) => workspaces.map((workspace) => workspace.label);
@@ -116,9 +116,29 @@ describe("helpers", () => {
 });
 
 describe("pageTitle", () => {
-  it("names the instance and counts what needs you", () => {
-    expect(pageTitle(0)).toBe("crowsnest");
-    expect(pageTitle(0, "quark")).toBe("crowsnest · quark");
-    expect(pageTitle(3, "quark")).toBe("(3) crowsnest · quark");
+  it("puts the host first, then a view's part, then crowsnest, and counts what needs you", () => {
+    expect(pageTitle(0, "quark")).toBe("quark · crowsnest");
+    expect(pageTitle(3, "quark")).toBe("(3) quark · crowsnest");
+    expect(pageTitle(0, "quark", "Pages")).toBe("quark · Pages · crowsnest");
+    expect(pageTitle(0, "crowsnest")).toBe("crowsnest");
+  });
+
+  it("falls back to the page's own host before the server names itself", () => {
+    // jsdom serves the tests from localhost.
+    expect(pageTitle(0)).toBe(`${location.hostname} · crowsnest`);
+    expect(pageTitle(0, "")).toBe(`${location.hostname} · crowsnest`);
+  });
+});
+
+describe("shortHost", () => {
+  it("keeps a host's first label and leaves addresses and localhost whole", () => {
+    expect(shortHost("quark.tail1234.ts.net")).toBe("quark");
+    expect(shortHost("quark")).toBe("quark");
+    expect(shortHost("localhost")).toBe("localhost");
+    expect(shortHost("app.localhost")).toBe("app.localhost");
+    expect(shortHost("192.168.1.20")).toBe("192.168.1.20");
+    expect(shortHost("[::1]")).toBe("[::1]");
+    expect(shortHost("fe80::1")).toBe("fe80::1");
+    expect(shortHost("")).toBe("");
   });
 });

@@ -4,6 +4,13 @@
 import { useEffect, useRef } from "react";
 import type { PushToTalk } from "./recorder";
 
+/**
+ * How long plain Space must stay down in a text field before it talks instead of typing. A typed
+ * space is down for well under 150 ms; macOS's default key-repeat delay is longer than this, so
+ * the hold starts on the timer rather than on whatever the OS repeat setting happens to be.
+ */
+export const FIELD_HOLD_MS = 350;
+
 interface HoldOptions {
   /** Whether this key press starts a hold. Its default action is prevented either way. */
   starts: (event: KeyboardEvent) => boolean;
@@ -13,6 +20,56 @@ interface HoldOptions {
    * that cancels a recording would interrupt the agent there.
    */
   exclusive?: boolean;
+  /**
+   * Whether this key press starts a hold only once it has been held for FIELD_HOLD_MS: plain Space
+   * in a text field, which must still type a space when tapped. Until then it types as usual; its
+   * auto-repeat is held back, and once the hold starts the space it typed is taken out again.
+   */
+  startsWhenHeld?: (event: KeyboardEvent) => boolean;
+}
+
+/** A text field whose typed space can be taken back. */
+type Field = HTMLInputElement | HTMLTextAreaElement;
+
+/** A Space that went down in a text field and may yet become a hold. */
+interface Pending {
+  field: Field;
+  timer: ReturnType<typeof setTimeout>;
+  /** The field before the space went in: its value and selection. */
+  value: string;
+  start: number;
+  end: number;
+}
+
+function isField(target: EventTarget | null): target is Field {
+  return target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && typeof target.selectionStart === "number");
+}
+
+/**
+ * Takes back the space a held Space typed, putting back whatever it replaced, but only if the
+ * field is exactly as that keystroke left it. Through execCommand where the browser has it, so
+ * undo history and React's onChange both see an ordinary edit; else by setting the value and
+ * firing input, as React's own test utilities do.
+ */
+export function untypeSpace(field: Field, before: { value: string; start: number; end: number }): boolean {
+  const { value, start, end } = before;
+  const replaced = value.slice(start, end);
+  if (field.value !== value.slice(0, start) + " " + value.slice(end)) return false;
+  field.setSelectionRange(start, start + 1);
+  let done: boolean;
+  try {
+    done = document.activeElement === field && document.execCommand(replaced ? "insertText" : "delete", false, replaced);
+  } catch {
+    done = false;
+  }
+  if (!done || field.value !== value) {
+    const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set;
+    if (setter) setter.call(field, value);
+    else field.value = value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  field.setSelectionRange(start, end);
+  return true;
 }
 
 /**
@@ -21,6 +78,9 @@ interface HoldOptions {
  * chord's modifier is let go first, which would be typed into a field or press a button. Escape
  * cancels. If the window loses focus or the page is hidden while the key is down (the keyup would
  * never arrive), the recording ends there as if released.
+ *
+ * startsWhenHeld keys type first and talk only once held (FIELD_HOLD_MS): any other key, a
+ * modifier, IME composition, a keyup or losing focus before then leaves it a typed space.
  */
 export function useHoldToTalk(ptt: PushToTalk, enabled: boolean, options: HoldOptions) {
   const latest = useRef({ ptt, options });
@@ -30,6 +90,7 @@ export function useHoldToTalk(ptt: PushToTalk, enabled: boolean, options: HoldOp
   useEffect(() => {
     if (!enabled) return;
     let holding = false;
+    let pending: Pending | null = null;
     const take = (event: KeyboardEvent) => {
       event.preventDefault();
       if (latest.current.options.exclusive) event.stopPropagation();
@@ -38,6 +99,19 @@ export function useHoldToTalk(ptt: PushToTalk, enabled: boolean, options: HoldOp
       if (!holding) return;
       holding = false;
       latest.current.ptt.release();
+    };
+    const dropPending = () => {
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      pending = null;
+    };
+    const beginHeld = () => {
+      if (!pending) return;
+      const before = pending;
+      pending = null;
+      untypeSpace(before.field, before);
+      holding = true;
+      latest.current.ptt.press("key");
     };
     const down = (event: KeyboardEvent) => {
       const { ptt: talk, options: rules } = latest.current;
@@ -50,29 +124,64 @@ export function useHoldToTalk(ptt: PushToTalk, enabled: boolean, options: HoldOp
         take(event);
         return;
       }
-      if (!rules.starts(event)) return;
-      take(event);
-      if (event.repeat) return;
-      holding = true;
-      talk.press("key");
+      if (pending) {
+        // Space still down, not yet a hold: its auto-repeat would type more spaces, so it is held
+        // back; anything else means typing went on (a fast "a b" rolls over Space), so it stays a space.
+        if (event.code === "Space" && event.repeat && !event.isComposing) {
+          take(event);
+          return;
+        }
+        dropPending();
+      }
+      if (rules.starts(event)) {
+        take(event);
+        if (event.repeat) return;
+        holding = true;
+        talk.press("key");
+        return;
+      }
+      if (event.repeat || event.isComposing || !rules.startsWhenHeld?.(event) || !isField(event.target)) return;
+      const field = event.target;
+      pending = {
+        field,
+        value: field.value,
+        start: field.selectionStart ?? field.value.length,
+        end: field.selectionEnd ?? field.value.length,
+        timer: setTimeout(beginHeld, FIELD_HOLD_MS),
+      };
     };
     const up = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || !holding) return;
+      if (event.code !== "Space") return;
+      if (pending) {
+        dropPending();
+        return;
+      }
+      if (!holding) return;
       take(event);
       endHold();
     };
+    const lost = () => {
+      dropPending();
+      endHold();
+    };
     const hidden = () => {
-      if (document.visibilityState === "hidden") endHold();
+      if (document.visibilityState === "hidden") lost();
     };
     window.addEventListener("keydown", down, true);
     window.addEventListener("keyup", up, true);
-    window.addEventListener("blur", endHold);
+    window.addEventListener("blur", lost);
+    // Focus leaving the field (a click elsewhere) before the hold starts leaves the space typed.
+    window.addEventListener("focusout", dropPending, true);
+    document.addEventListener("compositionstart", dropPending, true);
     document.addEventListener("visibilitychange", hidden);
     return () => {
       window.removeEventListener("keydown", down, true);
       window.removeEventListener("keyup", up, true);
-      window.removeEventListener("blur", endHold);
+      window.removeEventListener("blur", lost);
+      window.removeEventListener("focusout", dropPending, true);
+      document.removeEventListener("compositionstart", dropPending, true);
       document.removeEventListener("visibilitychange", hidden);
+      dropPending();
       endHold();
     };
   }, [enabled]);

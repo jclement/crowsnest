@@ -2657,8 +2657,9 @@ door's `frontdoor-poke`, with its lessons:
 
 - **Name**: `--name` / `CROWSNEST_NAME`, 1 to 32 of `[A-Za-z0-9_-]` starting with a letter or
   digit, else the hostname lower-cased up to its first dot with anything else made `-`
-  (`crowsnest` if nothing is left). It is in the header (beside the session chip), the page title
-  (`(3) crowsnest · quark`), Web Push titles (`quark: …`), the startup log and `/auth/me`
+  (`crowsnest` if nothing is left). It is in the header (beside the session chip), the page title,
+  host first so tabs for different machines tell apart (`(3) quark · crowsnest`, `quark · Pages ·
+  crowsnest`; `lib/fleet.ts` `pageTitle`), Web Push titles (`quark: …`), the startup log and `/auth/me`
   (`features.name`). Not in the PWA manifest (a static file; not cheap) nor the `--notify-url`
   line (no title there).
 - **Remote Control** (verified against Claude Code 2.1.332 by
@@ -4532,8 +4533,12 @@ the key stays on the server.
   "hold the key down". A recording under 0.5 s is never sent. Escape cancels. The keyboard side
   (`useHoldToTalk` in `lib/voice/holdToTalk.ts`, its keys in `talkKeys.ts`; in Chat, at desktop
   widths; for the orchestrator's chord on the other views see 13.6):
-  Space held anywhere outside a text field records until it is released; inside one, Space types
-  and Option+Space (Ctrl+Space) talks; auto-repeat is ignored; its default action is prevented on
+  Space held anywhere outside a text field records until it is released; in the composer's
+  message box a tap types a space and a hold past `FIELD_HOLD_MS` (350 ms, on a timer rather than
+  the OS key-repeat delay) talks: its auto-repeat is held back meanwhile, the space it typed is
+  taken back when the hold starts (execCommand, so undo and React see it), and any other key, a
+  modifier, IME composition, a keyup or focus leaving first keeps it a typed space (Jeff,
+  2026-12-08); Option+Space (Ctrl+Space) talks at once anywhere in Chat; auto-repeat is ignored; its default action is prevented on
   keydown and keyup (capture phase), so it never scrolls or presses a focused button; inside a
   dialog or menu it is left alone; a window blur or a hidden page while it is held counts as the
   release, because the keyup will never arrive. The microphone is opened per

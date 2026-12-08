@@ -1,7 +1,7 @@
 // Which keys talk: Chat's Space and chord, and the orchestrator's chord, which must be exact
 // because it is taken even from a terminal.
 import { afterEach, describe, expect, it } from "vitest";
-import { isChatTalkKey, isOrchestratorTalkChord, type TalkKeyInput } from "./talkKeys";
+import { isChatFieldHoldKey, isChatTalkKey, isOrchestratorTalkChord, type TalkKeyInput } from "./talkKeys";
 
 const press = (init: Partial<TalkKeyInput> = {}): TalkKeyInput => ({
   code: "Space",
@@ -67,5 +67,22 @@ describe("isChatTalkKey", () => {
     expect(isChatTalkKey(press({ target: element("button", "menu"), altKey: true }))).toBe(false);
     expect(isChatTalkKey(press({ metaKey: true }))).toBe(false);
     expect(isChatTalkKey(press({ code: "Enter" }))).toBe(false);
+  });
+});
+
+describe("isChatFieldHoldKey", () => {
+  it("is plain Space in a text field inside the composer, and nothing else", () => {
+    const composer = document.createElement("div");
+    const box = document.createElement("textarea");
+    const button = document.createElement("button");
+    composer.append(box, button);
+    document.body.appendChild(composer);
+    expect(isChatFieldHoldKey(press({ target: box }), composer)).toBe(true);
+    expect(isChatFieldHoldKey(press({ target: button }), composer)).toBe(false);
+    for (const modifier of ["altKey", "ctrlKey", "metaKey", "shiftKey"] as const)
+      expect(isChatFieldHoldKey(press({ target: box, [modifier]: true }), composer)).toBe(false);
+    expect(isChatFieldHoldKey(press({ target: box, code: "KeyA" }), composer)).toBe(false);
+    expect(isChatFieldHoldKey(press({ target: element("textarea") }), composer)).toBe(false);
+    expect(isChatFieldHoldKey(press({ target: box }), null)).toBe(false);
   });
 });

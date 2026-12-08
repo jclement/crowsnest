@@ -2,22 +2,19 @@
 // /pages?project=none for those of no project.
 import { useNavigate } from "@tanstack/react-router";
 import { BookOpenText } from "lucide-react";
-import { useEffect } from "react";
 import { PageRows } from "../components/pages/PageList";
 import { Banner } from "../components/ui/Banner";
 import { EmptyState } from "../components/ui/EmptyState";
 import { SkeletonRows } from "../components/ui/Skeleton";
 import { filterPages } from "../lib/pages";
 import { usePages } from "../lib/pages-queries";
-import { useProjects } from "../lib/queries";
+import { usePageTitle, useProjects } from "../lib/queries";
 
 export function PagesView({ project = "all" }: { project?: string }) {
   const navigate = useNavigate();
   const query = usePages();
   const projects = useProjects();
-  useEffect(() => {
-    document.title = "Pages · crowsnest";
-  }, []);
+  usePageTitle("Pages");
   const named = projects.data?.projects ?? [];
   const projectName = (id: number) => (id === 0 ? "No project" : (named.find((item) => item.id === id)?.name ?? `Project ${id}`));
   const pages = filterPages(query.data ?? [], project);

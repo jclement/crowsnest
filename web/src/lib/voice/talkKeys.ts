@@ -19,6 +19,16 @@ export function isChatTalkKey(event: TalkKeyInput): boolean {
 }
 
 /**
+ * Chat's held key inside a text field: plain Space, no modifier, in a field inside `within` (the
+ * composer), which types a space when tapped and talks once held (holdToTalk.ts, FIELD_HOLD_MS).
+ */
+export function isChatFieldHoldKey(event: TalkKeyInput, within: Element | null): boolean {
+  if (event.code !== "Space" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
+  if (!within || !(event.target instanceof Node) || !within.contains(event.target) || inDialog(event.target)) return false;
+  return focusContext(event.target, false).typing;
+}
+
+/**
  * The chord that talks to the orchestrator from any view: exactly Option+Space on a Mac and
  * Ctrl+Space elsewhere, wherever focus is (a text field, a dialog, a terminal). Exactly, because
  * it is taken even from a terminal: no other combination may be (AltGr reads as Ctrl+Alt).

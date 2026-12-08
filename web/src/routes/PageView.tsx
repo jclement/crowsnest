@@ -16,6 +16,7 @@ import { relativeTime } from "../lib/format";
 import { parseHeadings } from "../lib/manual";
 import { CONTENTS_FROM, goToAnchor, type PageContent, type PageDetail } from "../lib/pages";
 import { useDeletePage, useMarkViewed, usePage, usePageContent } from "../lib/pages-queries";
+import { usePageTitle } from "../lib/queries";
 
 interface PageViewProps {
   id: string;
@@ -36,9 +37,7 @@ export function PageView({ id, version, from }: PageViewProps) {
   useEscape(leave);
   usePrintLight();
   const title = content.data?.title ?? page.data?.title ?? "Page";
-  useEffect(() => {
-    document.title = `${title} · crowsnest`;
-  }, [title]);
+  usePageTitle(title);
 
   const error = page.error ?? content.error;
   return (
