@@ -152,7 +152,12 @@ export async function startInstance(options: InstanceOptions): Promise<Instance>
   const home = options.demo || options.realHome ? undefined : throwawayHome(root);
   const tmp = join(root, "tmp");
   mkdirSync(tmp);
-  const env = scrubbedEnv(home ? { HOME: home, XDG_CONFIG_HOME: join(home, ".config") } : options.realHome ? { MISE_STATE_DIR: miseStateDir() } : {});
+  // A demo instance keeps the real HOME but never the user's crowsnest config: an `engine: claude`
+  // in ~/.config/crowsnest/config.yaml made the Codex-only doctor state choose no orchestrator on
+  // the developer's machine while CI (no such file) passed (j_132).
+  const env = scrubbedEnv(
+    home ? { HOME: home, XDG_CONFIG_HOME: join(home, ".config") } : options.realHome ? { MISE_STATE_DIR: miseStateDir() } : { XDG_CONFIG_HOME: join(root, "config") },
+  );
   const childEnv: NodeJS.ProcessEnv = {
     ...env,
     ...options.env,
