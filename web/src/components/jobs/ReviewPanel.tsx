@@ -224,6 +224,35 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
       </Card>
     );
   }
+  // No code changes (j_114): a result to read, not a merge request. Closing it removes the
+  // worktree and its branch, which adds nothing; nothing is lost.
+  if (finished && job.accept_state === "no_changes") {
+    return (
+      <Card title="Nothing to land" aria-label="Nothing to land">
+        <p className="text-sm text-body" data-testid="land-nothing">
+          This job changed no code: its branch adds nothing to {options.base || "its base"}, so it was not checked or reviewed and there is nothing to
+          merge. Its result is the report.
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button
+            compact
+            disabled={teardown.isPending || !options.allowed.discard}
+            title={options.why?.discard}
+            onClick={() =>
+              void teardown.mutateAsync(job.id).then(
+                (result) =>
+                  toast.show(result.torn_down ? { tone: "success", title: "Closed" } : { tone: "warning", title: "Not closed", description: result.teardown_error }),
+                (error: Error) => toast.show({ tone: "danger", title: "Not closed", description: error.message }),
+              )
+            }
+          >
+            Close: remove the worktree
+          </Button>
+          <span className="text-2xs text-muted">Stops its agent and removes the worktree and its branch (which adds nothing). Refused if anything is uncommitted.</span>
+        </div>
+      </Card>
+    );
+  }
   // While the job works, Land is one line: nothing can land yet, and the diff belongs above the
   // fold (R10 Fable F1: three disabled buttons and three sentences explaining them came first).
   if (!finished) {

@@ -156,14 +156,16 @@ type ProjectRef struct {
 // without another request: the approval, question, agent or job itself rides along in the
 // shape its own endpoint returns.
 type Item struct {
-	ID      string      `json:"id"` // approval:ap_3, question:q_7, dialog:<pane>, job:j_4, agent:<name>
-	Kind    Kind        `json:"kind"`
-	Urgency Urgency     `json:"urgency"`
-	Label   Label       `json:"label"` // the word the queue shows and counts by (LabelOf)
-	Rank    int         `json:"rank"`  // higher first within a label's band
-	Since   time.Time   `json:"since"` // how long the human has been the bottleneck
-	Title   string      `json:"title"`
-	Detail  string      `json:"detail,omitempty"`
+	ID      string    `json:"id"` // approval:ap_3, question:q_7, dialog:<pane>, job:j_4, agent:<name>
+	Kind    Kind      `json:"kind"`
+	Urgency Urgency   `json:"urgency"`
+	Label   Label     `json:"label"` // the word the queue shows and counts by (LabelOf)
+	Rank    int       `json:"rank"`  // higher first within a label's band
+	Since   time.Time `json:"since"` // how long the human has been the bottleneck
+	Title   string    `json:"title"`
+	Detail  string    `json:"detail,omitempty"`
+	// Waiting names the jobs blocked only until this land (j_114): "j_2 (Ship it) waits for this to land."
+	Waiting string      `json:"waiting,omitempty"`
 	Project *ProjectRef `json:"project"`
 	// JobID and JobTitle name the job the item belongs to ("" when none: an agent crowsnest did
 	// not start, or a standing agent's own conversation).
@@ -547,12 +549,13 @@ func (b *builder) addJobs() {
 		if !ok {
 			continue
 		}
-		detail := jobDetail(job, b.now)
+		detail, waitingLine := jobDetail(job, b.now), ""
 		if waiting := waiters[job.ID]; len(waiting) > 0 && readyToLand(job) {
 			// One human action, one item (j_114): the jobs that wait for this land are said here,
 			// and the land carries their urgency. They stay on their own pages and the board.
 			urgency, rank = Blocking, max(rank, rankJobBlocking)
-			detail = waitersLine(waiting) + " " + detail
+			waitingLine = waitersLine(waiting)
+			detail = waitingLine + " " + detail
 		}
 		id := "job:" + job.ID
 		since := job.CreatedAt
@@ -563,7 +566,7 @@ func (b *builder) addJobs() {
 			since = *job.SettledAt
 		}
 		item := Item{ID: id, Kind: KindJob, Urgency: urgency, Rank: rank, Since: since, Title: job.Title,
-			Detail: detail, Project: b.projectRef(job.ProjectID), JobID: job.ID, JobTitle: job.Title,
+			Detail: detail, Waiting: waitingLine, Project: b.projectRef(job.ProjectID), JobID: job.ID, JobTitle: job.Title,
 			Agent: job.AgentName, PaneID: job.PaneID, Action: action, Job: &job}
 		b.items = append(b.items, item)
 	}

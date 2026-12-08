@@ -57,7 +57,7 @@ const summary = (scope: string) => ({
   scopes: ["all", "committed", "uncommitted", "since_viewed"].map((name) => ({ name, label: name, files: 2, added: 6, deleted: 2 })),
 });
 
-function render(review: ReviewView = view, landRefusal?: string) {
+function render(review: ReviewView = view, landRefusal?: string, job: Parameters<typeof makeDetail>[0] = {}) {
   const calls = stubApi((call) => {
     const changes = /^\/changes\/jobs\/j_1\?scope=(\w+)/.exec(call.path);
     if (changes) return { body: { data: summary(changes[1] ?? "all") } };
@@ -69,13 +69,28 @@ function render(review: ReviewView = view, landRefusal?: string) {
     return undefined;
   });
   const root = createRootRoute();
-  const home = createRoute({ getParentRoute: () => root, path: "/", component: () => <ReviewPanel job={makeDetail({ worktree_branch: "job/1-retry", state: "done" })} /> });
+  const home = createRoute({ getParentRoute: () => root, path: "/", component: () => <ReviewPanel job={makeDetail({ worktree_branch: "job/1-retry", state: "done", ...job })} /> });
   const router = createRouter({ routeTree: root.addChildren([home]), history: createMemoryHistory({ initialEntries: ["/"] }) });
   const { queryClient } = renderWithClient(<RouterProvider router={router} />);
   return Object.assign(calls, { queryClient });
 }
 
 describe("ReviewPanel", () => {
+  it("a job with no code changes says there is nothing to land and offers only to close it (j_114)", async () => {
+    const empty: ReviewView = {
+      ...view,
+      produced: { ...view.produced!, ahead: 0, commits: [], files: [], added: 0, deleted: 0 },
+      reviews: [],
+      land: { ...view.land, allowed: { discard: true }, why: { merge: "nothing to merge", pr: "the job changed no code" } },
+    };
+    const calls = render(empty, undefined, { accept_state: "no_changes" });
+    expect(await screen.findByTestId("land-nothing")).toHaveTextContent("This job changed no code");
+    expect(screen.queryByRole("button", { name: "Merge" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Push and open PR" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close: remove the worktree" }));
+    await waitFor(() => expect(calls.some((call) => call.path.startsWith("/jobs/j_1/teardown"))).toBe(true));
+  });
+
   it("shows what the job produced with the agent's account and the review beside it", async () => {
     render();
     expect(await screen.findByText("2 commits ahead of main")).toBeInTheDocument();

@@ -119,6 +119,14 @@ export interface Job {
   holds?: Hold[];
   /** What waits to be typed to the agent: findings, or the human's comments (R9-C3). */
   feedback?: WaitingFeedback[];
+  /** Why it waits on you and what each choice does (internal/jobs/heldfor.go, j_114); absent when it does not. */
+  held_for_you?: HeldFor | null;
+}
+
+/** Why a job waits on the human, and each choice with what it does (j_114). */
+export interface HeldFor {
+  why: string;
+  choices: { label: string; does: string }[];
 }
 
 export type ChangesState = "" | "requested" | "fix_failed" | "made";

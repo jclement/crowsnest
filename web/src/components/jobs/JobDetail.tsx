@@ -25,6 +25,7 @@ import { AgentTerminal } from "../agent/AgentTerminal";
 import { QuestionDetail } from "../inbox/QuestionDetail";
 import { JobFiles, JobMessageBox } from "./JobMessageBox";
 import { RescuePanel } from "./RescuePanel";
+import { HeldForYouCard } from "./HeldForYou";
 import { EngineNote } from "./EngineNote";
 import { Markdown } from "../Markdown";
 import { SpendSection } from "../spend/SpendSection";
@@ -232,6 +233,8 @@ function Overview({ job, openTerminal, openReview }: { job: Detail; openTerminal
   return (
     <>
       <StuckBanner job={job} openTerminal={openTerminal} openReview={openReview} />
+      {/* Why it waits for you and what each choice does, before anything else (j_114). */}
+      <HeldForYouCard held={job.held_for_you} />
       {replyFirst ? (
         <>
           <LastMessage job={job} />

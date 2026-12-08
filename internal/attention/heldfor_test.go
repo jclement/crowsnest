@@ -52,6 +52,9 @@ func TestJobWaitingOnALandIsOneItem(t *testing.T) {
 	if !strings.HasPrefix(land.Detail, "j_2 (Ship the release), j_4 (Job j_4) wait for this to land.") || !strings.Contains(land.Detail, "not tested") {
 		t.Fatalf("the land item does not say who waits, or what not checked means: %q", land.Detail)
 	}
+	if land.Waiting != "j_2 (Ship the release), j_4 (Job j_4) wait for this to land." {
+		t.Fatalf("waiting %q", land.Waiting)
+	}
 	if _, ok := got["job:j_5"]; !ok {
 		t.Fatalf("a job blocked on the human for something else was folded away: %v", ids(items))
 	}
