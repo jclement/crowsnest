@@ -71,7 +71,6 @@ const (
 // noChangesDetail is a no-changes job's accept detail.
 const noChangesDetail = "No code changes: the branch adds nothing to its base, so there is nothing to check, review or land. The result is the job's report"
 
-
 // Check statuses (job_checks.status).
 const (
 	CheckRunning = "running"
