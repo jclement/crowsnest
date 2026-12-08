@@ -644,7 +644,7 @@ merged, pr or discarded), may hold unlanded work; it is listed with the reason a
 run (`confirm`), never by the nightly run. Worktrees are never removed here (the landing sweep
 owns them, 6.12 on `wip/landing`, and knows what landed). The nightly run: checked every 15
 minutes, runs in the 03:00 local hour once 20 hours have passed, or at any hour after 48; the
-report is kept in kv `retention.last_run` and journalled. The nightly run is held while the pause switch is on (6.13); Clean up now, the human's, is not.
+report is kept in kv `retention.last_run` and journalled. The nightly run is held while the pause switch is on (6.13); Clean up now, the human's, is not. After its sweep the nightly run (only) closes the Spaces of jobs settled more than a week ago (`Options.Nightly`, 6.11 Automatic tidying).
 
 ### 4.20 Sign in with Tailscale
 
@@ -1478,6 +1478,14 @@ last mile is now crowsnest's (`internal/landing`, `internal/jobs/land.go`, `revi
   record's. Any proof missing: nothing removed, no branch deleted, the job says which proof
   failed and "remove it by hand" (`internal/jobs/worktree_proof.go`). A builder that renamed its
   branch fails proofs 3 and 6: Merge and PR still follow the rename; the teardown is refused.
+- **Automatic tidying** (q_56; j_125 plan, step 11; `internal/jobs/autotidy.go`): landed jobs
+  are torn down (above); cancelled and failed jobs close their Space (below). A **done** job with
+  no code changes (`accept_state` `no_changes`) is discarded by crowsnest `SpaceCloseDelay` after
+  it settles, through Land (so the six proofs decide), when Tidy still judges it safe then (clean,
+  nothing ahead, no open question, no fix job); anything else leaves it for the human. A done job
+  with work waits to be landed or tidied. The nightly retention run (4.19), after its sweep, closes
+  the Spaces of settled jobs that settled more than 7 days ago (`StaleSpaceAge`,
+  `CloseStaleSpaces`); closing never removes a worktree.
 - **Close space and Reopen.** A cancelled or failed job's worktree Space is closed a minute after
   it settles (`SpaceCloseDelay`; long enough for an agent that called `fail` to get its answer),
   when the Space is still the job's own and no fix job works there; herdr's `workspace.close`
@@ -1624,7 +1632,7 @@ job's `done` is now the agent's claim, and crowsnest decides whether it is **acc
   base's: `landing.Snapshot.Unchanged`) is research, design or an investigation: `accept_state`
   `no_changes`, done at once. No check runs, no reviewer starts (6.7), Land refuses Merge and
   Push ("the job changed no code"), and the queue never lists it as "Review and land": its result
-  is the report, and its clean worktree waits for Close (a discard) or the sweep. "No changes" is
+  is the report, and its clean worktree is discarded by crowsnest a minute later (6.11 Automatic tidying), or by Close or Tidy before then. "No changes" is
   read again whenever it matters (the job's page, its review, Land, Close, and the supervisor's
   pass every two minutes): commits that came after done (the human messaged the agent to carry
   on) turn it `stale`, an ordinary land item whose new code was never checked. Close is a discard

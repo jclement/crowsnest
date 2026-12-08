@@ -69,7 +69,10 @@ type Options struct {
 	// Paused reports the pause switch (6.13); the nightly run waits while it is on. A run the
 	// human asks for (Clean up now) is not held. Nil: never paused.
 	Paused func() bool
-	Logger *slog.Logger
+	// Nightly runs after each nightly sweep, never on Clean up now: the jobs service closes the
+	// Spaces settled jobs left open for a week (j_125 plan, step 11). Nil: nothing.
+	Nightly func(ctx context.Context)
+	Logger  *slog.Logger
 	Now    func() time.Time
 }
 
@@ -407,6 +410,9 @@ func (s *Service) RunNightly(ctx context.Context) {
 			if s.due(ctx, s.opts.Now()) {
 				if _, err := s.Run(ctx, nil); err != nil {
 					s.opts.Logger.Warn("nightly clean-up failed", "err", err)
+				}
+				if s.opts.Nightly != nil {
+					s.opts.Nightly(ctx)
 				}
 			}
 		}

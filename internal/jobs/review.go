@@ -229,6 +229,9 @@ func (s *Service) afterSettled(ctx context.Context, job Job) {
 	if job.State == StateCancelled || job.State == StateFailed {
 		s.closeSpaceLater(ctx, job)
 	}
+	if job.State == StateDone && job.AcceptState == AcceptNoChanges {
+		s.removeEmptyLater(ctx, job) // automatic tidying (autotidy.go)
+	}
 	if job.ReviewOf == "" {
 		return
 	}

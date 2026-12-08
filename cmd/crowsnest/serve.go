@@ -439,7 +439,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	deps.Browse = newBrowser(cfg, browserSources{jobs: jobService, projects: refs.projects.service, fleet: fleetCache})
 	// The nightly clean-up and the automatic backup are automation: the pause switch holds both
 	// (DESIGN.md 6.13). Clean up now and Download backup are the human's and are not held.
-	cleanup := newRetention(live.config.get, db, journalLog, ctl.paused, logger)
+	// The nightly run also closes Spaces settled jobs left open for a week (j_125 plan, step 11).
+	cleanup := newRetention(live.config.get, db, journalLog, ctl.paused, func(ctx context.Context) {
+		jobService.CloseStaleSpaces(ctx, jobs.StaleSpaceAge)
+	}, logger)
 	if !cfg.Demo {
 		go cleanup.RunNightly(ctx)
 		go backupScheduler{cfg: live.config.get, db: db, journal: journalLog, paused: ctl.paused, logger: logger}.run(ctx)

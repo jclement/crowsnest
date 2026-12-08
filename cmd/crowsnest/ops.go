@@ -185,9 +185,10 @@ func pausedNow(ctx context.Context, db *store.Store) bool {
 }
 
 // newRetention builds the retention service over the live settings.
-func newRetention(cfg func() config.Config, db *store.Store, journalLog *journal.Journal, paused func() bool, logger *slog.Logger) *retention.Service {
+func newRetention(cfg func() config.Config, db *store.Store, journalLog *journal.Journal, paused func() bool, nightly func(context.Context), logger *slog.Logger) *retention.Service {
 	base := cfg()
 	return retention.New(retention.Options{
+		Nightly: nightly,
 		Store: db, AttachmentsDir: base.DataDir + "/attachments", StateDir: base.StateDir, DataDir: base.DataDir,
 		DatabasePath: base.DatabasePath(), BackupDir: base.BackupDir(), Journal: journalLog, Logger: logger, Paused: paused,
 		Policy: func() retention.Policy {

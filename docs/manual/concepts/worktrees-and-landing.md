@@ -33,6 +33,17 @@ opens the Space again on the same worktree (found by its branch, not by the job'
 and Discard reopen it themselves when they need it. A job without a mark cannot be reopened: its
 changes stay readable, and you remove its worktree by hand.
 
+### Automatic tidying
+
+- A job you **land** is torn down, as always.
+- A job that is **cancelled or fails** has its Space closed a minute later; its worktree and branch
+  are kept.
+- A job that finishes **done with no code changes** (no commits, no changed or untracked files)
+  has its worktree and Space removed a minute later. Anything in the worktree keeps it.
+- A **done job with work** stays open until you land it or tidy it.
+- **Every night** (the 03:00 clean-up), the Spaces of finished jobs left open for more than a week
+  are closed. That never removes a worktree: the work stays, and Reopen opens it again.
+
 ## Landing
 
 When a builder says done in its worktree, its branch and worktree are still there. **Landing** is

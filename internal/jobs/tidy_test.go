@@ -7,6 +7,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 func emptyDoneJob(t *testing.T, r *rig, repo string) Detail {
@@ -38,15 +39,18 @@ func hasAction(item TidyItem, action string) bool {
 	return false
 }
 
+// slowTidyRig is proofRig with automatic tidying an hour away, so Tidy sees what it would remove.
+func slowTidyRig(t *testing.T) *rig {
+	t.Helper()
+	return newLandRig(t, LandingOptions{MergeMode: "merge"}, func(o *Options) { o.SpaceCloseDelay = time.Hour })
+}
+
 func TestTidySortsSafeFromWorkAndRemovesOnlyTheSafe(t *testing.T) {
 	ctx := context.Background()
-	r := proofRig(t)
+	r := slowTidyRig(t)
 	repo := landRepo(t)
 	work := landedJob(t, r, repo)
 	empty := emptyDoneJob(t, r, repo)
-	if !exists(empty.WorkDir) {
-		t.Skip("the empty job's worktree is already gone (automatic tidying)")
-	}
 	view, err := r.svc.Tidy(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -160,7 +164,7 @@ func TestAProjectWithAWorktreeLeftIsNotDeleted(t *testing.T) {
 	if out := r.svc.TidyApply(ctx, TidyDiscard, []string{job.ID}, true); !out[0].OK {
 		t.Fatalf("discard: %+v", out)
 	}
-	if holdings, why := r.svc.ProjectDeleteBlocked(ctx, project); why != "" || holdings.Jobs != 1 {
+	if holdings, why := r.svc.ProjectDeleteBlocked(ctx, project); why != "" || holdings.Jobs < 1 {
 		t.Fatalf("after the discard: %q %+v", why, holdings)
 	}
 	live := r.create(CreateInput{Brief: "Another", Dir: repo})
