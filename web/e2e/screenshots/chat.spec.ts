@@ -4,6 +4,7 @@
 // Run with `mise run screenshots:chat` (each test gets its own demo instance).
 import { type Page } from "@playwright/test";
 import { expect, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 const themes = ["light", "dark"] as const;
 const sizes = [
@@ -47,7 +48,7 @@ for (const theme of themes) {
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(overflow).toBeLessThanOrEqual(0);
       }
-      await page.screenshot({ path: `screenshots/chat-${size.name}-${theme}.png`, animations: "disabled", caret: "hide" });
+      await page.screenshot({ path: shotPath(`screenshots/chat-${size.name}-${theme}.png`), animations: "disabled", caret: "hide" });
     });
   }
 }

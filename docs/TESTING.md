@@ -16,7 +16,7 @@ working guide.
 | Real Claude, Go | `mise run test:claude` | herdr, Claude logged in; haiku | ~8 min | no |
 | Real Claude, browser | `mise run e2e:claude` | herdr, Claude logged in, mise; haiku, about $1.60 API-equivalent a run (each spec prints its measured spend) | ~5 min | no |
 | Clean clone builds | `mise run test:clone` | network for `npm ci` | ~1 min | no |
-| Screenshots | `mise run screenshots`, `screenshots:chat`, `screenshots:inbox`, `screenshots:jobs` | Playwright | seconds each | no |
+| Screenshots | `mise run screenshots`, `screenshots:chat`, `screenshots:inbox`, `screenshots:jobs` (they set `CROWSNEST_SCREENSHOTS=1`, the only way the tracked pictures in `web/screenshots` and `docs/manual/img` are rewritten; any other run writes them under `web/test-results`; `CROWSNEST_SCREENSHOTS=1 mise run e2e` re-takes the hermetic suite's) | Playwright | seconds each | no |
 
 Run builds and suites through `heavy` on Jeff's machines. From inside a herdr pane, run the herdr
 tiers with the pane's `HERDR_*` variables removed (`env -u HERDR_ENV -u HERDR_PANE_ID -u
@@ -117,7 +117,7 @@ human only through the browser.
 | `firstrun.spec.ts` | a true first run: setup link → password → checklist → Start → the folder-trust card on the checklist → Chat with the greeting |
 
 Real screens it captured are Go fixtures: `internal/fleet/testdata/screens/real_claude_2.1.332_*`
-(the idle prompt, a typed draft, the folder-trust prompt). Screenshots: `web/screenshots/e2e-claude-*.png`.
+(the idle prompt, a typed draft, the folder-trust prompt). Screenshots: `web/screenshots/e2e-claude-*.png` with `CROWSNEST_SCREENSHOTS=1`, else `web/test-results/screenshots/`.
 
 The project lead (`cmd/crowsnest/lead_integration_test.go`) runs the built binary with
 `--no-orchestrator` on a throwaway session: the lead knows a codeword only its project's

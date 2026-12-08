@@ -6,6 +6,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import type { Page, TestInfo } from "@playwright/test";
 import { expect, isPhone, test } from "../support/fixtures";
 import { freePort } from "../support/instance";
+import { shotPath } from "../support/shots";
 
 async function sizeFor(page: Page, testInfo: TestInfo) {
   if (isPhone(testInfo)) await page.setViewportSize({ width: 390, height: 844 });
@@ -66,7 +67,7 @@ voiceTest.use({
     const readback = page.getByTestId("readback");
     await expect(readback).toHaveText("Website: Fix the checkout validation. Create the job?", { timeout: 15_000 });
     const before = ((await (await page.request.get("/api/v1/jobs")).json()) as { data: unknown[] }).data.length;
-    await page.screenshot({ path: `screenshots/phone-voice-job-${width(testInfo)}.png` });
+    await page.screenshot({ path: shotPath(`screenshots/phone-voice-job-${width(testInfo)}.png`) });
     await page.getByRole("button", { name: /Create the job/ }).click();
     const created = page.getByTestId("voice-job-created");
     await expect(created).toContainText(/Created j_\d+ for Website/);

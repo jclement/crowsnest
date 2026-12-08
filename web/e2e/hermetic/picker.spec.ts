@@ -9,13 +9,14 @@
 // form's Browse. axe on the open picker; photographs into web/screenshots (picker-*.png).
 import type { Page, TestInfo } from "@playwright/test";
 import { expect, expectAccessible, expectNoSidewaysScroll, isPhone, sameOriginHeaders, smallTapTargets, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 /** Photographs from the two Chromium projects only (WebKit would write the same files). */
 async function shot(page: Page, testInfo: TestInfo, name: string) {
   if (testInfo.project.name === "mobile-webkit") return;
   const size = isPhone(testInfo) ? "390x844" : "1440x900";
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: `screenshots/picker-${name}-${size}.png`, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: shotPath(`screenshots/picker-${name}-${size}.png`), animations: "disabled", caret: "hide" });
 }
 
 test.beforeEach(async ({ page }, testInfo) => {

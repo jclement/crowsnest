@@ -15,6 +15,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Instance } from "../support/instance";
 import { dockedTray } from "../support/fixtures";
 import { apiGet, cheapJobs, getJob, logSpend, makeScratch, openJobOptions, realClaudeOnly, removeScratch, startReal, until, type Scratch } from "./rig";
+import { shotPath } from "../support/shots";
 
 let scratch: Scratch;
 let instance: Instance;
@@ -144,7 +145,7 @@ test.describe.serial("structured approvals with real Claude", () => {
     await tray.getByRole("button", { name: /echo approved-run/, expanded: false }).click();
     const card = tray.locator(`[data-approval="${approval.id}"]`);
     await expect(card.getByLabel("Command")).toContainText("echo approved-run > d.txt");
-    await page.screenshot({ path: "screenshots/e2e-claude-approval-1440x900.png" });
+    await page.screenshot({ path: shotPath("screenshots/e2e-claude-approval-1440x900.png") });
     await card.getByRole("button", { name: "Allow once" }).click();
     await expect.poll(async () => (await apiGet<Approval>(page, instance, `/approvals/${approval.id}`)).status).toBe("allowed");
     await expect(tray.locator(`[data-approval="${approval.id}"]`)).toHaveCount(0);

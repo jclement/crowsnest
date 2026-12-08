@@ -5,6 +5,7 @@
 // Run with `TOUR_LABEL=after npx playwright test --project=screenshots e2e/screenshots/tour.spec.ts`.
 import { type Page } from "@playwright/test";
 import { test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 const label = process.env.TOUR_LABEL ?? "now";
 
@@ -48,7 +49,7 @@ for (const size of sizes) {
       await page.waitForTimeout(600);
       if (stop.then) await stop.then(page).catch(() => undefined);
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `screenshots/tour/${label}/${stop.name}-${size.name}.png`, fullPage: true, animations: "disabled", caret: "hide" });
+      await page.screenshot({ path: shotPath(`screenshots/tour/${label}/${stop.name}-${size.name}.png`), fullPage: true, animations: "disabled", caret: "hide" });
     });
   }
 }

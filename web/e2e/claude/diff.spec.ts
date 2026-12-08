@@ -8,6 +8,7 @@
 import { expect, test } from "@playwright/test";
 import type { Instance } from "../support/instance";
 import { getJob, logSpend, makeScratch, MODEL, realClaudeOnly, removeScratch, startReal, trustFolders, writeHeaders, type Scratch } from "./rig";
+import { shotPath } from "../support/shots";
 
 let scratch: Scratch;
 let instance: Instance;
@@ -76,6 +77,6 @@ test.describe.serial("the diff view follows a real job", () => {
       .toBe(true);
     await expect(viewer.getByRole("table", { name: "Diff of notes.txt" })).toContainText("live-change-ok");
     expect(await page.evaluate(() => (window as unknown as { __diffMarker?: number }).__diffMarker), "the page was not reloaded").toBe(42);
-    await page.screenshot({ path: "screenshots/e2e-claude-diff-live-1440.png" });
+    await page.screenshot({ path: shotPath("screenshots/e2e-claude-diff-live-1440.png") });
   });
 });

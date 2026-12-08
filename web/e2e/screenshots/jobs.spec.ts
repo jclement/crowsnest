@@ -9,6 +9,7 @@
 // a job given here is j_24 (the landing demo is j_18 to j_23).
 import { type Page } from "@playwright/test";
 import { expect, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 const sizes = [
   { name: "375x812", width: 375, height: 812 },
@@ -27,7 +28,7 @@ async function noSidewaysScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-const shot = (page: Page, name: string) => page.screenshot({ path: `screenshots/${name}.png`, animations: "disabled", caret: "hide" });
+const shot = (page: Page, name: string) => page.screenshot({ path: shotPath(`screenshots/${name}.png`), animations: "disabled", caret: "hide" });
 
 for (const theme of ["light", "dark"] as const) {
   for (const size of sizes) {

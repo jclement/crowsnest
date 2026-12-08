@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { scrubbedEnv, startInstance, type Instance } from "../support/instance";
+import { shotPath } from "../support/shots";
 
 /** The visible text of the terminal's rows (xterm's DOM renderer draws one div per row). */
 async function terminalText(page: Page): Promise<string> {
@@ -95,13 +96,13 @@ test.describe("real herdr terminals", () => {
     await typeInTerminal(page, command);
     await expectTerminalText(page, new RegExp(output));
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: "screenshots/terminal-1440.png", animations: "disabled", caret: "hide" });
+    await page.screenshot({ path: shotPath("screenshots/terminal-1440.png"), animations: "disabled", caret: "hide" });
 
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(page.getByRole("toolbar", { name: "Terminal keys" })).toBeVisible();
     await expectTerminalText(page, /e2e|crow-/);
     await page.waitForTimeout(500); // the TUI redraws for the narrow size
-    await page.screenshot({ path: "screenshots/terminal-375.png", animations: "disabled", caret: "hide" });
+    await page.screenshot({ path: shotPath("screenshots/terminal-375.png"), animations: "disabled", caret: "hide" });
     const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(scroll, "no sideways page scroll at 375 px").toBeLessThanOrEqual(0);
   });
@@ -144,7 +145,7 @@ test.describe("real herdr terminals", () => {
     const { command, output } = computedEcho();
     await typeInTerminal(page, command);
     await expectTerminalText(page, new RegExp(output));
-    await page.screenshot({ path: "screenshots/terminal-pane-1440.png", animations: "disabled", caret: "hide" });
+    await page.screenshot({ path: shotPath("screenshots/terminal-pane-1440.png"), animations: "disabled", caret: "hide" });
   });
 
   test("a second browser takes the pane over and the first is told", async ({ browser }) => {

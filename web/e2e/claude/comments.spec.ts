@@ -7,6 +7,7 @@
 import { expect, test } from "@playwright/test";
 import type { Instance } from "../support/instance";
 import { listJobs, logSpend, makeScratch, MODEL, realClaudeOnly, removeScratch, startReal, waitForJob, writeHeaders, type Scratch } from "./rig";
+import { shotPath } from "../support/shots";
 
 let scratch: Scratch;
 let instance: Instance;
@@ -71,6 +72,6 @@ test.describe.serial("a line comment reaches a real agent", () => {
     await expect(table.getByRole("row").filter({ hasText: "func addNumbers(" }).first()).toContainText("removed");
     await expect(table.getByRole("row").filter({ hasText: "func sumOf(" }).first()).toContainText("added");
     await expect(viewer.locator("[data-comment-status=outdated]").filter({ hasText: "Rename this function to sumOf" })).toBeVisible({ timeout: 60_000 });
-    await page.screenshot({ path: "screenshots/e2e-claude-comments-1440.png" });
+    await page.screenshot({ path: shotPath("screenshots/e2e-claude-comments-1440.png") });
   });
 });

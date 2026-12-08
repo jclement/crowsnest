@@ -11,6 +11,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Instance } from "../support/instance";
 import { apiGet, apiSend, attention, getJob, logSpend, makeScratch, MODEL, realClaudeOnly, removeScratch, startReal, type JobView, type Scratch } from "./rig";
+import { shotPath } from "../support/shots";
 
 let first: Scratch;
 let second: Scratch;
@@ -42,7 +43,7 @@ async function createProject(page: Page, dir: string, name: string, trust: boole
   await expect(form.getByText(/Nothing in this folder runs when an agent starts/)).toBeVisible();
   if (!trust) await box.uncheck();
   await settled(page);
-  await page.screenshot({ path: `screenshots/trust-project-form-${trust ? "ticked" : "unticked"}-390.png` });
+  await page.screenshot({ path: shotPath(`screenshots/trust-project-form-${trust ? "ticked" : "unticked"}-390.png`) });
   await form.getByRole("button", { name: "Create project" }).click();
   const slug = name.toLowerCase();
   await expect(page).toHaveURL(new RegExp(`/projects/${slug}$`));
@@ -114,7 +115,7 @@ test.describe.serial("folder trust on a phone, with real Claude", () => {
     expect(job.timeline.some((event) => event.kind === "stuck" && /dialog/i.test(event.summary)), "the job never stopped at a dialog").toBe(false);
     await page.goto(`${instance.baseURL}/jobs?job=${id}`);
     await settled(page);
-    await page.screenshot({ path: "screenshots/trust-job-running-390.png" });
+    await page.screenshot({ path: shotPath("screenshots/trust-job-running-390.png") });
   });
 
   test("a project created with its box unticked: the trust card on the decision screen, Trust pressed, the job runs", async ({ page }) => {
@@ -130,7 +131,7 @@ test.describe.serial("folder trust on a phone, with real Claude", () => {
       const bar = page.getByTestId("answer-bar");
       await expect(bar.getByRole("button", { name: "Don't trust" })).toBeVisible();
       await settled(page);
-      await page.screenshot({ path: "screenshots/trust-decision-390.png" });
+      await page.screenshot({ path: shotPath("screenshots/trust-decision-390.png") });
       await bar.getByRole("button", { name: /^Trust this folder$/ }).click();
       answered = true;
       await expect(page.getByText(/may work in/).first()).toBeVisible({ timeout: 15_000 });

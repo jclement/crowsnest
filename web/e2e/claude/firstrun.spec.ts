@@ -17,6 +17,7 @@ import { expect, test } from "@playwright/test";
 import { scrubbedEnv, startInstance, type Instance } from "../support/instance";
 import { completeSetup } from "../support/setup";
 import { forgetScratch } from "./rig";
+import { shotPath } from "../support/shots";
 
 const MODEL = process.env.CROWSNEST_E2E_MODEL ?? "haiku";
 const missing = ["herdr", "claude"].filter((tool) => spawnSync("sh", ["-c", `command -v ${tool}`], { env: scrubbedEnv() }).status !== 0);
@@ -48,7 +49,7 @@ test("first run: setup link → password → checklist → Start → trust answe
   await expect(page.getByRole("heading", { name: "Almost there" })).toBeVisible();
   await expect(page.locator('[data-check="herdr.installed"] [data-status="ok"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('[data-check="agent.claude"] [data-status="ok"]')).toBeVisible();
-  await page.screenshot({ path: "screenshots/firstrun-checklist-real-1440x900.png" });
+  await page.screenshot({ path: shotPath("screenshots/firstrun-checklist-real-1440x900.png") });
   // The orchestrator waits for Start.
   const waiting = await (await page.request.get(`${instance.baseURL}/api/v1/orchestrator`)).json();
   expect(waiting.data.state).toBe("waiting");
@@ -61,7 +62,7 @@ test("first run: setup link → password → checklist → Start → trust answe
   const sawTrust = trustButton.waitFor({ timeout: 120_000 }).then(() => "trust" as const);
   const first = await Promise.race([reachedChat, sawTrust]);
   if (first === "trust") {
-    await page.screenshot({ path: "screenshots/firstrun-trust-card-real-1440x900.png" });
+    await page.screenshot({ path: shotPath("screenshots/firstrun-trust-card-real-1440x900.png") });
     await trustButton.click();
     await reachedChat;
   }
@@ -79,7 +80,7 @@ test("first run: setup link → password → checklist → Start → trust answe
     )
     .toBe(true);
   await page.waitForTimeout(1_500);
-  await page.screenshot({ path: "screenshots/firstrun-chat-real-1440x900.png" });
+  await page.screenshot({ path: shotPath("screenshots/firstrun-chat-real-1440x900.png") });
   const status = await (await page.request.get(`${instance.baseURL}/api/v1/orchestrator`)).json();
   expect(status.data.state).toMatch(/idle|working/);
 });

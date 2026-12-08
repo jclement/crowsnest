@@ -152,7 +152,7 @@ description = "The done-gate: lint and test"
 depends = ["lint", "test"]
 
 [tasks.e2e]
-description = "The hermetic browser suite: Playwright against the built binary in --demo (a fresh instance per test; the auth specs with the login on), desktop Chromium 1440x900 plus 375x812 Chromium and WebKit. Report in web/playwright-report"
+description = "The hermetic browser suite: Playwright against the built binary in --demo (a fresh instance per test; the auth specs with the login on), desktop Chromium 1440x900 plus 375x812 Chromium and WebKit. Report in web/playwright-report. Its photographs go to web/test-results/screenshots; CROWSNEST_SCREENSHOTS=1 mise run e2e re-takes the tracked ones in web/screenshots"
 depends = ["build"]
 run = "npm --prefix web run e2e"
 
@@ -172,40 +172,47 @@ run = "npm --prefix web run e2e:claude"
 
 [tasks.screenshots]
 description = "Fleet view with fixtures at 375 and 1440 px, light and dark, into web/screenshots; plus the 375 px layout checks"
+env = { CROWSNEST_SCREENSHOTS = "1" } # re-take the tracked pictures (web/e2e/support/shots.ts)
 run = "npm --prefix web run screenshots"
 
 [tasks."screenshots:inbox"]
 description = "Inbox against the built binary in --demo mode (seeded questions, a mermaid body, a diff, a dialog) at 375 and 1440 px, light and dark, into web/screenshots; plus an answer round trip"
 depends = ["build"]
+env = { CROWSNEST_SCREENSHOTS = "1" } # re-take the tracked pictures (web/e2e/support/shots.ts)
 run = "npm --prefix web run screenshots:inbox"
 
 [tasks."screenshots:jobs"]
 description = "Jobs view against the built binary in --demo mode (a job in every state, one nudged, one stuck on a limit) at 375 and 1440 px: the board, the new-job form, a running and a stuck job; plus giving a job"
 depends = ["build"]
+env = { CROWSNEST_SCREENSHOTS = "1" } # re-take the tracked pictures (web/e2e/support/shots.ts)
 run = "npm --prefix web run screenshots:jobs"
 
 [tasks."screenshots:manual"]
 description = "The built-in manual's pictures (docs/manual/img) from the built binary in --demo mode, light theme at 1x: Now, the board, a project, a decision and rescue on a phone, the Land tab, the Schedule sheet, Chat"
 depends = ["build"]
+env = { CROWSNEST_SCREENSHOTS = "1" } # re-take the tracked pictures (web/e2e/support/shots.ts)
 run = "npm --prefix web run screenshots:manual"
 
 [tasks."screenshots:palette"]
 description = "Command palette against the built binary in --demo mode at 375 and 1440 px, light and dark: open, with a query, a job's actions, and the keyboard shortcuts sheet, into web/screenshots"
 depends = ["build"]
+env = { CROWSNEST_SCREENSHOTS = "1" } # re-take the tracked pictures (web/e2e/support/shots.ts)
 run = "npm --prefix web run screenshots:palette"
 
 [tasks."screenshots:themes"]
 description = "The theme contact sheets against the built binary in --demo mode: Now in every theme, light and dark, at 1440 and 390 px, one sheet per theme (web/screenshots/themes-<id>.png) and one of them all (themes-all.png), plus the Appearance gallery"
 depends = ["build"]
+env = { CROWSNEST_SCREENSHOTS = "1" } # re-take the tracked pictures (web/e2e/support/shots.ts)
 run = "npm --prefix web run screenshots:themes"
 
 [tasks."screenshots:chat"]
 description = "Chat view against the built binary in --demo mode (a real prompt round trip) at 375 and 1440 px, light and dark, into web/screenshots"
 depends = ["build"]
+env = { CROWSNEST_SCREENSHOTS = "1" } # re-take the tracked pictures (web/e2e/support/shots.ts)
 run = "npm --prefix web run screenshots:chat"
 
 [tasks."e2e:voice"]
-description = "Talk mode alone (it is also part of e2e): the built binary in --demo mode and a fake ElevenLabs (never the real one), Chromium's fake microphone and WebKit's mock one: the mic, transcript sent, SAY reply played with speak mode on, hold Space with real key events, the Voice sheet; plus Chat-recording screenshots at 375 and 1440 px into web/screenshots"
+description = "Talk mode alone (it is also part of e2e): the built binary in --demo mode and a fake ElevenLabs (never the real one), Chromium's fake microphone and WebKit's mock one: the mic, transcript sent, SAY reply played with speak mode on, hold Space with real key events, the Voice sheet; plus Chat-recording screenshots at 375 and 1440 px (into web/screenshots with CROWSNEST_SCREENSHOTS=1)"
 depends = ["build"]
 run = "npm --prefix web run e2e:voice"
 

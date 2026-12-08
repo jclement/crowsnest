@@ -3,13 +3,14 @@
 // row), a job's actions, and the keyboard shortcuts sheet. Run with `mise run screenshots:palette`.
 import type { Page } from "@playwright/test";
 import { expect, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 const sizes = [
   { name: "375x812", width: 375, height: 812 },
   { name: "1440x900", width: 1440, height: 900 },
 ] as const;
 
-const shot = (page: Page, name: string) => page.screenshot({ path: `screenshots/${name}.png`, animations: "disabled", caret: "hide" });
+const shot = (page: Page, name: string) => page.screenshot({ path: shotPath(`screenshots/${name}.png`), animations: "disabled", caret: "hide" });
 
 async function openPalette(page: Page, theme: "light" | "dark", width: number, height: number) {
   await page.setViewportSize({ width, height });

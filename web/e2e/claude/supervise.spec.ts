@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { Instance } from "../support/instance";
 import { apiGet, attention, cheapJobs, getJob, logSpend, makeScratch, openJobOptions, realClaudeOnly, removeScratch, startReal, until, waitForJob, type Scratch } from "./rig";
+import { shotPath } from "../support/shots";
 
 let scratch: Scratch;
 let instance: Instance;
@@ -94,7 +95,7 @@ test.describe.serial("the supervisor and the human, with real Claude", () => {
       await expect(packet.getByRole("heading", { level: 1 })).toContainText(/colou?r/i);
       const bar = page.getByTestId("answer-bar");
       await expect(bar.getByRole("button", { name: /blue/i })).toBeVisible();
-      await page.screenshot({ path: "screenshots/e2e-claude-decide-390x844.png" });
+      await page.screenshot({ path: shotPath("screenshots/e2e-claude-decide-390x844.png") });
       await bar.getByRole("button", { name: "Add a note" }).click();
       await bar.getByLabel(/Note/).fill("red, for the e2e run");
       await bar.getByRole("group", { name: "Choices" }).getByRole("button", { name: /^red/i }).click();
@@ -110,7 +111,7 @@ test.describe.serial("the supervisor and the human, with real Claude", () => {
       await expect(outcome).toContainText(/red/i);
       // exact: the manual's "Help: answer receipts" button sits beside it.
       await expect(outcome.getByLabel("Answer receipt", { exact: true })).toContainText("Received", { timeout: 2 * 60_000 });
-      await page.screenshot({ path: "screenshots/e2e-claude-decide-received-390x844.png" });
+      await page.screenshot({ path: shotPath("screenshots/e2e-claude-decide-received-390x844.png") });
 
       const done = await waitForJob(page, instance, id, (job) => ["done", "failed", "cancelled"].includes(job.state), 5 * 60_000, "the job applies the answer");
       expect(done.state).toBe("done");

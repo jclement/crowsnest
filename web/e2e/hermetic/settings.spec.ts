@@ -5,6 +5,7 @@
 // Do not disturb turns on with a time and off with one tap; no sideways scroll; axe.
 import type { Page } from "@playwright/test";
 import { expect, expectAccessible, expectNoSidewaysScroll, isPhone, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 const sections = [
   "Appearance",
@@ -45,7 +46,7 @@ test("the account menu is System, Settings and two switches; Settings has every 
   await expect(page.getByRole("region", { name: "Protected hosts and branches" }).getByText("Protected branches", { exact: true })).toBeVisible();
   await expectNoSidewaysScroll(page);
   await expectAccessible(page, testInfo, "settings");
-  await page.screenshot({ path: `screenshots/settings-view-${isPhone(testInfo) ? 375 : 1440}.png`, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: shotPath(`screenshots/settings-view-${isPhone(testInfo) ? 375 : 1440}.png`), animations: "disabled", caret: "hide" });
 });
 
 test("every old door lands on its section", async ({ page }) => {

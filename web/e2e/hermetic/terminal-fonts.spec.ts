@@ -22,6 +22,7 @@
 // web/screenshots/terminal-glyphs-*.png. A real iPhone is not checked here.
 import type { Page } from "@playwright/test";
 import { expect, isPhone, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 /** Each fallback character on the test line and the face that must draw it. */
 const GLYPHS: { char: string; family: string }[] = [
@@ -199,7 +200,7 @@ test("the glyph test line draws every character from its intended face, on the g
   expect(violations).toEqual([]);
 
   const shot = testInfo.project.name === "desktop-chromium" ? "1440" : testInfo.project.name === "mobile-webkit" ? "375" : null;
-  if (shot) await page.screenshot({ path: `screenshots/terminal-glyphs-${shot}.png`, animations: "disabled", caret: "hide" });
+  if (shot) await page.screenshot({ path: shotPath(`screenshots/terminal-glyphs-${shot}.png`), animations: "disabled", caret: "hide" });
   await testInfo.attach("fonts fetched", { body: names.join("\n"), contentType: "text/plain" });
   if (isPhone(testInfo)) expect(names.length, "a phone fetches only the chunks on screen").toBeLessThan(20);
 });

@@ -10,6 +10,7 @@
 import type { APIRequestContext, Page, TestInfo } from "@playwright/test";
 import type { Instance } from "../support/instance";
 import { detailRegion, expect, expectAccessible, expectNoSidewaysScroll, isPhone, sameOriginHeaders, test, TEST_LOGIN } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 const REPORT = "Checkout redesign: what changed and why";
 const MOCKUP = "Checkout mock-up";
@@ -33,7 +34,7 @@ async function phoneSize(page: Page, testInfo: TestInfo) {
 
 async function shot(page: Page, testInfo: TestInfo, name: string) {
   if (testInfo.project.name.includes("webkit")) return; // one set: Chromium
-  await page.screenshot({ path: `screenshots/pages-${name}-${isPhone(testInfo) ? 390 : 1440}.png`, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: shotPath(`screenshots/pages-${name}-${isPhone(testInfo) ? 390 : 1440}.png`), animations: "disabled", caret: "hide" });
 }
 
 for (const scheme of ["light", "dark"] as const) {

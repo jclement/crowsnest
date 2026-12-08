@@ -8,10 +8,11 @@
 // Screenshots at 375 and 1440 px (Chromium) go to web/screenshots/accept-*.png.
 import type { Page, TestInfo } from "@playwright/test";
 import { detailRegion, expect, expectNoSidewaysScroll, isPhone, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 async function shot(page: Page, testInfo: TestInfo, name: string) {
   if (testInfo.project.name.includes("webkit")) return;
-  await page.screenshot({ path: `screenshots/accept-${name}-${isPhone(testInfo) ? 375 : 1440}.png`, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: shotPath(`screenshots/accept-${name}-${isPhone(testInfo) ? 375 : 1440}.png`), animations: "disabled", caret: "hide" });
 }
 
 /** A board card by its title (in the view: the docked tray beside it lists some of the same jobs). */

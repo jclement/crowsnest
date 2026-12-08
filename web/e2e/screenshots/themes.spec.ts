@@ -5,6 +5,7 @@
 // Run with `mise run screenshots:themes`.
 import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 const themes = ["crowsnest", "phosphor", "deep-sea", "ember", "contrast"] as const;
 const modes = ["light", "dark"] as const;
@@ -53,7 +54,7 @@ for (const theme of themes) {
   test(`Now in ${theme}, light and dark, 1440 and 390`, async ({ page, browser }) => {
     for (const mode of modes) for (const size of sizes) shots.push({ theme, mode, size: size.name, png: await nowShot(page, theme, mode, size.width, size.height) });
     const mine = (mode: string, size: string) => shots.find((shot) => shot.theme === theme && shot.mode === mode && shot.size === size)!.png;
-    await compose(browser, `screenshots/themes-${theme}.png`, `crowsnest · theme ${theme} · Now`, [
+    await compose(browser, shotPath(`screenshots/themes-${theme}.png`), `crowsnest · theme ${theme} · Now`, [
       [
         { label: "light · 1440", png: mine("light", "1440"), width: 720 },
         { label: "dark · 1440", png: mine("dark", "1440"), width: 720 },
@@ -70,7 +71,7 @@ test("all themes at 1440, and the Appearance gallery", async ({ page, browser })
   test.skip(shots.length < themes.length * modes.length * sizes.length, "needs the per-theme shots from the tests above");
   await compose(
     browser,
-    "screenshots/themes-all.png",
+    shotPath("screenshots/themes-all.png"),
     "crowsnest · every theme · Now at 1440",
     themes.map((theme) => modes.map((mode) => ({ label: `${theme} · ${mode}`, png: shots.find((shot) => shot.theme === theme && shot.mode === mode && shot.size === "1440")!.png, width: 640 }))),
   );
@@ -80,6 +81,6 @@ test("all themes at 1440, and the Appearance gallery", async ({ page, browser })
     const sheet = page.getByRole("region", { name: "Appearance" });
     await expect(sheet.locator('[data-theme="contrast"]')).toHaveCount(2);
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: `screenshots/themes-appearance-${size.name}.png`, animations: "disabled", caret: "hide" });
+    await page.screenshot({ path: shotPath(`screenshots/themes-appearance-${size.name}.png`), animations: "disabled", caret: "hide" });
   }
 });

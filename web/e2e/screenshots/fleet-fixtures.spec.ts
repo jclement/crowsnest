@@ -3,6 +3,7 @@
 // targets. Screenshots land in web/screenshots/ and are committed, so a change in the look shows
 // up in review. Run with `mise run screenshots`.
 import { expect, test, type Page } from "@playwright/test";
+import { shotPath } from "../support/shots";
 
 const themes = ["light", "dark"] as const;
 const MIN_TARGET_PX = 44;
@@ -15,7 +16,7 @@ async function openFleet(page: Page, theme: (typeof themes)[number], search = ""
 }
 
 async function screenshot(page: Page, name: string) {
-  await page.screenshot({ path: `screenshots/${name}.png`, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: shotPath(`screenshots/${name}.png`), animations: "disabled", caret: "hide" });
 }
 
 /** Fails with the offending elements when the page scrolls sideways. */

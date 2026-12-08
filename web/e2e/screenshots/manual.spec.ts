@@ -5,9 +5,11 @@
 // file here is used, and each is under 250 KB.
 import { type Page } from "@playwright/test";
 import { expect, test } from "../support/fixtures";
+import { RETAKE_SCREENSHOTS } from "../support/shots";
 
 // JPEG at quality 80: a 1440 px view as PNG is 200 to 300 KB; as JPEG it is 50 to 210 KB.
-const out = (name: string) => `../docs/manual/img/${name}.jpg`;
+// The manual's tracked pictures are re-taken only when asked (e2e/support/shots.ts).
+const out = (name: string) => (RETAKE_SCREENSHOTS ? `../docs/manual/img/${name}.jpg` : `test-results/manual-img/${name}.jpg`);
 
 async function open(page: Page, path: string, width: number, height: number) {
   await page.setViewportSize({ width, height });

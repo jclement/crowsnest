@@ -19,6 +19,7 @@
 // Website, a terminal dialog in a third project, and a job stuck on a usage limit in Mobile.
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { dockedTray, expect, expectAccessible, isPhone, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 const PROJECTS = ["Crowsnest", "Website", "Infra", "Mobile"];
 
@@ -96,7 +97,7 @@ test("the busy-day walk: every obligation and every project from Now, without Ch
   }
   await expect(page).toHaveURL(/\/$/);
   await expectAccessible(page, testInfo, "the Now view");
-  await page.screenshot({ path: `screenshots/now-${width(testInfo)}.png`, fullPage: true });
+  await page.screenshot({ path: shotPath(`screenshots/now-${width(testInfo)}.png`), fullPage: true });
   if (isPhone(testInfo)) {
     await page.getByRole("link", { name: `Review all ${data.counts.total}` }).click();
     await expect(page).toHaveURL(/\/inbox/);
@@ -234,7 +235,7 @@ test("the nav: four destinations and More on a phone, the same order on the desk
     await nav.getByRole("button", { name: "More" }).click();
     const more = page.getByRole("dialog");
     await expect(more.getByRole("link")).toHaveText([/Jobs/, /Pages/, /Agents/, /Terminal/, /Help/, /Settings/, /System/]);
-    await page.screenshot({ path: `screenshots/now-nav-more-${width(testInfo)}.png` });
+    await page.screenshot({ path: shotPath(`screenshots/now-nav-more-${width(testInfo)}.png`) });
     await more.getByRole("link", { name: /Jobs/ }).click();
     await expect(page).toHaveURL(/\/jobs/);
     await expect(nav.getByRole("button", { name: "More" })).toHaveAttribute("data-status", "active");

@@ -10,6 +10,7 @@
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { detailRegion, expect, expectNoSidewaysScroll, isPhone, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 async function openBoard(page: Page, search = "") {
   await page.goto(`/jobs${search}`); // Jobs moved off home (Now) to /jobs
@@ -126,18 +127,18 @@ for (const size of [
     await chart.scrollIntoViewIfNeeded();
     await chart.getByRole("listitem").nth(10).hover();
     if (phone) await expectNoSidewaysScroll(page);
-    await page.screenshot({ path: `screenshots/spend-job-${size.name}.png`, animations: "disabled", caret: "hide" });
+    await page.screenshot({ path: shotPath(`screenshots/spend-job-${size.name}.png`), animations: "disabled", caret: "hide" });
     if (phone) await page.getByRole("button", { name: "Close" }).click();
     await page.getByRole("button", { name: /^Spend: .* today/ }).click();
     const sheet = page.getByRole("dialog", { name: "Spend (estimated)" });
     await expect(sheet.getByRole("table")).toBeVisible();
     if (phone) await expectNoSidewaysScroll(page);
-    await page.screenshot({ path: `screenshots/spend-sheet-${size.name}.png`, animations: "disabled", caret: "hide" });
+    await page.screenshot({ path: shotPath(`screenshots/spend-sheet-${size.name}.png`), animations: "disabled", caret: "hide" });
     await page.emulateMedia({ colorScheme: "dark" });
     await page.evaluate(() => {
       localStorage.setItem("crowsnest-theme", "dark");
       document.documentElement.classList.add("dark");
     });
-    await page.screenshot({ path: `screenshots/spend-sheet-dark-${size.name}.png`, animations: "disabled", caret: "hide" });
+    await page.screenshot({ path: shotPath(`screenshots/spend-sheet-dark-${size.name}.png`), animations: "disabled", caret: "hide" });
   });
 }

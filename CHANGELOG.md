@@ -23,6 +23,9 @@
 
 ### Changed
 
+- **e2e runs no longer rewrite the tracked screenshots.** `mise run e2e` writes its photographs to
+  `web/test-results/screenshots`; `CROWSNEST_SCREENSHOTS=1 mise run e2e` (and the `screenshots*`
+  tasks, which set it) re-take the ones in `web/screenshots`.
 - **A job's page: Changes and Details.** Review (or Land) is now **Changes** and Overview is
   **Details**, beside the job's herdr tabs. **Conversation** is now **Chat** and **Terminal** is
   **Screen**, also in Agents.

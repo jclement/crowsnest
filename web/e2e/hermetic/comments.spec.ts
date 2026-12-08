@@ -12,6 +12,7 @@
 import type { APIRequestContext, Locator, Page, TestInfo } from "@playwright/test";
 import { detailRegion, expect, expectAccessible, expectNoSidewaysScroll, isPhone, sameOriginHeaders, smallTapTargets, test } from "../support/fixtures";
 import type { Instance } from "../support/instance";
+import { shotPath } from "../support/shots";
 
 async function runningJob(request: APIRequestContext): Promise<string> {
   const response = await request.get("/api/v1/jobs");
@@ -30,7 +31,7 @@ async function runningJob(request: APIRequestContext): Promise<string> {
 
 async function shot(page: Page, testInfo: TestInfo, name: string) {
   if (testInfo.project.name.includes("webkit")) return; // one set: Chromium
-  await page.screenshot({ path: `screenshots/comments-${name}-${isPhone(testInfo) ? 390 : 1440}.png`, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: shotPath(`screenshots/comments-${name}-${isPhone(testInfo) ? 390 : 1440}.png`), animations: "disabled", caret: "hide" });
 }
 
 async function touch(page: Page, app: Instance, id: string) {

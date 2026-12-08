@@ -4,6 +4,7 @@
 // rules: no sideways scroll, 44 px targets. Run with `mise run screenshots:inbox` (each test gets its own demo instance).
 import { type Page } from "@playwright/test";
 import { expect, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 const themes = ["light", "dark"] as const;
 const sizes = [
@@ -34,7 +35,7 @@ for (const theme of themes) {
       // The badge counts open questions plus the dialog.
       await expect(page.getByRole("navigation", { name: "Views" }).first().getByLabel(/need you/)).toBeVisible();
       if (size.width < 768) await noSidewaysScroll(page);
-      await page.screenshot({ path: `screenshots/inbox-list-${size.name}-${theme}.png`, animations: "disabled", caret: "hide" });
+      await page.screenshot({ path: shotPath(`screenshots/inbox-list-${size.name}-${theme}.png`), animations: "disabled", caret: "hide" });
     });
 
     test(`question sheet at ${size.name} (${theme})`, async ({ page }) => {
@@ -47,7 +48,7 @@ for (const theme of themes) {
       const layout = size.width >= 1024 ? "split" : "unified";
       await expect(detail.locator(`table[data-layout=${layout}]`)).toBeVisible();
       if (size.width < 768) await noSidewaysScroll(page);
-      await page.screenshot({ path: `screenshots/inbox-question-${size.name}-${theme}.png`, animations: "disabled", caret: "hide" });
+      await page.screenshot({ path: shotPath(`screenshots/inbox-question-${size.name}-${theme}.png`), animations: "disabled", caret: "hide" });
     });
   }
 }
@@ -59,7 +60,7 @@ test("multi-select question at 375 px", async ({ page }) => {
   await sheet.getByRole("checkbox", { name: /Data race/ }).check();
   await sheet.getByRole("checkbox", { name: /Document the 150 ms window/ }).check();
   await expect(sheet.getByRole("button", { name: /Submit \(2\)/ })).toBeEnabled();
-  await page.screenshot({ path: "screenshots/inbox-multi-375x812-light.png", animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: shotPath("screenshots/inbox-multi-375x812-light.png"), animations: "disabled", caret: "hide" });
 });
 
 test("tap targets in the Inbox are at least 44 px on a phone", async ({ page }) => {

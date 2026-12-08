@@ -26,6 +26,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import type { Page } from "@playwright/test";
 import { expect, expectNoSidewaysScroll, sameOriginHeaders, test as base, waitForOrchestratorSettled } from "../support/fixtures";
 import { freePort, type Instance } from "../support/instance";
+import { shotPath } from "../support/shots";
 
 /** The fake's key: not a secret, it only opens the fake. */
 const FAKE_KEY = "sk_fake_e2e_key";
@@ -634,7 +635,7 @@ test.describe("the orchestrator's chord", () => {
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
     await expectNoSidewaysScroll(page);
     await page.waitForTimeout(1_200);
-    await page.screenshot({ path: "screenshots/orchestrator-talk-390x844.png", animations: "disabled", caret: "hide" });
+    await page.screenshot({ path: shotPath("screenshots/orchestrator-talk-390x844.png"), animations: "disabled", caret: "hide" });
     await page.keyboard.up("Space");
     await page.keyboard.up("Alt");
     await expect(strip(page).getByTestId("voice-transcript")).toBeVisible();
@@ -773,7 +774,7 @@ for (const size of [
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow).toBeLessThanOrEqual(0);
     }
-    await page.screenshot({ path: `screenshots/chat-talk-${size.name}.png`, animations: "disabled", caret: "hide" });
+    await page.screenshot({ path: shotPath(`screenshots/chat-talk-${size.name}.png`), animations: "disabled", caret: "hide" });
     await mic.click();
     await expect(page.getByTestId("voice-transcript")).toBeVisible();
   });

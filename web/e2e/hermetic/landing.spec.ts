@@ -7,10 +7,11 @@
 // and are committed after being looked at.
 import type { Page, TestInfo } from "@playwright/test";
 import { detailRegion, expect, expectNoSidewaysScroll, isPhone, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 async function shot(page: Page, testInfo: TestInfo, name: string) {
   if (testInfo.project.name.includes("webkit")) return; // one set: Chromium at 375 and 1440
-  await page.screenshot({ path: `screenshots/landing-${name}-${isPhone(testInfo) ? 375 : 1440}.png`, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: shotPath(`screenshots/landing-${name}-${isPhone(testInfo) ? 375 : 1440}.png`), animations: "disabled", caret: "hide" });
 }
 
 async function openJob(page: Page, id: string) {

@@ -11,6 +11,7 @@
 // release notes live?").
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { dockedTray, expect, expectAccessible, isPhone, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 const views = [
   { name: "jobs", path: "/jobs", ready: (page: Page) => page.getByRole("region", { name: "Needs you or stuck" }) },
@@ -89,7 +90,7 @@ for (const view of views) {
       }
     }
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: `screenshots/tray-${view.name}-${isPhone(testInfo) ? 375 : 1440}${testInfo.project.name.includes("webkit") ? "-webkit" : ""}.png` });
+    await page.screenshot({ path: shotPath(`screenshots/tray-${view.name}-${isPhone(testInfo) ? 375 : 1440}${testInfo.project.name.includes("webkit") ? "-webkit" : ""}.png`) });
   });
 }
 
@@ -140,7 +141,7 @@ test("a dangerous approval needs a second confirmation", async ({ page }, testIn
   // The server refuses an unconfirmed allow too.
   const refused = await page.request.post("/api/v1/approvals/ap_3/decide", { headers: { Origin: new URL(page.url()).origin, "X-Crowsnest": "1" }, data: { decision: "allow" } });
   expect(refused.status()).toBe(409);
-  await page.screenshot({ path: `screenshots/tray-dangerous-${isPhone(testInfo) ? 375 : 1440}${testInfo.project.name.includes("webkit") ? "-webkit" : ""}.png` });
+  await page.screenshot({ path: shotPath(`screenshots/tray-dangerous-${isPhone(testInfo) ? 375 : 1440}${testInfo.project.name.includes("webkit") ? "-webkit" : ""}.png`) });
   await confirm.getByRole("button", { name: "Yes, allow it" }).click();
   await expect.poll(async () => (await approvalStatus(page, "ap_3")).status).toBe("allowed");
 });

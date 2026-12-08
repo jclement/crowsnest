@@ -7,6 +7,7 @@ import type { Page, TestInfo } from "@playwright/test";
 import { expect, expectAccessible, expectNoSidewaysScroll, isPhone, sameOriginHeaders, test } from "../support/fixtures";
 import { completeSetup } from "../support/setup";
 import type { Instance } from "../support/instance";
+import { shotPath } from "../support/shots";
 
 const sizes = [
   { name: "375x812", width: 375, height: 812 },
@@ -15,7 +16,7 @@ const sizes = [
 
 async function shoot(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: `screenshots/${name}.png`, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: shotPath(`screenshots/${name}.png`), animations: "disabled", caret: "hide" });
 }
 
 function onDesktopOnly(testInfo: TestInfo) {
@@ -259,7 +260,7 @@ test.describe("system page", () => {
       await expect(page.getByTestId("machine-strip")).toBeVisible();
       await page.waitForTimeout(4_000);
       if (size.width < 768) await page.getByTestId("machine-strip").getByRole("button", { name: /Machine:/ }).click();
-      await page.screenshot({ path: `screenshots/header-machine-${size.name}.png`, clip: { x: 0, y: 0, width: size.width, height: size.width < 768 ? 220 : 60 }, animations: "disabled" });
+      await page.screenshot({ path: shotPath(`screenshots/header-machine-${size.name}.png`), clip: { x: 0, y: 0, width: size.width, height: size.width < 768 ? 220 : 60 }, animations: "disabled" });
       await page.goto("/");
       await page.getByRole("button", { name: "Account" }).click();
       await page.getByRole("menuitem", { name: "Settings" }).click();

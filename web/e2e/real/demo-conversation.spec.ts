@@ -4,6 +4,7 @@
 // orchestrator. Added when M4 (conversations) was merged with M5 (terminals, real fleet types).
 import { expect, test, type Page } from "@playwright/test";
 import { startInstance, type Instance } from "../support/instance";
+import { shotPath } from "../support/shots";
 
 let instance: Instance;
 
@@ -31,7 +32,7 @@ test("a Claude agent's Conversation and Terminal tabs in Fleet", async ({ page }
   await expect(conversation).toBeVisible();
   await expect(conversation.getByText(/doubling from 1 s/)).toBeVisible();
   await expect(conversation.getByRole("button", { name: /^Bash/ })).toBeVisible();
-  await page.screenshot({ path: "screenshots/fleet-conversation-1440x900-light.png", animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: shotPath("screenshots/fleet-conversation-1440x900-light.png"), animations: "disabled", caret: "hide" });
 
   // Message job-1 from the panel: the demo agent takes the prompt.
   await page.getByRole("textbox", { name: /Message to job-1/ }).fill("one more test please");

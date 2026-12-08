@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { Instance } from "../support/instance";
 import { cheapJobs, getJob, git, listJobs, logSpend, makeScratch, openJobOptions, realClaudeOnly, removeScratch, startReal, trustFolders, waitForJob, type Scratch } from "./rig";
+import { shotPath } from "../support/shots";
 
 // The check: answer.txt (when there is one) must hold exactly 42; land.txt (when there is one) the
 // word landed. Its last line says why it failed, as a real project's check would.
@@ -121,7 +122,7 @@ test.describe.serial("a coding job from Now to landed", () => {
     const viewer = detail.getByRole("region", { name: /^Changes: / });
     await expect(viewer.locator('[data-file-section="land.txt"]')).toBeVisible({ timeout: 30_000 });
     await expect(viewer.getByRole("table", { name: "Diff of land.txt" }).first()).toContainText("landed");
-    await page.screenshot({ path: "screenshots/e2e-claude-review-1440x900.png" });
+    await page.screenshot({ path: shotPath("screenshots/e2e-claude-review-1440x900.png") });
 
     // Merge: the confirmation names the commit that was reviewed.
     await detail.getByRole("group", { name: "Land actions" }).getByRole("button", { name: "Merge", exact: true }).click();
@@ -133,7 +134,7 @@ test.describe.serial("a coding job from Now to landed", () => {
     const landed = detail.getByTestId("landed-line");
     await expect(landed).toContainText(/^Merged into main/, { timeout: 60_000 });
     await page.waitForTimeout(3_000);
-    await page.screenshot({ path: "screenshots/e2e-claude-landed-1440x900.png" });
+    await page.screenshot({ path: shotPath("screenshots/e2e-claude-landed-1440x900.png") });
     await expect(landed).toBeVisible();
 
     // The base branch has the commit; the worktree is gone.
@@ -188,6 +189,6 @@ test.describe.serial("a coding job from Now to landed", () => {
     // The board's one chip for an accepted job; one nothing checked says "(not checked)".
     await expect(card).toContainText("Ready to land");
     await expect(card).not.toContainText("not checked");
-    await page.screenshot({ path: "screenshots/e2e-claude-check-fixed-1440x900.png" });
+    await page.screenshot({ path: shotPath("screenshots/e2e-claude-check-fixed-1440x900.png") });
   });
 });

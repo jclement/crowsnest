@@ -11,6 +11,7 @@
 import type { APIRequestContext, Page, TestInfo } from "@playwright/test";
 import { detailRegion, expect, expectAccessible, expectNoSidewaysScroll, isPhone, sameOriginHeaders, test } from "../support/fixtures";
 import type { Instance } from "../support/instance";
+import { shotPath } from "../support/shots";
 
 // jobId finds the demo job whose branch is job/<its id>-<slug>.
 async function jobId(request: APIRequestContext, slug: string): Promise<string> {
@@ -32,7 +33,7 @@ async function phoneSize(page: Page, testInfo: TestInfo) {
 
 async function shot(page: Page, testInfo: TestInfo, name: string) {
   if (testInfo.project.name.includes("webkit")) return; // one set: Chromium
-  await page.screenshot({ path: `screenshots/diff-${name}-${isPhone(testInfo) ? 390 : 1440}.png`, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: shotPath(`screenshots/diff-${name}-${isPhone(testInfo) ? 390 : 1440}.png`), animations: "disabled", caret: "hide" });
 }
 
 async function touch(page: Page, app: Instance, id: string) {

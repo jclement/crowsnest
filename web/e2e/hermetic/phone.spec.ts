@@ -16,6 +16,7 @@
 // Lock-screen buttons and a real iPhone are out of reach here: docs/PHONE-CHECK.md is that pass.
 import type { Page, TestInfo } from "@playwright/test";
 import { expect, expectAccessible, isPhone, sameOriginHeaders, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 async function sizeFor(page: Page, testInfo: TestInfo) {
   if (isPhone(testInfo)) await page.setViewportSize({ width: 390, height: 844 });
@@ -63,7 +64,7 @@ test("a question's decision packet from a push link: brief first, the bar in rea
   await expect(packet.getByRole("heading", { level: 1 })).not.toBeEmpty();
   await expect(packet.getByRole("region", { name: "What each choice does" })).toBeVisible();
   await expectBarOnScreen(page);
-  await page.screenshot({ path: `screenshots/phone-decide-question-${width(testInfo)}.png` });
+  await page.screenshot({ path: shotPath(`screenshots/phone-decide-question-${width(testInfo)}.png`) });
   await expectAccessible(page, testInfo, "decision packet");
 
   // The note survives a reload, a rotation and a trip to the background. It is folded behind
@@ -112,7 +113,7 @@ test("approvals from their packets: allow once a low one; a dangerous one asks a
   await expectBarOnScreen(page);
   await page.getByTestId("answer-bar").getByRole("button", { name: /Allow once/ }).click();
   await expect(page.getByRole("group", { name: "Confirm a dangerous allow" })).toBeVisible();
-  await page.screenshot({ path: `screenshots/phone-decide-dangerous-${width(testInfo)}.png` });
+  await page.screenshot({ path: shotPath(`screenshots/phone-decide-dangerous-${width(testInfo)}.png`) });
   await page.getByRole("button", { name: "Cancel" }).click();
 
   await page.goto(`/decide?item=${encodeURIComponent(low!.id)}`);
@@ -133,7 +134,7 @@ test("a long diff is navigable: a file list first, a file opened from it", async
   const files = navigator.getByRole("navigation", { name: "Changed files" }).getByRole("button");
   await files.first().click();
   await expect(navigator.getByRole("region", { name: /^Diff of / }).first()).toBeVisible();
-  await page.screenshot({ path: `screenshots/phone-decide-diff-${width(testInfo)}.png`, fullPage: true });
+  await page.screenshot({ path: shotPath(`screenshots/phone-decide-diff-${width(testInfo)}.png`), fullPage: true });
 });
 
 test("rescue a stuck agent with buttons, not a terminal", async ({ page }, testInfo) => {
@@ -155,7 +156,7 @@ test("rescue a stuck agent with buttons, not a terminal", async ({ page }, testI
   await expect(actions).toBeVisible();
   // axe first: it waits for the job sheet's slide-in to finish, so the picture is not mid-fade.
   await expectAccessible(page, testInfo, "rescue panel");
-  await page.screenshot({ path: `screenshots/phone-rescue-${width(testInfo)}.png` });
+  await page.screenshot({ path: shotPath(`screenshots/phone-rescue-${width(testInfo)}.png`) });
   await actions.getByRole("button", { name: /Interrupt \(Esc\)/ }).click();
   await expect(page.getByText("Sent Esc")).toBeVisible();
   await actions.getByRole("button", { name: /^Nudge/ }).click();
@@ -175,7 +176,7 @@ test("the phone terminal: every key bar key on screen", async ({ page }, testInf
     const box = await keys.nth(index).boundingBox();
     expect(box && box.x >= 0 && box.x + box.width <= 391 && box.height >= 44, `key ${index} at ${JSON.stringify(box)}`).toBe(true);
   }
-  await page.screenshot({ path: `screenshots/phone-terminal-keys-${width(testInfo)}.png` });
+  await page.screenshot({ path: shotPath(`screenshots/phone-terminal-keys-${width(testInfo)}.png`) });
 });
 
 // R10 Opus B1: after an answer the packet moves to the next decision at once. A reflex double tap

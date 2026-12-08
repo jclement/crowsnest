@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
 import { expect, expectNoSidewaysScroll, isPhone, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 /** Photographs from the two Chromium projects only (WebKit would write the same files). */
 async function shot(page: Page, testInfo: TestInfo, name: string, dark = false) {
@@ -27,7 +28,7 @@ async function shot(page: Page, testInfo: TestInfo, name: string, dark = false) 
     });
   }
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: `screenshots/projects-${name}-${size}${dark ? "-dark" : ""}.png`, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: shotPath(`screenshots/projects-${name}-${size}${dark ? "-dark" : ""}.png`), animations: "disabled", caret: "hide" });
   if (dark) {
     await page.evaluate(() => {
       localStorage.setItem("crowsnest-theme", "light");

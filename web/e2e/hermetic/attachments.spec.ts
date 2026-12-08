@@ -13,6 +13,7 @@ import { join } from "node:path";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { demoDir } from "../support/instance";
 import { detailRegion, expect, expectNoSidewaysScroll, isPhone, smallTapTargets, test } from "../support/fixtures";
+import { shotPath } from "../support/shots";
 
 interface FakeFile {
   name: string;
@@ -80,7 +81,7 @@ const composer = (page: Page) => page.getByRole("textbox", { name: "Message to t
 /** Where a project's photographs go: one per size, from the Chromium projects. */
 function shotName(testInfo: TestInfo, what: string): string | null {
   if (testInfo.project.name === "mobile-webkit") return null;
-  return `screenshots/attach-${what}-${isPhone(testInfo) ? "375x812" : "1440x900"}.png`;
+  return shotPath(`screenshots/attach-${what}-${isPhone(testInfo) ? "375x812" : "1440x900"}.png`);
 }
 
 test("a screenshot pasted into Chat uploads, goes with the prompt and opens full size", async ({ page }, testInfo) => {

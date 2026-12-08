@@ -12,6 +12,7 @@
 import { expect, test } from "@playwright/test";
 import type { Instance } from "../support/instance";
 import { apiGet, cheapJobs, getJob, logSpend, makeScratch, realClaudeOnly, removeScratch, startReal, trustFolders, waitForJob, type Scratch } from "./rig";
+import { shotPath } from "../support/shots";
 
 let scratch: Scratch;
 let instance: Instance;
@@ -79,7 +80,7 @@ test.describe.serial("a project with a lead, with real Claude", () => {
     await expect(link).toHaveAttribute("target", "_blank");
     const view = await apiGet<ProjectView>(page, instance, "/projects/orchard");
     expect(view.lead.remote_control_note).toBe("active");
-    await page.screenshot({ path: "screenshots/e2e-claude-lead-1440x900.png" });
+    await page.screenshot({ path: shotPath("screenshots/e2e-claude-lead-1440x900.png") });
 
     // Chat with the lead.
     await project.getByRole("button", { name: "Chat with lead" }).click();
