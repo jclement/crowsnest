@@ -594,9 +594,7 @@ func (b *builder) landWaiters() map[string][]jobs.Job {
 		case waiter.WakeKind == jobs.WakeJob && waiter.WakeJob != "":
 			targets = []string{waiter.WakeJob}
 		case waiter.WakeKind == jobs.WakeHuman && landWords.MatchString(waiter.BlockedReason):
-			for _, match := range jobRef.FindAllString(waiter.BlockedReason, -1) {
-				targets = append(targets, match)
-			}
+			targets = jobRef.FindAllString(waiter.BlockedReason, -1)
 		}
 		for _, target := range targets {
 			if land, ok := b.jobByID[target]; ok && target != waiter.ID && readyToLand(land) {
