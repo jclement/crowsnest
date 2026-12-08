@@ -92,7 +92,7 @@ test("the busy-day walk: every obligation and every project from Now, without Ch
     if (isPhone(testInfo) && data.items.indexOf(item!) >= PHONE_ROWS) continue;
     const row = queue(page).locator(`[data-tray-item="${item!.id}"]`);
     await expect(row, what).toBeVisible();
-    await expect(row.locator("[data-where]")).toContainText(item!.project?.name ?? "Unfiled");
+    await expect(row.locator("[data-where]")).toContainText(item!.project?.name ?? "Home");
   }
   await expect(page).toHaveURL(/\/$/);
   await expectAccessible(page, testInfo, "the Now view");

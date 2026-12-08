@@ -111,8 +111,9 @@ export function tabState(tab: Tab): HerdrWord | "" {
   return "";
 }
 
-/** A job Space's name without its project's prefix: the nesting shows the project. */
+/** A Space's name: Home; a project's; a job Space's without its project's prefix (the nesting shows the project). */
 export function spaceName(node: SpaceNode): string {
+  if (node.kind === "home") return "Home";
   if (node.kind === "project" && node.project) return node.project.name;
   if (node.kind === "job" && node.job) return `${node.job.id} ${node.job.title}`;
   if (node.kind === "job" && node.project && node.workspace.label.startsWith(`${node.project.name}: `))
@@ -135,9 +136,8 @@ export function tabLinkFor(node: SpaceNode): TabLink {
   return (tab): TabTarget => {
     if (node.kind === "project" && node.project) return { to: "/projects/$slug", params: { slug: node.project.slug }, search: { tab: tab.id } };
     if (node.kind === "job" && node.workspace.job_id) return { to: "/jobs", search: { job: node.workspace.job_id, tab: tab.id } };
-    if (node.kind === "home") return { to: "/chat" };
-    const pane = tab.panes[0];
-    return pane ? { to: "/agents", search: { agent: pane.id } } : { to: "/agents" };
+    if (node.kind === "home") return { to: "/home", search: { tab: tab.id } };
+    return { to: "/spaces/$id", params: { id: node.workspace.id }, search: { tab: tab.id } };
   };
 }
 

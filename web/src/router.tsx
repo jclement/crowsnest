@@ -178,6 +178,30 @@ const projectRoute = createRoute({
     return <ProjectsView slug={slug} tab={tab} />;
   },
 });
+// Home (DESIGN.md 12.12): the orchestrator's Space, its herdr tabs; ?tab=<herdr tab id> opens one.
+const tabSearch = (search: Record<string, unknown>): { tab?: string } => ({
+  tab: typeof search.tab === "string" && /^[\w:.-]{1,64}$/.test(search.tab) ? search.tab : undefined,
+});
+const homeRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/home",
+  validateSearch: tabSearch,
+  component: function HomeRoute() {
+    const { tab } = homeRoute.useSearch();
+    return <ProjectsView space={{ home: true }} tab={tab} />;
+  },
+});
+// A Space that is neither a project's nor a job's (Other spaces), by its herdr id.
+const spaceRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/spaces/$id",
+  validateSearch: tabSearch,
+  component: function SpaceRoute() {
+    const { id } = spaceRoute.useParams();
+    const { tab } = spaceRoute.useSearch();
+    return <ProjectsView space={{ id }} tab={tab} />;
+  },
+});
 const inboxRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/inbox",
@@ -215,8 +239,8 @@ const decideRoute = createRoute({
   }),
   component: DecideView,
 });
-// More → Terminal: a plain shell on this machine (routes/ShellView.tsx). Until this view existed
-// /terminal redirected to the herdr session terminal, which is /agents?session=true.
+// More → Terminal: Home › terminal, a shell tab in Home opened (or an idle one reused) through the
+// layout keeper (routes/ShellView.tsx); with no Home open, the plain shell of before.
 const terminalRoute = createRoute({ getParentRoute: () => appRoute, path: "/terminal", component: ShellView });
 const systemRoute = createRoute({ getParentRoute: () => appRoute, path: "/system", component: SystemView });
 // Settings (R8): the one door to configuration; #<section> lands on a section (lib/settingsSections.ts).
@@ -283,7 +307,7 @@ const pageRoute = createRoute({
 // way back was the one link on it).
 const missingRoute = createRoute({ getParentRoute: () => appRoute, path: "$", component: NotFound });
 
-const routeTree = rootRoute.addChildren([loginRoute, setupRoute, welcomeRoute, appRoute.addChildren([nowRoute, jobsRoute, projectsRoute, projectRoute, chatRoute, inboxRoute, decideRoute, agentsRoute, fleetRoute, terminalRoute, systemRoute, settingsRoute, helpRoute, helpPageRoute, diffRoute, pagesRoute, pageRoute, missingRoute])]);
+const routeTree = rootRoute.addChildren([loginRoute, setupRoute, welcomeRoute, appRoute.addChildren([nowRoute, jobsRoute, projectsRoute, projectRoute, homeRoute, spaceRoute, chatRoute, inboxRoute, decideRoute, agentsRoute, fleetRoute, terminalRoute, systemRoute, settingsRoute, helpRoute, helpPageRoute, diffRoute, pagesRoute, pageRoute, missingRoute])]);
 
 export function makeRouter(queryClient: QueryClient) {
   return createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent" });

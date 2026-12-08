@@ -57,8 +57,11 @@ type Options struct {
 	// OrchestratorDir is where the orchestrator runs (--dir), which tells crowsnest's
 	// "orchestrator" workspace from one the human made with that name. Empty: it is not moved.
 	OrchestratorDir string
-	Logger          *slog.Logger
-	Interval        time.Duration // DefaultInterval when zero
+	// HomeDir is where a terminal opened in Home starts (the user's home directory: Home is the
+	// Space "on ~", DESIGN.md 12.12). Empty: OrchestratorDir.
+	HomeDir  string
+	Logger   *slog.Logger
+	Interval time.Duration // DefaultInterval when zero
 }
 
 // Keeper keeps the session's shape. Make one per session: its lock is what stops a lead and a job
@@ -170,6 +173,31 @@ func (k *Keeper) LeadPane(projectID int64) func(ctx context.Context, dir string,
 	return func(ctx context.Context, dir string, env map[string]string) (string, error) {
 		pane, err := k.OpenTab(ctx, TabRequest{ProjectID: projectID, Dir: dir, Label: TabLead, Env: env})
 		return pane.ID, err
+	}
+}
+
+// HomePane opens a pane for the orchestrator (orch.Options.OpenPane): a tab "orchestrator" in Home,
+// the Space crowsnest records as the orchestrator's, or Home itself, opened in dir with the
+// orchestrator as its first pane, when there is none. Home is found by the record and by the
+// orchestrator's own pane (adopt), never by its name.
+func (k *Keeper) HomePane() func(ctx context.Context, dir string, env map[string]string) (string, error) {
+	return func(ctx context.Context, dir string, env map[string]string) (string, error) {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		s, err := k.read(ctx)
+		if err != nil {
+			return "", fmt.Errorf("reading the herdr session: %w", err)
+		}
+		if id := s.homeOfOrchestrator(); id != "" {
+			pane, err := k.tabIn(ctx, id, TabRequest{Dir: dir, Label: TabOrchestrator, Env: env})
+			return pane.ID, err
+		}
+		_, pane, err := k.create(ctx, s, Space{Kind: KindOrchestrator, Label: HomeLabel}, dir, env, TabOrchestrator)
+		if err != nil {
+			return "", err
+		}
+		k.settle(ctx)
+		return pane.ID, nil
 	}
 }
 
@@ -482,6 +510,16 @@ func (s *session) home(projectID int64) string {
 	return ""
 }
 
+// homeOfOrchestrator is Home, the orchestrator's workspace, "" when it has none open.
+func (s *session) homeOfOrchestrator() string {
+	for _, space := range s.spaces {
+		if space.Kind == KindOrchestrator {
+			return space.ID
+		}
+	}
+	return ""
+}
+
 // worktreeAt is the workspace open on the linked worktree dir.
 func (s *session) worktreeAt(dir string) string {
 	for _, ws := range s.snapshot.Workspaces {
@@ -528,6 +566,9 @@ func (k *Keeper) proven(ctx context.Context, s *session, space Space, ws herdr.W
 		return ok && pane.WorkspaceID == ws.ID
 	case KindJob:
 		return worktreeOf(s.jobs[space.JobID], ws)
+	case KindOrchestrator:
+		pane, ok := k.orchestratorPane(ctx, s)
+		return ok && pane.WorkspaceID == ws.ID
 	}
 	return false
 }
@@ -542,7 +583,9 @@ func worktreeOf(job store.JobRecord, ws herdr.Workspace) bool {
 // adopt records the open workspaces crowsnest made before it kept a record. Each needs proof from
 // what is in it as well as its old name:
 //
-//   - "orchestrator", with the orchestrator's pane in it, in the orchestrator's directory;
+//   - Home: the workspace the orchestrator's pane is in (found by its agent name, else its kv
+//     pane), in the orchestrator's directory, whatever it is called; its name is crowsnest's
+//     only while it is "orchestrator" (its name before Home) or "Home";
 //   - "lead <slug>" (or already the project's name), with that lead's pane in it;
 //   - a workspace open on a job's own worktree;
 //   - one named after a directory, whose unnamed tab holds a job's running agent in that
@@ -569,8 +612,8 @@ func (k *Keeper) adopt(ctx context.Context, s *session) {
 		s.spaces = append(s.spaces, space)
 	}
 	if pane, ok := k.orchestratorPane(ctx, s); ok && !known[pane.WorkspaceID] && sameDir(pane.Cwd, k.opts.OrchestratorDir) {
-		if ws, open := s.workspace(pane.WorkspaceID); open && ws.Label == TabOrchestrator {
-			add(ws, Space{Kind: KindOrchestrator}, ws.Label)
+		if ws, open := s.workspace(pane.WorkspaceID); open {
+			add(ws, Space{Kind: KindOrchestrator}, TabOrchestrator, HomeLabel)
 		}
 	}
 	for _, id := range sortedIDs(s.projects) {
@@ -644,6 +687,8 @@ func (s *session) wanted() map[string]string {
 			}
 		case KindJob:
 			labels[space.ID] = jobLabels[space.JobID]
+		case KindOrchestrator:
+			labels[space.ID] = HomeLabel
 		}
 	}
 	return labels

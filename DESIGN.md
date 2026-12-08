@@ -4588,6 +4588,28 @@ Space has no tab of. A tab crowsnest did not open is never reused; crowsnest nev
 and gives it no environment (herdr gives `workspace.create`'s env to the first pane only). Offered
 on a project's page and on a job's own worktree Space (a job without one shares its project's).
 
+**Home (step 6).** The orchestrator's Space is **Home** (`layout.HomeLabel`); jobs in no project
+(project 0) are Home's, and the UI says "Home" where it said "Unfiled". The orchestrator opens its
+pane through the layout keeper (`Keeper.HomePane`, its `orch.Options.OpenPane`): a tab
+`orchestrator` in Home, or Home itself with the orchestrator as its first pane, recorded as
+`KindOrchestrator`. A restart finds it again by its agent name and its kv pane
+(`orchestrator.pane_id`), never by a workspace's label: `orch.findWorkspace`'s lookup by the
+label `orchestrator` is no longer on the path. The keeper adopts the workspace the orchestrator's
+pane is in (in its `--dir`) whatever it is called, and renames it Home only while it still has
+crowsnest's name (`orchestrator`, its name before, or `Home`); a name the human gave it stays.
+`proven` keeps a recorded Home the human renamed, by the orchestrator's pane in it. A terminal in
+Home starts in the user's home directory (`Options.HomeDir`), as the plan's "Home on `~`" says,
+not in the orchestrator's private `--dir`. In `--demo` the fake's orchestrator workspace is claimed
+as Home (`claimDemoSpaces`).
+
+- `/home` is Home's page (`components/space/SpaceView.tsx`, beside the Projects list on a desktop,
+  on its own on a phone): its herdr tabs, opening on the orchestrator's tab; + Terminal; **Jobs**,
+  the board's Home jobs. Home's row in Projects carries those jobs' counts (the old "Unfiled" line
+  shows only when Home is not open).
+- `/terminal` (More → Terminal) is Home › terminal: it asks `POST /spaces/<Home>/terminal` (which
+  reuses an idle terminal crowsnest opened) and shows Home on that tab. With no Home open (the
+  orchestrator off) it is the plain shell of 12 (`term.ShellPanes`) as before.
+
 ## 13. Talk mode
 
 On while crowsnest has an ElevenLabs key, configured at start or set in Settings → Voice (13.7);

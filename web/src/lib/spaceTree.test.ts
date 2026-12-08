@@ -107,7 +107,8 @@ describe("tabLinkFor", () => {
     const design = crowsnest!.children[0]!;
     expect(tabLinkFor(crowsnest!)(crowsnest!.workspace.tabs[1]!)).toEqual({ to: "/projects/$slug", params: { slug: "crowsnest" }, search: { tab: "w2:t2" } });
     expect(tabLinkFor(design)(design.workspace.tabs[0]!)).toEqual({ to: "/jobs", search: { job: "j_125", tab: "w3:t1" } });
-    expect(tabLinkFor(home!)(home!.workspace.tabs[0]!)).toEqual({ to: "/chat" });
-    expect(tabLinkFor(tree.other[0]!)(tree.other[0]!.workspace.tabs[0]!)).toEqual({ to: "/agents", search: { agent: "w5:p1" } });
+    expect(tabLinkFor(home!)(home!.workspace.tabs[0]!)).toEqual({ to: "/home", search: { tab: "w1:t1" } });
+    const other = tree.other[0]!;
+    expect(tabLinkFor(other)(other.workspace.tabs[0]!)).toEqual({ to: "/spaces/$id", params: { id: other.workspace.id }, search: { tab: other.workspace.tabs[0]!.id } });
   });
 });

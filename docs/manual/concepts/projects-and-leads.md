@@ -53,10 +53,11 @@ restart never leaves two copies of the same lead.
 
 ## The orchestrator
 
-The **orchestrator** is the front door: one standing Claude in the `orchestrator` workspace, in
-crowsnest's own directory (`--dir`). It:
+The **orchestrator** is the front door: one standing Claude in the `orchestrator` tab of **Home**,
+its herdr Space, working in crowsnest's own directory (`--dir`). It:
 
-- holds and runs **Unfiled** work (jobs given with no project and no directory);
+- holds and runs **Home**'s work (jobs given with no project and no directory; the board calls
+  them Home);
 - hands work to projects (it can list projects and create a job for one);
 - hears about a project's jobs only as **outcomes of work it handed over** and as
   **escalations**: a project with no lead running, a job stuck or needing you for 30 minutes with
@@ -67,14 +68,17 @@ crowsnest's own directory (`--dir`). It:
 The herdr session has the same shape as the app's [Agents](../how-to/terminals.md) list:
 
 ```
-orchestrator
-Tidy the downloads folder             an unfiled job
+Home                                  the orchestrator's (tab "orchestrator"), and your terminals
+Tidy the downloads folder             a job in no project
 Tallyho                               a project: its lead is in the tab "lead"
 Tallyho: Build Tally Ho, an iPhone…   its work, one workspace per worktree
 Tokengesture
 Tokengesture: Fix the menu bar…
 ```
 
+- **Home** was called `orchestrator` before; crowsnest renames it once. It finds it by the
+  orchestrator's own pane, not by its name, so a name you give it stays. **+ Terminal** there opens
+  a shell in your home folder.
 - Each project has one workspace with its name, opened when its lead or a job first needs it. Jobs
   that work in the project's folder, without a worktree, are tabs in it.
 - Each job with a worktree has its own workspace, named for the work and placed after its

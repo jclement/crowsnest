@@ -97,16 +97,25 @@ right side is the **Session terminal**, herdr's own TUI for the whole session (o
 views were merged into it: `/fleet` links land here (`/terminal` is now the plain shell, below).
 See [Use the terminal views](../how-to/terminals.md).
 
+## Home
+
+`/home` · [Open Home](app:/home)
+
+The orchestrator's Space in herdr, called **Home**: its tabs as herdr has them (the
+`orchestrator` tab on Chat, with **Screen** for its live terminal, and any `terminal` tabs), **+
+Terminal**, and **Jobs**, the board of the jobs that are in no project. In Projects it is the first
+row, with those jobs' counts. `?tab=<id>` opens one of its tabs.
+
 ## Terminal
 
 `/terminal` · `g` then `t` · [Open Terminal](app:/terminal)
 
-A plain shell on this machine, under **More**: your own shell, as you, starting in your home
-directory. Not an agent's pane and not the herdr session. A reload, or your phone dropping off
-the network, reconnects you to the **same** shell, with what it was running; type `exit` to end it,
-and **Reconnect** then starts a fresh one. It lives in a herdr workspace called **Terminal**, which
-you will see in Agents. It carries none of crowsnest's secrets or agent tokens. See [Use the
-terminal views](../how-to/terminals.md).
+Home › terminal, under **More**: a shell tab in Home, as you, starting in your home directory (an
+idle one crowsnest opened is reused). Not an agent's pane and not the herdr session. A reload, or
+your phone dropping off the network, reconnects you to the **same** shell, with what it was
+running. It carries none of crowsnest's secrets or agent tokens. With the orchestrator off, it is a
+shell in a herdr workspace of its own called **Terminal**. See [Use the terminal
+views](../how-to/terminals.md).
 
 ## Help
 

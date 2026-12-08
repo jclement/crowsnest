@@ -193,7 +193,7 @@ func TestArrangeBringsAnOldSessionIntoShape(t *testing.T) {
 
 	r.arrange()
 	want := []string{
-		"orchestrator [orchestrator]",
+		"Home [orchestrator]",
 		"Hereish [lead]",
 		"job-9 [1]",
 		"tokengesture [1]",
@@ -401,5 +401,75 @@ func TestOpenSpacesSaysWhatEachWorkspaceIsFor(t *testing.T) {
 	}
 	if !slices.Equal(kinds[KindProject], []int64{alpha * 100}) || !slices.Equal(kinds[KindJob], []int64{alpha*100 + 2}) {
 		t.Errorf("open spaces by kind: %v", kinds)
+	}
+}
+
+// TestHomeIsTheOrchestratorsSpace: the orchestrator opens its pane through the keeper, in a Space
+// called Home; a second start opens a tab there; Home is found by the orchestrator's pane, also
+// when the human renamed it, whose name then stays.
+func TestHomeIsTheOrchestratorsSpace(t *testing.T) {
+	r := newRig(t)
+	open := r.keeper.HomePane()
+	first, err := open(r.ctx, r.dir("orchestrator"), map[string]string{"CROWSNEST": "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.want("Home [orchestrator]")
+	if spaces := r.keeper.OpenSpaces(); len(spaces) != 1 || spaces[0].Kind != KindOrchestrator {
+		t.Fatalf("open spaces %+v, want Home as the orchestrator's", spaces)
+	}
+	r.agent(first, "orchestrator")
+	if err := r.db.SetKV(r.ctx, "orchestrator.pane_id", first); err != nil {
+		t.Fatal(err)
+	}
+	second, err := open(r.ctx, r.dir("orchestrator"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second == first {
+		t.Fatal("a second open gave the same pane")
+	}
+	r.want("Home [orchestrator, orchestrator]")
+
+	// The human renames Home: it stays Home in crowsnest's record, under the human's name.
+	pane, _ := r.fake.PaneGet(r.ctx, first)
+	if err := r.fake.WorkspaceRename(r.ctx, pane.WorkspaceID, "My desk"); err != nil {
+		t.Fatal(err)
+	}
+	r.arrange()
+	r.want("My desk [orchestrator, orchestrator]")
+	if spaces := r.keeper.OpenSpaces(); len(spaces) != 1 || spaces[0].Kind != KindOrchestrator {
+		t.Fatalf("open spaces %+v after a rename, want Home still", spaces)
+	}
+}
+
+// TestTheOldOrchestratorSpaceBecomesHome: "orchestrator", crowsnest's name before Home, is
+// renamed; a workspace named "orchestrator" with no orchestrator in it is not Home.
+func TestTheOldOrchestratorSpaceBecomesHome(t *testing.T) {
+	r := newRig(t)
+	r.fake.AddWorkspace("orchestrator", r.dir("orchestrator")) // the human's: nothing of crowsnest's in it
+	_, _, pane := r.fake.AddWorkspace("orchestrator", r.dir("orchestrator"))
+	r.agent(pane, "orchestrator")
+	r.arrange()
+	r.want("Home [orchestrator]", "orchestrator [1]")
+}
+
+// TestATerminalInHomeStartsInTheHomeDirectory: Home is the Space "on ~".
+func TestATerminalInHomeStartsInTheHomeDirectory(t *testing.T) {
+	r := newRig(t)
+	home := r.dir("home")
+	r.keeper = New(Options{Herdr: r.fake, Store: r.db, OrchestratorDir: r.dir("orchestrator"), HomeDir: home})
+	paneID, err := r.keeper.HomePane()(r.ctx, r.dir("orchestrator"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pane, _ := r.fake.PaneGet(r.ctx, paneID)
+	opened, err := r.keeper.OpenTerminal(r.ctx, pane.WorkspaceID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell, _ := r.fake.PaneGet(r.ctx, opened.PaneID)
+	if !sameDir(shell.Cwd, home) {
+		t.Fatalf("Home's terminal opened in %s, want %s", shell.Cwd, home)
 	}
 }

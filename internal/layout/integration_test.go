@@ -131,7 +131,7 @@ func TestIntegrationArrangeAnOldSession(t *testing.T) {
 	after, same := listing()
 	t.Logf("after:\n  %s", strings.Join(after, "\n  "))
 	want := []string{
-		"orchestrator [orchestrator]",
+		"Home [orchestrator]",
 		"my notes [1]",
 		// Opened by herdr itself, for the worktree of a repository with nothing open on it. Nothing
 		// in it says so, and the human may have opened it, so it is left alone.

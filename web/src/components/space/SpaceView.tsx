@@ -1,0 +1,128 @@
+// A Space's own page (DESIGN.md 12.12) for a Space that is neither a project's nor a job's: Home,
+// the orchestrator's Space, and the Spaces crowsnest did not make (Other spaces). Its tab strip is
+// its herdr tabs with + Terminal; a tab opens below as what is in it. Home opens on the
+// orchestrator's tab; Home's header has Jobs (the board's Home jobs). crowsnest never renames,
+// moves or closes an Other Space.
+import { useNavigate } from "@tanstack/react-router";
+import { Home as HomeIcon, ListTodo, SquareTerminal } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { useAddTerminal, useFleet } from "../../lib/queries";
+import { herdrTone, herdrWord, tabAgent } from "../../lib/spaceTree";
+import type { Tab, Workspace } from "../../lib/types";
+import { Button } from "../ui/Button";
+import { Chip } from "../ui/Chip";
+import { EmptyState } from "../ui/EmptyState";
+import { SkeletonRows } from "../ui/Skeleton";
+import { useToast } from "../ui/toast-context";
+import { PathText } from "../ui/PathText";
+import { SpaceTabBody, SpaceTabStrip } from "./SpaceTabs";
+
+/** Which Space: Home, or one by its herdr id. */
+export type SpaceRef = { home: true } | { id: string };
+
+/** Home's Space in the fleet, if open. */
+export function homeWorkspace(workspaces: Workspace[] | undefined): Workspace | undefined {
+  return workspaces?.find((workspace) => workspace.kind === "home");
+}
+
+/** The tab a Space opens on when none is asked for: Home's orchestrator, else the first agent's, else the first. */
+export function defaultTab(workspace: Workspace): Tab | undefined {
+  const tabs = workspace.tabs;
+  if (workspace.kind === "home") {
+    const orchestrator = tabs.find((tab) => tabAgent(tab)?.agent.name === "orchestrator");
+    if (orchestrator) return orchestrator;
+  }
+  return tabs.find((tab) => tabAgent(tab)) ?? tabs[0];
+}
+
+/** The folder a Space sits on: its checkout, else its first pane's. "" when herdr shows none. */
+export function spaceFolder(workspace: Workspace): string {
+  if (workspace.worktree?.checkout_path) return workspace.worktree.checkout_path;
+  return workspace.tabs[0]?.panes[0]?.cwd ?? "";
+}
+
+export function SpaceView({ space, tab, actions }: { space: SpaceRef; tab?: string; actions?: (workspace: Workspace) => ReactNode }) {
+  const fleet = useFleet();
+  const home = "home" in space;
+  const workspace = home ? homeWorkspace(fleet.data?.workspaces) : fleet.data?.workspaces.find((candidate) => candidate.id === space.id);
+  if (!fleet.data) return <SkeletonRows rows={6} label="Loading the Space" />;
+  if (!workspace) {
+    return home ? (
+      <EmptyState icon={HomeIcon} title="Home is not open in herdr">
+        Home opens when the orchestrator starts: its tab is the orchestrator, and + Terminal opens a shell in your home folder.
+      </EmptyState>
+    ) : (
+      <EmptyState icon={SquareTerminal} title="This Space is not open in herdr">
+        It was closed, or herdr restarted. The Projects list shows the Spaces that are open.
+      </EmptyState>
+    );
+  }
+  return <Open key={workspace.id} workspace={workspace} home={home} tab={tab} actions={actions} />;
+}
+
+function Open({ workspace, home, tab, actions }: { workspace: Workspace; home: boolean; tab?: string; actions?: (workspace: Workspace) => ReactNode }) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const terminal = useAddTerminal(workspace.id);
+  const [selected, setSelected] = useState(tab ?? "");
+  const [asked, setAsked] = useState(tab);
+  if (asked !== tab) {
+    setAsked(tab);
+    setSelected(tab ?? "");
+  }
+  const open = workspace.tabs.find((candidate) => candidate.id === selected) ?? defaultTab(workspace);
+  const name = home ? "Home" : workspace.label;
+  const state = herdrWord(workspace.agent_status);
+  const id = `space-${workspace.id.replace(/[^a-zA-Z0-9]/g, "-")}`;
+  const pick = (next: string) => {
+    setSelected(next);
+    const search = next ? { tab: next } : {};
+    if (home) void navigate({ to: "/home", search, replace: true });
+    else void navigate({ to: "/spaces/$id", params: { id: workspace.id }, search, replace: true });
+  };
+  const folder = spaceFolder(workspace);
+  return (
+    <article aria-label={name} className="flex min-h-full flex-col gap-3 p-3 md:p-4">
+      <header className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="min-w-0 break-words text-base font-semibold text-heading">{name}</h2>
+          {state !== "unknown" && <Chip tone={herdrTone(state)}>{home ? `orchestrator ${state}` : state}</Chip>}
+          <span className="ml-auto flex flex-wrap gap-1">
+            {home && (
+              <Button compact variant="ghost" icon={ListTodo} onClick={() => void navigate({ to: "/jobs", search: { project: "unfiled" } })}>
+                Jobs
+              </Button>
+            )}
+            {actions?.(workspace)}
+          </span>
+        </div>
+        {home ? (
+          <p className="text-2xs text-muted">The orchestrator&apos;s Space in herdr, and the jobs that are in no project.</p>
+        ) : (
+          folder && (
+            <p className="text-2xs text-muted">
+              <PathText path={folder} />
+            </p>
+          )
+        )}
+      </header>
+      <section aria-label={`${name}'s tabs`} className="flex min-h-0 flex-1 flex-col gap-2">
+        <SpaceTabStrip
+          id={id}
+          label={`Tabs in ${name}`}
+          tabs={workspace.tabs}
+          value={open?.id ?? ""}
+          onChange={pick}
+          adding={terminal.isPending}
+          onAddTerminal={() =>
+            terminal.mutate(undefined, {
+              onSuccess: (opened) => pick(opened.tab_id),
+              onError: (error: Error) => toast.show({ tone: "danger", title: "No terminal opened", description: error.message }),
+            })
+          }
+        />
+        <SpaceTabBody key={open?.id ?? ""} id={id} tab={open} empty={<p className="text-2xs text-muted">This Space has no tabs.</p>} />
+      </section>
+    </article>
+  );
+}

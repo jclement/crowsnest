@@ -106,7 +106,7 @@ func (k *Keeper) idleShell(ctx context.Context, s *session, record terminalRecor
 }
 
 // folderOf is the folder a Space's terminal starts in: its worktree's checkout, its project's
-// folder, the orchestrator's, else where its first pane is.
+// folder, the home directory for Home (else the orchestrator's), else where its first pane is.
 func (k *Keeper) folderOf(s *session, ws herdr.Workspace) string {
 	if ws.Worktree != nil && ws.Worktree.CheckoutPath != "" {
 		return ws.Worktree.CheckoutPath
@@ -121,6 +121,9 @@ func (k *Keeper) folderOf(s *session, ws herdr.Workspace) string {
 				return project.Dir
 			}
 		case KindOrchestrator:
+			if k.opts.HomeDir != "" {
+				return k.opts.HomeDir
+			}
 			if k.opts.OrchestratorDir != "" {
 				return k.opts.OrchestratorDir
 			}

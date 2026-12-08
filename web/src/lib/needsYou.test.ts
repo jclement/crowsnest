@@ -46,7 +46,7 @@ describe("attention helpers", () => {
 
   it("says where an item belongs: the project, then the job when the title is not already it", () => {
     expect(whereLine(item)).toBe("Website · Rebuild the docs");
-    expect(whereLine({ ...item, project: null, job_title: item.title })).toBe("Unfiled");
+    expect(whereLine({ ...item, project: null, job_title: item.title })).toBe("Home");
   });
 
   it("links each kind to where it opens in full", () => {

@@ -22,6 +22,7 @@ import (
 	"github.com/jclement/crowsnest/internal/instructions"
 	"github.com/jclement/crowsnest/internal/jobs"
 	"github.com/jclement/crowsnest/internal/layout"
+	"github.com/jclement/crowsnest/internal/orch"
 	"github.com/jclement/crowsnest/internal/projects"
 	"github.com/jclement/crowsnest/internal/schedule"
 )
@@ -99,11 +100,19 @@ func seedDemoProjects(ctx context.Context, cfg config.Config, w *projectWiring, 
 }
 
 // claimDemoSpaces records the fake fleet's workspaces, which are named for the demo projects'
-// slugs, as those projects' own, as if crowsnest had opened them: the leads then join them.
+// slugs, as those projects' own, as if crowsnest had opened them: the leads then join them. The
+// one the demo orchestrator is in is Home (the keeper then names it so).
 func claimDemoSpaces(ctx context.Context, client herdr.Client, keeper *layout.Keeper, w *projectWiring) {
 	workspaces, err := client.WorkspaceList(ctx)
 	if err != nil {
 		return
+	}
+	if agents, err := client.AgentList(ctx); err == nil {
+		for _, agent := range agents {
+			if agent.Name == orch.Name {
+				keeper.Claim(ctx, layout.Space{ID: agent.WorkspaceID, Kind: layout.KindOrchestrator, Label: layout.TabOrchestrator})
+			}
+		}
 	}
 	for _, workspace := range workspaces {
 		if project, err := w.service.Get(ctx, workspace.Label); err == nil {

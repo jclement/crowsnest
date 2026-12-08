@@ -7,7 +7,7 @@ you do, there are three kinds, and all are real: what you type reaches the agent
 
 | | What it is | Where |
 |---|---|---|
-| **Terminal** | A plain shell on this machine, as you, starting in your home directory: for anything that is not an agent's | **More** → **Terminal**; `g` then `t` |
+| **Terminal** | A shell tab in **Home**, as you, starting in your home directory: for anything that is not an agent's | **More** → **Terminal**; `g` then `t`; **+ Terminal** on Home |
 | **Session terminal** | herdr's own TUI for the whole session: every workspace, tab and pane, exactly as `herdr --session crowsnest` shows it | **Agents** (under **More**), beside the tree when no agent is picked; on a phone its **Session terminal** row; `g` then `a` |
 | **A pane's terminal** | One pane only (an agent's, or a plain shell), sized to fit your screen | A job's or project's agent tab → **Screen**, or a shell's tab; Agents → an agent → **Screen**; **Open terminal** on a stuck card |
 
@@ -48,13 +48,16 @@ shell panes can be opened too. (It was two views, Fleet and Terminal; their old 
 - The `g` shortcuts and `?` do nothing while a terminal has focus.
 - A right click stays in the terminal (for the shell's own menu or selection), not the page menu.
 
-## The plain shell keeps going
+## The shell in Home keeps going
 
-**Terminal** is a shell in a herdr workspace of its own, called **Terminal** (it shows in Agents
-under your own workspaces). Closing the tab, reloading, or a phone losing its connection does not
-end it: open Terminal again and you are back in the same shell, with whatever it was running. Type
-`exit` (or close the workspace) to end it; the next Terminal starts a fresh shell in your home
-directory.
+**Terminal** opens Home on its `terminal` tab: a shell tab in **Home**, the orchestrator's Space,
+started in your home directory. If crowsnest opened one there before and nothing is running in it,
+that one is reused; otherwise the next is `terminal 2`. Closing the browser tab, reloading, or a
+phone losing its connection does not end it: the shell lives in herdr. Type `exit` (or close the
+tab in herdr) to end it.
+
+With the orchestrator off there is no Home: Terminal is then a shell in a herdr workspace of its
+own, called **Terminal**, as before.
 
 It gets your own shell with the environment of the herdr session, which crowsnest strips of its
 own secrets (the password, the ElevenLabs key, the notify URL) when it starts herdr, and no agent

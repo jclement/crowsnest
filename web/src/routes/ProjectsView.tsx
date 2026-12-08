@@ -2,8 +2,9 @@
 // order: Home, each project with its directory, its lead's state (and Chat with the lead, right
 // there), how many of its jobs need you or are running, its herdr tabs and the job Spaces herdr
 // groups under it; then the projects with no Space open, and under Other spaces the Spaces
-// crowsnest did not make. Archived projects behind a toggle. /projects/<slug> opens one (ProjectDetail): beside the list from
-// md, on its own page on a phone. "New project" opens a sheet with the directory picker.
+// crowsnest did not make. Archived projects behind a toggle. /projects/<slug> opens one
+// (ProjectDetail), /home opens Home and /spaces/<id> another Space (SpaceView): beside the list
+// from md, on its own page on a phone. "New project" opens a sheet with the directory picker.
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, FolderKanban, MessageSquare, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
@@ -21,11 +22,12 @@ import { leadAgentName, leadChip, type ProjectView } from "../lib/projects";
 import { useFleet, useJobs, useProjects } from "../lib/queries";
 import { spaceTree, tabLinkFor, type SpaceNode } from "../lib/spaceTree";
 import { SpaceRow, TabChips } from "../components/space/SpaceRows";
+import { SpaceView, type SpaceRef } from "../components/space/SpaceView";
 import { countParts, countsText } from "../lib/counts";
 import { HelpButton } from "../components/help/HelpButton";
 import { Hint } from "../components/help/Hint";
 
-export function ProjectsView({ slug, create, tab }: { slug?: string; create?: "1" | "browse"; tab?: string }) {
+export function ProjectsView({ slug, space, create, tab }: { slug?: string; space?: SpaceRef; create?: "1" | "browse"; tab?: string }) {
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const [creating, setCreating] = useState(!!create);
   const navigate = useNavigate();
@@ -48,7 +50,13 @@ export function ProjectsView({ slug, create, tab }: { slug?: string; create?: "1
     />
   );
 
-  if (!desktop && slug) {
+  // What opens beside the list (on a phone, instead of it): a project, Home, or another Space.
+  const detail = slug ? (
+    <ProjectDetail key={slug} slug={slug} tab={tab} />
+  ) : space ? (
+    <SpaceView key={"home" in space ? "home" : space.id} space={space} tab={tab} />
+  ) : null;
+  if (!desktop && detail) {
     return (
       <div className="flex min-h-full flex-col">
         <div className="flex min-h-11 items-center border-b border-border bg-surface-raised px-1">
@@ -56,7 +64,7 @@ export function ProjectsView({ slug, create, tab }: { slug?: string; create?: "1
             <ArrowLeft className="h-4 w-4" aria-hidden /> Projects
           </Link>
         </div>
-        <ProjectDetail key={slug} slug={slug} tab={tab} />
+        {detail}
         {sheet}
       </div>
     );
@@ -64,13 +72,11 @@ export function ProjectsView({ slug, create, tab }: { slug?: string; create?: "1
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
       <div className="flex min-h-0 flex-col border-border md:w-96 md:shrink-0 md:border-r lg:w-[28rem]">
-        <ProjectList selected={slug} onNew={() => setCreating(true)} />
+        <ProjectList selected={slug} selectedSpace={space} onNew={() => setCreating(true)} />
       </div>
       {desktop && (
         <section aria-label="Selected project" className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          {slug ? (
-            <ProjectDetail key={slug} slug={slug} tab={tab} />
-          ) : (
+          {detail ?? (
             <EmptyState icon={FolderKanban} title="Pick a project">
               Its lead, jobs, schedules and instructions open here.
             </EmptyState>
@@ -82,7 +88,7 @@ export function ProjectsView({ slug, create, tab }: { slug?: string; create?: "1
   );
 }
 
-function ProjectList({ selected, onNew }: { selected?: string; onNew: () => void }) {
+function ProjectList({ selected, selectedSpace, onNew }: { selected?: string; selectedSpace?: SpaceRef; onNew: () => void }) {
   const [archived, setArchived] = useState(false);
   const projects = useProjects(archived);
   const fleet = useFleet();
@@ -127,7 +133,7 @@ function ProjectList({ selected, onNew }: { selected?: string; onNew: () => void
                 return project ? (
                   <ProjectRow key={node.workspace.id} project={project} selected={selected === project.slug} node={node} />
                 ) : (
-                  <SpaceRow key={node.workspace.id} node={node} />
+                  <SpaceRow key={node.workspace.id} node={node} selected={isSelected(node, selectedSpace)} counts={node.kind === "home" ? projects.data.unfiled : undefined} />
                 );
               })}
               {tree.closed.map((project) => {
@@ -142,19 +148,27 @@ function ProjectList({ selected, onNew }: { selected?: string; onNew: () => void
                 </h2>
                 <ul aria-label="Other spaces" className="divide-y divide-border">
                   {tree.other.map((node) => (
-                    <SpaceRow key={node.workspace.id} node={node} />
+                    <SpaceRow key={node.workspace.id} node={node} selected={isSelected(node, selectedSpace)} />
                   ))}
                 </ul>
               </section>
             )}
-            <p className="border-t border-border px-3 py-2 text-2xs text-muted">
-              Unfiled: {countsText(projects.data.unfiled, "nothing live")} · {projects.data.unfiled.total} in all
-            </p>
+            {!tree.spaces.some((node) => node.kind === "home") && (
+              <p className="border-t border-border px-3 py-2 text-2xs text-muted">
+                Home: {countsText(projects.data.unfiled, "nothing live")} · {projects.data.unfiled.total} in all
+              </p>
+            )}
           </>
         )}
       </div>
     </>
   );
+}
+
+/** Whether a Space row is the one open beside the list. */
+function isSelected(node: SpaceNode, space?: SpaceRef): boolean {
+  if (!space) return false;
+  return "home" in space ? node.kind === "home" : node.workspace.id === space.id;
 }
 
 function ProjectRow({ project, selected, node }: { project: ProjectView; selected: boolean; node?: SpaceNode }) {

@@ -77,7 +77,7 @@ export function SchedulePanel({ projectId, onOpenJob }: SchedulePanelProps) {
               className="h-11 rounded border border-border-strong bg-surface px-2 text-xs text-heading md:h-7"
             >
               <option value="">All</option>
-              <option value="0">Orchestrator and unfiled</option>
+              <option value="0">Home (the orchestrator)</option>
               {projectList.map((project) => (
                 <option key={project.id} value={project.id}>
                   {project.name}

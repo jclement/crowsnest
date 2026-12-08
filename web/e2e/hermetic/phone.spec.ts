@@ -59,7 +59,7 @@ test("a question's decision packet from a push link: brief first, the bar in rea
 
   const packet = page.getByTestId("decision-packet");
   await expect(packet).toBeVisible();
-  await expect(packet.getByRole("navigation", { name: "Where this belongs" })).toContainText(question!.project?.name ?? "Unfiled");
+  await expect(packet.getByRole("navigation", { name: "Where this belongs" })).toContainText(question!.project?.name ?? "Home");
   await expect(packet.getByRole("heading", { level: 1 })).not.toBeEmpty();
   await expect(packet.getByRole("region", { name: "What each choice does" })).toBeVisible();
   await expectBarOnScreen(page);

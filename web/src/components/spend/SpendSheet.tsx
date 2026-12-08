@@ -113,7 +113,7 @@ export function SpendPanel({ projectId }: { projectId?: number } = {}) {
                   {entry.name}
                 </option>
               ))}
-              <option value="0">Unfiled</option>
+              <option value="0">Home</option>
             </select>
           </label>
         )}

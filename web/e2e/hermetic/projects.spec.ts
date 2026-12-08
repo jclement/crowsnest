@@ -258,3 +258,25 @@ test("make a schedule in the app and Run it now", async ({ page }, testInfo) => 
   await expect(sheet.getByText(/every 7d/).locator("visible=true").first()).toBeVisible();
   await shot(page, testInfo, "schedule");
 });
+
+test("Home is the orchestrator's Space: first in Projects, its page opens on the orchestrator, and Terminal opens a tab there", async ({ page }) => {
+  await page.goto("/projects");
+  const home = page.getByRole("list", { name: "Projects" }).locator("li[data-space]").first();
+  await expect(home).toContainText("Home");
+  await expect(home.getByRole("list", { name: "Tabs in Home" })).toContainText("orchestrator");
+  await home.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/home$/);
+  const page_ = page.getByRole("article", { name: "Home" });
+  await expect(page_.getByRole("tab", { name: /orchestrator/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page_.getByRole("button", { name: "Jobs", exact: true })).toBeVisible();
+
+  // More → Terminal: Home › terminal, opened through the layout keeper.
+  await page.goto("/terminal");
+  await expect(page).toHaveURL(/\/home\?tab=/);
+  await expect(page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /^terminal/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
+  // Again: the idle terminal is reused, not a second one opened.
+  await page.goto("/terminal");
+  await expect(page).toHaveURL(/\/home\?tab=/);
+  await expect(page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /^terminal/ })).toHaveCount(1);
+});

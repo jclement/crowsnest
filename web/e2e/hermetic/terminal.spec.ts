@@ -158,7 +158,7 @@ test("a right click stays in the terminal; Shift+right click still gives the bro
   expect(await prevented(true)).toBe(false);
 });
 
-test("More → Terminal opens the plain shell, and a reload reconnects to it", async ({ page }, testInfo) => {
+test("More → Terminal opens Home's terminal tab, and a reload reconnects to it", async ({ page }, testInfo) => {
   await page.goto("/");
   if (isPhone(testInfo)) {
     await page.getByRole("button", { name: "More", exact: true }).click();
@@ -166,7 +166,8 @@ test("More → Terminal opens the plain shell, and a reload reconnects to it", a
   } else {
     await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Terminal", exact: true }).click();
   }
-  await expect(page).toHaveURL(/\/terminal$/);
+  // Home › terminal (DESIGN.md 12.12): a shell tab in the orchestrator's Space.
+  await expect(page).toHaveURL(/\/home\?tab=/);
   await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
   // --demo never runs a shell: the toy stands in for the shell's pane.
   await expect.poll(() => rows(page).innerText()).toMatch(/standing in for pane w\d+:p\d+/);

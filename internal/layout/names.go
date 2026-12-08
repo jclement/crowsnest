@@ -1,6 +1,6 @@
 // Package layout keeps the herdr session in the shape of crowsnest's model (DESIGN.md 5.2):
 //
-//	orchestrator
+//	Home               (the orchestrator's, its tab "orchestrator")
 //	unfiled work
 //	a project          (its lead in a tab "lead")
 //	its work           (one workspace per job worktree, named for the work)
@@ -108,6 +108,10 @@ func WorkLabels(work []Work) map[int64]string {
 	}
 	return labels
 }
+
+// HomeLabel is the name of the orchestrator's workspace, Home (DESIGN.md 12.12). It was
+// "orchestrator" before; the keeper renames that one.
+const HomeLabel = "Home"
 
 // Labels of tabs that are not a job's.
 const (

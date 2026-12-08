@@ -161,7 +161,7 @@ export function snoozedItems(snapshot: AttentionSnapshot | undefined): Attention
 
 /** "Crowsnest · Upgrade the Postgres driver": where an item belongs, for a second line. */
 export function whereLine(item: AttentionItem): string {
-  const parts = [item.project?.name ?? "Unfiled"];
+  const parts = [item.project?.name ?? "Home"];
   if (item.job_title && item.job_title !== item.title) parts.push(item.job_title);
   return parts.join(" · ");
 }

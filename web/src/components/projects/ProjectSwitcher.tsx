@@ -13,7 +13,7 @@ export function ProjectSwitcher({ list, value, onChange }: { list: ProjectList; 
   const options: { filter: ProjectFilter; label: string; counts: ProjectCounts }[] = [
     { filter: { kind: "all" }, label: "All projects", counts: all },
     ...list.projects.map((project) => ({ filter: { kind: "project", slug: project.slug } as ProjectFilter, label: project.name, counts: project.counts })),
-    { filter: { kind: "unfiled" }, label: "Unfiled", counts: list.unfiled },
+    { filter: { kind: "unfiled" }, label: "Home", counts: list.unfiled },
   ];
   const current = filterToParam(value);
   const chosen = options.find((option) => filterToParam(option.filter) === current) ?? options[0]!;

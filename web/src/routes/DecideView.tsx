@@ -242,7 +242,7 @@ function Where({ item, jobId, since, kind, position, onSkip }: WhereProps) {
   const job = useJob(item ? undefined : jobId);
   const projects = useProjects();
   const projectId = job.data?.project_id;
-  const project = item?.project?.name ?? (projectId ? projects.data?.projects.find((candidate) => candidate.id === projectId)?.name : undefined) ?? (item || job.data ? "Unfiled" : "");
+  const project = item?.project?.name ?? (projectId ? projects.data?.projects.find((candidate) => candidate.id === projectId)?.name : undefined) ?? (item || job.data ? "Home" : "");
   // Back goes where the person came from (the Inbox, a job, Now), and to Now on a cold start.
   const back = () => (window.history.length > 1 ? router.history.back() : void router.navigate({ to: "/" }));
   // Esc does the same from anywhere but a field or an open sheet (R10 Fable F10).

@@ -252,7 +252,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	ctl := newControls(cfg, db, events, journalLog, logger)
 	ctl.run(ctx, cfg.Demo)
 	live.ctl.Store(ctl)
-	keeper := layout.New(layout.Options{Herdr: client, Store: db, OrchestratorDir: cfg.Dir, Logger: logger})
+	keeper := layout.New(layout.Options{Herdr: client, Store: db, OrchestratorDir: cfg.Dir, HomeDir: userHome(), Logger: logger})
 	fleetCache.SetSpaces(spaceRefs(keeper))
 	refs := &jobRefs{ctl: ctl, layout: keeper, guard: guardRules(cfg, logger), projects: newProjectWiring(cfg, db, events), instructions: instructions.New(instructions.Options{Store: db, RolesDir: rolesDir(cfg), Hub: events, Logger: logger, Journal: journalLog})}
 	approvalLinks := &approvalWiring{journal: journalLog, projects: refs.projects.service}
@@ -302,7 +302,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		seedDemoLayers(ctx, refs.instructions, logger) // before any demo agent starts with them
 	}
 	orchestrator, conversations := startOrchestrator(ctx, cfg, client, db, identity, events, agentSocket, talk, journalLog, refs.guard, refs.instructions,
-		orchGate{gate: sys.Gate, launch: sys.LaunchSettings(orchestratorRemoteControl)}, ctl, logger)
+		orchGate{gate: sys.Gate, launch: sys.LaunchSettings(orchestratorRemoteControl)}, ctl, keeper.HomePane(), logger)
 	sys.SetOrchestrator(orchestrator)
 	greet := greeter(ctx, client, orchestrator, logger)
 	live.greeter.Store(&greet)

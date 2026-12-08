@@ -73,7 +73,7 @@ test("every surface counts the fleet as the jobs list does, and queued is never 
     for (const project of t.projects) {
       await expect(picker.locator(`option[value="${project.slug}"]`)).toHaveText(optionText(project.name, countsText(t.of(project.id), "")), { timeout: 1000 });
     }
-    await expect(picker.locator('option[value="unfiled"]')).toHaveText(optionText("Unfiled", countsText(t.of(0), "")), { timeout: 1000 });
+    await expect(picker.locator('option[value="unfiled"]')).toHaveText(optionText("Home", countsText(t.of(0), "")), { timeout: 1000 });
   }).toPass({ timeout: 20_000 });
 
   // The Projects list: each row's chips and the Unfiled line.
@@ -88,7 +88,9 @@ test("every surface counts the fleet as the jobs list does, and queued is never 
       for (const part of countParts(t.of(project.id))) expect(said, project.slug).toContain(part.text);
       if (!t.of(project.id).running) expect(said, project.slug).not.toMatch(/\d+ running/);
     }
-    expect(await textOf(page, page.getByText(/^Unfiled:/))).toContain(`Unfiled: ${countsText(t.of(0), "nothing live")}`);
+    // The jobs in no project are Home's: Home's row says their counts.
+    const home = await textOf(page, list.locator("li[data-space]").filter({ hasText: /^Home/ }).first());
+    for (const part of countParts(t.of(0))) expect(home, "Home").toContain(part.text);
   }).toPass({ timeout: 20_000 });
 
   // A project's page.

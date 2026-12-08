@@ -12,6 +12,10 @@
   dialog opens it on Screen); a shell's as a terminal; a split one pane at a time.
 - **+ Terminal** on a project's or job's page opens a shell tab in its folder, reusing an idle one
   crowsnest opened there.
+- **Home.** The orchestrator's herdr Space is now called **Home** and has a page of its own
+  (`/home`): its tabs, the orchestrator's on Chat, + Terminal in your home folder, and **Jobs** for
+  the jobs in no project. **More → Terminal** opens Home's `terminal` tab. "Unfiled" is now "Home"
+  throughout.
 
 - **Closed Spaces and Reopen.** A cancelled or failed job's herdr Space is closed a minute later,
   keeping its worktree and branch. The Review tab says it is read only and offers **Reopen**, which

@@ -184,6 +184,15 @@ func openShell(cfg config.Config, client herdr.Client) func(ctx context.Context,
 	}
 }
 
+// userHome is the user's home directory, "" when it cannot be told (herdr's own default then).
+func userHome() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return home
+}
+
 // shellPane is More → Terminal's pane (internal/term/shell.go): found by its recorded id, or
 // opened in the home directory. Under --demo the herdr client is the fake and the terminals are
 // the demo toy, so no shell ever runs; the pane is only something for the toy to stand in for.

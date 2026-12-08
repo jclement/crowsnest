@@ -53,7 +53,7 @@ type orchGate struct {
 // startOrchestrator builds the orchestrator and the transcript manager, starts both running until
 // ctx ends, and returns them for the HTTP server. With --no-orchestrator the orchestrator reports
 // itself disabled and the conversations of other agents still work.
-func startOrchestrator(ctx context.Context, cfg config.Config, client herdr.Client, db *store.Store, identity *agentid.Registry, events *hub.Hub, agentSocket string, talk *voice.Service, journalLog *journal.Journal, guardRules *guard.Rules, layers *instructions.Service, gate orchGate, ctl *controls, logger *slog.Logger) (*orch.Orchestrator, *transcript.Manager) {
+func startOrchestrator(ctx context.Context, cfg config.Config, client herdr.Client, db *store.Store, identity *agentid.Registry, events *hub.Hub, agentSocket string, talk *voice.Service, journalLog *journal.Journal, guardRules *guard.Rules, layers *instructions.Service, gate orchGate, ctl *controls, openPane func(context.Context, string, map[string]string) (string, error), logger *slog.Logger) (*orch.Orchestrator, *transcript.Manager) {
 	claudeDir := claudeConfigDir(cfg)
 	binDir, executable := executablePaths()
 	var manager *transcript.Manager
@@ -83,6 +83,9 @@ func startOrchestrator(ctx context.Context, cfg config.Config, client herdr.Clie
 	var orchestrator *orch.Orchestrator
 	orchestrator = orch.New(orch.Options{
 		Render: render, Paused: ctl.paused, ExtraEnv: ctl.heavyEnv(),
+		// Its pane opens in Home through the layout keeper (DESIGN.md 12.12): found again by its
+		// agent name and kv pane, never by a workspace's label.
+		OpenPane: openPane,
 		// An adopted orchestrator started with older instructions is restarted for them (7.5).
 		Guidance:               func() (string, error) { return compose(false) },
 		AutoInstructionRestart: ctl.instructionRestart, AdoptAsCurrent: cfg.Demo,

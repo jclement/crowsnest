@@ -190,7 +190,7 @@ function rowTarget(row: NowRow): { to: string; params?: Record<string, string>; 
 
 function rowName(row: NowRow): string {
   if (row.kind === "project") return row.project?.name ?? "";
-  return row.kind === "unfiled" ? "Unfiled" : "Orchestrator";
+  return row.kind === "unfiled" ? "Home" : "Orchestrator";
 }
 
 const leadTone: Record<string, "success" | "warning" | "danger" | "neutral" | "accent"> = {
@@ -370,7 +370,7 @@ function SinceSection() {
                       <span className="block truncate text-2xs text-muted">
                         {/* An answer that did not arrive says why first: that is the news. */}
                         {event.trouble && <span className="font-medium text-warning">{event.detail} · </span>}
-                        {sinceWords[event.kind]} · {event.project?.name ?? "Unfiled"} · {relativeTime(event.at)}
+                        {sinceWords[event.kind]} · {event.project?.name ?? "Home"} · {relativeTime(event.at)}
                         {event.detail && event.kind !== "asked" && !event.trouble ? ` · ${event.detail}` : ""}
                       </span>
                     </span>
