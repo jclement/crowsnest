@@ -240,7 +240,7 @@ describe("VoiceComposer: hold Space", () => {
     expect(up.defaultPrevented).toBe(true);
   });
 
-  it("in the composer Space types; Option/Ctrl+Space talks", async () => {
+  it("in the composer a tapped Space types; Option/Ctrl+Space talks at once", async () => {
     renderComposer();
     const box = screen.getByRole("textbox");
     const plain = new KeyboardEvent("keydown", { code: "Space", key: " ", bubbles: true, cancelable: true });
@@ -252,6 +252,24 @@ describe("VoiceComposer: hold Space", () => {
     now += 2000;
     space("keyUp", box); // the modifier may already be up
     expect(await screen.findByTestId("voice-transcript")).toBeInTheDocument();
+  });
+
+  it("in the composer a held plain Space talks, and the space it typed comes back out", async () => {
+    renderComposer();
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox");
+    box.focus();
+    fireEvent.change(box, { target: { value: "check the" } });
+    const plain = new KeyboardEvent("keydown", { code: "Space", key: " ", bubbles: true, cancelable: true });
+    box.dispatchEvent(plain);
+    expect(plain.defaultPrevented).toBe(false);
+    fireEvent.change(box, { target: { value: "check the " } }); // what the browser types
+    expect(getUserMedia).not.toHaveBeenCalled();
+    await waitFor(() => expect(phase()).toBe("recording"));
+    expect(box.value).toBe("check the");
+    now += 2000;
+    space("keyUp", box);
+    expect(await screen.findByTestId("voice-transcript")).toBeInTheDocument();
+    expect(box.value).toBe("check the"); // React's state agrees: a re-render did not bring it back
   });
 
   it("leaving the window while holding ends the recording as a release", async () => {

@@ -45,8 +45,10 @@ You can use either without the other: dictate with speak mode off, or listen wit
 ## Talking: the mic
 
 1. In Chat (to the orchestrator or a lead), **hold the mic** and speak; or tap it to lock
-   recording on, and tap again to stop. On a desktop, **hold Space** anywhere outside a text field,
-   or **Option+Space** (Ctrl+Space off a Mac) while typing in the box.
+   recording on, and tap again to stop. On a desktop, **hold Space**: anywhere outside a text field, and in the
+   message box too, where a quick tap still types a space and a hold of about a third of a second
+   starts talking (the space it typed is taken back). **Option+Space** (Ctrl+Space off a Mac) in the
+   box talks at once.
 2. The elapsed time shows as you speak; a recording can run five minutes (a warning comes in the
    last 30 seconds).
 3. Let go. The transcript shows for a moment with **Cancel**, then is sent, marked as voice.

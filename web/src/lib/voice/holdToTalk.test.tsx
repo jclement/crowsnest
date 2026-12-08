@@ -3,7 +3,7 @@
 // reaches it, default prevented or not.
 import { fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useHoldToTalk } from "./holdToTalk";
+import { FIELD_HOLD_MS, untypeSpace, useHoldToTalk } from "./holdToTalk";
 import type { PttState } from "./ptt";
 import type { PushToTalk } from "./recorder";
 
@@ -95,5 +95,130 @@ describe("useHoldToTalk", () => {
     expect(down({ altKey: true })).toBe(true);
     expect(ptt.press).not.toHaveBeenCalled();
     expect(reached).toEqual(["keydown Space"]);
+  });
+});
+
+// Plain Space in a text field: a tap types, a hold talks. jsdom has no default actions, so each
+// test types the space itself the way a browser would after an unprevented keydown.
+describe("useHoldToTalk with startsWhenHeld", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const held = (event: KeyboardEvent) => event.code === "Space" && !event.altKey && event.target === field;
+  const never = () => false;
+  /** A Space keydown that, unless prevented, types a space at the caret as a browser would. */
+  const typeSpace = (init: KeyboardEventInit = {}) => {
+    const typed = down(init);
+    if (typed) field.setRangeText(" ", field.selectionStart ?? 0, field.selectionEnd ?? 0, "end");
+    return typed;
+  };
+  const focusWith = (value: string, start = value.length, end = start) => {
+    field.value = value;
+    field.focus();
+    field.setSelectionRange(start, end);
+  };
+
+  it("a tap types a space and does not talk", () => {
+    const ptt = fakePtt();
+    renderHook(() => useHoldToTalk(ptt, true, { starts: never, startsWhenHeld: held }));
+    focusWith("hello");
+    expect(typeSpace()).toBe(true);
+    vi.advanceTimersByTime(FIELD_HOLD_MS - 50);
+    up();
+    vi.advanceTimersByTime(1000);
+    expect(field.value).toBe("hello ");
+    expect(ptt.press).not.toHaveBeenCalled();
+  });
+
+  it("a hold takes the typed space back, swallows the repeats, talks, and releases on keyup", () => {
+    const ptt = fakePtt();
+    renderHook(() => useHoldToTalk(ptt, true, { starts: never, startsWhenHeld: held }));
+    focusWith("hello");
+    const inputs: string[] = [];
+    field.addEventListener("input", () => inputs.push(field.value));
+    typeSpace();
+    expect(field.value).toBe("hello ");
+    // Auto-repeat before the threshold must not type.
+    expect(typeSpace({ repeat: true })).toBe(false);
+    expect(ptt.press).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(FIELD_HOLD_MS);
+    expect(ptt.press).toHaveBeenCalledWith("key");
+    expect(field.value).toBe("hello");
+    expect(inputs).toEqual(["hello"]); // React's onChange hears the edit
+    expect(field.selectionStart).toBe(5);
+    expect(typeSpace({ repeat: true })).toBe(false);
+    expect(field.value).toBe("hello");
+    expect(up()).toBe(false);
+    expect(ptt.release).toHaveBeenCalledTimes(1);
+    // Space types again afterwards.
+    expect(typeSpace()).toBe(true);
+    up();
+    expect(field.value).toBe("hello ");
+  });
+
+  it("a space typed over a selection is put back as the selection", () => {
+    const ptt = fakePtt();
+    renderHook(() => useHoldToTalk(ptt, true, { starts: never, startsWhenHeld: held }));
+    focusWith("say this now", 4, 8);
+    typeSpace();
+    expect(field.value).toBe("say   now");
+    vi.advanceTimersByTime(FIELD_HOLD_MS);
+    expect(field.value).toBe("say this now");
+    expect([field.selectionStart, field.selectionEnd]).toEqual([4, 8]);
+  });
+
+  it("another key, a composition or focus leaving before the threshold keeps it a typed space", () => {
+    const ptt = fakePtt();
+    renderHook(() => useHoldToTalk(ptt, true, { starts: never, startsWhenHeld: held }));
+    focusWith("a");
+    typeSpace();
+    fireEvent.keyDown(field, { code: "KeyB", key: "b" }); // rollover: "a b" typed fast
+    vi.advanceTimersByTime(FIELD_HOLD_MS * 2);
+    expect(field.value).toBe("a ");
+    up();
+
+    typeSpace();
+    fireEvent.compositionStart(field);
+    vi.advanceTimersByTime(FIELD_HOLD_MS * 2);
+    up();
+
+    typeSpace();
+    fireEvent.blur(window);
+    vi.advanceTimersByTime(FIELD_HOLD_MS * 2);
+    up();
+
+    expect(field.value).toBe("a   ");
+    expect(ptt.press).not.toHaveBeenCalled();
+  });
+
+  it("composing (IME) and modified Spaces never start the timer", () => {
+    const ptt = fakePtt();
+    renderHook(() => useHoldToTalk(ptt, true, { starts: never, startsWhenHeld: held }));
+    focusWith("");
+    down({ isComposing: true });
+    vi.advanceTimersByTime(FIELD_HOLD_MS * 2);
+    down({ altKey: true });
+    vi.advanceTimersByTime(FIELD_HOLD_MS * 2);
+    expect(ptt.press).not.toHaveBeenCalled();
+  });
+
+  it("an edit after the space leaves the text alone but still talks", () => {
+    const ptt = fakePtt();
+    renderHook(() => useHoldToTalk(ptt, true, { starts: never, startsWhenHeld: held }));
+    focusWith("x");
+    typeSpace();
+    field.value = "changed";
+    vi.advanceTimersByTime(FIELD_HOLD_MS);
+    expect(field.value).toBe("changed");
+    expect(ptt.press).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("untypeSpace", () => {
+  it("refuses a field that is not as the keystroke left it", () => {
+    const box = document.createElement("input");
+    box.value = "ab";
+    expect(untypeSpace(box, { value: "ab", start: 2, end: 2 })).toBe(false);
+    expect(box.value).toBe("ab");
   });
 });

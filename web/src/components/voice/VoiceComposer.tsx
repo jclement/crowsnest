@@ -5,10 +5,11 @@
 //   not need speak mode, and speak mode does not need the microphone.
 // - VoiceStatus, above the box while something is happening (VoiceStatus.tsx).
 // - Hold Space (lib/voice/holdToTalk.ts): anywhere outside a text field it records for as long as
-//   it is held and sends on release; it never scrolls the page or presses a focused button. In a
-//   text field Space types a space, so the composer offers a chord there: hold Option+Space
-//   (Ctrl+Space off a Mac). On the other views that chord talks to the orchestrator
-//   (OrchestratorTalk.tsx); here it talks to the conversation on screen.
+//   it is held and sends on release; it never scrolls the page or presses a focused button. In the
+//   message box a tap still types a space; held past FIELD_HOLD_MS it talks, and the space it typed
+//   is taken back. The chord Option+Space (Ctrl+Space off a Mac) talks at once from the box too.
+//   On the other views that chord talks to the orchestrator (OrchestratorTalk.tsx); here it talks
+//   to the conversation on screen.
 import { Loader2, Lock, Mic, MicOff, Square, X } from "lucide-react";
 import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { endpoints } from "../../lib/api";
@@ -17,7 +18,7 @@ import { DESKTOP_QUERY, useMediaQuery } from "../../lib/media";
 import { useHoldToTalk } from "../../lib/voice/holdToTalk";
 import { usePushToTalk, type PushToTalk } from "../../lib/voice/recorder";
 import { canTalkTo, insecureNotice, micSupport, unsupportedNotice } from "../../lib/voice/support";
-import { isChatTalkKey } from "../../lib/voice/talkKeys";
+import { isChatFieldHoldKey, isChatTalkKey } from "../../lib/voice/talkKeys";
 import { Composer, type ComposerProps } from "../chat/Composer";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
@@ -54,9 +55,12 @@ export function VoiceComposer(props: ComposerProps) {
       ptt.press(source);
     },
   };
-  useHoldToTalk(guarded, enabled && desktop, { starts: isChatTalkKey });
   // The talk review (Send now, Cancel) sits above the composer: the tray keeps clear of both.
   const rootRef = useRef<HTMLDivElement>(null);
+  useHoldToTalk(guarded, enabled && desktop, {
+    starts: isChatTalkKey,
+    startsWhenHeld: (event) => isChatFieldHoldKey(event, rootRef.current),
+  });
 
   return (
     <div ref={rootRef} className="flex flex-col gap-1.5">
@@ -72,7 +76,7 @@ export function VoiceComposer(props: ComposerProps) {
         extraHint={
           enabled ? (
             <span data-testid="space-hint">
-              Hold <kbd className="font-mono">Space</kbd> to talk (<kbd className="font-mono">{chordLabel}</kbd> while typing).
+              Hold <kbd className="font-mono">Space</kbd> to talk, in the box too (or <kbd className="font-mono">{chordLabel}</kbd>).
             </span>
           ) : undefined
         }
