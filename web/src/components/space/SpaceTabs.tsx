@@ -118,8 +118,12 @@ function rememberView(view: AgentView) {
   }
 }
 
+/** What an agent tab's Chat shows in place of its conversation (a lead's tab on its project's page
+ * shows the lead's own chat); null keeps the plain conversation. openScreen switches the tab to Screen. */
+export type ChatOverride = (agent: Agent, openScreen: () => void) => ReactNode | null;
+
 /** The body of one herdr tab, inside the panel the strip controls. */
-export function SpaceTabBody({ id, tab, view, empty }: { id: string; tab: Tab | undefined; view?: AgentView; empty?: ReactNode }) {
+export function SpaceTabBody({ id, tab, view, empty, chat }: { id: string; tab: Tab | undefined; view?: AgentView; empty?: ReactNode; chat?: ChatOverride }) {
   const [picked, setPicked] = useState<string>("");
   if (!tab) return <>{empty}</>;
   const pane = tab.panes.find((candidate) => candidate.id === picked) ?? tabAgent(tab)?.pane ?? tab.panes[0];
@@ -142,15 +146,15 @@ export function SpaceTabBody({ id, tab, view, empty }: { id: string; tab: Tab | 
           </select>
         </label>
       )}
-      {pane ? <PaneBody key={pane.id} pane={pane} label={tab.label} view={view} /> : <EmptyState icon={SquareTerminal} title="An empty tab" />}
+      {pane ? <PaneBody key={pane.id} pane={pane} label={tab.label} view={view} chat={chat} /> : <EmptyState icon={SquareTerminal} title="An empty tab" />}
     </TabPanel>
   );
 }
 
-function PaneBody({ pane, label, view }: { pane: Pane; label: string; view?: AgentView }) {
+function PaneBody({ pane, label, view, chat }: { pane: Pane; label: string; view?: AgentView; chat?: ChatOverride }) {
   const fleet = useFleet();
   const agent = pane.agent ? fleet.data?.agents.find((entry) => entry.pane_id === pane.id) : undefined;
-  if (agent) return <AgentTab key={view ?? ""} agent={agent} view={view} />;
+  if (agent) return <AgentTab key={view ?? ""} agent={agent} view={view} chat={chat} />;
   // A plain shell (or an agent that exited: herdr's name follows the occupant).
   return (
     <div className="flex min-h-[28rem] flex-1 flex-col">
@@ -160,7 +164,7 @@ function PaneBody({ pane, label, view }: { pane: Pane; label: string; view?: Age
 }
 
 /** An agent's tab: Chat, or its Screen; a dialog opens it on Screen with the dialog's buttons. */
-function AgentTab({ agent, view: asked }: { agent: Agent; view?: AgentView }) {
+function AgentTab({ agent, view: asked, chat }: { agent: Agent; view?: AgentView; chat?: ChatOverride }) {
   const screen = useAgentScreen(agent.pane_id);
   const [view, setView] = useState<AgentView>(() => asked ?? (agent.needs_you ? "screen" : (rememberedView() ?? (agent.has_transcript ? "chat" : "screen"))));
   const choose = (next: AgentView) => {
@@ -184,7 +188,7 @@ function AgentTab({ agent, view: asked }: { agent: Agent; view?: AgentView }) {
         ]}
       />
       <TabPanel id={tabsId} value={view} className="flex min-h-[28rem] flex-1 flex-col rounded-md border border-border">
-        {view === "chat" ? <AgentConversation agent={agent} /> : <AgentTerminal agent={agent} />}
+        {view === "chat" ? (chat?.(agent, () => choose("screen")) ?? <AgentConversation agent={agent} />) : <AgentTerminal agent={agent} />}
       </TabPanel>
     </div>
   );

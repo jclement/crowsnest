@@ -16,6 +16,9 @@
   (`/home`): its tabs, the orchestrator's on Chat, + Terminal in your home folder, and **Jobs** for
   the jobs in no project. **More → Terminal** opens Home's `terminal` tab. "Unfiled" is now "Home"
   throughout.
+- **A project's page is its Space.** It opens on the lead's tab, whose Chat is the lead's chat
+  (menu, Changes, Open in Claude, voice; Start lead while it is off). The header has **Jobs** (the
+  board for the project) and **Settings**, a sheet with everything the page used to list.
 
 - **Closed Spaces and Reopen.** A cancelled or failed job's herdr Space is closed a minute later,
   keeping its worktree and branch. The Review tab says it is read only and offers **Reopen**, which
@@ -23,6 +26,9 @@
 
 ### Changed
 
+- **Agents is gone from More: Projects is the session.** Old links still work: a link to an agent
+  opens its Space's page on its tab (Screen for "Open terminal"), a lead's chat link opens its
+  project's page, and the herdr session terminal is the palette's **Session terminal** (`g a`).
 - **e2e runs no longer rewrite the tracked screenshots.** `mise run e2e` writes its photographs to
   `web/test-results/screenshots`; `CROWSNEST_SCREENSHOTS=1 mise run e2e` (and the `screenshots*`
   tasks, which set it) re-take the ones in `web/screenshots`.

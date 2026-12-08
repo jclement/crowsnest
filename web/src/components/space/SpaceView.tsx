@@ -15,7 +15,7 @@ import { EmptyState } from "../ui/EmptyState";
 import { SkeletonRows } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 import { PathText } from "../ui/PathText";
-import { SpaceTabBody, SpaceTabStrip } from "./SpaceTabs";
+import { SpaceTabBody, SpaceTabStrip, type AgentView } from "./SpaceTabs";
 
 /** Which Space: Home, or one by its herdr id. */
 export type SpaceRef = { home: true } | { id: string };
@@ -41,7 +41,7 @@ export function spaceFolder(workspace: Workspace): string {
   return workspace.tabs[0]?.panes[0]?.cwd ?? "";
 }
 
-export function SpaceView({ space, tab, actions }: { space: SpaceRef; tab?: string; actions?: (workspace: Workspace) => ReactNode }) {
+export function SpaceView({ space, tab, view, actions }: { space: SpaceRef; tab?: string; view?: AgentView; actions?: (workspace: Workspace) => ReactNode }) {
   const fleet = useFleet();
   const home = "home" in space;
   const workspace = home ? homeWorkspace(fleet.data?.workspaces) : fleet.data?.workspaces.find((candidate) => candidate.id === space.id);
@@ -57,10 +57,10 @@ export function SpaceView({ space, tab, actions }: { space: SpaceRef; tab?: stri
       </EmptyState>
     );
   }
-  return <Open key={workspace.id} workspace={workspace} home={home} tab={tab} actions={actions} />;
+  return <Open key={workspace.id} workspace={workspace} home={home} tab={tab} view={view} actions={actions} />;
 }
 
-function Open({ workspace, home, tab, actions }: { workspace: Workspace; home: boolean; tab?: string; actions?: (workspace: Workspace) => ReactNode }) {
+function Open({ workspace, home, tab, view, actions }: { workspace: Workspace; home: boolean; tab?: string; view?: AgentView; actions?: (workspace: Workspace) => ReactNode }) {
   const navigate = useNavigate();
   const toast = useToast();
   const terminal = useAddTerminal(workspace.id);
@@ -121,7 +121,7 @@ function Open({ workspace, home, tab, actions }: { workspace: Workspace; home: b
             })
           }
         />
-        <SpaceTabBody key={open?.id ?? ""} id={id} tab={open} empty={<p className="text-2xs text-muted">This Space has no tabs.</p>} />
+        <SpaceTabBody key={open?.id ?? ""} id={id} tab={open} view={open?.id === tab ? view : undefined} empty={<p className="text-2xs text-muted">This Space has no tabs.</p>} />
       </section>
     </article>
   );

@@ -2,11 +2,11 @@
 // read this, so they agree. Four primary destinations (R4 Fable 1.4, Codex C4): Now (home: what
 // needs you, every project, since you left), Projects, the Inbox (the badge) and Chat. The rest
 // are one tap further: on a phone under "More" (a sheet), on the desktop rail below a divider
-// in the same order. The Jobs board stays a view of its own; Agents (the herdr tree and the session
-// terminal) is the recovery and debugging tool, reachable from any agent's "Open terminal" as well.
-// Terminal is a plain shell on this machine, in the home directory, for anything else. Help (the
-// manual) and Settings are last.
-import { BookOpenText, FolderKanban, Gauge, Inbox, LifeBuoy, ListTodo, MessageSquare, Settings, Ship, SquareTerminal, type LucideIcon } from "lucide-react";
+// in the same order. The Jobs board stays a view of its own. Projects is the Space tree, the herdr
+// session as crowsnest shows it (DESIGN.md 12.12), so Agents left More: its old links open an
+// agent's Space page, and herdr's own TUI is /agents?session=true (the palette's Session terminal,
+// g then a). Terminal is Home › terminal. Help (the manual) and Settings are last.
+import { BookOpenText, FolderKanban, Gauge, Inbox, LifeBuoy, ListTodo, MessageSquare, Settings, SquareTerminal, type LucideIcon } from "lucide-react";
 
 export type NavPath = "/" | "/jobs" | "/projects" | "/chat" | "/inbox" | "/pages" | "/agents" | "/terminal" | "/help" | "/settings";
 
@@ -31,8 +31,6 @@ export const moreNav: NavItem[] = [
   { to: "/jobs", label: "Jobs", icon: ListTodo },
   // What agents published to read (DESIGN.md 24).
   { to: "/pages", label: "Pages", icon: BookOpenText },
-  // The herdr tree and the session terminal, one view (R8: Fleet and Terminal were two).
-  { to: "/agents", label: "Agents", icon: Ship },
   // A plain shell as the user, in the home directory (DESIGN.md 12): not an agent's pane, not
   // the herdr session. It reattaches to the same shell after a reload.
   { to: "/terminal", label: "Terminal", icon: SquareTerminal },

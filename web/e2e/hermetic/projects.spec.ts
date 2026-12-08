@@ -64,12 +64,24 @@ test("the projects list shows each lead's state and counts; a project page has i
   await expect(page).toHaveURL(/\/projects\/crowsnest$/);
   const project = page.getByRole("article", { name: "Crowsnest" });
   await expect(project.getByTestId("lead-state")).not.toHaveText("Lead off");
-  await expect(project.getByRole("region", { name: "Project schedules" })).toContainText("evening-review");
-  await expect(project.getByRole("region", { name: "Project instructions" }).getByRole("textbox")).toHaveValue(/mise run check/);
-  await expect(project.getByRole("region", { name: "Instructions" }).getByRole("list", { name: "Layers at start" })).toBeVisible();
+  // The page is its Space (DESIGN.md 12.12): it opens on the lead's tab, on Chat.
+  await expect(project.getByRole("tablist", { name: "Tabs in Crowsnest" }).getByRole("tab", { selected: true })).toContainText("lead");
+  await expect(project.getByRole("textbox", { name: "Message to Crowsnest's lead" })).toBeVisible({ timeout: 15_000 });
   if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
   await shot(page, testInfo, "detail");
   await shot(page, testInfo, "detail", true);
+  // What the page used to list is in Settings.
+  await project.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Crowsnest: settings" });
+  await expect(settings.getByRole("region", { name: "Project schedules" })).toContainText("evening-review");
+  await expect(settings.getByRole("region", { name: "Project instructions" }).getByRole("textbox")).toHaveValue(/mise run check/);
+  await expect(settings.getByRole("region", { name: "Instructions" }).getByRole("list", { name: "Layers at start" })).toBeVisible();
+  if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
+  await shot(page, testInfo, "settings");
+  // Jobs is the board, filtered to it.
+  await page.keyboard.press("Escape");
+  await project.getByRole("button", { name: "Jobs", exact: true }).click();
+  await expect(page).toHaveURL(/\/jobs\?project=crowsnest/);
 });
 
 test("create a project from a directory: the name follows the directory, and the project page opens", async ({ page }, testInfo) => {
@@ -142,10 +154,10 @@ test("start a lead and give it a job to the lead: filed in the project, for its 
     .toBe("lead-infra");
 });
 
-test("chat with a project's lead: the target is in the URL and the lead replies", async ({ page }, testInfo) => {
+test("chat with a project's lead: its tab on the project's page, and the lead replies", async ({ page }, testInfo) => {
   await page.goto("/chat");
   await page.getByTestId("chat-target").selectOption("lead-crowsnest");
-  await expect(page).toHaveURL(/target=lead-crowsnest/);
+  await expect(page).toHaveURL(/\/projects\/crowsnest/);
   const box = page.getByRole("textbox", { name: "Message to Crowsnest's lead" });
   await expect(box).toBeVisible({ timeout: 15_000 });
   const replies = page.getByRole("article", { name: "Reply" });
@@ -167,7 +179,7 @@ test("chat with a project's lead: the target is in the URL and the lead replies"
   await expect(page.getByRole("dialog").getByRole("list", { name: "Layers at start" })).toBeVisible();
 });
 
-test("each row's chat button opens its lead's chat, not the project; an off lead offers Start lead; archived rows have none", async ({ page }, testInfo) => {
+test("each row's chat button opens its lead's chat on the project's page; an off lead offers Start lead; archived rows have none; old chat links land there", async ({ page }, testInfo) => {
   await page.goto("/projects");
   const list = page.getByRole("list", { name: "Projects" });
   const chat = list.getByRole("button", { name: "Chat with lead: Crowsnest" });
@@ -178,15 +190,19 @@ test("each row's chat button opens its lead's chat, not the project; an off lead
   expect(box?.width ?? 0).toBeGreaterThanOrEqual(isPhone(testInfo) ? 44 : 32);
   if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
   await chat.click();
-  await expect(page).toHaveURL(/\/chat\?target=lead-crowsnest$/);
+  await expect(page).toHaveURL(/\/projects\/crowsnest\?view=chat$/);
   await expect(page.getByRole("textbox", { name: "Message to Crowsnest's lead" })).toBeVisible({ timeout: 15_000 });
 
-  // A lead that is off: Chat says so and offers Start lead, so the button is never a dead end.
+  // A lead that is off: its page says so and offers Start lead, so the button is never a dead end.
   await page.goto("/projects");
   await list.getByRole("button", { name: "Chat with lead: Infra" }).click();
-  await expect(page).toHaveURL(/\/chat\?target=lead-infra$/);
+  await expect(page).toHaveURL(/\/projects\/infra\?view=chat$/);
   await expect(page.getByText("Infra's lead is off")).toBeVisible();
   await expect(page.getByRole("button", { name: "Start lead" })).toBeVisible();
+  // An old link to a lead's chat lands on its project's page.
+  await page.goto("/chat?target=lead-infra");
+  await expect(page).toHaveURL(/\/projects\/infra$/);
+  await expect(page.getByText("Infra's lead is off")).toBeVisible();
 
   // Archived: neither Start/Stop nor Chat on its row, as on the project page (archived takes no work).
   const archived = await page.evaluate(() =>

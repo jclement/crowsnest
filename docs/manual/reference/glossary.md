@@ -33,8 +33,9 @@ bottom (`/decide`).
 **Dialog**: Claude's own on-screen menu in a pane (a permission prompt, folder trust); crowsnest
 shows it and presses the key you choose.
 
-**Agents** (the view): everything in the herdr session by project (its lead, its work), and the
-session terminal. **Fleet**: what it lists; also the old name of its tree view.
+**Agents** (the old view): the herdr session by project; Projects, the Space tree, replaced it,
+and its links open an agent's Space page. **Session terminal** (`/agents?session=true`): herdr's
+own TUI. **Fleet**: the old name of the Agents tree.
 
 **Gate**: a question that grants something (land, allow a wider job, approve a task file). Never
 answered from a notification. [Safety](../safety.md)

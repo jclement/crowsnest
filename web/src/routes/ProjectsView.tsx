@@ -18,16 +18,17 @@ import { SkeletonRows } from "../components/ui/Skeleton";
 import { cn } from "../lib/cn";
 import { displayPath } from "../lib/format";
 import { DESKTOP_QUERY, useMediaQuery } from "../lib/media";
-import { leadAgentName, leadChip, type ProjectView } from "../lib/projects";
+import { leadChip, type ProjectView } from "../lib/projects";
 import { useFleet, useJobs, useProjects } from "../lib/queries";
 import { spaceTree, tabLinkFor, type SpaceNode } from "../lib/spaceTree";
 import { SpaceRow, TabChips } from "../components/space/SpaceRows";
 import { SpaceView, type SpaceRef } from "../components/space/SpaceView";
+import type { AgentView } from "../components/space/SpaceTabs";
 import { countParts, countsText } from "../lib/counts";
 import { HelpButton } from "../components/help/HelpButton";
 import { Hint } from "../components/help/Hint";
 
-export function ProjectsView({ slug, space, create, tab }: { slug?: string; space?: SpaceRef; create?: "1" | "browse"; tab?: string }) {
+export function ProjectsView({ slug, space, create, tab, view }: { slug?: string; space?: SpaceRef; create?: "1" | "browse"; tab?: string; view?: AgentView }) {
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const [creating, setCreating] = useState(!!create);
   const navigate = useNavigate();
@@ -52,9 +53,9 @@ export function ProjectsView({ slug, space, create, tab }: { slug?: string; spac
 
   // What opens beside the list (on a phone, instead of it): a project, Home, or another Space.
   const detail = slug ? (
-    <ProjectDetail key={slug} slug={slug} tab={tab} />
+    <ProjectDetail key={slug} slug={slug} tab={tab} view={view} />
   ) : space ? (
-    <SpaceView key={"home" in space ? "home" : space.id} space={space} tab={tab} />
+    <SpaceView key={"home" in space ? "home" : space.id} space={space} tab={tab} view={view} />
   ) : null;
   if (!desktop && detail) {
     return (
@@ -205,13 +206,13 @@ function ProjectRow({ project, selected, node }: { project: ProjectView; selecte
       </Link>
       {!project.archived && (
         <div className="flex shrink-0 items-center pr-2">
-          {/* Chat with the lead, a sibling of the row's link, so a tap opens Chat and not the
-              project. Chat offers Start lead when the lead is off; stopping and the rest live on
-              the project page (Jeff, 2026-12-03: Stop lead on every row was noise). */}
+          {/* Chat with the lead: the project's page on the lead's tab (DESIGN.md 12.12), which
+              offers Start lead when the lead is off; stopping and the rest are in its Settings
+              (Jeff, 2026-12-03: Stop lead on every row was noise). */}
           <Button
             compact
             icon={MessageSquare}
-            onClick={() => void navigate({ to: "/chat", search: { target: leadAgentName(project.slug) } })}
+            onClick={() => void navigate({ to: "/projects/$slug", params: { slug: project.slug }, search: { view: "chat" } })}
             // The visible word starts the name (axe: label-content-name-mismatch), then the project.
             aria-label={`Chat with lead: ${project.name}`}
             className="min-h-11 px-3 md:min-h-9"

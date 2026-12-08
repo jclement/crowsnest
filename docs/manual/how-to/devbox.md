@@ -24,7 +24,7 @@ docker logs crowsnest 2>&1 | grep -o 'http://[^"]*/setup#token=[^"]*'
 1. Open the setup link from the log and choose a username and password. The login is kept in the
    volume.
 2. **Sign Claude in**: nothing personal is in the image. Open the session terminal in the app
-   (**More → Agents → Session terminal**, [open it](app:/agents?session=true)), run `claude`, and complete its login (it prints a URL
+   (the palette's **Session terminal**, [open it](app:/agents?session=true)), run `claude`, and complete its login (it prints a URL
    to open on any device). The login is kept in the volume.
 3. Clone your projects into the volume (from the terminal), then [create a
    project](projects.md) for each.

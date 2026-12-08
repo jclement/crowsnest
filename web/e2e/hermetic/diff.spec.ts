@@ -141,7 +141,8 @@ test("a lead's uncommitted changes, from the project page, in light and dark", a
   await phoneSize(page, testInfo);
   await jobId(page.request, "checkout-redesign"); // waits for the demo's repository
   await page.goto("/projects/website");
-  const card = page.getByRole("region", { name: "Changes", exact: true });
+  await page.getByRole("article", { name: "Website" }).getByRole("button", { name: "Settings", exact: true }).click();
+  const card = page.getByRole("dialog", { name: "Website: settings" }).getByRole("region", { name: "Changes", exact: true });
   await expect(card).toContainText("Main checkout (the lead's)");
   await expect(card).toContainText("Redesign the checkout");
   await card.getByRole("link", { name: /Main checkout/ }).click();

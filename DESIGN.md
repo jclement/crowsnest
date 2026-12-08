@@ -4610,6 +4610,28 @@ as Home (`claimDemoSpaces`).
   reuses an idle terminal crowsnest opened) and shows Home on that tab. With no Home open (the
   orchestrator off) it is the plain shell of 12 (`term.ShellPanes`) as before.
 
+**Project page (step 7).** A project's page is its Space (`ProjectDetail`): the header has the
+lead's state and crowsnest's own views as buttons, **Jobs** (the board, `?project=<slug>`) and
+**Settings**, a sheet holding everything the page used to list (Edit, Archive, defaults,
+LeadControls, the lead's Changes, Pages, the jobs card, schedules, approval rules, acceptance, the
+project's instruction layer, the lead's start instructions). The strip opens on the lead's tab (its
+agent's name, else the tab named `lead`), and that tab's Chat is the lead's own chat
+(`components/chat/LeadChat.tsx`, moved out of ChatView: state, Changes, Open in Claude, speak, the
+menu; `SpaceTabBody`'s `chat` override), so nothing Chat had for a lead is lost. With no lead's
+tab (the lead off, or no Space open) the lead's chat stands under the strip and offers Start lead.
+
+- **Old links.** `/chat?target=lead-<slug>` (and Chat's switcher picking a lead, and Chat's
+  default for --no-orchestrator) go to `/projects/<slug>`; the Projects row's Chat button goes
+  there with `?view=chat`. `/agents?agent=<pane>[&view=terminal|conversation]` (notifications,
+  the palette, every "Open terminal" button) opens the page of the Space the pane is in, on its tab
+  (`lib/spaceTree.paneTarget`: a job's page when the pane or its Space is a job's, its project's,
+  Home, or `/spaces/<id>`), with `?view=screen|chat`; plain `/agents` (and an unknown pane) opens
+  Projects; `/fleet` still lands on `/agents`. `/agents?session=true` stays herdr's own TUI (the
+  palette's Session terminal, `g a`); Agents left More. `?tab=conversation|terminal` (the old tab
+  names) opens the agent's tab on a job's page and the lead's on a project's.
+- Every Space page (`/projects/<slug>`, `/home`, `/spaces/<id>`, `/jobs?job=`) takes
+  `?view=chat|screen` for the tab it opens (the old words conversation|terminal are read too).
+
 ## 13. Talk mode
 
 On while crowsnest has an ElevenLabs key, configured at start or set in Settings → Voice (13.7);

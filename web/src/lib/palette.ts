@@ -208,14 +208,15 @@ export interface PaletteSources {
   now?: Date;
 }
 
-const views: Array<{ to: ViewPath; label: string; icon: PaletteIcon; keywords: string[]; key: string }> = [
+const views: Array<{ to: ViewPath; label: string; icon: PaletteIcon; keywords: string[]; key: string; search?: Record<string, string> }> = [
   { to: "/", label: "Now", icon: "now", keywords: ["home", "overview", "projects", "since"], key: "h" },
   { to: "/jobs", label: "Jobs", icon: "jobs", keywords: ["board"], key: "j" },
   { to: "/projects", label: "Projects", icon: "project", keywords: ["leads", "repos", "directories"], key: "p" },
   { to: "/chat", label: "Chat", icon: "chat", keywords: ["orchestrator", "conversation"], key: "c" },
   { to: "/inbox", label: "Inbox", icon: "inbox", keywords: ["questions", "dialogs", "answer"], key: "i" },
   { to: "/pages", label: "Pages", icon: "pages", keywords: ["published", "reports", "documents", "mock-ups", "read"], key: "r" },
-  { to: "/agents", label: "Agents", icon: "fleet", keywords: ["fleet", "terminal", "workspaces", "panes", "herdr", "tui", "shell"], key: "a" },
+  // herdr's own TUI for the whole session; Projects is the Space tree (DESIGN.md 12.12).
+  { to: "/agents", search: { session: "true" }, label: "Session terminal", icon: "fleet", keywords: ["agents", "fleet", "terminal", "workspaces", "panes", "herdr", "tui", "session"], key: "a" },
   // A plain shell on this machine (More → Terminal), not an agent's pane.
   { to: "/terminal", label: "Terminal", icon: "terminal", keywords: ["shell", "bash", "zsh", "console", "command line", "home"], key: "t" },
   { to: "/help", label: "Help", icon: "help", keywords: ["manual", "docs", "documentation", "guide", "how", "concepts"], key: "m" },
@@ -241,7 +242,7 @@ function dndItems(sources: PaletteSources): PaletteItem[] {
 }
 
 /** The g-sequence for each view (g j, g c, …), for the shortcuts sheet and lib/hotkeys.ts. */
-export const viewKeys: Array<{ key: string; to: ViewPath; label: string }> = views.map(({ key, to, label }) => ({ key, to, label }));
+export const viewKeys: Array<{ key: string; to: ViewPath; label: string; search?: Record<string, string> }> = views.map(({ key, to, label, search }) => ({ key, to, label, search }));
 
 const themeLabels: Record<ThemeChoice, string> = { system: "System", light: "Light", dark: "Dark" };
 
@@ -563,7 +564,7 @@ export function buildItems(sources: PaletteSources): PaletteItem[] {
       title: view.label,
       keywords: view.keywords,
       icon: view.icon,
-      command: { kind: "navigate", to: view.to },
+      command: { kind: "navigate", to: view.to, ...(view.search ? { search: view.search } : {}) },
       verb: "Go",
     });
   }

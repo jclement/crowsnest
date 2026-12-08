@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { herdrWord, jobSpace, tabLinkFor, projectSpace, spaceName, spaceTree, tabAgent, tabOfPane, tabState } from "./spaceTree";
+import { herdrWord, jobSpace, tabLinkFor, projectSpace, spaceName, spaceTree, tabAgent, tabOfPane, tabState, paneTarget, agentViewOf } from "./spaceTree";
 import type { AgentStatus, Fleet, Pane, SpaceKind, Workspace } from "./types";
 
 const projects = [
@@ -110,5 +110,27 @@ describe("tabLinkFor", () => {
     expect(tabLinkFor(home!)(home!.workspace.tabs[0]!)).toEqual({ to: "/home", search: { tab: "w1:t1" } });
     const other = tree.other[0]!;
     expect(tabLinkFor(other)(other.workspace.tabs[0]!)).toEqual({ to: "/spaces/$id", params: { id: other.workspace.id }, search: { tab: other.workspace.tabs[0]!.id } });
+  });
+});
+
+describe("paneTarget", () => {
+  it("opens a pane on the page of its Space, on its tab", () => {
+    const tree = spaceTree(fleet, projects, jobs);
+    const [home, crowsnest] = tree.spaces;
+    const design = crowsnest!.children[0]!;
+    const paneOf = (node: typeof home) => node!.workspace.tabs[0]!.panes[0]!.id;
+    expect(paneTarget(fleet, projects, jobs, paneOf(home), "screen")).toEqual({ to: "/home", search: { tab: home!.workspace.tabs[0]!.id, view: "screen" } });
+    expect(paneTarget(fleet, projects, jobs, paneOf(crowsnest))).toEqual({ to: "/projects/$slug", params: { slug: "crowsnest" }, search: { tab: crowsnest!.workspace.tabs[0]!.id } });
+    expect(paneTarget(fleet, projects, jobs, paneOf(design)).search).toMatchObject({ job: "j_125", tab: design.workspace.tabs[0]!.id });
+    const other = tree.other[0]!;
+    expect(paneTarget(fleet, projects, jobs, paneOf(other))).toEqual({ to: "/spaces/$id", params: { id: other.workspace.id }, search: { tab: other.workspace.tabs[0]!.id } });
+    expect(paneTarget(fleet, projects, jobs, "nowhere")).toEqual({ to: "/projects" });
+  });
+
+  it("reads the old Agents view's words for a view", () => {
+    expect(agentViewOf("terminal")).toBe("screen");
+    expect(agentViewOf("conversation")).toBe("chat");
+    expect(agentViewOf("screen")).toBe("screen");
+    expect(agentViewOf("x")).toBeUndefined();
   });
 });

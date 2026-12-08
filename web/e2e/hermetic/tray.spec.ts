@@ -16,9 +16,9 @@ import { shotPath } from "../support/shots";
 const views = [
   { name: "jobs", path: "/jobs", ready: (page: Page) => page.getByRole("region", { name: "Needs you or stuck" }) },
   { name: "chat", path: "/chat", ready: (page: Page) => page.getByRole("list", { name: "Conversation" }) },
-  { name: "fleet", path: "/agents", ready: (page: Page) => page.getByRole("list", { name: "Workspaces" }) },
+  { name: "home", path: "/home", ready: (page: Page) => page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /orchestrator/ }) },
   { name: "terminal", path: "/agents?session=true", ready: (page: Page) => page.getByRole("status").filter({ hasText: "Connected" }) },
-  { name: "project", path: "/projects/crowsnest", ready: (page: Page) => page.getByRole("region", { name: "Project jobs" }) },
+  { name: "project", path: "/projects/crowsnest", ready: (page: Page) => page.getByRole("tablist", { name: "Tabs in Crowsnest" }) },
 ] as const;
 
 interface Box {

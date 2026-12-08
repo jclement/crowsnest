@@ -65,7 +65,7 @@ its herdr Space, working in crowsnest's own directory (`--dir`). It:
 
 ## How it looks in herdr
 
-The herdr session has the same shape as the app's [Agents](../how-to/terminals.md) list:
+The herdr session has the same shape as the app's [Projects](../how-to/terminals.md) list:
 
 ```
 Home                                  the orchestrator's (tab "orchestrator"), and your terminals

@@ -31,7 +31,8 @@ async function openTray(page: Page, testInfo: TestInfo): Promise<Locator> {
 
 test("a project's rules: the demo's rule with its recent match, one added with a preview, then removed", async ({ page }, testInfo) => {
   await page.goto("/projects/crowsnest");
-  const card = page.getByRole("region", { name: "Approval rules" });
+  await page.getByRole("article", { name: "Crowsnest" }).getByRole("button", { name: "Settings", exact: true }).click();
+  const card = page.getByRole("dialog", { name: "Crowsnest: settings" }).getByRole("region", { name: "Approval rules" });
   await expect(card).toBeVisible({ timeout: 15_000 });
   const demoRule = card.locator('[data-rule="r_1"]');
   await expect(demoRule).toContainText("Allow Bash commands matching go test *");

@@ -30,7 +30,7 @@ export interface FocusContext {
   mac: boolean;
 }
 
-export type HotkeyAction = { kind: "palette" } | { kind: "help" } | { kind: "cycleTheme" } | { kind: "go"; to: ViewPath } | { kind: "tray" };
+export type HotkeyAction = { kind: "palette" } | { kind: "help" } | { kind: "cycleTheme" } | { kind: "go"; to: ViewPath; search?: Record<string, string> } | { kind: "tray" };
 
 /** The key after `g` that focuses the needs-you tray (DESIGN.md 8.7). */
 export const TRAY_KEY = "n";
@@ -69,7 +69,7 @@ export function hotkeyFor(input: KeyInput, focus: FocusContext, state: SequenceS
   const pending = state.gAt !== null && now - state.gAt <= SEQUENCE_MS;
   if (pending) {
     const view = viewKeys.find((entry) => entry.key === input.key.toLowerCase());
-    if (view && !input.shiftKey) return { action: { kind: "go", to: view.to }, state: initialSequence };
+    if (view && !input.shiftKey) return { action: { kind: "go", to: view.to, ...(view.search ? { search: view.search } : {}) }, state: initialSequence };
     if (input.key.toLowerCase() === TRAY_KEY && !input.shiftKey) return { action: { kind: "tray" }, state: initialSequence };
   }
   if (input.key === "g" && !input.shiftKey) return { action: null, state: { gAt: now } };

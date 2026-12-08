@@ -141,3 +141,35 @@ export function tabLinkFor(node: SpaceNode): TabLink {
   };
 }
 
+
+/** Which view an agent's tab opens on, from a link's ?view= (the old Agents view's words too). */
+export function agentViewOf(value: unknown): "chat" | "screen" | undefined {
+  if (value === "chat" || value === "conversation") return "chat";
+  if (value === "screen" || value === "terminal") return "screen";
+  return undefined;
+}
+
+/**
+ * Where a pane opens now that the Space tree is the session (DESIGN.md 12.12): the page of the
+ * Space it is in, on its tab: a job's page when the pane is a job's (or its Space is), its
+ * project's, Home, or the Space's own. Old /agents?agent=<pane> links land there. A pane herdr
+ * does not have: the Projects list.
+ */
+export function paneTarget(
+  fleet: Fleet | undefined,
+  projects: TreeProject[],
+  jobs: TreeJob[],
+  paneId: string,
+  view?: "chat" | "screen",
+): TabTarget {
+  const workspace = fleet?.workspaces.find((candidate) => candidate.tabs.some((tab) => tab.panes.some((pane) => pane.id === paneId)));
+  if (!workspace) return { to: "/projects" };
+  const tab = workspace.tabs.find((candidate) => candidate.panes.some((pane) => pane.id === paneId))!;
+  const search: Record<string, string> = { tab: tab.id, ...(view ? { view } : {}) };
+  const job = jobs.find((candidate) => candidate.pane_id === paneId)?.id ?? (workspace.kind === "job" ? workspace.job_id : undefined);
+  if (job) return { to: "/jobs", search: { job, ...search } };
+  const project = workspace.kind === "project" ? projects.find((candidate) => candidate.id === workspace.project_id) : undefined;
+  if (project) return { to: "/projects/$slug", params: { slug: project.slug }, search };
+  if (workspace.kind === "home") return { to: "/home", search };
+  return { to: "/spaces/$id", params: { id: workspace.id }, search };
+}

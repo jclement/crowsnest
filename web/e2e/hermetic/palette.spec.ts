@@ -176,9 +176,9 @@ test("a question is answered from its options in the palette", async ({ page, re
 test("navigating: a view, the shortcuts sheet with ?, and g i / g j / g h", async ({ page }, testInfo) => {
   await openBoard(page);
   await openWithButton(page);
-  await input(page).fill("agents");
+  await input(page).fill("session terminal");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/agents$/);
+  await expect(page).toHaveURL(/\/agents\?session=true$/);
   if (isPhone(testInfo)) return; // no keyboard sequences on a phone
   await page.locator("body").click({ position: { x: 5, y: 300 } });
   await page.keyboard.press("g");
@@ -213,7 +213,8 @@ test("an agent opens straight to its terminal, and the theme changes from the pa
   await agent.hover();
   await page.keyboard.press("ArrowRight");
   await palette(page).getByRole("option", { name: "Open terminal" }).click();
-  await expect(page).toHaveURL(/view=terminal/);
+  // The old Agents link lands on the agent's Space page, on Screen (DESIGN.md 12.12).
+  await expect(page).toHaveURL(/view=screen/);
   await expect(page.getByRole("tab", { name: "Screen", selected: true })).toBeVisible();
 });
 

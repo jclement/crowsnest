@@ -40,7 +40,7 @@ import { findProject, useJobs, useProjects, useQueue, useSweep } from "../lib/qu
 import { HelpButton } from "../components/help/HelpButton";
 
 export function JobsView() {
-  const { job: selected, new: formParam, tab } = useSearch({ strict: false }) as { job?: string; new?: true; tab?: string };
+  const { job: selected, new: formParam, tab, view } = useSearch({ strict: false }) as { job?: string; new?: true; tab?: string; view?: "chat" | "screen" };
   const navigate = useNavigate();
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const projects = useProjects();
@@ -106,7 +106,7 @@ export function JobsView() {
       {desktop ? (
         <section aria-label="Selected job" className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           {selected ? (
-            <JobDetail key={selected} id={selected} asked={tab} />
+            <JobDetail key={selected} id={selected} asked={tab} view={view} />
           ) : (
             <EmptyState icon={ListTodo} title="Pick a job">
               Its timeline, result, questions and conversation open here.
@@ -115,7 +115,7 @@ export function JobsView() {
         </section>
       ) : (
         <Sheet open={!!selected} onClose={() => select(undefined)} title={<span className="truncate">Job {selected}</span>}>
-          {selected && <JobDetail key={selected} id={selected} asked={tab} />}
+          {selected && <JobDetail key={selected} id={selected} asked={tab} view={view} />}
         </Sheet>
       )}
     </div>

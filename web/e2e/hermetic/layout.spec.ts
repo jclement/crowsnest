@@ -16,7 +16,7 @@ const views = [
   { name: "inbox", path: "/inbox", ready: (page: Page) => page.getByRole("list", { name: "Needs you" }) },
   { name: "question", path: "/inbox?q=q_1", ready: (page: Page) => page.getByRole("region", { name: "Diff of internal/fleet/cache.go" }) },
   { name: "dialog", path: "/inbox?q=dialog%3Aw6%3Ap1", ready: (page: Page) => page.getByLabel("Dialog from j_5") },
-  { name: "fleet", path: "/agents", ready: (page: Page) => page.getByRole("list", { name: "Workspaces" }) },
+  { name: "home", path: "/home", ready: (page: Page) => page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /orchestrator/ }) },
   { name: "agent", path: "/agents?agent=w2%3Ap1", ready: (page: Page) => page.getByRole("tab", { name: "Chat" }) },
   { name: "terminal", path: "/agents?session=true", ready: (page: Page) => page.getByRole("status").filter({ hasText: "Connected" }) },
 ] as const;
@@ -38,7 +38,7 @@ test.describe("at 375 px", () => {
     });
   }
 
-  for (const view of views.filter((candidate) => ["now", "jobs", "inbox", "fleet"].includes(candidate.name))) {
+  for (const view of views.filter((candidate) => ["now", "jobs", "inbox", "home"].includes(candidate.name))) {
     test(`${view.name}: the bottom nav never covers the last row`, async ({ page }) => {
       await open(page, view.path, view.ready);
       const nav = page.getByRole("navigation", { name: "Views" }).last();
@@ -63,7 +63,7 @@ test.describe("at 375 px", () => {
   // positioned ancestor ran off the bottom of the document, so the frame itself scrolled away
   // (382 px on Now, 2,069 on Jobs, 9,254 on Settings) and left a blank screen. Only the view's own
   // scroll container may move.
-  for (const path of ["/", "/jobs", "/settings", "/inbox", "/projects", "/projects/website", "/help", "/agents", "/jobs?job=j_18"]) {
+  for (const path of ["/", "/jobs", "/settings", "/inbox", "/projects", "/projects/website", "/help", "/home", "/jobs?job=j_18"]) {
     test(`${path}: scrolling past the end never scrolls the app's frame`, async ({ page, browserName }) => {
       await page.goto(path);
       await expect(page.locator("main")).toBeVisible();

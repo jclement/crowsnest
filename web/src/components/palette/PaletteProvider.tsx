@@ -115,7 +115,7 @@ export function PaletteProvider({ onSignOut, children }: { onSignOut: () => void
         toast.show({ title: `Theme: ${findTheme(id)?.name ?? id}`, key: "theme" });
       }
       else if (action.kind === "tray") window.dispatchEvent(new Event(FOCUS_TRAY_EVENT));
-      else void navigate({ to: action.to, search: {} } as unknown as Parameters<typeof navigate>[0]);
+      else void navigate({ to: action.to, search: action.search ?? {} } as unknown as Parameters<typeof navigate>[0]);
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });

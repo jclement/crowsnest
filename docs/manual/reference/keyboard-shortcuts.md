@@ -20,7 +20,7 @@ The `g` sequences and `?` do nothing while you type in a field or a terminal, so
 | `g` then `c` | `g` then `c` | Go to Chat |
 | `g` then `i` | `g` then `i` | Go to Inbox |
 | `g` then `r` | `g` then `r` | Go to Pages |
-| `g` then `a` | `g` then `a` | Go to Agents |
+| `g` then `a` | `g` then `a` | Go to Session terminal |
 | `g` then `t` | `g` then `t` | Go to Terminal |
 | `g` then `m` | `g` then `m` | Go to Help |
 | `g` then `s` | `g` then `s` | Go to Settings |

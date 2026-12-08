@@ -30,7 +30,7 @@ export function TabChips({ tabs, label, link, className }: { tabs: Tab[]; label:
             >
               <Chip tone={state ? herdrTone(state) : "neutral"} className="hover:underline">
                 {tab.label}
-                {state && <span className="font-normal opacity-80">· {state}</span>}
+                {state && <span className="font-normal">· {state}</span>}
               </Chip>
             </Link>
           </li>

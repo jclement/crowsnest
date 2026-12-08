@@ -8,8 +8,8 @@ you do, there are three kinds, and all are real: what you type reaches the agent
 | | What it is | Where |
 |---|---|---|
 | **Terminal** | A shell tab in **Home**, as you, starting in your home directory: for anything that is not an agent's | **More** → **Terminal**; `g` then `t`; **+ Terminal** on Home |
-| **Session terminal** | herdr's own TUI for the whole session: every workspace, tab and pane, exactly as `herdr --session crowsnest` shows it | **Agents** (under **More**), beside the tree when no agent is picked; on a phone its **Session terminal** row; `g` then `a` |
-| **A pane's terminal** | One pane only (an agent's, or a plain shell), sized to fit your screen | A job's or project's agent tab → **Screen**, or a shell's tab; Agents → an agent → **Screen**; **Open terminal** on a stuck card |
+| **Session terminal** | herdr's own TUI for the whole session: every workspace, tab and pane, exactly as `herdr --session crowsnest` shows it | The palette's **Session terminal**; `g` then `a`; [open it](app:/agents?session=true) |
+| **A pane's terminal** | One pane only (an agent's, or a plain shell), sized to fit your screen | A Space's agent tab (Home, a project's, a job's) → **Screen**, or a shell's tab; **Open terminal** on a stuck card |
 
 Closing a browser tab only closes that client: never the herdr server, never an agent.
 
@@ -32,10 +32,9 @@ Closing a browser tab only closes that client: never the herdr server, never an 
    its control code), arrows and **Enter**; then **^C**, **Paste**, **Copy** (the selection, or the
    visible screen when nothing is selected), and **A−** / **A+** for the font size (remembered).
 
-The Agents view ([Open Agents](app:/agents), `g` then `a`) lists the orchestrator,
-unfiled jobs, each project with its lead and its work, then your own workspaces; a project with
-something waiting on you comes before the others. Pick an agent for its **Chat** or
-**Screen**. A project's page shows its herdr tabs at the top: an agent's opens on Chat, a shell's as
+**Projects** is the session as crowsnest shows it: Home, each project's Space with its jobs'
+Spaces, and Other spaces, each with its tabs. Open a Space for its tabs: an agent's on **Chat** or
+**Screen**. (The Agents view is gone: its links open the agent's Space page.) A project's page shows its herdr tabs at the top: an agent's opens on Chat, a shell's as
 a terminal. **+ Terminal** at the end of the tabs opens a shell tab in that folder (a job's
 worktree, or the project's folder); an idle one crowsnest opened before is reused, so pressing it
 twice does not pile up tabs. If something is running in it, the next is `terminal 2`. `/` filters it. Plain

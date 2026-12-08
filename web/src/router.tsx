@@ -12,6 +12,8 @@ import { LoginPage } from "./routes/LoginPage";
 import { SetupPage } from "./routes/SetupPage";
 import { NotFound } from "./routes/NotFound";
 import { AgentsView } from "./routes/AgentsView";
+import { AgentsRedirect } from "./routes/AgentsRedirect";
+import { agentViewOf } from "./lib/spaceTree";
 import { ShellView } from "./routes/ShellView";
 import { SettingsView } from "./routes/SettingsView";
 import { ChatView } from "./routes/ChatView";
@@ -135,10 +137,11 @@ const jobsRoute = createRoute({
   // (the palette's "open the full form" and a project's New job land there; ?new=1 is read too);
   // ?tab=review shows the selected job's Changes (the palette's "Review and merge"); ?tab=<herdr
   // tab id> one of its Space's tabs (DESIGN.md 12.12).
-  validateSearch: (search: Record<string, unknown>): { job?: string; project?: string; tab?: string; new?: true } => ({
+  validateSearch: (search: Record<string, unknown>): { job?: string; project?: string; tab?: string; view?: "chat" | "screen"; new?: true } => ({
     job: typeof search.job === "string" && search.job ? search.job : undefined,
     project: typeof search.project === "string" && search.project ? search.project : undefined,
     tab: typeof search.tab === "string" && /^[\w:.-]{1,64}$/.test(search.tab) ? search.tab : undefined,
+    view: agentViewOf(search.view),
     new: search.new === true || search.new === 1 || search.new === "1" ? true : undefined,
   }),
   component: JobsView,
@@ -151,6 +154,12 @@ const chatRoute = createRoute({
     target: typeof search.target === "string" && search.target ? search.target : undefined,
   }),
   component: ChatView,
+});
+// A Space page's search (DESIGN.md 12.12): ?tab=<herdr tab id> opens one of its tabs.
+// ?view=chat|screen picks an agent tab's view (the old Agents view's conversation|terminal too).
+const tabSearch = (search: Record<string, unknown>): { tab?: string; view?: "chat" | "screen" } => ({
+  tab: typeof search.tab === "string" && /^[\w:.-]{1,64}$/.test(search.tab) ? search.tab : undefined,
+  view: agentViewOf(search.view),
 });
 const projectsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -169,26 +178,21 @@ const projectRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/projects/$slug",
   // ?tab=<herdr tab id> opens that tab of the project's Space (DESIGN.md 12.12).
-  validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
-    tab: typeof search.tab === "string" && /^[\w:.-]{1,64}$/.test(search.tab) ? search.tab : undefined,
-  }),
+  validateSearch: tabSearch,
   component: function ProjectRoute() {
     const { slug } = projectRoute.useParams();
-    const { tab } = projectRoute.useSearch();
-    return <ProjectsView slug={slug} tab={tab} />;
+    const { tab, view } = projectRoute.useSearch();
+    return <ProjectsView slug={slug} tab={tab} view={view} />;
   },
 });
 // Home (DESIGN.md 12.12): the orchestrator's Space, its herdr tabs; ?tab=<herdr tab id> opens one.
-const tabSearch = (search: Record<string, unknown>): { tab?: string } => ({
-  tab: typeof search.tab === "string" && /^[\w:.-]{1,64}$/.test(search.tab) ? search.tab : undefined,
-});
 const homeRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/home",
   validateSearch: tabSearch,
   component: function HomeRoute() {
-    const { tab } = homeRoute.useSearch();
-    return <ProjectsView space={{ home: true }} tab={tab} />;
+    const { tab, view } = homeRoute.useSearch();
+    return <ProjectsView space={{ home: true }} tab={tab} view={view} />;
   },
 });
 // A Space that is neither a project's nor a job's (Other spaces), by its herdr id.
@@ -198,8 +202,8 @@ const spaceRoute = createRoute({
   validateSearch: tabSearch,
   component: function SpaceRoute() {
     const { id } = spaceRoute.useParams();
-    const { tab } = spaceRoute.useSearch();
-    return <ProjectsView space={{ id }} tab={tab} />;
+    const { tab, view } = spaceRoute.useSearch();
+    return <ProjectsView space={{ id }} tab={tab} view={view} />;
   },
 });
 const inboxRoute = createRoute({
@@ -220,7 +224,17 @@ const agentsSearch = (search: Record<string, unknown>): AgentsSearch => ({
   view: search.view === "terminal" || search.view === "conversation" ? search.view : undefined,
   session: search.session === true || search.session === "true" || search.session === 1 ? true : undefined,
 });
-const agentsRoute = createRoute({ getParentRoute: () => appRoute, path: "/agents", validateSearch: agentsSearch, component: AgentsView });
+// Without ?session, the Space tree is the session (DESIGN.md 12.12): an agent's link opens its
+// Space's page (AgentsRedirect); ?session=true is herdr's own TUI.
+const agentsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/agents",
+  validateSearch: agentsSearch,
+  component: function AgentsRoute() {
+    const search = agentsRoute.useSearch();
+    return search.session ? <AgentsView /> : <AgentsRedirect agent={search.agent} view={search.view} />;
+  },
+});
 // The views Agents replaced: old links (notifications, bookmarks, the manual's history) land on it.
 const fleetRoute = createRoute({
   getParentRoute: () => appRoute,

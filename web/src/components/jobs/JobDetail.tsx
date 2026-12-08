@@ -45,12 +45,12 @@ import { HelpButton } from "../help/HelpButton";
  * tab of the job's own agent (Details while it has none). */
 type DetailTab = "details" | "changes" | "agent" | `tab:${string}`;
 
-export function JobDetail({ id, asked }: { id: string; asked?: string }) {
+export function JobDetail({ id, asked, view }: { id: string; asked?: string; view?: AgentView }) {
   const query = useJob(id);
   // Decided once per job, when it first loads, and then only by the person: recomputing it moved
   // you off Review as Land (or a send-back) ended "ready", hiding the Landed card (R12 M1).
   // A link that asks for Review (the palette's "Review and merge") is followed once, in place.
-  const [shown, setShown] = useState<{ id: string; asked?: string; tab: DetailTab } | null>(null);
+  const [shown, setShown] = useState<{ id: string; asked?: string; tab: DetailTab; view?: AgentView } | null>(null);
   if (query.isPending) return <SkeletonRows rows={8} label="Loading the job" />;
   if (query.isError) {
     // No such job: Retry cannot help, the board can (R10, Fable polish).
@@ -72,15 +72,17 @@ export function JobDetail({ id, asked }: { id: string; asked?: string }) {
   }
   const job = query.data;
   const settled = shown?.id === id && (!asked || shown.asked === asked);
-  const current = settled ? shown : { id, asked, tab: askedTab(job, asked) ?? openingTab(job) };
+  const current = settled ? shown : { id, asked, tab: askedTab(job, asked) ?? openingTab(job), view };
   if (current !== shown) setShown(current);
-  return <JobView job={job} tab={current.tab} setTab={(tab) => setShown({ id, asked, tab })} />;
+  return <JobView job={job} tab={current.tab} setTab={(tab) => setShown({ id, asked, tab })} view={current.view} />;
 }
 
-/** A link's ?tab=: review (the palette's "Review and merge") is Changes, anything else a herdr tab. */
+/** A link's ?tab=: review (the palette's "Review and merge") is Changes; conversation and terminal
+ * (the old tabs' names) its agent's tab; anything else a herdr tab. */
 function askedTab(job: Detail, asked: string | undefined): DetailTab | undefined {
   if (!asked) return undefined;
   if (asked === "review") return hasReview(job) ? "changes" : undefined;
+  if (asked === "conversation" || asked === "terminal") return "agent";
   return `tab:${asked}`;
 }
 
@@ -93,11 +95,11 @@ function openingTab(job: Detail): DetailTab {
 }
 
 /** The job's header and tabs; the Review (or Land) tab counts the diff comments waiting to be sent. */
-function JobView({ job, tab, setTab }: { job: Detail; tab: DetailTab; setTab: (tab: DetailTab) => void }) {
+function JobView({ job, tab, setTab, view: askedView }: { job: Detail; tab: DetailTab; setTab: (tab: DetailTab) => void; view?: AgentView }) {
   const drafts = useComments({ kind: "job", id: job.id }, hasReview(job) && !job.land_state && !job.torn_down_at).data?.drafts ?? 0;
   const fleet = useFleet();
   const toast = useToast();
-  const [agentView, setAgentView] = useState<AgentView | undefined>(undefined);
+  const [agentView, setAgentView] = useState<AgentView | undefined>(askedView);
   const space = jobSpace(fleet.data, job);
   const agentTab = space ? tabOfPane(space.tabs, job.pane_id) : "";
   const terminal = useAddTerminal(space?.workspace.id ?? "");

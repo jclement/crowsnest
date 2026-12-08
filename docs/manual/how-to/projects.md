@@ -72,16 +72,25 @@ On **New project**, or **Edit** on the project's page:
 
 ## The project page
 
-Open a project from **Projects** or a row on **Now**. Top to bottom:
+Open a project from **Projects** or a row on **Now**. The page is the project's herdr Space:
+
+- **The header**: the lead's state, **Jobs** (the Jobs board, filtered to the project) and
+  **Settings** (everything else, below).
+- **Its Space's tabs**, as herdr has them (`lead`, `terminal`, a job's tab), and **+ Terminal**.
+  The page opens on the lead's tab: its **Chat** is the lead's conversation, with its menu
+  (thinking, Restart, New conversation, Instructions), **Changes**, **Open in Claude** and, with
+  talk mode on, its voice; **Screen** is its live terminal. A shell's tab is a terminal. While the
+  lead is off, the page says so and offers **Start lead**. The **Chat** button on a project's row
+  in Projects, and old links to a lead's chat, open this page.
+
+**Settings** holds what the page used to list, top to bottom:
 
 - **Edit** and **Archive** (archived projects take no jobs; their lead stops; **Show archived** on
-  the list brings them back into view).
-- **Its Space's tabs**, as herdr has them (`lead`, `terminal`, a job's tab): pick one to open it
-  below. An agent's tab opens on **Chat**, with **Screen** for its live terminal; a shell's tab is
-  a terminal.
+  the list brings them back into view), the description and the defaults.
 - **The lead**: its state, then **Start lead** / **Stop lead**, **Chat with lead**, **Terminal**
-  (its pane in Agents), **Poke now**, **Restart** (same conversation), **New conversation**, and
+  (its tab on Screen), **Poke now**, **Restart** (same conversation), **New conversation**, and
   **Open in Claude** when its Remote Control link is known.
+- **Changes** (the lead's main checkout) and **Pages** published for the project.
 - **Jobs**: the project's jobs, with **Board** (the Jobs board filtered to it) and **New job**.
 - **Schedules**: its scheduled tasks with **Run now**, and **Manage** (the Schedule sheet).
 - **Approval rules** (below).
@@ -90,7 +99,7 @@ Open a project from **Projects** or a row on **Now**. Top to bottom:
 - **Instructions**: what its lead started with, with **Restart with new instructions** when that
   changed.
 
-![A project's page: the lead's controls, its jobs, schedules, approval rules](../img/project-1440.jpg)
+![A project's page: the lead's controls, its jobs, schedules, approval rules (taken before they moved into Settings)](../img/project-1440.jpg)
 
 From anywhere, the command palette (`⌘K`, `Ctrl K` elsewhere) opens a lead's chat in one step:
 type `chat website` (or `website chat`) and press Enter on **Chat with Website's lead**. The row

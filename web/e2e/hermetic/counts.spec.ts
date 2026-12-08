@@ -96,7 +96,9 @@ test("every surface counts the fleet as the jobs list does, and queued is never 
   // A project's page.
   const crowsnest = (await truth(request)).projects.find((project) => project.slug === "crowsnest")!;
   await page.goto("/projects/crowsnest");
-  const jobsCard = page.getByRole("region", { name: "Project jobs" });
+  // Its jobs card is in its Settings (DESIGN.md 12.12).
+  await page.getByRole("article", { name: "Crowsnest" }).getByRole("button", { name: "Settings", exact: true }).click();
+  const jobsCard = page.getByRole("dialog", { name: "Crowsnest: settings" }).getByRole("region", { name: "Project jobs" });
   await expect(jobsCard).toBeVisible();
   await expect(async () => {
     const t = await truth(request);

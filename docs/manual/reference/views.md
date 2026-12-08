@@ -1,7 +1,7 @@
 # Every view
 
 On a phone the bottom bar is **Now**, **Projects**, **Inbox**, **Chat** and **More**; More holds
-**Jobs**, **Pages**, **Agents**, **Terminal**, **Help**, **Settings** and **System**. On a desktop the left rail shows the
+**Jobs**, **Pages**, **Terminal**, **Help**, **Settings** and **System**. On a desktop the left rail shows the
 same, with the More views under a heading. The account menu (top right) holds **System**,
 **Settings**, and two switches, **Pause automation** and **Do not disturb** (and **Sign out** with a login).
 
@@ -82,9 +82,15 @@ What agents published, newest first, with a **Project** filter (`/pages?project=
 `project=none`). A page (`/pages/pg_4`, `?version=2` for an older one) opens full screen: no
 header, nav or tray; **Back** or Esc returns. See [Read what agents publish](../how-to/pages.md).
 
-## Agents
+## Session terminal (was Agents)
 
-`/agents` · `g` then `a` · [Open Agents](app:/agents)
+`/agents?session=true` · `g` then `a` · [Open the session terminal](app:/agents?session=true)
+
+**Projects is the session now**: the Space tree, with Home, each project's Space and its jobs'
+Spaces, and Other spaces. A link to an agent (`/agents?agent=<pane>`, from a notification, a
+bookmark or an **Open terminal** button) opens the page of the Space its pane is in, on its tab
+(`&view=terminal` on Screen); `/agents` alone opens Projects. What follows describes the old
+Agents view, which is still what `/agents?session=true` shows beside herdr's own TUI:
 
 The recovery and debugging view, under **More**. At left the orchestrator, unfiled
 jobs, each project with its lead and its work (the job's title, id and state), then your own herdr

@@ -71,17 +71,17 @@ describe("CommandPalette", () => {
   it("moves with the arrows and Ctrl+N/P, wrapping, and runs the row on Enter", async () => {
     stub();
     const { input, run, onClose, onRan } = setup();
-    await userEvent.type(input, "agents");
+    await userEvent.type(input, "session terminal");
     const first = selectedOption();
-    expect(first).toHaveTextContent("Agents");
+    expect(first).toHaveTextContent("Session terminal");
     await userEvent.keyboard("{ArrowDown}");
     expect(selectedOption()).not.toBe(first);
     await userEvent.keyboard("{Control>}p{/Control}");
-    expect(selectedOption()).toHaveTextContent("Agents");
+    expect(selectedOption()).toHaveTextContent("Session terminal");
     await userEvent.keyboard("{ArrowUp}");
     expect(selectedOption()).toBe(screen.getAllByRole("option").at(-1));
     await userEvent.keyboard("{Control>}n{/Control}{Enter}");
-    expect(run).toHaveBeenCalledWith({ kind: "navigate", to: "/agents" });
+    expect(run).toHaveBeenCalledWith({ kind: "navigate", to: "/agents", search: { session: "true" } });
     expect(onClose).toHaveBeenCalled();
     expect(onRan).toHaveBeenCalledWith("nav:/agents");
   });
@@ -207,7 +207,7 @@ describe("CommandPalette", () => {
     stub();
     setup(["nav:/agents"]);
     const recent = await screen.findByRole("group", { name: "Recent" });
-    expect(within(recent).getByText("Agents")).toBeInTheDocument();
+    expect(within(recent).getByText("Session terminal")).toBeInTheDocument();
   });
 
   it("closes on the mobile Cancel button", async () => {

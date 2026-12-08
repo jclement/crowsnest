@@ -33,8 +33,10 @@ test("Open in Claude on Chat's header, for the orchestrator and for a lead", asy
   await expect(orchestratorLink).toHaveAttribute("title", /crowsnest/);
   const orchestratorHref = await orchestratorLink.getAttribute("href");
 
+  // A lead's chat is its tab on its project's page (DESIGN.md 12.12).
   await page.goto("/chat?target=lead-website");
-  const leadLink = chatHeader(page).getByTestId("open-in-claude-link");
+  await expect(page).toHaveURL(/\/projects\/website$/);
+  const leadLink = page.getByRole("region", { name: "Chat with Website's lead" }).locator("header").getByTestId("open-in-claude-link");
   await expectSafeLink(leadLink, isPhone(testInfo));
   await expect(leadLink).toHaveAttribute("title", /Website/);
   expect(await leadLink.getAttribute("href")).not.toBe(orchestratorHref);
@@ -42,11 +44,14 @@ test("Open in Claude on Chat's header, for the orchestrator and for a lead", asy
 
 test("Open in Claude on a lead's card, and the help sheet", async ({ page }, testInfo) => {
   await page.goto("/projects/website");
+  // The lead's card is in the project's Settings (DESIGN.md 12.12).
+  await page.getByRole("article", { name: "Website" }).getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Website: settings" });
   // The demo starts its leads in the background after the server answers, so straight after the
   // instance comes up the lead may not be running yet (no card until it is): under a full,
   // parallel run that start took longer than the default 10 s. Wait for the lead, then check it.
-  await expect(page.getByTestId("open-in-claude-link").first()).toBeVisible({ timeout: 45_000 });
-  const card = page.getByTestId("open-in-claude").first();
+  await expect(settings.getByTestId("open-in-claude-link").first()).toBeVisible({ timeout: 45_000 });
+  const card = settings.getByTestId("open-in-claude").first();
   await expectSafeLink(card.getByTestId("open-in-claude-link"), isPhone(testInfo));
   await card.getByRole("button", { name: "Crowsnest or the Claude app?" }).click();
   const sheet = page.getByRole("dialog", { name: "Crowsnest or the Claude app?" });
