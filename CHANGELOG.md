@@ -33,6 +33,10 @@
   worktrees and records go in one press; each item that **has work** says what it would lose
   ("1 commit not merged or pushed") and offers Close space, Changes, and a Discard that asks again.
   It replaces Worktrees still around.
+- **Delete a project.** An archived project that holds no work (no unfinished job, open question,
+  pending approval or worktree on disk) can be deleted from its Settings, with its jobs' records,
+  schedules, pages, instructions and lead state. Its folder on disk is never touched. Until it holds
+  no work, Settings says what is in the way.
 - **Select on the board**: checkboxes on the cards, then **Close spaces**, **Archive** or
   **Discard** for several jobs at once. A bulk Discard leaves out every job that holds work.
 

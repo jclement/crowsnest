@@ -335,6 +335,7 @@ func (s *Server) routes() http.Handler {
 	s.registerJournalRoutes(mux)
 	s.registerScheduleRoutes(mux)
 	s.registerProjectRoutes(mux)
+	s.registerProjectDeleteRoutes(mux)
 	s.registerEngineRoutes(mux)
 	s.registerVoiceRoutes(mux)
 	s.registerPushRoutes(mux)

@@ -147,3 +147,24 @@ func TestTidyFiltersByProjectAndSkipsLiveJobs(t *testing.T) {
 		t.Fatal("a live job was archived")
 	}
 }
+
+func TestAProjectWithAWorktreeLeftIsNotDeleted(t *testing.T) {
+	ctx := context.Background()
+	r := proofRig(t)
+	repo := landRepo(t)
+	job := landedJob(t, r, repo)
+	project := job.ProjectID
+	if _, why := r.svc.ProjectDeleteBlocked(ctx, project); !strings.Contains(why, "1 worktree holds work") {
+		t.Fatalf("with work: %q", why)
+	}
+	if out := r.svc.TidyApply(ctx, TidyDiscard, []string{job.ID}, true); !out[0].OK {
+		t.Fatalf("discard: %+v", out)
+	}
+	if holdings, why := r.svc.ProjectDeleteBlocked(ctx, project); why != "" || holdings.Jobs != 1 {
+		t.Fatalf("after the discard: %q %+v", why, holdings)
+	}
+	live := r.create(CreateInput{Brief: "Another", Dir: repo})
+	if _, why := r.svc.ProjectDeleteBlocked(ctx, live.ProjectID); !strings.Contains(why, "not finished") {
+		t.Fatalf("with a live job: %q", why)
+	}
+}

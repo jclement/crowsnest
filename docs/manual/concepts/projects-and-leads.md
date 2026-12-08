@@ -9,8 +9,14 @@ mode. A directory belongs to at most one live project: crowsnest refuses one ins
 refuses `/`, your home directory and anything above it.
 
 A job joins a project by itself when it runs in a directory inside the project. Jobs in no project
-are **Unfiled**. Projects are archived, never deleted: an archived project takes no new jobs and
-its lead is stopped.
+are **Unfiled**. A project you are done with is **archived**: it takes no new jobs and its lead is
+stopped. Unarchive brings it back.
+
+An archived project that holds no work can be **deleted** from its **Settings**: no unfinished job,
+open question or pending approval, and no worktree left on disk (use **Tidy** first). Until then
+Settings says what is in the way. Delete asks once more, listing what goes: the project, its jobs'
+records, its schedules, pages and instructions, and its lead's state. **Its folder on disk is never
+touched.**
 
 ## Leads
 

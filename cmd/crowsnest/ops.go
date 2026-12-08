@@ -93,6 +93,15 @@ func (o *opsWiring) ArchivedJobs(ctx context.Context) (map[int64]bool, error) {
 	return o.db.ArchivedJobIDs(ctx)
 }
 
+func (o *opsWiring) DeleteProject(ctx context.Context, id int64, slug string) (store.ProjectDeletion, error) {
+	deleted, err := o.db.DeleteProject(ctx, id, slug)
+	if err != nil {
+		return deleted, err
+	}
+	o.retention.RemoveBlobs(ctx, deleted.Orphans)
+	return deleted, nil
+}
+
 func (o *opsWiring) SearchJobs(ctx context.Context, query string, archivedOnly bool) ([]int64, error) {
 	return o.db.SearchJobIDs(ctx, query, archivedOnly, 100)
 }

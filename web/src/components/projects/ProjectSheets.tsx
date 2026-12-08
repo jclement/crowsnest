@@ -1,12 +1,14 @@
 // The sheets that make and change a project (DESIGN.md 21.1): New project (the directory picker,
 // a name from the directory) and Edit project (the same form, plus archive and unarchive).
-// Archiving stops the project's lead; an archived project takes no work until unarchived.
-import { Archive, ArchiveRestore } from "lucide-react";
+// Archiving stops the project's lead; an archived project takes no work until unarchived. An
+// archived project holding no work can be deleted (q_55): its folder on disk is never touched.
+import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { endpoints, queryKeys } from "../../lib/api";
-import type { ProjectInput, ProjectView } from "../../lib/projects";
-import { useBrowsePlaces, useCreateProject, useUpdateProject } from "../../lib/queries";
+import { deletesText, type ProjectInput, type ProjectView } from "../../lib/projects";
+import { useBrowsePlaces, useCreateProject, useDeleteProject, useProjectDeletePreview, useUpdateProject } from "../../lib/queries";
 import { tildePath } from "../../lib/browse";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
@@ -143,5 +145,61 @@ export function ArchiveButton({ project }: { project: ProjectView }) {
         Keep it
       </Button>
     </span>
+  );
+}
+
+/**
+ * Delete an archived project (j_125 plan, step 10; q_55). Offered only when it holds no work: no
+ * unfinished job, open question or pending approval, and no worktree on disk; otherwise it says
+ * why. It removes the project and its jobs' records, schedules, pages, instructions and lead state,
+ * and never its folder. It asks once more, saying what goes and that the folder stays.
+ */
+export function DeleteProjectButton({ project }: { project: ProjectView }) {
+  const [confirming, setConfirming] = useState(false);
+  const preview = useProjectDeletePreview(project.slug, project.archived);
+  const remove = useDeleteProject(project.slug);
+  const home = useBrowsePlaces(confirming).data?.home;
+  const toast = useToast();
+  const navigate = useNavigate();
+  if (!project.archived || !preview.data) return null;
+  if (!preview.data.allowed) {
+    return <p className="text-xs text-muted">Delete is offered once it holds no work: {preview.data.why}.</p>;
+  }
+  if (!confirming) {
+    return (
+      <Button compact variant="ghost" icon={Trash2} onClick={() => setConfirming(true)}>
+        Delete project
+      </Button>
+    );
+  }
+  return (
+    <div role="alertdialog" aria-label={`Confirm delete of ${project.name}`} className="rounded border border-danger/40 bg-danger/10 p-2 text-sm">
+      <p className="text-body">
+        Delete {project.name}: its {deletesText(preview.data.holdings)}, its instructions and its lead's state go. This cannot be undone. Its folder{" "}
+        <span className="font-mono">{tildePath(preview.data.dir, home)}</span> stays on disk, untouched.
+      </p>
+      <div className="mt-2 flex gap-2">
+        <Button
+          compact
+          variant="danger"
+          disabled={remove.isPending}
+          onClick={() =>
+            // mutateAsync: the page unmounts once the project is gone, and mutate's callbacks would not run.
+            remove
+              .mutateAsync()
+              .then(() => {
+                toast.show({ tone: "success", title: `${project.name} deleted` });
+                void navigate({ to: "/projects" });
+              })
+              .catch((error: Error) => toast.show({ tone: "danger", title: "Not deleted", description: error.message }))
+          }
+        >
+          Yes, delete it
+        </Button>
+        <Button compact variant="ghost" onClick={() => setConfirming(false)}>
+          Keep it
+        </Button>
+      </div>
+    </div>
   );
 }

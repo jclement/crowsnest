@@ -385,6 +385,10 @@ func (s *Service) applyDir(ctx context.Context, record *store.ProjectRecord, dir
 	return nil
 }
 
+// Deleted refreshes the cache after the store deleted project id (store.DeleteProject) and tells
+// the app.
+func (s *Service) Deleted(ctx context.Context, id int64) { s.changed(ctx, id, "deleted") }
+
 func (s *Service) changed(ctx context.Context, id int64, change string) {
 	s.invalidate(ctx)
 	if s.opts.Hub != nil {

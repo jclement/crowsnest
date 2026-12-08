@@ -374,3 +374,21 @@ export function defaultChatTarget(orchestrator: { state: string } | undefined, p
   const running = projects.find((project) => leadRunning(project.lead)) ?? projects[0];
   return running ? leadAgentName(running.slug) : CHAT_ORCHESTRATOR;
 }
+
+/** Delete's preview (j_125 plan, step 10): whether an archived project may be deleted, and what goes. */
+export interface ProjectDeleteView {
+  allowed: boolean;
+  why?: string;
+  holdings: { jobs: number; live: number; schedules: number; pages: number; questions: number; approvals: number };
+  dir: string;
+}
+
+/** "3 jobs' records, 1 schedule, 2 pages": what a delete removes, in words. */
+export function deletesText(holdings: ProjectDeleteView["holdings"]): string {
+  const parts = [
+    `${holdings.jobs} ${holdings.jobs === 1 ? "job's record" : "jobs' records"}`,
+    ...(holdings.schedules ? [`${holdings.schedules} ${holdings.schedules === 1 ? "schedule" : "schedules"}`] : []),
+    ...(holdings.pages ? [`${holdings.pages} ${holdings.pages === 1 ? "page" : "pages"}`] : []),
+  ];
+  return parts.join(", ");
+}

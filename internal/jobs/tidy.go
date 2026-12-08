@@ -326,3 +326,50 @@ func (s *Service) CloseSpace(ctx context.Context, id string) error {
 	_ = s.Journal(ctx, id, EventLand, "Closed its Space; the worktree "+job.WorkDir+" and branch "+job.WorktreeBranch+" are kept (Reopen opens it again)", nil)
 	return nil
 }
+
+// ProjectDeleteBlocked says why project id may not be deleted yet ("" when it may): a job that is
+// not settled, an open question or pending approval, or a worktree still on disk (Tidy them
+// first; Has work items say what they hold). q_55: only a project holding no work is deleted.
+func (s *Service) ProjectDeleteBlocked(ctx context.Context, id int64) (store.ProjectHoldings, string) {
+	holdings, err := s.opts.Store.ProjectHoldingsOf(ctx, id)
+	if err != nil {
+		return holdings, "its jobs could not be read (" + oneLine(err.Error(), 160) + ")"
+	}
+	switch {
+	case holdings.Live > 0:
+		return holdings, countOf(holdings.Live, "job is", "jobs are") + " not finished: cancel or finish them first"
+	case holdings.Questions > 0:
+		return holdings, countOf(holdings.Questions, "question is", "questions are") + " still open"
+	case holdings.Approvals > 0:
+		return holdings, countOf(holdings.Approvals, "approval is", "approvals are") + " still pending"
+	}
+	view, err := s.Tidy(ctx, &id)
+	if err != nil {
+		return holdings, "its worktrees could not be read (" + oneLine(err.Error(), 160) + ")"
+	}
+	var work, safe int
+	for _, item := range append(view.Work, view.Safe...) {
+		if item.Kind != TidyWorktree {
+			continue
+		}
+		if item.Safe {
+			safe++
+		} else {
+			work++
+		}
+	}
+	switch {
+	case work > 0:
+		return holdings, countOf(work, "worktree holds", "worktrees hold") + " work (see Tidy): land, discard or remove them by hand first"
+	case safe > 0:
+		return holdings, countOf(safe, "worktree is", "worktrees are") + " still on disk: Tidy them first"
+	}
+	return holdings, ""
+}
+
+func countOf(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}

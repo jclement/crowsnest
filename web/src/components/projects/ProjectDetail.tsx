@@ -41,7 +41,7 @@ import { countParts } from "../../lib/counts";
 import { PagesCard } from "../pages/PageList";
 import { LeadControls } from "./LeadControls";
 import { RepoConfigBanner } from "./RepoConfigBanner";
-import { ArchiveButton, EditProjectSheet } from "./ProjectSheets";
+import { ArchiveButton, DeleteProjectButton, EditProjectSheet } from "./ProjectSheets";
 
 export function ProjectDetail({ slug, tab, view }: { slug: string; tab?: string; view?: AgentView }) {
   const query = useProject(slug);
@@ -141,6 +141,7 @@ function ProjectSettings({ project, onEdit }: { project: ProjectView; onEdit: ()
           {project.archived && <ArchiveButton project={project} />}
         </span>
       </div>
+      {project.archived && <DeleteProjectButton project={project} />}
       {project.description && <p className="text-sm text-body">{project.description}</p>}
       <Defaults project={project} />
       <LeadControls project={project} />

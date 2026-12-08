@@ -30,6 +30,7 @@ import (
 	"github.com/jclement/crowsnest/internal/auth"
 	"github.com/jclement/crowsnest/internal/machines"
 	"github.com/jclement/crowsnest/internal/retention"
+	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/tsauth"
 )
 
@@ -50,6 +51,9 @@ type Ops interface {
 	// ArchivedJobs is the set of archived job ids; SearchJobs finds job ids by text.
 	ArchivedJobs(ctx context.Context) (map[int64]bool, error)
 	SearchJobs(ctx context.Context, query string, archivedOnly bool) ([]int64, error)
+	// DeleteProject deletes an archived project and its jobs' records (store.DeleteProject) and
+	// removes the attachment files nothing refers to any more. The caller checked it holds no work.
+	DeleteProject(ctx context.Context, id int64, slug string) (store.ProjectDeletion, error)
 }
 
 // UpdateNotice says crowsnest was updated since the owner last looked.

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/jclement/crowsnest/internal/retention"
+	"github.com/jclement/crowsnest/internal/store"
 )
 
 const serveStatusForTest = `{"Web":{"` + magicDNS + `:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:2769"}}}}}`
@@ -201,4 +202,8 @@ func TestCleanupPreviewsUnlessToldOtherwise(t *testing.T) {
 	if anonymous := h.do(request(http.MethodGet, "/api/v1/backup", "")); anonymous.Code != http.StatusUnauthorized {
 		t.Errorf("a backup without signing in: %d", anonymous.Code)
 	}
+}
+
+func (fakeOps) DeleteProject(context.Context, int64, string) (store.ProjectDeletion, error) {
+	return store.ProjectDeletion{}, nil
 }

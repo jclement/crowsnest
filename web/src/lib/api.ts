@@ -39,7 +39,7 @@ import type {
 import type { JournalKind, JournalPage, PokeResult } from "./journal";
 import type { ContextInfo, ScheduleInput, ScheduleView } from "./schedule";
 import type { EngineInfo } from "./engines";
-import type { LeadAction, LeadStatus, ProjectCreateInput, ProjectInput, ProjectList, ProjectView } from "./projects";
+import type { LeadAction, LeadStatus, ProjectCreateInput, ProjectDeleteView, ProjectInput, ProjectList, ProjectView } from "./projects";
 import type { AgentInstructions, InstructionsList, LayerDetail, LayerScope } from "./instructions";
 import type { AttachmentLimits } from "./attachments";
 import type { PushDevice, PushKind, PushSettings, PushSubscriptionJSON, PushTestResult } from "./push";
@@ -375,6 +375,9 @@ export const endpoints = {
   /** Allows the project folder's own .agents/ for agy jobs, as the page showed it (DESIGN 20.2). */
   allowAgyConfig: (ref: string, fingerprint: string) =>
     api<ProjectView>(`/projects/${encodeURIComponent(ref)}/agy-config`, { method: "POST", body: { fingerprint } }),
+  projectDeletePreview: (ref: string) => api<ProjectDeleteView>(`/projects/${encodeURIComponent(ref)}/delete`),
+  deleteProject: (ref: string) =>
+    api<{ jobs: number; schedules: number; pages: number }>(`/projects/${encodeURIComponent(ref)}`, { method: "DELETE", body: { confirm: true } }),
   updateProject: (ref: string, input: ProjectInput) => api<ProjectView>(`/projects/${encodeURIComponent(ref)}`, { method: "PUT", body: input }),
   leads: () => api<LeadStatus[]>("/leads"),
   /** Start, stop, restart, new conversation: the lead's status. Poke: a PokeResult. */

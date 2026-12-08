@@ -216,6 +216,41 @@ test("each row's chat button opens its lead's chat on the project's page; an off
   await expect(list.getByRole("button", { name: "Chat with lead: Website" })).toBeVisible();
 });
 
+test("an archived project holding work is not deleted; one holding none is, and its folder stays", async ({ page }) => {
+  const api = (method: string, path: string, body?: unknown) =>
+    page.evaluate(
+      async ({ method, path, body }) => {
+        const r = await fetch(path, { method, headers: { "Content-Type": "application/json", "X-Crowsnest": "1" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+        return { status: r.status, body: await r.json() };
+      },
+      { method, path, body },
+    );
+  await page.goto("/projects");
+  expect((await api("PUT", "/api/v1/projects/handbook", { archived: true })).status).toBe(200);
+  await page.goto("/projects/handbook");
+  await page.getByRole("article", { name: "Handbook" }).getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Handbook: settings" });
+  await expect(settings.getByText(/Delete is offered once it holds no work: \d+ jobs? (is|are) not finished/)).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Delete project" })).toHaveCount(0);
+
+  // A project with nothing in it, on the archived one's folder: archived, it can be deleted.
+  const handbook = await api("GET", "/api/v1/projects/handbook");
+  const made = await api("POST", "/api/v1/projects", { name: "Scratch", dir: handbook.body.data.dir });
+  expect(made.status).toBe(201);
+  expect((await api("PUT", "/api/v1/projects/scratch", { archived: true })).status).toBe(200);
+  await page.goto("/projects/scratch");
+  await page.getByRole("article", { name: "Scratch" }).getByRole("button", { name: "Settings", exact: true }).click();
+  const scratch = page.getByRole("dialog", { name: "Scratch: settings" });
+  await scratch.getByRole("button", { name: "Delete project" }).click();
+  const confirm = scratch.getByRole("alertdialog", { name: "Confirm delete of Scratch" });
+  await expect(confirm).toContainText("stays on disk, untouched");
+  await expect(confirm).toContainText("0 jobs' records");
+  await confirm.getByRole("button", { name: "Yes, delete it" }).click();
+  await expect(page.getByText("Scratch deleted")).toBeVisible();
+  await expect(page).toHaveURL(/\/projects$/);
+  expect((await api("GET", "/api/v1/projects/scratch")).status).toBe(404);
+});
+
 test("filter the board by project; the choice is remembered", async ({ page }) => {
   await page.goto("/jobs");
   await expect(page.getByRole("region", { name: "Needs you or stuck" })).toBeVisible();

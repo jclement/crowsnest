@@ -4013,7 +4013,7 @@ files, skipped}`.
 - `instruction_layers(scope, key, body_md, revision, updated_at)` and `instruction_revisions(id, scope, key, revision, body_md, deleted, created_at)` (migration `0013_projects.sql`, 21.3): the human's text per layer, scope `global` (key `''`), `role` (the role name) or `project` (the project id in decimal); a row exists only while the text is in effect, and a reset or clear is a revision with `deleted = 1`. The newest 20 revisions per layer are kept
 - `agent_layers(subject, started_at, hash, layers_json)` (0013, 21.3): what an agent was last started with, replaced at every start: the manifest of its layers (scope, key, revision, source, size, sha256) and the sha256 of the composed text; `subject` is `j_<n>`, `orchestrator` or `lead:<slug>`
 - `agent_instructions(id, subject, session_id, at, path, memory_type, load_reason, size)` (0013, 21.3): the instruction files Claude reported loading (the `InstructionsLoaded` hook), paths and a stat's size only, at most 200 rows per subject
-- `projects(id, slug, name, dir, root_dir, description, default_role, default_engine, default_model, default_isolate, permission_mode, lead_start, archived_at, created_at, updated_at)` (migration `0013_projects.sql`, 21.1): archived, never deleted; a partial unique index keeps two live projects off one root; `jobs.project_id` (0 Unfiled) with an index on `(project_id, state)`
+- `projects(id, slug, name, dir, root_dir, description, default_role, default_engine, default_model, default_isolate, permission_mode, lead_start, archived_at, created_at, updated_at)` (migration `0013_projects.sql`, 21.1): archived; deleted only when archived and holding no work (q_55); a partial unique index keeps two live projects off one root; `jobs.project_id` (0 Unfiled) with an index on `(project_id, state)`
 - Migration `0014_landing.sql` (6.7, 6.11, 6.12, 7.13): `jobs` gains `base_branch`, `base_commit`, `workspace_id`, `walkthrough_md`, `reviewer`, `review_of` (indexed), `review_round`, `review_verdict`, `review_md`, `land_state`, `land_detail`, `landed_at`, `torn_down_at`, `land_request`, `land_question_id`, `start_anyway`; new `digests(id, day, at, source, body_md, question_id)`. kv adds `pause.state`, `throttle.settings`, `presence.dnd_until`, `digest.settings`
 - `kv(key, value)`: each lead's session id and pane (`lead.<slug>.session_id`, `.pane_id`), its poker's bookkeeping (`lead.<slug>.poke.state`) and whether it should be running (`lead.<slug>.running`, 21.2); the agents' voices (`voice.agents`, 13.5); orchestrator session id, poke bookkeeping (`poke.state`: per-agent last pushed state, delivered reason keys, last agent push, timer fingerprint; 7.7), scheduled task stamps and switches (`schedule.state`, 7.8), the orchestrator's upkeep (`upkeep.state`: last compaction attempt, day of the last fresh start, hand-over time; 7.9), the stored login (`auth.owner`: `{username, hash}`, the hash argon2id in PHC form, 4.2 and 4.14) and the instance name chosen at setup or in the Account sheet (`instance.name`; `--name` wins), settings; the attention queue's snoozes and dismissals (`attention.snoozed`, `attention.dismissed`: id → unix time) and each browser's "since you left" record (`browser.<id>`: last beat and window start; 22). The owner lives in `kv` rather than a table of its own, so setup needed no migration
 
@@ -5958,8 +5958,16 @@ project's main checkout, workers in worktrees under it, and a front door above a
   lead agent, so it never changes), directory, description, defaults (role, engine, model,
   isolate, permission mode for the lead), the lead's start policy (`lead_start`: `manual`,
   `open`: when the project is opened in the app or given a job, `job`: when it is given a job for
-  its lead), archived. **Archived, never deleted**: a job's `project_id` always names a row; an
-  archived project claims no jobs, takes none, and its lead is stopped.
+  its lead), archived. An archived project claims no jobs, takes none, and its lead is stopped.
+  **Deleted only when archived and holding no work** (q_55; j_125 plan, step 10): **Delete
+  project** in its Settings is offered only when its lead is stopped and no job of it is
+  unfinished, has an open question or a pending approval, or has a worktree still on disk (Tidy
+  first); otherwise it says why (`GET /projects/{ref}/delete`). `DELETE /projects/{ref}`
+  `{confirm: true}` checks again and removes, in one transaction (`store.DeleteProject`), the
+  project's row and its jobs' records (as retention deletes them, with their marks), schedules,
+  own pages, instruction layer and revisions, approval rules, and its lead's loaded instructions
+  and kv state. Spend rows stay. **It never touches the folder on disk.** So a job's `project_id`
+  still always names a row.
 - **The directory** is checked like a job's (absolute, `~` expanded, an existing directory) and
   stored twice: as given (`dir`, what the human sees and the lead runs in) and resolved
   (`root_dir`, what jobs are matched against, recorded once, never recomputed, as R3-H1's

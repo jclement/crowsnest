@@ -404,6 +404,18 @@ export function useAllowCodexConfig(ref: string) {
 }
 
 /** Edits, archives or unarchives a project. */
+export function useProjectDeletePreview(ref: string, enabled: boolean) {
+  return useQuery({ queryKey: [...queryKeys.projects, "delete", ref] as const, queryFn: () => endpoints.projectDeletePreview(ref), enabled });
+}
+
+export function useDeleteProject(ref: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => endpoints.deleteProject(ref),
+    onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: queryKeys.projects }), queryClient.invalidateQueries({ queryKey: queryKeys.jobs })]),
+  });
+}
+
 export function useUpdateProject(ref: string) {
   const queryClient = useQueryClient();
   return useMutation({

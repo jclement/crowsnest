@@ -253,6 +253,14 @@ func (s *Service) sweep(ctx context.Context, now time.Time, policy Policy, dryRu
 	return nil
 }
 
+// RemoveBlobs deletes the attachment blobs no row refers to any more (a project's deletion's
+// orphans); it returns how many it removed.
+func (s *Service) RemoveBlobs(ctx context.Context, shas []string) int {
+	var report Report
+	s.removeBlobs(ctx, shas, &report)
+	return report.BlobsFreed
+}
+
 // blobFile is an attachment blob name; anything else in the directory is not ours to remove.
 var blobFile = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
