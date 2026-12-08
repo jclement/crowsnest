@@ -84,6 +84,15 @@ export function useEndAgent(target: string) {
   });
 }
 
+/** + Terminal on a Space: the tab it opened (or reused), and the fleet refetched so the strip has it. */
+export function useAddTerminal(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => endpoints.spaceTerminal(workspaceId),
+    onSuccess: () => queryClient.refetchQueries({ queryKey: queryKeys.fleet }),
+  });
+}
+
 // ---- Questions (M6) ----------------------------------------------------------------
 
 /** How often question data is refetched without events: a safety net for expiries. */

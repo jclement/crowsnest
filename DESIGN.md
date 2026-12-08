@@ -4573,6 +4573,21 @@ crowsnest adds sits beside it, never in it.
   unchanged until step 7 moves it into the header's Jobs and Settings.
 - **Conversation is now Chat** and Terminal is Screen, also in the Agents view.
 
+**+ Terminal (step 5).** The strip's last button opens a shell tab in that Space's folder
+(`layout.Keeper.OpenTerminal`; `POST /spaces/{id}/terminal` answers `{pane_id, tab_id, label,
+reused}`, and the page then opens that tab like any other, through `/term/pane/{id}`). The plan
+named `/term/shell?space=<id>`; a POST is used instead so that a terminal reconnecting its
+WebSocket never opens another tab, and it passes the Origin and `X-Crowsnest` checks like every
+change. The folder is the Space's worktree checkout, else its project's folder (the
+orchestrator's `--dir` for Home), else where its first pane is. kv `layout.terminals` records each
+tab it opens (workspace, tab, pane, herdr's terminal id; a restore drops it). A recorded tab is
+reused only while it is still that pane in that tab, herdr sees no agent in it, crowsnest minted
+no agent token for it (`agentid.Registry.HasPane`), and `pane.process_info` shows nothing in its
+foreground but `shell_pid`. Otherwise the next tab is `terminal`, or the first `terminal N` the
+Space has no tab of. A tab crowsnest did not open is never reused; crowsnest never types into it
+and gives it no environment (herdr gives `workspace.create`'s env to the first pane only). Offered
+on a project's page and on a job's own worktree Space (a job without one shares its project's).
+
 ## 13. Talk mode
 
 On while crowsnest has an ElevenLabs key, configured at start or set in Settings → Voice (13.7);

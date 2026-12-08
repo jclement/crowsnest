@@ -10,6 +10,8 @@
 - **A job's or project's page shows its herdr tabs.** Each tab opens as what is in it: an agent's on
   **Chat**, with **Screen** for its live terminal (the choice is remembered on each device; a
   dialog opens it on Screen); a shell's as a terminal; a split one pane at a time.
+- **+ Terminal** on a project's or job's page opens a shell tab in its folder, reusing an idle one
+  crowsnest opened there.
 
 - **Closed Spaces and Reopen.** A cancelled or failed job's herdr Space is closed a minute later,
   keeping its worktree and branch. The Review tab says it is read only and offers **Reopen**, which

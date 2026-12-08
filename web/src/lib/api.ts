@@ -241,6 +241,9 @@ export const endpoints = {
     api<KeysResponse>(`/agents/${encodeURIComponent(target)}/keys`, { method: "POST", body: request }),
   /** Ends a free-standing agent (its pane stays, at a shell); the orchestrator, leads and job agents are refused. */
   endAgent: (target: string) => api<{ pane_id: string; name: string }>(`/agents/${encodeURIComponent(target)}/end`, { method: "POST" }),
+  /** + Terminal: a shell tab in a Space's folder, opened or an idle one reused (DESIGN.md 12.12). */
+  spaceTerminal: (workspaceId: string) =>
+    api<{ pane_id: string; tab_id: string; label: string; reused: boolean }>(`/spaces/${encodeURIComponent(workspaceId)}/terminal`, { method: "POST" }),
   // ---- M4: conversations and the orchestrator ----
   /** A page of the agent's conversation: changes after `after`, or the newest messages. */
   messages: (target: string, after?: string) =>

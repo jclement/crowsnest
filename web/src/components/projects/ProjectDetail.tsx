@@ -14,7 +14,7 @@ import { boardSections, type Job } from "../../lib/jobs";
 import { relativeTime } from "../../lib/format";
 import { projectSpace } from "../../lib/spaceTree";
 import { leadRunning, type ProjectView } from "../../lib/projects";
-import { useFleet, useJobs, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
+import { useAddTerminal, useFleet, useJobs, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
 import { nextDueText, targetOf } from "../../lib/schedule";
 import { ApprovalRulesCard } from "../approvals/ApprovalRulesCard";
 import { AgentInstructionsCard } from "../instructions/AgentInstructionsCard";
@@ -185,20 +185,35 @@ function ProjectSpace({ project, tab }: { project: ProjectView; tab?: string }) 
     setSelected(tab ?? "");
   }
   const space = projectSpace(fleet.data, project.id);
+  const terminal = useAddTerminal(space?.id ?? "");
+  const toast = useToast();
   if (!fleet.data) return null;
   if (!space) {
     return <p className="text-2xs text-muted">No Space open in herdr for this project: one opens when its lead starts or a job needs it.</p>;
   }
   const open = space.tabs.find((candidate) => candidate.id === selected);
   const id = `project-${project.id}`;
-  const pick = (next: string) => {
-    const value = next === selected ? "" : next; // a second press folds it away
+  const pick = (next: string, force?: string) => {
+    const value = force ?? (next === selected ? "" : next); // a second press folds it away
     setSelected(value);
     void navigate({ to: "/projects/$slug", params: { slug: project.slug }, search: value ? { tab: value } : {}, replace: true });
   };
   return (
     <section aria-label={`${project.name}'s Space`} className="flex flex-col gap-2">
-      <SpaceTabStrip id={id} label={`Tabs in ${project.name}`} tabs={space.tabs} value={open?.id ?? ""} onChange={pick} />
+      <SpaceTabStrip
+        id={id}
+        label={`Tabs in ${project.name}`}
+        tabs={space.tabs}
+        value={open?.id ?? ""}
+        onChange={pick}
+        adding={terminal.isPending}
+        onAddTerminal={() =>
+          terminal.mutate(undefined, {
+            onSuccess: (opened) => pick(opened.tab_id, opened.tab_id),
+            onError: (error: Error) => toast.show({ tone: "danger", title: "No terminal opened", description: error.message }),
+          })
+        }
+      />
       {open ? <SpaceTabBody key={open.id} id={id} tab={open} /> : <p className="text-2xs text-muted">Pick a tab to open it: an agent's opens on Chat, a shell's as a terminal.</p>}
     </section>
   );

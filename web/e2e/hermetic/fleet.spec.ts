@@ -58,7 +58,7 @@ for (const size of [
   });
 }
 
-test("a project's page is its Space: herdr's tabs in herdr's order, an agent's on Chat with Screen, a shell's a terminal", async ({ page }, testInfo) => {
+test("a project's page is its Space: herdr's tabs in herdr's order, an agent's on Chat with Screen, a shell's a terminal, + Terminal", async ({ page }, testInfo) => {
   await page.goto("/projects/crowsnest");
   const strip = page.getByRole("tablist", { name: "Tabs in Crowsnest" });
   await expect(strip.getByRole("tab")).toHaveText([/^1/, /^fleet cache/, /^cache review/, /^limiter review/, /^profile/, /^shell/, /^lead/]);
@@ -73,6 +73,14 @@ test("a project's page is its Space: herdr's tabs in herdr's order, an agent's o
   await expect(space.getByRole("tab", { name: "Chat" })).toHaveCount(0);
   await expect(space.locator("[data-terminal]")).toBeVisible();
   if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
+
+  // + Terminal: a shell tab in the project's folder, shown at once; idle, it is reused.
+  await space.getByRole("button", { name: "New terminal in this Space" }).click();
+  await expect(strip.getByRole("tab", { name: /^terminal/ })).toHaveCount(1);
+  await expect(strip.getByRole("tab", { name: /^terminal/ })).toHaveAttribute("aria-selected", "true");
+  await expect(space.locator("[data-terminal]")).toBeVisible();
+  await space.getByRole("button", { name: "New terminal in this Space" }).click();
+  await expect(strip.getByRole("tab", { name: /^terminal/ })).toHaveCount(1);
 });
 
 test("the tree shows every project and agent, with the ones that need you first", async ({ page }) => {

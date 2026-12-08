@@ -36,7 +36,9 @@ The Agents view ([Open Agents](app:/agents), `g` then `a`) lists the orchestrato
 unfiled jobs, each project with its lead and its work, then your own workspaces; a project with
 something waiting on you comes before the others. Pick an agent for its **Chat** or
 **Screen**. A project's page shows its herdr tabs at the top: an agent's opens on Chat, a shell's as
-a terminal. `/` filters it. Plain
+a terminal. **+ Terminal** at the end of the tabs opens a shell tab in that folder (a job's
+worktree, or the project's folder); an idle one crowsnest opened before is reused, so pressing it
+twice does not pile up tabs. If something is running in it, the next is `terminal 2`. `/` filters it. Plain
 shell panes can be opened too. (It was two views, Fleet and Terminal; their old links land here.)
 
 ## Keys to know

@@ -420,7 +420,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		Journal: journalLog, Poker: poker, Push: pushService, Schedule: scheduleService, Tender: tender,
 		Attachments: files.service, AttachLayout: files.layout, Spend: meter,
 		Names: db, Projects: refs.projects.service, Leads: leads, Instructions: refs.instructions, Approvals: approvalService, Actions: &actions.Tokens{Store: db},
-		System: sys, OpenShell: openShell(cfg, client), ShellPane: shellPane(client, db, identity), HerdrVersionNow: herdrVersionNow(client),
+		System: sys, OpenShell: openShell(cfg, client), ShellPane: shellPane(client, db, identity), SpaceTerminal: spaceTerminal(keeper, identity), HerdrVersionNow: herdrVersionNow(client),
 		Processes: sysstat.NewProcesses(), Attention: attentionService, Now: nowSources,
 		Pages:   pageService.Service,
 		Changes: changeService, RequireViewed: func() bool { return live.config.get().RequireViewedBeforeLand },
@@ -544,5 +544,17 @@ func spaceRefs(keeper *layout.Keeper) func() []fleet.SpaceRef {
 			}
 		}
 		return refs
+	}
+}
+
+// spaceTerminal is + Terminal (DESIGN.md 12.12): a shell tab in a Space's folder through the
+// layout keeper, never in a pane crowsnest minted an agent token for.
+func spaceTerminal(keeper *layout.Keeper, identity *agentid.Registry) func(context.Context, string) (httpd.SpaceTerminal, error) {
+	return func(ctx context.Context, workspaceID string) (httpd.SpaceTerminal, error) {
+		opened, err := keeper.OpenTerminal(ctx, workspaceID, identity.HasPane)
+		if errors.Is(err, layout.ErrNoSpace) {
+			return httpd.SpaceTerminal{}, httpd.ErrNoSpace
+		}
+		return httpd.SpaceTerminal{PaneID: opened.PaneID, TabID: opened.TabID, Label: opened.Label, Reused: opened.Reused}, err
 	}
 }

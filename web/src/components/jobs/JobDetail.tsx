@@ -10,7 +10,7 @@ import { Ban, CheckCircle2, FileDiff, CircleSlash, FolderGit2, GitCompareArrows,
 import { useState } from "react";
 import { relativeTime, shortPath } from "../../lib/format";
 import { actionFor, actionLabels, askedInProse, cancelEffect, causeHelpTopic, childrenOf, hasReview, isFinished, jobAnswerText, keepsUnfinishedWork, nextStep, ownershipChain, readyToLand, retryLabel, type JobDetail as Detail, type JobEvent } from "../../lib/jobs";
-import { useAttention, useAttentionAction, useFleet, useJob, useJobAction, useJobGuard, useJobs, useProjects, useStartAnyway } from "../../lib/queries";
+import { useAddTerminal, useAttention, useAttentionAction, useFleet, useJob, useJobAction, useJobGuard, useJobs, useProjects, useStartAnyway } from "../../lib/queries";
 import { offerJobDraft } from "../../lib/jobDraft";
 import { NewJobForm } from "./NewJobForm";
 import { Sheet } from "../ui/Sheet";
@@ -100,6 +100,7 @@ function JobView({ job, tab, setTab }: { job: Detail; tab: DetailTab; setTab: (t
   const [agentView, setAgentView] = useState<AgentView | undefined>(undefined);
   const space = jobSpace(fleet.data, job);
   const agentTab = space ? tabOfPane(space.tabs, job.pane_id) : "";
+  const terminal = useAddTerminal(space?.workspace.id ?? "");
   // One name whatever the state (R10 Fable "one tab, three names", Opus F21): the state is the
   // header's chip; only the comments waiting to be sent are counted here.
   const changes = hasReview(job) || hasChanges(job);
@@ -113,6 +114,12 @@ function JobView({ job, tab, setTab }: { job: Detail; tab: DetailTab; setTab: (t
     setAgentView(undefined);
     setTab(next);
   };
+  // + Terminal: a shell in the job's worktree, opened (or an idle one reused) and then shown.
+  const addTerminal = () =>
+    terminal.mutate(undefined, {
+      onSuccess: (opened) => pick(`tab:${opened.tab_id}`),
+      onError: (error: Error) => toast.show({ tone: "danger", title: "No terminal opened", description: error.message }),
+    });
   return (
     <article aria-label={job.title} className="flex min-h-full max-w-4xl flex-col gap-3 p-3 md:p-4">
       <JobHeader job={job} />
@@ -124,6 +131,8 @@ function JobView({ job, tab, setTab }: { job: Detail; tab: DetailTab; setTab: (t
             tabs={space.tabs}
             value={herdrTab?.id ?? ""}
             onChange={(tabId) => pick(`tab:${tabId}`)}
+            onAddTerminal={space.workspace.kind === "job" ? addTerminal : undefined}
+            adding={terminal.isPending}
           />
         )}
         <Tabs<"changes" | "details">

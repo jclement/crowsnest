@@ -165,6 +165,9 @@ type Deps struct {
 	// ShellPane finds or opens the plain shell's pane (More → Terminal, GET /term/shell). It may
 	// return a pane id with an error when the shell opened but could not be recorded. Nil: 503.
 	ShellPane func(ctx context.Context) (string, error)
+	// SpaceTerminal opens or reuses a shell tab in a Space's folder (+ Terminal, POST
+	// /spaces/{id}/terminal, DESIGN.md 12.12). Nil: 503.
+	SpaceTerminal func(ctx context.Context, workspaceID string) (SpaceTerminal, error)
 	// HerdrVersionNow, when set, reports herdr's version now (it may connect after start);
 	// HerdrVersion is used otherwise.
 	HerdrVersionNow func() string
@@ -344,6 +347,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/v1/term/tui", s.requireAuth(http.HandlerFunc(s.handleTermTUI)))
 	mux.Handle("GET /api/v1/term/pane/{pane_id}", s.requireAuth(http.HandlerFunc(s.handleTermPane)))
 	mux.Handle("GET /api/v1/term/shell", s.requireAuth(http.HandlerFunc(s.handleTermShell)))
+	mux.Handle("POST /api/v1/spaces/{id}/terminal", s.requireAuth(http.HandlerFunc(s.handleSpaceTerminal)))
 	s.registerOpsRoutes(mux)
 	mux.HandleFunc("/api/", s.handleAPINotFound)
 	mux.Handle("/", s.spaHandler())
