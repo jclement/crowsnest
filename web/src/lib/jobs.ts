@@ -119,6 +119,14 @@ export interface Job {
   holds?: Hold[];
   /** What waits to be typed to the agent: findings, or the human's comments (R9-C3). */
   feedback?: WaitingFeedback[];
+  /** Why it waits on you and what each choice does (internal/jobs/heldfor.go, j_114); absent when it does not. */
+  held_for_you?: HeldFor | null;
+}
+
+/** Why a job waits on the human, and each choice with what it does (j_114). */
+export interface HeldFor {
+  why: string;
+  choices: { label: string; does: string }[];
 }
 
 export type ChangesState = "" | "requested" | "fix_failed" | "made";
@@ -342,8 +350,10 @@ export function holdStep(job: NextStepInput, kind: HoldKind): NextStep {
 function finishedStep(job: NextStepInput): NextStep {
   if (job.land_state === "merged") return { label: "Merged", tone: "success", owner: "nobody" };
   if (job.land_state === "pr") return { label: "PR open", tone: "success", owner: "nobody" };
-  if (job.land_state === "discarded") return { label: "Discarded", tone: "neutral", owner: "nobody" };
+  if (job.land_state === "discarded") return job.accept_state === "no_changes" ? { label: "Closed", tone: "neutral", owner: "nobody" } : { label: "Discarded", tone: "neutral", owner: "nobody" };
   if (!job.worktree_branch || job.review_of || job.torn_down_at) return { label: "Done", tone: "success", owner: "nobody" };
+  // No code changes (j_114): a result to read, not a merge request.
+  if (job.accept_state === "no_changes") return { label: "Done: no code changes", tone: "success", owner: "nobody" };
   // The human's request for changes holds it from landing (R9-C1), whatever its old evidence says.
   if (job.changes_state === "requested") return { label: "Changes requested", tone: "warning", owner: "agent" };
   if (job.changes_state === "fix_failed") return { label: "Fix failed", tone: "danger", owner: "you" };
@@ -682,9 +692,10 @@ export function askedInProse(message: string | undefined): boolean {
 }
 
 /** True when a finished job's worktree still waits to be landed or discarded. */
-export function readyToLand(job: Pick<Job, "worktree_branch" | "review_of" | "state" | "land_state" | "torn_down_at" | "cause" | "changes_state">): boolean {
-  // Requested changes hold it from landing until the human accepts them (R9-C1).
-  if (!hasReview(job) || job.torn_down_at || job.land_state || job.changes_state) return false;
+export function readyToLand(job: Pick<Job, "worktree_branch" | "review_of" | "state" | "land_state" | "torn_down_at" | "cause" | "changes_state" | "accept_state">): boolean {
+  // Requested changes hold it from landing until the human accepts them (R9-C1); a job with no
+  // code changes has nothing to land (j_114).
+  if (!hasReview(job) || job.torn_down_at || job.land_state || job.changes_state || job.accept_state === "no_changes") return false;
   return job.state === "done" || (job.state === "needs_you" && job.cause === "review");
 }
 

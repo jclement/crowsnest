@@ -16,6 +16,7 @@
 // and an open approval takes focus so y and n answer it. Nothing else in the app answers to y or n.
 import { isRoutine } from "../../lib/decision";
 import { RescuePanel } from "../jobs/RescuePanel";
+import { HeldForYouLines } from "../jobs/HeldForYou";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { BellDot, BellOff, Bot, ChevronLeft, ChevronRight, ChevronUp, Clock, Hourglass, ListTodo, MessageSquareWarning, MessagesSquare, ShieldAlert, ShieldCheck, ShieldQuestion } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -422,7 +423,15 @@ function RowBody({ item, cardRef, onDone, onNavigate }: { item: TrayItem; cardRe
     case "job":
       return (
         <div className="flex flex-col gap-2">
-          <p className="text-xs text-body">{item.item.detail || item.job.cause_text || "This job is not moving."}</p>
+          {item.job.held_for_you ? (
+            <>
+              {/* Who else waits on this land (j_114) is said by the queue's detail, before the why. */}
+              {item.item.waiting && <p className="text-xs font-medium text-warning">{item.item.waiting}</p>}
+              <HeldForYouLines held={item.job.held_for_you} />
+            </>
+          ) : (
+            <p className="text-xs text-body">{item.item.detail || item.job.cause_text || "This job is not moving."}</p>
+          )}
           {item.job.pane_id && !item.job.agent_name.startsWith("lead-") && item.job.agent_name !== "orchestrator" && item.job.state !== "failed" && item.job.state !== "done" && (
             <RescuePanel job={item.job} />
           )}

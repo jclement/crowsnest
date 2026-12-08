@@ -51,6 +51,8 @@ export interface AttentionItem {
   since: string;
   title: string;
   detail?: string;
+  /** The jobs blocked only until this land, in a sentence (j_114). */
+  waiting?: string;
   project: ProjectRef | null;
   job_id?: string;
   job_title?: string;

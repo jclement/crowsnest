@@ -66,6 +66,7 @@ func TestReviewSettledVerdictIsReplayed(t *testing.T) {
 	r := newLandRig(t, LandingOptions{ReviewDefault: ReviewDefaultSame}, nil)
 	ctx := context.Background()
 	job := r.create(CreateInput{Brief: "Add a widget", Dir: landRepo(t)})
+	commitIn(t, job.WorkDir, "widget.go", "package widget\n") // code to review (j_114)
 	if _, err := r.svc.Done(ctx, job.ID, done); err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +92,7 @@ func TestFailedFinalReviewNeedsTheHuman(t *testing.T) {
 	r := newLandRig(t, LandingOptions{ReviewDefault: ReviewDefaultSame}, nil)
 	ctx := context.Background()
 	job := r.create(CreateInput{Brief: "Add a widget", Dir: landRepo(t)})
+	commitIn(t, job.WorkDir, "widget.go", "package widget\n") // code to review (j_114)
 	for round := 1; round <= maxReviewRounds; round++ {
 		if _, err := r.svc.Done(ctx, job.ID, done); err != nil {
 			t.Fatal(err)
@@ -126,6 +128,7 @@ func TestReviewFindingsWaitForResume(t *testing.T) {
 	r := newLandRig(t, LandingOptions{ReviewDefault: ReviewDefaultSame}, func(o *Options) { o.Pause = pause })
 	ctx := context.Background()
 	job := r.create(CreateInput{Brief: "Add a widget", Dir: landRepo(t)})
+	commitIn(t, job.WorkDir, "widget.go", "package widget\n") // code to review (j_114)
 	if _, err := r.svc.Done(ctx, job.ID, done); err != nil {
 		t.Fatal(err)
 	}

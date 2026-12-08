@@ -15,7 +15,11 @@
 //     revision); a failure types one line to the agent naming the output file, and the job goes
 //     back to running; after MaxRounds failures it needs the human, with the failure shown;
 //   - a project with no check command makes the job "finished, unverified": done, but shown
-//     apart from accepted.
+//     apart from accepted;
+//   - a job in a worktree of its own whose branch changes nothing against its base (no commits
+//     and a no_commits_reason, or commits that add up to nothing: research, design, an
+//     investigation) is "no changes" (j_114): done at once, with no check, no review and nothing
+//     to land. Its result is the report; its clean worktree waits in the sweep.
 //
 // Evidence goes stale when HEAD moves past the commit it ran against; Land refuses a stale,
 // failed or missing check, and a base branch that moved on ("needs rebase"), unless the human
@@ -59,7 +63,13 @@ const (
 	AcceptFailed      = "failed"
 	AcceptStale       = "stale"
 	AcceptNeedsRebase = "needs_rebase"
+	// AcceptNoChanges: the job's branch changes nothing against its base (j_114). Nothing is
+	// checked, reviewed or landed; the result is what the job produced.
+	AcceptNoChanges = "no_changes"
 )
+
+// noChangesDetail is a no-changes job's accept detail.
+const noChangesDetail = "No code changes: the branch adds nothing to its base, so there is nothing to check, review or land. The result is the job's report"
 
 // Check statuses (job_checks.status).
 const (
@@ -235,6 +245,9 @@ type acceptPlan struct {
 	command string // "" with applies: finished, unverified
 	source  string
 	head    string
+	// unchanged: the job's own branch changes nothing against its base (j_114), so there is
+	// nothing to check, review or land. Set whether or not acceptance applies.
+	unchanged bool
 }
 
 // planAccept looks at the job's tree before done is recorded and refuses what crowsnest can see
@@ -251,8 +264,11 @@ func (s *Service) planAccept(ctx context.Context, id string, noCommitsReason str
 		}
 		return acceptPlan{}, err
 	}
-	if State(r.State).Terminal() || State(r.State) == StateInReview || !s.acceptApplies(ctx, r) {
+	if State(r.State).Terminal() || State(r.State) == StateInReview {
 		return acceptPlan{}, nil
+	}
+	if !s.acceptApplies(ctx, r) {
+		return acceptPlan{unchanged: s.branchUnchanged(ctx, r)}, nil
 	}
 	base, baseCommit := "", ""
 	if r.WorktreeBranch != "" {
@@ -271,8 +287,59 @@ func (s *Service) planAccept(ctx context.Context, id string, noCommitsReason str
 		return acceptPlan{}, invalid("your branch %s has no commits ahead of %s. Commit your work and call done again; if the job needed no change, call done with no_commits_reason saying why. %s",
 			r.WorktreeBranch, firstNonEmptyDir(r.BaseBranch, "its base"), signingRefusedHint)
 	}
+	if r.WorktreeBranch != "" && snap.Based && snap.Unchanged {
+		return acceptPlan{applies: true, head: snap.Head, unchanged: true}, nil
+	}
 	command, source := s.checkCommandFor(ctx, r)
 	return acceptPlan{applies: true, command: command, source: source, head: snap.Head}, nil
+}
+
+// refreshNoChanges reads a no-changes job's branch again (j_114 review, finding 1): "no changes"
+// is what the branch held at done, and a message to the agent after done can put commits on it.
+// When it changes something now, the job leaves no_changes for stale (its new code was never
+// checked or reviewed) and becomes an ordinary land item again, so nothing offers to close it as
+// empty. A branch that cannot be read also leaves no_changes: Close must never trust a guess.
+// It returns the job as it is now.
+func (s *Service) refreshNoChanges(ctx context.Context, job Job) Job {
+	if job.AcceptState != AcceptNoChanges || job.WorktreeBranch == "" || job.WorkDir == "" || job.TornDownAt != nil || job.LandState != "" {
+		return job
+	}
+	snap, err := landing.Snap(ctx, job.WorkDir, job.BaseBranch, s.baseCommitOf(ctx, job.ID))
+	why := ""
+	switch {
+	case err != nil:
+		why = "crowsnest could not read the branch to confirm it still changes nothing (" + oneLine(err.Error(), 160) + "); look at it before landing or discarding"
+	case !snap.Based:
+		why = "crowsnest cannot find the branch's base to confirm it still changes nothing; look at it before landing or discarding"
+	case !snap.Unchanged:
+		why = fmt.Sprintf("Commits came after this job finished with no code changes: the branch is %d commit(s) ahead of %s and was never checked or reviewed. Run the check before landing it",
+			snap.Ahead, firstNonEmptyDir(job.BaseBranch, "its base"))
+	default:
+		return job
+	}
+	updated, err := s.mutate(ctx, job.ID, func(r *store.JobRecord, c *change) error {
+		if r.AcceptState != AcceptNoChanges {
+			return errSkip
+		}
+		r.AcceptState, r.AcceptDetail = AcceptStale, why
+		c.event(EventAccept, "No longer \"no code changes\": "+why, nil)
+		return nil
+	})
+	if err != nil {
+		return s.jobNow(ctx, job.ID, job)
+	}
+	return updated
+}
+
+// branchUnchanged reports whether r ran in a worktree of its own whose branch changes nothing
+// against its base, read when acceptance does not apply (a clean tree is still required: work
+// left uncommitted is not "no changes").
+func (s *Service) branchUnchanged(ctx context.Context, r store.JobRecord) bool {
+	if r.WorktreeBranch == "" || r.ReviewOf != 0 || r.FixOf != 0 || r.WorkDir == "" || !landing.IsRepo(ctx, r.WorkDir) {
+		return false
+	}
+	snap, err := landing.Snap(ctx, r.WorkDir, r.BaseBranch, r.BaseCommit)
+	return err == nil && snap.Clean && snap.Based && snap.Unchanged
 }
 
 func capList(items []string, limit int) []string {
@@ -285,6 +352,12 @@ func capList(items []string, limit int) []string {
 // applyAcceptLocked records the plan on a done being recorded (s.mu held): checking with a
 // command, else finished-unverified. It reports whether a check must start.
 func applyAcceptLocked(r *store.JobRecord, c *change, plan acceptPlan, noCommitsReason string) bool {
+	if plan.unchanged {
+		r.NoCommitsReason = oneLine(noCommitsReason, 500)
+		r.AcceptState, r.AcceptDetail = AcceptNoChanges, noChangesDetail
+		c.event(EventAccept, "No code changes: nothing to check, review or land; the result is the report", nil)
+		return false
+	}
 	if !plan.applies {
 		return false
 	}
@@ -1047,7 +1120,7 @@ func (s *Service) LandEvidence(ctx context.Context, job Job, snap *landing.Snaps
 	if snap != nil && snap.Based && snap.Behind > 0 && job.BaseBranch != "" {
 		return AcceptNeedsRebase, fmt.Sprintf("%s has moved on by %d commit(s): the branch needs a rebase (or merge) and a fresh check before it lands", job.BaseBranch, snap.Behind)
 	}
-	if job.AcceptState == AcceptUnverified {
+	if job.AcceptState == AcceptUnverified || job.AcceptState == AcceptNoChanges {
 		return "", ""
 	}
 	numeric, _ := ParseID(job.ID)

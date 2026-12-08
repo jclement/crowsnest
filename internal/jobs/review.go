@@ -1,6 +1,9 @@
 // The review gate (DESIGN.md 6.7, as built): a builder's work in a worktree is looked at by a
 // second agent before it counts as done.
 //
+// A job whose branch changes nothing (research, design, an investigation: accept state
+// no_changes) is never reviewed: there is no code to review, and its result is the report.
+//
 // When a job in a worktree calls done and a reviewer applies (its own `reviewer`, else the
 // server's --review default for builder jobs: the other engine when installed, else the same
 // engine in the reviewer role; "off" turns it off), the job becomes in_review and crowsnest
@@ -103,6 +106,9 @@ func WithoutVerdict(result string) string {
 func (s *Service) reviewerFor(r store.JobRecord) string {
 	if r.ReviewOf != 0 || r.WorktreeBranch == "" || r.ReviewRound >= maxReviewRounds || r.WorkDir == "" {
 		return ""
+	}
+	if r.AcceptState == AcceptNoChanges {
+		return "" // nothing changed: a code review of an empty diff is not a review (j_114)
 	}
 	return s.reviewEngine(r)
 }

@@ -109,7 +109,7 @@ func (s *Service) ReviewOf(ctx context.Context, id string) (ReviewView, error) {
 	if err != nil {
 		return ReviewView{}, err
 	}
-	job := s.followBranch(ctx, detail.Job)
+	job := s.refreshNoChanges(ctx, s.followBranch(ctx, detail.Job))
 	view := ReviewView{JobID: job.ID, ResultMD: job.ResultMD, Walkthrough: job.WalkthroughMD, Verified: job.Verified,
 		NotVerified: job.NotVerified, Reviews: []ReviewRound{}}
 	if job.WorktreeBranch != "" && job.TornDownAt == nil && job.WorkDir != "" {
@@ -252,6 +252,9 @@ func (s *Service) landBlocked(job Job, action string, produced *landing.Produced
 			return "the branch has no commits ahead of " + job.BaseBranch + ": nothing to merge. If it was merged by hand, crowsnest settles the job as merged within a few minutes; otherwise discard it"
 		}
 	}
+	if action != LandDiscard && job.AcceptState == AcceptNoChanges {
+		return "the job changed no code: there is nothing to merge or push. Its result is the report; close it to remove the worktree and branch"
+	}
 	if action == LandPR && slices.Contains(s.landing().Protected, job.WorktreeBranch) {
 		return job.WorktreeBranch + " is a protected branch: Land never pushes to it"
 	}
@@ -362,11 +365,17 @@ func (s *Service) LandWith(ctx context.Context, id, action, by string, flags Lan
 	if !ValidLandAction(action) {
 		return LandResult{}, invalid("unknown land action %q: give merge, pr or discard", action)
 	}
+	wasEmpty := s.recordedNoChanges(ctx, id) // before Get, which reads the branch again
 	detail, err := s.Get(ctx, id)
 	if err != nil {
 		return LandResult{}, err
 	}
-	job := s.followBranch(ctx, detail.Job)
+	job := s.refreshNoChanges(ctx, s.followBranch(ctx, detail.Job))
+	if action == LandDiscard && wasEmpty && job.AcceptState != AcceptNoChanges {
+		// The human was shown "nothing to land, close it"; the branch has commits now. Discarding
+		// them on that view would delete work nobody looked at (j_114 review, finding 1).
+		return LandResult{}, invalid("this job's branch has changed since it finished with no code changes: %s. Nothing was done; open its review again", job.AcceptDetail)
+	}
 	if why := s.landBlocked(job, action, nil); why != "" {
 		return LandResult{}, invalid("%s", why)
 	}
@@ -386,6 +395,12 @@ func (s *Service) LandWith(ctx context.Context, id, action, by string, flags Lan
 	}
 	defer release()
 	if action == LandDiscard {
+		if flags.Head != "" {
+			// What is thrown away is what was shown (j_114 review): a commit since stops it here.
+			if head, err := landing.Head(ctx, job.WorkDir); err != nil || head != flags.Head {
+				return LandResult{}, invalid("the branch is now at %s, but you were shown %s: a commit came since. Nothing was discarded; open the review again", shortHash(head), shortHash(flags.Head))
+			}
+		}
 		return s.discard(ctx, job, by)
 	}
 	if flags.Head != "" {
@@ -710,7 +725,8 @@ func (s *Service) stopReviewers(ctx context.Context, id string) {
 // Teardown retries the teardown of a landed job whose worktree is still around (the sweep), or
 // tears down a finished job whose branch should simply go: discarded by default.
 func (s *Service) Teardown(ctx context.Context, id string) (LandResult, error) {
-	detail, err := s.Get(ctx, id)
+	wasEmpty := s.recordedNoChanges(ctx, id)
+	detail, err := s.Get(ctx, id) // reads a no-changes branch again (refreshNoChanges)
 	if err != nil {
 		return LandResult{}, err
 	}
@@ -719,12 +735,26 @@ func (s *Service) Teardown(ctx context.Context, id string) (LandResult, error) {
 		return LandResult{}, invalid("job %s has no worktree left to tear down", job.ID)
 	}
 	if job.LandState == "" {
+		if wasEmpty && job.AcceptState != AcceptNoChanges {
+			return LandResult{}, invalid("this job's branch has changed since it finished with no code changes: %s. Nothing was done; open its review again", job.AcceptDetail)
+		}
 		return s.Land(ctx, id, LandDiscard, "you")
 	}
 	result := LandResult{Job: job, Action: "teardown", Detail: job.LandDetail}
 	result.TornDown, result.TeardownError = s.teardown(ctx, job, job.LandState == LandedMerged, job.LandState == LandedDiscarded)
 	result.Job = s.jobNow(ctx, id, job)
 	return result, nil
+}
+
+// recordedNoChanges reports whether the job is recorded as having no code changes, as the
+// human's view last showed it (read before anything reads the branch again).
+func (s *Service) recordedNoChanges(ctx context.Context, id string) bool {
+	numeric, err := ParseID(id)
+	if err != nil {
+		return false
+	}
+	record, err := s.opts.Store.GetJob(ctx, numeric)
+	return err == nil && record.AcceptState == AcceptNoChanges
 }
 
 // ---- The sweep -----------------------------------------------------------------------------

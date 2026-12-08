@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Research and design jobs are not code-reviewed or offered to land.** A job whose branch
+  changes nothing (no commits, or commits that add up to nothing) is done at once with "No code
+  changes": no check, no reviewer of an empty diff, no "Review and land" item. Its Review tab says
+  there is nothing to land and offers Close. Jobs with code are checked and reviewed as before.
+- **A held job says why and what your choices are.** The job's page opens with "Waiting for you":
+  the reason, then each choice and what it does; the tray's row says the same. A job that only
+  waits for you to land another job is folded into that land item, which carries its urgency and
+  names it. "Not checked" now reads "not tested (the project has no check command…)".
+
 ## v0.4.5
 
 ### Fixed

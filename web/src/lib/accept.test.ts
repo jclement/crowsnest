@@ -21,6 +21,8 @@ describe("acceptance", () => {
     expect(acceptChip({ state: "done", accept_state: "stale" })?.tone).toBe("warning");
     expect(acceptChip({ state: "done", accept_state: "needs_rebase" })?.label).toBe("Needs rebase");
     expect(acceptChip({ state: "done", accept_state: "" })).toBeNull();
+    // j_114: research, design or an investigation; not a "Ready to land".
+    expect(acceptChip({ state: "done", accept_state: "no_changes" })?.label).toBe("No code changes");
   });
   it("words a duration", () => {
     expect(durationText(4200)).toBe("4 s");

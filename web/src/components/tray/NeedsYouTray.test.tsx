@@ -8,6 +8,8 @@ import { fixtureApprovals } from "../../lib/approvalFixtures";
 import { fixtureSnapshot } from "../../lib/attentionFixtures";
 import { FOCUS_TRAY_EVENT } from "../../lib/needsYou";
 import { fixtureQuestions } from "../../lib/questionFixtures";
+import { makeJob } from "../../lib/jobFixtures";
+import type { AttentionItem } from "../../lib/attention";
 import type { Approval } from "../../lib/approvals";
 import { stubApi } from "../../test/render";
 import { ToastProvider } from "../ui/Toast";
@@ -88,6 +90,31 @@ describe("NeedsYouTray", () => {
     const option = choice.options[0]!;
     await user.click(screen.getByRole("button", { name: new RegExp(option.label.replace(/[?.*+()]/g, "\\$&")) }));
     await waitFor(() => expect(calls.some((call) => call.path === `/questions/${choice.id}/answer` && (call.body as { answer_value: string }).answer_value === option.key)).toBe(true));
+  });
+
+  it("a held job's row says who waits on it, why it waits for you and each choice (j_114)", async () => {
+    const user = userEvent.setup();
+    const job = makeJob({
+      id: "j_3", title: "Add the widget", state: "done", worktree_branch: "job/3-widget",
+      held_for_you: { why: "Finished with code on job/3-widget. It reaches main only when you land it.", choices: [{ label: "Merge", does: "Merge job/3-widget into main." }, { label: "Discard", does: "Delete the branch." }] },
+    });
+    const item: AttentionItem = {
+      id: "job:j_3", kind: "job", urgency: "blocking", label: "blocking", rank: 35, since: "2026-11-26T08:00:00Z", title: "Add the widget",
+      detail: "j_2 (Ship it) waits for this to land. Ready to land, not tested (the project has no check command, so crowsnest ran nothing on it): Adds it.",
+      waiting: "j_2 (Ship it) waits for this to land.", project: null, job_id: "j_3", job_title: "Add the widget", action: { kind: "land", label: "Review and land" }, job,
+    };
+    stubApi((call) => {
+      if (call.path === "/attention") return { body: { data: { items: [item], counts: { total: 1, blocking: 1, can_wait: 0 }, revision: 1, at: "2026-11-26T09:00:00Z" } } };
+      if (call.path.startsWith("/approvals?status=pending") || call.path.startsWith("/questions?status=open") || call.path === "/jobs") return { body: { data: [] } };
+      if (call.path === "/fleet") return { body: { data: { workspaces: [], agents: [], revision: 1 } } };
+      return undefined;
+    });
+    renderTray(<List />);
+    await user.click(await screen.findByRole("button", { name: /Add the widget/, expanded: false }));
+    expect(screen.getByText("j_2 (Ship it) waits for this to land.")).toBeInTheDocument();
+    const held = screen.getByTestId("held-for-you");
+    expect(held).toHaveTextContent("It reaches main only when you land it.");
+    expect(within(held).getByRole("list", { name: "Your choices" })).toHaveTextContent("Merge: Merge job/3-widget into main.");
   });
 
   it("snoozes an item for ten minutes", async () => {

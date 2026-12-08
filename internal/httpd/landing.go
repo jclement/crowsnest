@@ -145,7 +145,7 @@ func (s *Server) handleLand(w http.ResponseWriter, r *http.Request) {
 		confirmRequired(w)
 		return
 	}
-	if body.Action != jobs.LandDiscard && !commitPattern.MatchString(body.ExpectedHead) {
+	if (body.Action != jobs.LandDiscard || body.ExpectedHead != "") && !commitPattern.MatchString(body.ExpectedHead) {
 		writeError(w, http.StatusBadRequest, codeValidation, "Send expected_head: the commit the Review tab showed (what lands is what you reviewed).")
 		return
 	}

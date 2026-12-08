@@ -71,6 +71,7 @@ func TestReviewGateRounds(t *testing.T) {
 	ctx := context.Background()
 	repo := landRepo(t)
 	job := r.create(CreateInput{Brief: "Add a widget", Dir: repo})
+	commitIn(t, job.WorkDir, "widget.go", "package widget\n") // a branch with code (j_114: an empty one is not reviewed)
 	if _, err := r.svc.Done(ctx, job.ID, done); err != nil {
 		t.Fatal(err)
 	}
@@ -122,6 +123,7 @@ func TestReviewStillObjectingNeedsYou(t *testing.T) {
 	r := newLandRig(t, LandingOptions{ReviewDefault: ReviewDefaultSame}, nil)
 	ctx := context.Background()
 	job := r.create(CreateInput{Brief: "Add a widget", Dir: landRepo(t)})
+	commitIn(t, job.WorkDir, "widget.go", "package widget\n")
 	for round := 1; round <= maxReviewRounds; round++ {
 		if _, err := r.svc.Done(ctx, job.ID, done); err != nil {
 			t.Fatal(err)

@@ -21,6 +21,8 @@ const cases: Array<[string, Partial<NextStepInput>, string, string]> = [
   ["merged", { state: "done", worktree_branch: "job/j_1", land_state: "merged" }, "Merged", "nobody"],
   ["a pull request", { state: "done", worktree_branch: "job/j_1", land_state: "pr" }, "PR open", "nobody"],
   ["discarded", { state: "done", worktree_branch: "job/j_1", land_state: "discarded" }, "Discarded", "nobody"],
+  ["a research job: no code changes (j_114)", { state: "done", worktree_branch: "job/j_1", accept_state: "no_changes" }, "Done: no code changes", "nobody"],
+  ["a no-changes job closed", { state: "done", worktree_branch: "job/j_1", accept_state: "no_changes", land_state: "discarded" }, "Closed", "nobody"],
   ["a reviewer's own job is just done", { state: "done", worktree_branch: "job/j_1", review_of: "j_9" }, "Done", "nobody"],
   ["a torn-down worktree", { state: "done", worktree_branch: "job/j_1", torn_down_at: "2026-11-27T00:00:00Z" }, "Done", "nobody"],
   ["no worktree", { state: "done" }, "Done", "nobody"],
@@ -87,7 +89,7 @@ describe("nextStep", () => {
   // Every value of every field nextStep reads, as the Go types define them (internal/jobs/types.go).
   const states: JobState[] = ["queued", "running", "needs_you", "blocked", "in_review", "done", "failed", "cancelled"];
   const causes: JobCause[] = ["", "questions", "dialog", "unresponsive", "permissions", "limit", "server_error", "auth", "silent", "idle", "exited", "launch", "config", "approval", "approval-tool", "held", "review", "check", "budget", "spinning"];
-  const accepts: AcceptState[] = ["", "checking", "accepted", "unverified", "failed", "stale", "needs_rebase"];
+  const accepts: AcceptState[] = ["", "checking", "accepted", "unverified", "failed", "stale", "needs_rebase", "no_changes"];
   const lands = ["", "merged", "pr", "discarded"] as const;
   const wakes = ["", "time", "job", "human"] as const;
   const details = ["", "usage limit: soon", "crowsnest's automation is paused", "spend ceiling: x", "waiting: load", "held: why", "waiting for a slot: 1 of 1"];
