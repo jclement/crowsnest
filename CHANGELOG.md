@@ -29,6 +29,13 @@
   keeping its worktree and branch. The Review tab says it is read only and offers **Reopen**, which
   opens the same worktree again by its branch. Land and Discard reopen it themselves.
 
+- **Tidy.** The board's **Tidy** (and the palette's) lists what finished jobs left behind: **Safe**
+  worktrees and records go in one press; each item that **has work** says what it would lose
+  ("1 commit not merged or pushed") and offers Close space, Changes, and a Discard that asks again.
+  It replaces Worktrees still around.
+- **Select on the board**: checkboxes on the cards, then **Close spaces**, **Archive** or
+  **Discard** for several jobs at once. A bulk Discard leaves out every job that holds work.
+
 ### Changed
 
 - **Agents is gone from More: Projects is the session.** Old links still work: a link to an agent

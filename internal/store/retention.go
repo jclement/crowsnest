@@ -391,3 +391,27 @@ func (s *Store) count(ctx context.Context, query string, args ...any) (int, erro
 	}
 	return count, nil
 }
+
+// ---- Tidy (j_125 plan, step 9) ------------------------------------------------
+
+// ListSettledUnarchived lists settled jobs that are not archived, newest first: Tidy's records.
+func (s *Store) ListSettledUnarchived(ctx context.Context, limit int) ([]JobRecord, error) {
+	return s.queryJobs(ctx, jobSelect+` WHERE state IN `+settledStates+` AND id NOT IN (SELECT job_id FROM job_archive)
+		ORDER BY id DESC LIMIT ?`, limit)
+}
+
+// ArchiveJobs archives the jobs in ids that are settled and not archived yet, as retention does;
+// it returns how many it archived. A job that is not settled is skipped.
+func (s *Store) ArchiveJobs(ctx context.Context, ids []int64, now time.Time) (int, error) {
+	archived := 0
+	for _, id := range ids {
+		result, err := s.db.ExecContext(ctx, `INSERT INTO job_archive (job_id, archived_at)
+			SELECT id, ? FROM jobs WHERE id = ? AND state IN `+settledStates+` AND id NOT IN (SELECT job_id FROM job_archive)`, now.Unix(), id)
+		if err != nil {
+			return archived, fmt.Errorf("archiving job %d: %w", id, err)
+		}
+		count, _ := result.RowsAffected()
+		archived += int(count)
+	}
+	return archived, nil
+}

@@ -329,6 +329,7 @@ func (s *Server) routes() http.Handler {
 	s.registerJobRoutes(mux)
 	s.registerBrowseRoutes(mux)
 	s.registerLandingRoutes(mux)
+	s.registerTidyRoutes(mux)
 	s.registerChangesRoutes(mux)
 	s.registerAcceptRoutes(mux)
 	s.registerJournalRoutes(mux)

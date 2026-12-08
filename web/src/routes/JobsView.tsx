@@ -15,8 +15,9 @@
 // project.
 import { useDiffProgress } from "../lib/changes-queries";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarClock, FolderGit2, Gauge, ListTodo, NotebookText, Plus, RefreshCw } from "lucide-react";
-import { SweepSheet } from "../components/control/SweepSheet";
+import { CalendarClock, CheckSquare, Gauge, ListTodo, NotebookText, Plus, RefreshCw, Sparkles } from "lucide-react";
+import { TidySheet } from "../components/control/TidySheet";
+import { BulkBar } from "../components/jobs/BulkBar";
 import { queueText } from "../lib/landing";
 import { useState } from "react";
 import { JobCard } from "../components/jobs/JobCard";
@@ -52,7 +53,9 @@ export function JobsView() {
   const [journalOpen, setJournalOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [spendOpen, setSpendOpen] = useState(false);
-  const [sweepOpen, setSweepOpen] = useState(false);
+  const [tidyOpen, setTidyOpen] = useState(false);
+  // Select mode (j_125 plan, step 9): checkboxes on the cards and a bar of bulk actions.
+  const [chosen, setChosen] = useState<string[] | null>(null);
   const queue = useQueue();
   const sweep = useSweep();
   const lingering = landable(sweep.data).length;
@@ -82,25 +85,35 @@ export function JobsView() {
               <span className={queue.data.paused || queue.data.load_hold ? "text-warning" : undefined}>{queueText(queue.data)}</span>
             </Button>
           )}
-          {lingering > 0 && (
-            <Button compact variant="ghost" icon={FolderGit2} onClick={() => setSweepOpen(true)} title="Finished, failed and cancelled jobs whose agents and worktrees are still around: land or discard them">
-              {lingering} to land
-            </Button>
-          )}
+          <Button compact variant="ghost" icon={Sparkles} onClick={() => setTidyOpen(true)} title="What finished jobs left behind: worktrees, Spaces and records, safe ones in one press">
+            {lingering > 0 ? `Tidy · ${lingering} to land` : "Tidy"}
+          </Button>
+          <Button compact variant={chosen ? "primary" : "ghost"} icon={CheckSquare} aria-pressed={chosen !== null} onClick={() => setChosen(chosen ? null : [])}>
+            {chosen ? "Done selecting" : "Select"}
+          </Button>
         </div>
         <JournalSheet open={journalOpen} onClose={() => setJournalOpen(false)} />
-        <SweepSheet
-          open={sweepOpen}
-          onClose={() => setSweepOpen(false)}
-          onOpenJob={(id) => {
-            setSweepOpen(false);
-            select(id);
+        <TidySheet
+          open={tidyOpen}
+          project={projectParam ?? ""}
+          onClose={() => setTidyOpen(false)}
+          onOpenJob={(id, openTab) => {
+            setTidyOpen(false);
+            void navigate({ to: "/jobs", search: { job: id, project: projectParam, tab: openTab } });
           }}
         />
+        {chosen && <BulkBar chosen={chosen} onDone={() => setChosen([])} />}
         <ScheduleSheet open={scheduleOpen} onClose={() => setScheduleOpen(false)} projectId={scheduleProject ?? undefined} />
         <SpendSheet open={spendOpen} onClose={() => setSpendOpen(false)} projectId={scheduleProject ?? undefined} />
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <Board selected={selected} onSelect={select} filter={filter} projects={projects.data?.projects} />
+          <Board
+            selected={selected}
+            onSelect={select}
+            filter={filter}
+            projects={projects.data?.projects}
+            chosen={chosen ?? undefined}
+            onChoose={(id) => setChosen((list) => (list ?? []).includes(id) ? (list ?? []).filter((item) => item !== id) : [...(list ?? []), id])}
+          />
         </div>
       </div>
       {desktop ? (
@@ -127,9 +140,12 @@ interface BoardProps {
   onSelect: (id: string) => void;
   filter?: ProjectFilter;
   projects?: ProjectView[];
+  /** Select mode: the chosen job ids (undefined when not selecting) and how one is toggled. */
+  chosen?: string[];
+  onChoose?: (id: string) => void;
 }
 
-export function Board({ selected, onSelect, filter = { kind: "all" }, projects }: BoardProps) {
+export function Board({ selected, onSelect, filter = { kind: "all" }, projects, chosen, onChoose }: BoardProps) {
   const jobs = useJobs();
   const [showOlder, setShowOlder] = useState(false);
   if (jobs.isPending) return <SkeletonRows rows={5} label="Loading jobs" />;
@@ -158,7 +174,7 @@ export function Board({ selected, onSelect, filter = { kind: "all" }, projects }
   return (
     <div>
       {shown.map((section) => (
-        <Section key={section} section={section} jobs={sections[section]} selected={selected} onSelect={onSelect} nameOf={nameOf} />
+        <Section key={section} section={section} jobs={sections[section]} selected={selected} onSelect={onSelect} nameOf={nameOf} chosen={chosen} onChoose={onChoose} />
       ))}
       {sections.older.length > 0 && (
         <div className="border-t border-border px-3 py-2">
@@ -167,7 +183,7 @@ export function Board({ selected, onSelect, filter = { kind: "all" }, projects }
           </Button>
         </div>
       )}
-      {showOlder && <Section section="older" jobs={sections.older} selected={selected} onSelect={onSelect} nameOf={nameOf} />}
+      {showOlder && <Section section="older" jobs={sections.older} selected={selected} onSelect={onSelect} nameOf={nameOf} chosen={chosen} onChoose={onChoose} />}
     </div>
   );
 }
@@ -178,12 +194,16 @@ function Section({
   selected,
   onSelect,
   nameOf,
+  chosen,
+  onChoose,
 }: {
   section: BoardSection;
   jobs: Job[];
   selected?: string;
   onSelect: (id: string) => void;
   nameOf: (job: Job) => string | undefined;
+  chosen?: string[];
+  onChoose?: (id: string) => void;
 }) {
   const progress = useDiffProgress();
   if (jobs.length === 0) return null;
@@ -194,7 +214,16 @@ function Section({
       </h2>
       <ul className="divide-y divide-border">
         {jobs.map((job) => (
-          <JobCard key={job.id} job={job} selected={selected === job.id} onSelect={onSelect} projectName={nameOf(job)} progress={progress.data?.[job.id]} />
+          <JobCard
+            key={job.id}
+            job={job}
+            selected={selected === job.id}
+            onSelect={onSelect}
+            projectName={nameOf(job)}
+            progress={progress.data?.[job.id]}
+            chosen={chosen ? chosen.includes(job.id) : undefined}
+            onChoose={onChoose}
+          />
         ))}
       </ul>
     </section>

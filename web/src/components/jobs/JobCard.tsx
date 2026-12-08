@@ -22,9 +22,12 @@ interface JobCardProps {
   projectName?: string;
   /** How much of its diff is marked viewed, once its diff was opened (DESIGN.md 6.21). */
   progress?: DiffProgress;
+  /** Select mode (j_125 plan, step 9): whether the card is chosen; undefined when not selecting. */
+  chosen?: boolean;
+  onChoose?: (id: string) => void;
 }
 
-export function JobCard({ job, selected, onSelect, projectName, progress }: JobCardProps) {
+export function JobCard({ job, selected, onSelect, projectName, progress, chosen, onChoose }: JobCardProps) {
   const chip = nextStep(job);
   const line = cardLine(job);
   const retry = retryLabel(job);
@@ -34,11 +37,16 @@ export function JobCard({ job, selected, onSelect, projectName, progress }: JobC
   const limitHeld = job.cause === "limit" && /usage limit/.test(job.cause_detail);
   const active = job.last_activity_at ?? job.started_at ?? job.created_at;
   return (
-    <li>
+    <li className={chosen !== undefined ? "flex items-stretch" : undefined}>
+      {chosen !== undefined && (
+        <label className="flex shrink-0 items-center pl-3">
+          <input type="checkbox" className="h-5 w-5" aria-label={`Choose ${job.id}`} checked={chosen} onChange={() => onChoose?.(job.id)} />
+        </label>
+      )}
       <button
         type="button"
         data-nav-row
-        onClick={() => onSelect(job.id)}
+        onClick={() => (chosen !== undefined ? onChoose?.(job.id) : onSelect(job.id))}
         aria-current={selected || undefined}
         className={cn("flex w-full min-h-14 flex-col gap-1 px-3 py-2.5 text-left hover:bg-hover focus-visible:bg-hover", selected && "bg-selected")}
       >

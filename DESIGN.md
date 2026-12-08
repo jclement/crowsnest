@@ -1502,9 +1502,25 @@ last mile is now crowsnest's (`internal/landing`, `internal/jobs/land.go`, `revi
   the job records `land_request`, and the human's Allow (with no note: a note is a condition
   crowsnest cannot follow, as for delegation) runs it; anything else drops it.
 - **The sweep**: finished jobs that ran in a worktree and are not torn down
-  (`GET /sweep`), oldest first with their age and whether the tree is dirty, behind an "N to
-  land" button above the board and "Worktrees to land" in the palette; bulk discard after one
-  confirmation (`POST /sweep/discard`), each refused dirty tree reported, never forced.
+  (`GET /sweep`), oldest first with their age and whether the tree is dirty; the board counts
+  them ("Tidy · N to land"). `POST /sweep/discard` stays for scripts; the app uses Tidy.
+- **Tidy** (j_125 plan, step 9; `internal/jobs/tidy.go`, `GET /tidy[?project=]`, `POST /tidy`
+  `{action, ids, confirm, confirm_loss?}`): one sheet, from the board's **Tidy** button (per
+  project when the board is filtered) and **Tidy** in the palette, in two groups. **Safe**: a
+  settled job's worktree with nothing to lose (no commit that is neither on the base nor pushed,
+  no changed or untracked file, no open question, no fix job) and a settled job's record with no
+  worktree left; **Tidy N safe items** removes those worktrees (Teardown, so the six proofs still
+  decide) and archives those records. **Has work**: each item says what would be lost ("1 commit
+  not merged or pushed, 2 changed files"), with **Close space** (keeps everything), **Changes**
+  (land or push it there) and, when no file would be lost, **Discard**, which asks a second time
+  repeating the loss and is sent with `confirm_loss` for one job at a time. A worktree with
+  changed or untracked files has no Discard (crowsnest never forces one): **Open Terminal** to
+  clean it. A job made before marks says "remove it by hand". The server judges every item again
+  when a button is pressed, never from the list that was shown.
+- **Select mode on the board**: **Select** puts a checkbox on every card and a bar with **Close
+  spaces** (worktrees and branches kept), **Archive** (settled jobs leave the board, as retention
+  archives them) and **Discard** (one confirmation; every job that holds work is left out with the
+  reason, to be discarded from Tidy one at a time). The same `POST /tidy`.
 - **A failed or cancelled job keeps its worktree and branch** (its Space is closed, see Close
   space above; its agent stopped with it), whatever the reason, "superseded" included: the branch may hold unmerged work, so only the human
   discards it. The job's page says so, with "Review or discard", until it is torn down, and a failed
@@ -3904,7 +3920,7 @@ not, and each one's confirmation text), `GET /jobs/{id}/review/diff?path=`, `POS
 /jobs/{id}/land` `{action: merge|pr|discard, confirm: true}` (409 `CONFIRM_REQUIRED` without),
 `POST /jobs/{id}/teardown` `{confirm: true}`, `POST /jobs/{id}/start-anyway`, `POST /jobs/{id}/reopen`
 (j_125 step 2), `GET /sweep`, `POST
-/sweep/discard` `{ids, confirm: true}`, `GET /queue`, `GET|POST /pause`, `POST /resume`, `GET|PUT|DELETE
+/sweep/discard` `{ids, confirm: true}`, `GET /tidy`, `POST /tidy` (j_125 step 9), `GET /queue`, `GET|POST /pause`, `POST /resume`, `GET|PUT|DELETE
 /throttle`, `GET /system/heavy`, `GET|POST /presence` (heartbeat `{client, visible, focused,
 idle_seconds}`), `POST /presence/gone`, `PUT /presence/dnd` `{until}`, `GET /digests`, `GET|PUT
 /digest/settings`, `POST /digest/now`. Events `pause`, `presence`, `throttle`. On the agent socket:

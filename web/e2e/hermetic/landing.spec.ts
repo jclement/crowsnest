@@ -127,18 +127,32 @@ test("the daily digest: a switch and a time in Schedule, and past digests", asyn
   await shot(page, testInfo, "digests");
 });
 
-test("the worktree sweep lists what is still around and discards after a confirmation", async ({ page }, testInfo) => {
+test("Tidy sorts safe items from those with work, and a discard with work asks again with what it loses", async ({ page }, testInfo) => {
   await page.goto("/jobs");
-  await page.getByRole("button", { name: /^\d+ to land$/ }).click();
-  const sweep = page.getByRole("dialog", { name: "Worktrees still around" });
-  await expect(sweep.getByRole("list", { name: "Finished jobs with worktrees" })).toContainText("Retry widget fetches with back-off");
-  await shot(page, testInfo, "sweep");
-  await sweep.getByLabel("Choose j_18").check();
-  await sweep.getByRole("button", { name: /Discard 1 chosen/ }).click();
-  const confirm = sweep.getByRole("alertdialog", { name: "Confirm discard" });
+  await page.getByRole("button", { name: /^Tidy/ }).click();
+  const tidy = page.getByRole("dialog", { name: "Tidy" });
+  const work = tidy.getByRole("list", { name: "Items with work" });
+  await expect(work).toContainText("Retry widget fetches with back-off");
+  await expect(work).toContainText(/Would lose: \d+ commits? not merged or pushed/);
+  await shot(page, testInfo, "tidy");
+  const row = work.getByRole("listitem").filter({ hasText: "j_18" });
+  await row.getByRole("button", { name: "Discard" }).click();
+  const confirm = row.getByRole("alertdialog", { name: "Confirm discard of j_18" });
   await expect(confirm).toContainText("cannot be undone");
-  await confirm.getByRole("button", { name: "Yes, discard them" }).click();
+  await confirm.getByRole("button", { name: /^Yes, lose \d+ commits? not merged or pushed$/ }).click();
   await expect(page.getByText("1 discarded")).toBeVisible({ timeout: 20_000 });
+});
+
+test("Select mode on the board archives a finished job and leaves a live one alone", async ({ page }) => {
+  await page.goto("/jobs");
+  await page.getByRole("button", { name: "Select" }).click();
+  const bar = page.getByRole("toolbar", { name: "Bulk actions" });
+  await expect(bar).toContainText("0 chosen");
+  await page.getByLabel("Choose j_8").check();
+  await expect(bar).toContainText("1 chosen");
+  await bar.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByText("1 archived")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByLabel("Choose j_8")).toHaveCount(0);
 });
 
 test("throttling and review are Settings, and the System page shows the heavy slots", async ({ page }, testInfo) => {

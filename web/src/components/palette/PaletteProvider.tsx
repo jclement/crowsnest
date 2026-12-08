@@ -29,7 +29,7 @@ import { ShortcutsSheet } from "./ShortcutsSheet";
 import { HelpSheet } from "../help/HelpSheet";
 import { DigestsSheet } from "../control/DigestsSheet";
 import { PauseSheet } from "../control/PauseSheet";
-import { SweepSheet } from "../control/SweepSheet";
+import { TidySheet } from "../control/TidySheet";
 import { useRunCommand } from "./useRunCommand";
 
 export function PaletteProvider({ onSignOut, children }: { onSignOut: () => void; children: ReactNode }) {
@@ -158,12 +158,12 @@ export function PaletteProvider({ onSignOut, children }: { onSignOut: () => void
       <SpendSheet open={sheet === "spend"} onClose={() => setSheet(null)} />
       <PauseSheet open={sheet === "pause"} onClose={() => setSheet(null)} />
       <DigestsSheet open={sheet === "digests"} onClose={() => setSheet(null)} />
-      <SweepSheet
+      <TidySheet
         open={sheet === "worktrees"}
         onClose={() => setSheet(null)}
-        onOpenJob={(id) => {
+        onOpenJob={(id, tab) => {
           setSheet(null);
-          void navigate({ to: "/", search: { job: id } } as unknown as Parameters<typeof navigate>[0]);
+          void navigate({ to: "/jobs", search: { job: id, tab } } as unknown as Parameters<typeof navigate>[0]);
         }}
       />
     </PaletteContext.Provider>

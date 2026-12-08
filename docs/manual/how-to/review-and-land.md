@@ -6,7 +6,7 @@ and [Acceptance](../concepts/acceptance.md).
 
 ## When it is ready
 
-A finished worktree job is **Ready to land** in your queue (can wait), the board's **N to land**
+A finished worktree job is **Ready to land** in your queue (can wait), the board's **Tidy · N to land**
 button counts it, and its Details says, for example, "Finished in its worktree, review approved:
 merge it, open a pull request, or discard it" with **Review and land**.
 
@@ -94,9 +94,11 @@ After a failed final review the agent's done is refused until you land, discard,
 
 ## Clearing old worktrees
 
-The board's **N to land** (or **Worktrees to land** in the palette) opens **Worktrees still
-around**: choose jobs, **Discard chosen**. A worktree with uncommitted work is refused, never
-forced.
+The board's **Tidy** (or **Tidy** in the palette) lists what finished jobs left behind. **Tidy N
+safe items** clears everything that holds no work in one press. Each item that holds work says
+what it would lose; **Discard** asks again before losing it. A worktree with uncommitted work is
+never forced: open its Terminal and clean it first. **Select** on the board closes Spaces,
+archives or discards several jobs at once.
 
 [Open Jobs](app:/jobs) to find what is ready.
 

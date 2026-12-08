@@ -30,6 +30,9 @@ import type {
   QueueLine,
   ReviewView,
   SweepItem,
+  TidyAction,
+  TidyOutcome,
+  TidyView,
   ThrottleSettings,
   ThrottleView,
 } from "./landing";
@@ -326,8 +329,9 @@ export const endpoints = {
   reconcileAnswer: (id: string) => api<Question>(`/questions/${encodeURIComponent(id)}/reconcile`, { method: "POST" }),
   retypeAnswer: (id: string) => api<Question>(`/questions/${encodeURIComponent(id)}/retype`, { method: "POST", body: { confirm: true } }),
   sweep: () => api<SweepItem[]>("/sweep"),
-  sweepDiscard: (ids: string[]) =>
-    api<Array<{ id: string; ok: boolean; torn_down: boolean; error?: string }>>("/sweep/discard", { method: "POST", body: { ids, confirm: true } }),
+  tidy: (project?: string) => api<TidyView>(`/tidy${project ? `?project=${encodeURIComponent(project)}` : ""}`),
+  tidyApply: (action: TidyAction, ids: string[], confirmLoss = false) =>
+    api<TidyOutcome[]>("/tidy", { method: "POST", body: { action, ids, confirm: true, ...(confirmLoss ? { confirm_loss: true } : {}) } }),
   queue: () => api<QueueLine>("/queue"),
   pause: () => api<PauseState>("/pause"),
   setPause: (until: string, reason: string) => api<PauseState>("/pause", { method: "POST", body: { ...(until ? { until } : {}), reason } }),
@@ -591,6 +595,7 @@ export const queryKeys = {
   review: (id: string) => ["jobs", "review", id] as const,
   reviewDiff: (id: string, path: string) => ["jobs", "review", id, "diff", path] as const,
   sweep: ["jobs", "sweep"] as const,
+  tidy: (project: string) => ["jobs", "tidy", project] as const,
   queue: ["jobs", "queue"] as const,
   pause: ["pause"] as const,
   throttle: ["throttle"] as const,

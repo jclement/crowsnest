@@ -133,6 +133,53 @@ export interface SweepItem {
   dirty: boolean;
 }
 
+/** Tidy (DESIGN.md 6.11): what settled jobs leave behind, safe to remove or holding work. */
+export type TidyAction = "close" | "remove" | "discard" | "archive";
+
+export interface TidyLoss {
+  commits: number;
+  changed: number;
+  untracked: number;
+  questions: number;
+  fix_job: boolean;
+}
+
+export interface TidyItem {
+  job: SweepItem["job"] & { project_id: number };
+  kind: "worktree" | "record";
+  safe: boolean;
+  loss: TidyLoss;
+  loss_text?: string;
+  space_open: boolean;
+  note?: string;
+  actions: TidyAction[];
+  age_seconds: number;
+}
+
+export interface TidyView {
+  safe: TidyItem[];
+  work: TidyItem[];
+}
+
+export interface TidyOutcome {
+  id: string;
+  action: TidyAction;
+  ok: boolean;
+  error?: string;
+}
+
+/** What one safe item's press does, in words. */
+export function tidyVerb(item: TidyItem): string {
+  return item.kind === "record" ? "archive the record" : "remove the worktree (nothing to lose)";
+}
+
+/** A toast for a batch's outcomes: "3 done", or "2 done, 1 not: j_4: why". */
+export function tidyOutcomeText(results: TidyOutcome[], done: string): { tone: "success" | "warning"; title: string; description?: string } {
+  const failed = results.filter((result) => !result.ok);
+  if (failed.length === 0) return { tone: "success", title: `${results.length} ${done}` };
+  return { tone: "warning", title: `${results.length - failed.length} ${done}, ${failed.length} not`, description: failed.map((f) => `${f.id}: ${f.error}`).join("; ") };
+}
+
 /**
  * The sweep items the board counts as "to land": not those sent back with review comments, whose
  * worktree is the fix job's to change (R10 Opus B3: the board still said "2 to land" for a job

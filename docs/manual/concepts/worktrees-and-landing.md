@@ -91,12 +91,22 @@ with uncommitted or untracked files is not removed; the job says so, and **Tear 
 finishes once it is clean. A squash or rebase merge rewrites the commits and is not recognised:
 discard such a job yourself.
 
-## The sweep
+## Tidy
 
-Finished worktree jobs that were never landed pile up. The board's **N to land** button, and
-**Worktrees to land** in the palette, open **Worktrees still around**: each finished job with a
-worktree, oldest first, with its age. Choose some (or **Choose all**) and **Discard chosen**; a
-worktree with uncommitted work is refused and reported, never forced.
+Finished jobs leave worktrees, Spaces and records behind. The board's **Tidy** button (it says
+**Tidy · N to land** when some wait), and **Tidy** in the palette, list them in two groups:
+
+- **Safe**: worktrees with nothing to lose (no commits waiting, no changed files, no open
+  questions) and finished jobs' records. **Tidy N safe items** removes those worktrees and
+  archives those records in one press.
+- **Has work**: each says what it would lose, such as "1 commit not merged or pushed, 2 changed
+  files". **Close space** keeps everything. **Changes** opens it to land or push. **Discard** asks
+  again, repeating what would be lost. A worktree with uncommitted or untracked files has no
+  Discard: crowsnest never forces one, so **Open Terminal** and clean it first.
+
+On the board, **Select** puts a checkbox on each card: **Close spaces**, **Archive** (off the
+board; nothing on disk changes) or **Discard**. A bulk Discard leaves out every job that holds
+work and says why.
 
 ## Seeing the changes
 

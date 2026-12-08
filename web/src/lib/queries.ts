@@ -18,7 +18,7 @@ import type { PokeResult } from "./journal";
 import type { AnswerRequest } from "./questions";
 import type { DecideRequest } from "./approvals";
 import type { SendKeysRequest } from "./types";
-import type { DigestSettings, LandAction, ThrottleSettings } from "./landing";
+import type { DigestSettings, LandAction, ThrottleSettings, TidyAction } from "./landing";
 
 /** How often the fleet is refetched even without events: a safety net, not the update path. */
 const FLEET_SAFETY_POLL_MS = 30_000;
@@ -667,10 +667,14 @@ export function useSweep(enabled = true) {
   return useQuery({ queryKey: queryKeys.sweep, queryFn: endpoints.sweep, enabled });
 }
 
-export function useSweepDiscard() {
+export function useTidy(project: string, enabled = true) {
+  return useQuery({ queryKey: queryKeys.tidy(project), queryFn: () => endpoints.tidy(project), enabled });
+}
+
+export function useTidyApply() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (ids: string[]) => endpoints.sweepDiscard(ids),
+    mutationFn: ({ action, ids, confirmLoss }: { action: TidyAction; ids: string[]; confirmLoss?: boolean }) => endpoints.tidyApply(action, ids, confirmLoss),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.jobs }),
   });
 }
