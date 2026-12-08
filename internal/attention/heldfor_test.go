@@ -30,9 +30,10 @@ func TestJobWaitingOnALandIsOneItem(t *testing.T) {
 	parent.Title, parent.WakeKind, parent.BlockedReason = "Ship the release", jobs.WakeHuman, "Waiting for the human to merge j_3 so the release can build"
 	byJob := job("j_4", 1, "w1:p3", jobs.StateBlocked, false, "")
 	byJob.WakeKind, byJob.WakeJob = jobs.WakeJob, "j_3"
-	// Blocked on the human for something else that happens to name j_3: still its own item.
+	// Blocked on the human for something else that happens to name j_3 (and a landing word, but
+	// not about j_3): still its own item.
 	other := job("j_5", 1, "w1:p4", jobs.StateBlocked, false, "")
-	other.WakeKind, other.BlockedReason = jobs.WakeHuman, "Need the staging password before testing j_3's output"
+	other.WakeKind, other.BlockedReason = jobs.WakeHuman, "Decide whether to push the config change; context in j_3"
 
 	items := Build(Sources{Projects: []projects.Project{crow}, Jobs: []jobs.Job{child, parent, byJob, other}}, testNow)
 	got := map[string]Item{}
@@ -52,10 +53,41 @@ func TestJobWaitingOnALandIsOneItem(t *testing.T) {
 	if !strings.HasPrefix(land.Detail, "j_2 (Ship the release), j_4 (Job j_4) wait for this to land.") || !strings.Contains(land.Detail, "not tested") {
 		t.Fatalf("the land item does not say who waits, or what not checked means: %q", land.Detail)
 	}
-	if land.Waiting != "j_2 (Ship the release), j_4 (Job j_4) wait for this to land." {
+	if !strings.HasPrefix(land.Waiting, "j_2 (Ship the release), j_4 (Job j_4) wait for this to land.") || !strings.Contains(land.Waiting, `j_2 said: "Waiting for the human to merge j_3`) {
 		t.Fatalf("waiting %q", land.Waiting)
 	}
 	if _, ok := got["job:j_5"]; !ok {
 		t.Fatalf("a job blocked on the human for something else was folded away: %v", ids(items))
+	}
+}
+
+// TestWaiterKeptWhenTheLandIsNotListed (j_114 review, finding 2): when the land job is already
+// stood for by another item (its open question), or is not listed at all (its check is running),
+// the waiter is not folded into an item that never appears.
+func TestWaiterKeptWhenTheLandIsNotListed(t *testing.T) {
+	waiter := job("j_2", 1, "w1:p2", jobs.StateBlocked, false, "")
+	waiter.WakeKind, waiter.BlockedReason = jobs.WakeHuman, "Waiting for you to merge j_3"
+	checking := job("j_3", 1, "", jobs.StateDone, false, "")
+	checking.WorktreeBranch, checking.AcceptState = "job/3-x", jobs.AcceptChecking
+	items := Build(Sources{Projects: []projects.Project{crow}, Jobs: []jobs.Job{checking, waiter}}, testNow)
+	if !equal(ids(items), []string{"job:j_2"}) {
+		t.Fatalf("items %v: the waiter must stay while j_3's land is not listed", ids(items))
+	}
+}
+
+// TestLandsJob: a landing word next to the id, before or after it, and nothing looser.
+func TestLandsJob(t *testing.T) {
+	for reason, want := range map[string]bool{
+		"Waiting for the human to merge j_3 so the release can build": true,
+		"waiting on the landing of j_3":                               true,
+		"j_3 has to be merged first":                                  true,
+		"push j_3's branch and open a PR":                             true,
+		"Decide whether to push the config change; context in j_3":    false,
+		"Need the staging password before testing j_3's output":       false,
+		"merge j_31 first":                                            false,
+	} {
+		if got := landsJob(reason, "j_3"); got != want {
+			t.Errorf("%q: %v, want %v", reason, got, want)
+		}
 	}
 }

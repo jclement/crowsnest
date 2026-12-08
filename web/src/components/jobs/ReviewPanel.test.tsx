@@ -81,14 +81,15 @@ describe("ReviewPanel", () => {
       ...view,
       produced: { ...view.produced!, ahead: 0, commits: [], files: [], added: 0, deleted: 0 },
       reviews: [],
-      land: { ...view.land, allowed: { discard: true }, why: { merge: "nothing to merge", pr: "the job changed no code" } },
+      land: { ...view.land, head: "def", allowed: { discard: true }, why: { merge: "nothing to merge", pr: "the job changed no code" } },
     };
     const calls = render(empty, undefined, { accept_state: "no_changes" });
     expect(await screen.findByTestId("land-nothing")).toHaveTextContent("This job changed no code");
     expect(screen.queryByRole("button", { name: "Merge" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Push and open PR" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Close: remove the worktree" }));
-    await waitFor(() => expect(calls.some((call) => call.path.startsWith("/jobs/j_1/teardown"))).toBe(true));
+    // Pinned to the commit it showed: a commit since is refused by the server, not deleted.
+    await waitFor(() => expect(calls.find((call) => call.path === "/jobs/j_1/land")?.body).toEqual({ action: "discard", confirm: true, expected_head: "def" }));
   });
 
   it("shows what the job produced with the agent's account and the review beside it", async () => {

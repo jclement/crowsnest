@@ -274,10 +274,14 @@ func (s *Service) Get(ctx context.Context, id string) (Detail, error) {
 	jobsWithSpend := []Job{detail.Job}
 	s.attachSpend(ctx, jobsWithSpend)
 	detail.Job = jobsWithSpend[0]
+	if detail.AcceptState == AcceptNoChanges {
+		detail.Job = s.refreshNoChanges(ctx, detail.Job) // commits after done end "no changes" (j_114)
+	}
 	if detail.AcceptState != AcceptNone {
 		detail.Evidence = s.EvidenceOf(ctx, detail.Job)
 		if fresh, err := s.opts.Store.GetJob(ctx, numeric); err == nil {
 			detail.AcceptState, detail.AcceptDetail = fresh.AcceptState, fresh.AcceptDetail
+			detail.HeldForYou = HeldForYou(detail.Job)
 		}
 	}
 	if !detail.State.Terminal() {

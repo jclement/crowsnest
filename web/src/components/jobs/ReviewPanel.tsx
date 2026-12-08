@@ -234,14 +234,16 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
           merge. Its result is the report.
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
+          {/* A discard pinned to the commit this card showed: a commit since (the agent carried on
+              after a message) refuses it rather than deleting work nobody looked at. */}
           <Button
             compact
-            disabled={teardown.isPending || !options.allowed.discard}
+            disabled={plainLand.isPending || !options.allowed.discard}
             title={options.why?.discard}
             onClick={() =>
-              void teardown.mutateAsync(job.id).then(
+              void plainLand.mutateAsync("discard").then(
                 (result) =>
-                  toast.show(result.torn_down ? { tone: "success", title: "Closed" } : { tone: "warning", title: "Not closed", description: result.teardown_error }),
+                  toast.show(result.teardown_error ? { tone: "warning", title: "Closed, teardown incomplete", description: result.teardown_error } : { tone: "success", title: "Closed" }),
                 (error: Error) => toast.show({ tone: "danger", title: "Not closed", description: error.message }),
               )
             }

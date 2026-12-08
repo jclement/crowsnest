@@ -294,6 +294,43 @@ func (s *Service) planAccept(ctx context.Context, id string, noCommitsReason str
 	return acceptPlan{applies: true, command: command, source: source, head: snap.Head}, nil
 }
 
+// refreshNoChanges reads a no-changes job's branch again (j_114 review, finding 1): "no changes"
+// is what the branch held at done, and a message to the agent after done can put commits on it.
+// When it changes something now, the job leaves no_changes for stale (its new code was never
+// checked or reviewed) and becomes an ordinary land item again, so nothing offers to close it as
+// empty. A branch that cannot be read also leaves no_changes: Close must never trust a guess.
+// It returns the job as it is now.
+func (s *Service) refreshNoChanges(ctx context.Context, job Job) Job {
+	if job.AcceptState != AcceptNoChanges || job.WorktreeBranch == "" || job.WorkDir == "" || job.TornDownAt != nil || job.LandState != "" {
+		return job
+	}
+	snap, err := landing.Snap(ctx, job.WorkDir, job.BaseBranch, s.baseCommitOf(ctx, job.ID))
+	why := ""
+	switch {
+	case err != nil:
+		why = "crowsnest could not read the branch to confirm it still changes nothing (" + oneLine(err.Error(), 160) + "); look at it before landing or discarding"
+	case !snap.Based:
+		why = "crowsnest cannot find the branch's base to confirm it still changes nothing; look at it before landing or discarding"
+	case !snap.Unchanged:
+		why = fmt.Sprintf("Commits came after this job finished with no code changes: the branch is %d commit(s) ahead of %s and was never checked or reviewed. Run the check before landing it",
+			snap.Ahead, firstNonEmptyDir(job.BaseBranch, "its base"))
+	default:
+		return job
+	}
+	updated, err := s.mutate(ctx, job.ID, func(r *store.JobRecord, c *change) error {
+		if r.AcceptState != AcceptNoChanges {
+			return errSkip
+		}
+		r.AcceptState, r.AcceptDetail = AcceptStale, why
+		c.event(EventAccept, "No longer \"no code changes\": "+why, nil)
+		return nil
+	})
+	if err != nil {
+		return s.jobNow(ctx, job.ID, job)
+	}
+	return updated
+}
+
 // branchUnchanged reports whether r ran in a worktree of its own whose branch changes nothing
 // against its base, read when acceptance does not apply (a clean tree is still required: work
 // left uncommitted is not "no changes").

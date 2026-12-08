@@ -94,3 +94,60 @@ func TestNoChangesCommitsThatCancelOut(t *testing.T) {
 		t.Fatalf("commits that cancel out: %s %s", d.State, d.AcceptState)
 	}
 }
+
+// TestNoChangesThenCommitsIsALandAgain (review finding 1): commits that arrive after a
+// no-changes done (the human messaged the agent to carry on) end "no changes": Close refuses
+// instead of deleting them, and the job becomes an ordinary land item whose check is stale.
+func TestNoChangesThenCommitsIsALandAgain(t *testing.T) {
+	ctx := context.Background()
+	r := newAcceptRig(t, "true", LandingOptions{ReviewDefault: ReviewDefaultSame})
+	research := done
+	research.NoCommitsReason = "research"
+	job := r.create(CreateInput{Brief: "Compare the libraries", Dir: landRepo(t)})
+	if _, err := r.svc.Done(ctx, job.ID, research); err != nil {
+		t.Fatal(err)
+	}
+	shown := gitIn(t, job.WorkDir, "rev-parse", "HEAD")
+	commitIn(t, job.WorkDir, "optionb.go", "package optionb\n")
+
+	// Close from the sweep, on a job still recorded as empty: refused, the commit kept.
+	if _, err := r.svc.Teardown(ctx, job.ID); err == nil || !strings.Contains(err.Error(), "has changed since it finished with no code changes") {
+		t.Fatalf("close over new commits: %v", err)
+	}
+	// The app's Close is a discard pinned to the head it showed: refused once a commit came.
+	if _, err := r.svc.LandWith(ctx, job.ID, LandDiscard, "you", LandFlags{Head: shown}); err == nil || !strings.Contains(err.Error(), "a commit came since") {
+		t.Fatalf("a pinned close over new commits: %v", err)
+	}
+	if out := gitIn(t, job.WorkDir, "log", "--oneline", "-1"); !strings.Contains(out, "optionb.go") {
+		t.Fatalf("the commit is gone: %s", out)
+	}
+	d := r.get(job.ID)
+	if d.AcceptState != AcceptStale || d.HeldForYou == nil || d.LandState != "" {
+		t.Fatalf("after commits: accept %s held %+v land %q", d.AcceptState, d.HeldForYou, d.LandState)
+	}
+	view, err := r.svc.ReviewOf(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !view.Land.Allowed[LandPR] || view.Land.Evidence == "" {
+		t.Fatalf("the branch with code is not a land with stale evidence: %+v", view.Land)
+	}
+}
+
+// TestNoChangesRefreshedByTheSupervisor: the queue reads no git, so the supervisor's pass turns a
+// no-changes job that gained commits back into a land item.
+func TestNoChangesRefreshedByTheSupervisor(t *testing.T) {
+	ctx := context.Background()
+	r := newAcceptRig(t, "true", LandingOptions{})
+	research := done
+	research.NoCommitsReason = "research"
+	job := r.create(CreateInput{Brief: "Compare the libraries", Dir: landRepo(t)})
+	if _, err := r.svc.Done(ctx, job.ID, research); err != nil {
+		t.Fatal(err)
+	}
+	commitIn(t, job.WorkDir, "optionb.go", "package optionb\n")
+	r.svc.scanMerged(ctx)
+	if rec, _ := r.db.GetJob(ctx, mustParse(job.ID)); rec.AcceptState != AcceptStale {
+		t.Fatalf("after the supervisor's pass: %s", rec.AcceptState)
+	}
+}

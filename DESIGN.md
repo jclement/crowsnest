@@ -1574,14 +1574,20 @@ job's `done` is now the agent's claim, and crowsnest decides whether it is **acc
   base's: `landing.Snapshot.Unchanged`) is research, design or an investigation: `accept_state`
   `no_changes`, done at once. No check runs, no reviewer starts (6.7), Land refuses Merge and
   Push ("the job changed no code"), and the queue never lists it as "Review and land": its result
-  is the report, and its clean worktree waits for Close (a discard) or the sweep. This holds with
+  is the report, and its clean worktree waits for Close (a discard) or the sweep. "No changes" is
+  read again whenever it matters (the job's page, its review, Land, Close, and the supervisor's
+  pass every two minutes): commits that came after done (the human messaged the agent to carry
+  on) turn it `stale`, an ordinary land item whose new code was never checked. Close is a discard
+  pinned to the commit it showed, and a discard of a job recorded as empty that now has commits is
+  refused, so it never deletes work nobody looked at. This holds with
   acceptance off too: the review gate alone reads the branch. Before, such a job got a check of an
   unchanged tree, a reviewer of an empty diff, and a "Review and land" item with nothing to merge.
 - **Held for you (j_114).** Every job that waits on the human carries `held_for_you`: why it
   waits and each choice with what it does (`internal/jobs/heldfor.go`), shown on the job's page
   and the tray's row. A job blocked only until the human lands another job (`until_job`, or
-  blocked on the human with a reason naming that job and landing it) is not an item of its own:
-  the land item carries its urgency and names it (`Item.Waiting`).
+  blocked on the human with a landing word next to that job's id) is not an item of its own: the
+  land item carries its urgency, names it and quotes what it said (`Item.Waiting`). Only when
+  that land item is itself listed; otherwise the waiter keeps its own item.
 - **The check.** The project's **check command** (`PUT /projects/{id}/accept`; the project page's
   "Acceptance and budget" card): empty is automatic, `mise run check` when the checkout's mise
   configuration has a `check` task (`[tasks.check]`, `check = …` under `[tasks]`, or a

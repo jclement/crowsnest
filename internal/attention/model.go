@@ -572,11 +572,22 @@ func (b *builder) addJobs() {
 	}
 }
 
-// landWords match a blocked reason that waits for the human to land something.
-var landWords = regexp.MustCompile(`(?i)\b(land|merg|pull request|PR\b|push)`)
-
 // jobRef finds the job ids a reason names (j_3).
-var jobRef = regexp.MustCompile(`\bj_(\d+)\b`)
+var jobRef = regexp.MustCompile(`\bj_\d+\b`)
+
+// landVerb is a word for landing a branch: land, merge, push, pull request, PR.
+const landVerb = `(?:land|merg|push|pull request|PR\b)\w*`
+
+// landsJob reports whether reason waits for job id to land: a landing word right before the id
+// ("merge j_3", "landing of j_3"; two words between at most) or right after it ("j_3 has to be
+// merged", "j_3 lands"; three at most). "push the config change; context in j_3" is not read as
+// waiting on j_3's land (j_114 review, finding 3).
+func landsJob(reason, id string) bool {
+	quoted := regexp.QuoteMeta(id)
+	pattern := `(?i)\b` + landVerb + `\W+(?:\w+\W+){0,2}?` + quoted + `\b|\b` + quoted + `\W+(?:\w+\W+){0,3}?` + landVerb
+	matched, err := regexp.MatchString(pattern, reason)
+	return err == nil && matched
+}
 
 // landWaiters maps a job that is ready to land to the jobs blocked only until it lands (j_114:
 // "Blocked until you look: waiting for the human to merge j_3" beside j_3's own "Ready to land"
@@ -593,11 +604,19 @@ func (b *builder) landWaiters() map[string][]jobs.Job {
 		switch {
 		case waiter.WakeKind == jobs.WakeJob && waiter.WakeJob != "":
 			targets = []string{waiter.WakeJob}
-		case waiter.WakeKind == jobs.WakeHuman && landWords.MatchString(waiter.BlockedReason):
-			targets = jobRef.FindAllString(waiter.BlockedReason, -1)
+		case waiter.WakeKind == jobs.WakeHuman:
+			for _, id := range jobRef.FindAllString(waiter.BlockedReason, -1) {
+				if landsJob(waiter.BlockedReason, id) {
+					targets = append(targets, id)
+				}
+			}
 		}
 		for _, target := range targets {
-			if land, ok := b.jobByID[target]; ok && target != waiter.ID && readyToLand(land) {
+			land, ok := b.jobByID[target]
+			if !ok || target == waiter.ID || !readyToLand(land) || b.covered[target] {
+				continue // the land item would not be listed (j_114 review, finding 2): keep the waiter's own
+			}
+			if _, _, _, listed := b.jobDisposition(land); listed {
 				out[target] = append(out[target], waiter)
 				b.covered[waiter.ID] = true
 				break
@@ -617,7 +636,23 @@ func waitersLine(waiting []jobs.Job) string {
 	if len(names) > 1 {
 		verb = "wait"
 	}
-	return strings.Join(names, ", ") + " " + verb + " for this to land."
+	line := strings.Join(names, ", ") + " " + verb + " for this to land."
+	for _, job := range waiting {
+		// What a job blocked on the human said, kept: if it was folded here by mistake, its
+		// question is still in front of the human (j_114 review, finding 3).
+		if job.WakeKind == jobs.WakeHuman && strings.TrimSpace(job.BlockedReason) != "" {
+			line += fmt.Sprintf(" %s said: %q.", job.ID, oneLineReason(job.BlockedReason))
+		}
+	}
+	return line
+}
+
+func oneLineReason(reason string) string {
+	reason = strings.Join(strings.Fields(reason), " ")
+	if runes := []rune(reason); len(runes) > 160 {
+		return string(runes[:159]) + "…"
+	}
+	return reason
 }
 
 func oneLineTitle(title string) string {

@@ -66,6 +66,11 @@ func (s *Service) scanMerged(ctx context.Context) {
 		return
 	}
 	check := func(r store.JobRecord) {
+		if r.AcceptState == AcceptNoChanges && State(r.State) == StateDone && branchBusy(r) == "" {
+			// The queue reads no state from git: a no-changes job that gained commits becomes a
+			// land item again here (j_114 review, finding 1).
+			s.refreshNoChanges(ctx, s.toJob(r, 0))
+		}
 		if mergedCandidate(r) {
 			s.settleIfMerged(ctx, FormatID(r.ID), "crowsnest")
 		}
