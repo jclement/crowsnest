@@ -137,5 +137,5 @@ export function pageTitle(needsYou: number, name?: string, part?: string): strin
 export function shortHost(hostname: string): string {
   if (!hostname || hostname.includes(":") || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) return hostname;
   if (hostname === "localhost" || hostname.endsWith(".localhost")) return hostname;
-  return hostname.split(".")[0];
+  return hostname.split(".")[0] ?? hostname;
 }

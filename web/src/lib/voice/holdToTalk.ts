@@ -56,7 +56,7 @@ export function untypeSpace(field: Field, before: { value: string; start: number
   const replaced = value.slice(start, end);
   if (field.value !== value.slice(0, start) + " " + value.slice(end)) return false;
   field.setSelectionRange(start, start + 1);
-  let done = false;
+  let done: boolean;
   try {
     done = document.activeElement === field && document.execCommand(replaced ? "insertText" : "delete", false, replaced);
   } catch {
