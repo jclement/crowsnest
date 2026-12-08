@@ -129,7 +129,7 @@ test("the daily digest: a switch and a time in Schedule, and past digests", asyn
 
 test("Tidy sorts safe items from those with work, and a discard with work asks again with what it loses", async ({ page }, testInfo) => {
   await page.goto("/jobs");
-  await page.getByRole("button", { name: /^Tidy/ }).click();
+  await page.getByRole("button", { name: /^Tidy($| ·)/ }).click();
   const tidy = page.getByRole("dialog", { name: "Tidy" });
   const work = tidy.getByRole("list", { name: "Items with work" });
   await expect(work).toContainText("Retry widget fetches with back-off");
