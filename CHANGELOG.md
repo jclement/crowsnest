@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **One lead, one pane, after herdr restarts.** herdr resumes Claude by itself after a restart,
+  without the name crowsnest gave it, sometimes in another pane. crowsnest now finds it by its
+  conversation and names it again instead of starting a second Claude on the same conversation.
+  (Two lead tabs left over from before are yours to close by hand.)
+
 ## v0.4.6
 
 ### Added

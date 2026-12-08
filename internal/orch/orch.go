@@ -632,6 +632,9 @@ func (o *Orchestrator) restartsInLastHourLocked() int {
 func (o *Orchestrator) liveAgent(ctx context.Context) (herdr.Agent, bool, error) {
 	agent, err := o.getAgent(ctx)
 	if herdr.IsNotFound(err) {
+		agent, err = o.findBySession(ctx)
+	}
+	if herdr.IsNotFound(err) {
 		return herdr.Agent{}, false, nil
 	}
 	if err != nil {
@@ -641,6 +644,45 @@ func (o *Orchestrator) liveAgent(ctx context.Context) (herdr.Agent, bool, error)
 		return agent, false, nil
 	}
 	return agent, true, nil
+}
+
+// findBySession looks through every agent herdr knows for an unnamed Claude on the stored
+// session id, and gives it back its name. herdr restores Claude itself after its server restarts
+// (`claude --resume <id>`) as a new occupant without the name, possibly in another pane; starting
+// a second Claude on that session would leave two in one conversation (the Hereish case, j_125
+// step 1). Not found is herdr's not-found error, so the caller treats it like a missed name.
+func (o *Orchestrator) findBySession(ctx context.Context) (herdr.Agent, error) {
+	notFound := herdr.ErrAgentNotFound
+	stored, err := o.opts.KV.GetKV(ctx, o.kvKey(kvSessionID))
+	if err != nil || stored == "" {
+		return herdr.Agent{}, notFound
+	}
+	listCtx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
+	agents, err := o.opts.Client.AgentList(listCtx)
+	cancel()
+	if err != nil {
+		return herdr.Agent{}, fmt.Errorf("listing agents: %w", err)
+	}
+	for _, agent := range agents {
+		// Only an unnamed Claude: a named one belongs to someone (a job, another standing agent).
+		if agent.Name != "" || agent.Agent != "claude" || sessionOf(agent, "") != stored {
+			continue
+		}
+		if !agent.LaunchPending && o.atShell(ctx, agent.PaneID) {
+			continue // a record herdr keeps after Claude exited: nothing to adopt
+		}
+		renameCtx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
+		renamed, err := o.opts.Client.AgentRename(renameCtx, agent.PaneID, o.agentName())
+		cancel()
+		if err != nil {
+			// Adopted all the same: the next look finds it again by its session.
+			o.opts.Logger.Warn("naming a restored agent", "agent", o.agentName(), "pane", agent.PaneID, "err", err)
+			return agent, nil
+		}
+		o.opts.Logger.Info("adopted a restored agent by its session id", "agent", o.agentName(), "pane", agent.PaneID)
+		return renamed, nil
+	}
+	return herdr.Agent{}, notFound
 }
 
 // getAgent is AgentGet for the orchestrator with the ordinary call timeout.

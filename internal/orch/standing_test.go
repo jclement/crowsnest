@@ -74,6 +74,42 @@ func TestStandingAgentLifecycle(t *testing.T) {
 				t.Fatalf("status %+v starts %d err %v", status, len(f.Starts()), err)
 			}
 		})
+		t.Run(kind.name+"/adopts herdr's restored Claude by its session, not a second one", func(t *testing.T) {
+			// The Hereish case: herdr restarted and resumed Claude itself, unnamed, in another
+			// pane than the one crowsnest recorded. It is adopted and named; nothing is started.
+			ctx := context.Background()
+			f := fake.New()
+			_, _, recorded := f.AddWorkspace(kind.workspace, "/somewhere")
+			_, other := f.AddTab(mustWorkspace(t, f, kind.workspace), "elsewhere", "/somewhere")
+			_, impostorPane := f.AddTab(mustWorkspace(t, f, kind.workspace), "job", "/somewhere")
+			_ = f.AddAgent(impostorPane, "job-7", "claude", herdr.StatusWorking, "stored") // named: someone else's
+			_ = f.AddAgent(other, "", "claude", herdr.StatusIdle, "stored")
+			rig := newRig(t, f, kind.adjust)
+			_ = rig.db.SetKV(ctx, kind.kvPrefix+".pane_id", recorded)
+			_ = rig.db.SetKV(ctx, kind.kvPrefix+".session_id", "stored")
+			status, err := rig.orch.Ensure(ctx)
+			if err != nil || status.PaneID != other || status.SessionID != "stored" || len(f.Starts()) != 0 {
+				t.Fatalf("status %+v starts %d err %v", status, len(f.Starts()), err)
+			}
+			if named, err := f.AgentGet(ctx, kind.agent); err != nil || named.PaneID != other {
+				t.Fatalf("name not given back: %+v %v", named, err)
+			}
+			if job, _ := f.AgentGet(ctx, "job-7"); job.PaneID != impostorPane {
+				t.Fatalf("a named agent was taken: %+v", job)
+			}
+		})
+		t.Run(kind.name+"/an unnamed Claude on another session is not adopted", func(t *testing.T) {
+			ctx := context.Background()
+			f := fake.New()
+			_, _, pane := f.AddWorkspace(kind.workspace, "/somewhere")
+			_ = f.AddAgent(pane, "", "claude", herdr.StatusIdle, "someone-elses")
+			rig := newRig(t, f, kind.adjust)
+			_ = rig.db.SetKV(ctx, kind.kvPrefix+".session_id", "stored")
+			status, err := rig.orch.Ensure(ctx)
+			if err != nil || status.PaneID == pane || len(f.Starts()) != 1 {
+				t.Fatalf("status %+v starts %d err %v", status, len(f.Starts()), err)
+			}
+		})
 		t.Run(kind.name+"/resumes its stored conversation", func(t *testing.T) {
 			f := fake.New()
 			rig := newRig(t, f, kind.adjust)
@@ -268,4 +304,16 @@ func TestALeadsPokerDeliversItsScheduledTaskUnderTheGate(t *testing.T) {
 	if _, err := r.db.GetKV(context.Background(), "poke.state"); err == nil {
 		t.Fatal("the lead's poker wrote the orchestrator's state")
 	}
+}
+
+func mustWorkspace(t *testing.T, f *fake.Fake, label string) string {
+	t.Helper()
+	workspaces, _ := f.WorkspaceList(context.Background())
+	for _, ws := range workspaces {
+		if ws.Label == label {
+			return ws.ID
+		}
+	}
+	t.Fatalf("no workspace %q", label)
+	return ""
 }

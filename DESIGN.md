@@ -2199,7 +2199,14 @@ MCP server as any job agent (section 6.2), so the supervisor covers it whenever 
 
 **Start-up sequence** (idempotent; runs at boot and whenever the orchestrator is found missing):
 
-1. Find a live agent named `orchestrator` in the session. If present, adopt it.
+1. Find a live agent named `orchestrator` in the session. If present, adopt it. When the name
+   misses, search **every** agent herdr knows for an unnamed Claude on the stored session id
+   (`agent_session.value`, kv `<prefix>.session_id`); found, adopt it and give its name back
+   (`agent.rename`). After its server restarts herdr resumes Claude itself (`claude --resume
+   <id>`) as a new occupant without the name, possibly in another pane than the recorded one;
+   starting a second Claude on the same session left two in one conversation (Hereish, j_125
+   step 1). A named agent (a job's, another standing agent's) is never taken, nor a record whose
+   pane is back at a bare shell. Every standing agent (21.2) shares this sequence.
 2. Otherwise find or create a workspace labelled `orchestrator` with cwd `--dir`, passing pane env `CROWSNEST=1`, `CROWSNEST_SOCKET=<agent socket>`, `CROWSNEST_SESSION=<name>`. The directory holding the `crowsnest` binary is prepended to `PATH` in that env so `crowsnest ask` resolves.
 3. Write `<state>/CROWSNEST.md` from the embedded template (section 7.1) and a `<state>/claude-settings.json`.
 4. `agent.start orchestrator --kind claude` with args `--session-id <uuid>` (or `--resume <uuid>` when the stored conversation's transcript exists), `--permission-mode <mode>`, `--model <m>` if set, `--append-system-prompt-file <state>/CROWSNEST.md` (verified to work interactively), `--settings` and `--mcp-config` as in section 6.2. Args stay short on purpose: macOS rejects a start command longer than the terminal's line-input limit, so content goes in files, never in argv.

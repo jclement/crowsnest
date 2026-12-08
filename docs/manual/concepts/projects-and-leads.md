@@ -47,6 +47,10 @@ When a lead starts is the project's **Start the lead** setting: **Only when I st
 the project is given a job for its lead**. A lead you stop stays stopped across crowsnest
 restarts.
 
+When herdr itself restarts, it resumes each Claude on its own, unnamed. crowsnest recognises its
+lead (or the orchestrator) by the conversation it was in and gives it its name back, so a
+restart never leaves two copies of the same lead.
+
 ## The orchestrator
 
 The **orchestrator** is the front door: one standing Claude in the `orchestrator` workspace, in
