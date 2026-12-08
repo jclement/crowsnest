@@ -630,7 +630,9 @@ func (b *builder) jobDisposition(job jobs.Job) (Urgency, int, Action, bool) {
 // readyToLand: a finished builder's worktree waits to be merged, opened as a pull request or
 // discarded (DESIGN.md 6.11). It stays in the queue until the human lands or discards it.
 func readyToLand(job jobs.Job) bool {
-	return job.State == jobs.StateDone && keepsWorktree(job)
+	// A job whose branch changes nothing (research, design, an investigation) has nothing to land
+	// (j_114): it is a result to read, not a merge request. Its clean worktree waits in the sweep.
+	return job.State == jobs.StateDone && keepsWorktree(job) && job.AcceptState != jobs.AcceptNoChanges
 }
 
 // keepsWorktree: a job's worktree is still there with nothing decided about it. Crowsnest never

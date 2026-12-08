@@ -443,3 +443,26 @@ func TestMergedByHand(t *testing.T) {
 		t.Fatal("a branch with work past the merge reads as merged")
 	}
 }
+
+// TestSnapUnchanged: a branch with no commits, or commits that add up to nothing, is Unchanged
+// (j_114: a research job's empty branch is not a merge request); one real commit is not.
+func TestSnapUnchanged(t *testing.T) {
+	r := newRepo(t)
+	ctx := context.Background()
+	snap, err := Snap(ctx, r.worktree, "main", "")
+	if err != nil || !snap.Based || !snap.Unchanged || snap.Ahead != 0 {
+		t.Fatalf("no commits: %+v %v", snap, err)
+	}
+	r.commitInWorktree("notes.md", "research\n", "add notes")
+	if snap, err = Snap(ctx, r.worktree, "main", ""); err != nil || snap.Unchanged || snap.Ahead != 1 {
+		t.Fatalf("one commit: %+v %v", snap, err)
+	}
+	run(t, r.worktree, "git", "rm", "-q", "notes.md")
+	run(t, r.worktree, "git", "commit", "-q", "-m", "remove notes")
+	if snap, err = Snap(ctx, r.worktree, "main", ""); err != nil || !snap.Unchanged || snap.Ahead != 2 {
+		t.Fatalf("commits that cancel out: %+v %v", snap, err)
+	}
+	if snap, err = Snap(ctx, r.worktree, "", ""); err != nil || snap.Based || snap.Unchanged {
+		t.Fatalf("no base: %+v %v", snap, err)
+	}
+}

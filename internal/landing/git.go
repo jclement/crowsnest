@@ -534,6 +534,9 @@ type Snapshot struct {
 	Behind int
 	// Based says whether the base could be found (Ahead and Behind mean nothing otherwise).
 	Based bool
+	// Unchanged says, when Based, that the branch's committed tree is its base's: no commits
+	// ahead, or commits that add up to nothing. There is nothing to check, review or land.
+	Unchanged bool
 }
 
 // Snap reads a Snapshot of workDir. base and baseCommit are as for Inspect; both empty skips
@@ -560,7 +563,18 @@ func Snap(ctx context.Context, workDir, base, baseCommit string) (Snapshot, erro
 		return snapshot, err
 	}
 	snapshot.Ahead, snapshot.Behind, snapshot.Based = produced.Ahead, produced.Behind, true
+	snapshot.Unchanged = snapshot.Ahead == 0 || sameTree(ctx, workDir, produced.DiffBase, "HEAD")
 	return snapshot, nil
+}
+
+// sameTree reports whether two commits hold the same tree (false when either cannot be read).
+func sameTree(ctx context.Context, dir, a, b string) bool {
+	left, err := git(ctx, dir, "rev-parse", "--verify", "--quiet", a+"^{tree}")
+	if err != nil {
+		return false
+	}
+	right, err := git(ctx, dir, "rev-parse", "--verify", "--quiet", b+"^{tree}")
+	return err == nil && strings.TrimSpace(left) != "" && strings.TrimSpace(left) == strings.TrimSpace(right)
 }
 
 // checkDefinitionFiles are paths (exact, or a directory prefix ending in /) that define a

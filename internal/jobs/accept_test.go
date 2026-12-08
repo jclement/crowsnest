@@ -58,8 +58,9 @@ func TestAcceptRefusesWhatIsVisiblyUnfinished(t *testing.T) {
 	if _, err := r.svc.Done(ctx, job.ID, withReason); err != nil {
 		t.Fatal(err)
 	}
-	if d := r.get(job.ID); d.State != StateDone || d.AcceptState != AcceptAccepted || d.NoCommitsReason == "" {
-		t.Fatalf("after done with a reason: %s %s", d.State, d.AcceptState)
+	// No commits: nothing to check (j_114), whatever the project's check says.
+	if d := r.get(job.ID); d.State != StateDone || d.AcceptState != AcceptNoChanges || d.NoCommitsReason == "" || d.Evidence != nil {
+		t.Fatalf("after done with a reason: %s %s evidence %+v", d.State, d.AcceptState, d.Evidence)
 	}
 }
 

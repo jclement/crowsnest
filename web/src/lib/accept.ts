@@ -3,7 +3,7 @@
 // the banner and the Inbox use.
 import type { ChipTone } from "../components/ui/Chip";
 
-export type AcceptState = "" | "checking" | "accepted" | "unverified" | "failed" | "stale" | "needs_rebase";
+export type AcceptState = "" | "checking" | "accepted" | "unverified" | "failed" | "stale" | "needs_rebase" | "no_changes";
 
 /** crowsnest's latest check of a job (Detail.evidence). */
 export interface Evidence {
@@ -132,6 +132,9 @@ export function acceptChip(job: { state: string; accept_state?: AcceptState; che
       return { label: "Evidence stale", tone: "warning", title: "A commit came after the check: run it again before landing" };
     case "needs_rebase":
       return { label: "Needs rebase", tone: "warning", title: "The base branch moved on since the branch started" };
+    case "no_changes":
+      // j_114: research, design or an investigation; nothing was checked, reviewed or held to land.
+      return { label: "No code changes", tone: "neutral", title: "The branch adds nothing to its base: nothing to check, review or land. The result is the report" };
     default:
       return null;
   }
