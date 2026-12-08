@@ -2657,8 +2657,9 @@ door's `frontdoor-poke`, with its lessons:
 
 - **Name**: `--name` / `CROWSNEST_NAME`, 1 to 32 of `[A-Za-z0-9_-]` starting with a letter or
   digit, else the hostname lower-cased up to its first dot with anything else made `-`
-  (`crowsnest` if nothing is left). It is in the header (beside the session chip), the page title
-  (`(3) crowsnest · quark`), Web Push titles (`quark: …`), the startup log and `/auth/me`
+  (`crowsnest` if nothing is left). It is in the header (beside the session chip), the page title,
+  host first so tabs for different machines tell apart (`(3) quark · crowsnest`, `quark · Pages ·
+  crowsnest`; `lib/fleet.ts` `pageTitle`), Web Push titles (`quark: …`), the startup log and `/auth/me`
   (`features.name`). Not in the PWA manifest (a static file; not cheap) nor the `--notify-url`
   line (no title there).
 - **Remote Control** (verified against Claude Code 2.1.332 by

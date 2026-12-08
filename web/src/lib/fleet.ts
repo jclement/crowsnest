@@ -119,8 +119,23 @@ export function cleanTitle(title: string): string {
   return title.replace(/^[\s✳✻✽✶·*⠁-⣿]+/u, "").trim();
 }
 
-/** The tab title: the count of what needs the human, then crowsnest and the instance's name. */
-export function pageTitle(needsYou: number, name?: string): string {
-  const base = name ? `crowsnest · ${name}` : "crowsnest";
+/**
+ * The tab title: the count of what needs the human, then the machine's name first, so tabs for
+ * different hosts tell apart at a glance ("(3) quark · crowsnest"), then a view's own part if it
+ * has one ("quark · Pages · crowsnest"). The name is the server's (--name, else its short
+ * hostname); before /auth/me answers, the page's own host stands in (shortHost).
+ */
+export function pageTitle(needsYou: number, name?: string, part?: string): string {
+  const host = name || shortHost(typeof location === "undefined" ? "" : location.hostname);
+  // A machine whose name came out as "crowsnest" (nothing usable in its hostname) is said once.
+  const base = [host === "crowsnest" ? "" : host, part, "crowsnest"].filter(Boolean).join(" · ");
   return needsYou > 0 ? `(${needsYou}) ${base}` : base;
+}
+
+/** A host name's first label ("quark.tail1234.ts.net" → "quark"); an IP address, localhost or a
+ * bare name is left whole. */
+export function shortHost(hostname: string): string {
+  if (!hostname || hostname.includes(":") || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) return hostname;
+  if (hostname === "localhost" || hostname.endsWith(".localhost")) return hostname;
+  return hostname.split(".")[0];
 }
