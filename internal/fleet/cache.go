@@ -46,6 +46,9 @@ type Options struct {
 	Poll        time.Duration // backstop refetch interval
 	CallTimeout time.Duration // bound on each herdr call made by a refresh
 	Now         func() time.Time
+	// Spaces says which workspaces are crowsnest's and what for (layout.Keeper.OpenSpaces). Nil:
+	// every Space is "other". SetSpaces sets it after New, when the keeper is made later.
+	Spaces func() []SpaceRef
 }
 
 // Cache holds the latest Fleet. Create it with New and start it with Run.
@@ -58,6 +61,8 @@ type Cache struct {
 	current Fleet
 	ready   bool
 	panes   []string // sorted pane ids from the last snapshot
+
+	spaces func() []SpaceRef // Options.Spaces, or SetSpaces's; under mu
 
 	invalidate chan struct{} // an event arrived: refetch soon
 	paneSet    chan struct{} // the pane set changed: rebuild the status subscription
@@ -80,7 +85,15 @@ func New(opts Options) *Cache {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	return &Cache{opts: opts, invalidate: make(chan struct{}, 1), paneSet: make(chan struct{}, 1)}
+	return &Cache{opts: opts, spaces: opts.Spaces, invalidate: make(chan struct{}, 1), paneSet: make(chan struct{}, 1)}
+}
+
+// SetSpaces gives the cache what says which workspaces are crowsnest's, and refetches.
+func (c *Cache) SetSpaces(spaces func() []SpaceRef) {
+	c.mu.Lock()
+	c.spaces = spaces
+	c.mu.Unlock()
+	c.Invalidate()
 }
 
 // Invalidate schedules a refetch, as an event would. Callers that just changed the session (sent
@@ -177,7 +190,14 @@ func (c *Cache) fetch(ctx context.Context) (Fleet, []string, error) {
 		panes = append(panes, pane.ID)
 	}
 	slices.Sort(panes)
-	return buildFleet(c.opts.Session, snapshot, dialogs), panes, nil
+	c.mu.Lock()
+	spacesOf := c.spaces
+	c.mu.Unlock()
+	var spaces []SpaceRef
+	if spacesOf != nil {
+		spaces = spacesOf()
+	}
+	return buildFleet(c.opts.Session, snapshot, dialogs, spaces), panes, nil
 }
 
 // paneDialog is what one agent's screen showed: a dialog, and whether it is a folder-trust

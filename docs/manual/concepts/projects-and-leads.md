@@ -84,6 +84,9 @@ Tokengesture: Fix the menu bar…
   stops. If a project had two workspaces, both stay. Crowsnest names the second for its work, or
   leaves it alone when it cannot tell that it opened it. One named after the folder with only a
   shell in it is usually such a leftover: close it if you do not use it.
+- **Projects shows the same Spaces**, in herdr's order: each project with its tabs, the Spaces of its
+  jobs' worktrees under it as herdr groups them, and the Spaces you opened yourself under **Other
+  spaces**. An agent's state is herdr's: working, blocked, or ready (herdr's idle and done).
 - **Your names and order stay.** Crowsnest puts a workspace in its place once; move it and it stays
   where you put it. Rename a workspace or a tab and it keeps your name. A workspace crowsnest did
   not open is never renamed, moved or closed.

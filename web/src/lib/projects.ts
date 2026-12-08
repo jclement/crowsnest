@@ -188,11 +188,16 @@ export function leadRunning(lead: Pick<LeadStatus, "state" | "running">): boolea
 }
 
 /** The chip for a lead's state. */
+/** A standing agent's state in herdr's words: idle and done both read "ready" (DESIGN.md 12.12). */
+export function herdrStateWord(state: string): string {
+  return state === "idle" || state === "done" ? "ready" : state.replace("_", " ");
+}
+
 export function leadChip(lead: Pick<LeadStatus, "state" | "running">): { label: string; tone: ChipTone } {
   if (!lead.running || lead.state === "off" || lead.state === "stopped") return { label: "Lead off", tone: "neutral" };
   switch (lead.state) {
     case "idle":
-      return { label: "Lead idle", tone: "success" };
+      return { label: "Lead ready", tone: "success" };
     case "working":
       return { label: "Lead working", tone: "accent" };
     case "blocked":

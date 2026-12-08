@@ -253,6 +253,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	ctl.run(ctx, cfg.Demo)
 	live.ctl.Store(ctl)
 	keeper := layout.New(layout.Options{Herdr: client, Store: db, OrchestratorDir: cfg.Dir, Logger: logger})
+	fleetCache.SetSpaces(spaceRefs(keeper))
 	refs := &jobRefs{ctl: ctl, layout: keeper, guard: guardRules(cfg, logger), projects: newProjectWiring(cfg, db, events), instructions: instructions.New(instructions.Options{Store: db, RolesDir: rolesDir(cfg), Hub: events, Logger: logger, Journal: journalLog})}
 	approvalLinks := &approvalWiring{journal: journalLog, projects: refs.projects.service}
 	approvalService, err := newApprovals(cfg, db, events, refs.guard, approvalLinks, logger)
@@ -528,5 +529,20 @@ func cleanSessions(ctx context.Context, service *auth.Service, logger *slog.Logg
 				logger.Info("removed expired sessions", "count", removed)
 			}
 		}
+	}
+}
+
+// spaceRefs tells the fleet which workspaces are crowsnest's and what for (the Space tree,
+// DESIGN.md 12.12), from what the layout keeper's last pass found.
+func spaceRefs(keeper *layout.Keeper) func() []fleet.SpaceRef {
+	kinds := map[layout.Kind]fleet.SpaceKind{layout.KindOrchestrator: fleet.SpaceHome, layout.KindProject: fleet.SpaceProject, layout.KindJob: fleet.SpaceJob}
+	return func() []fleet.SpaceRef {
+		var refs []fleet.SpaceRef
+		for _, space := range keeper.OpenSpaces() {
+			if kind, ok := kinds[space.Kind]; ok {
+				refs = append(refs, fleet.SpaceRef{ID: space.ID, Kind: kind, ProjectID: space.ProjectID, JobID: space.JobID})
+			}
+		}
+		return refs
 	}
 }

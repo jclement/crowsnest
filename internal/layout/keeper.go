@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jclement/crowsnest/internal/herdr"
@@ -65,6 +66,8 @@ type Options struct {
 type Keeper struct {
 	opts Options
 	mu   sync.Mutex
+	// open is the last reading's spaces that are crowsnest's and open (OpenSpaces).
+	open atomic.Pointer[[]Space]
 }
 
 // New returns a keeper; Run starts its passes.
@@ -407,7 +410,20 @@ func (k *Keeper) read(ctx context.Context) (*session, error) {
 			s.spaces[i].Label = ws.Label
 		}
 	}
+	open := slices.Clone(s.spaces)
+	k.open.Store(&open)
 	return s, nil
+}
+
+// OpenSpaces is what the last reading of the session found: the workspaces that are crowsnest's
+// and open, each with what it is for (DESIGN.md 5.2). The Space tree (fleet) reads it; it is as
+// fresh as the last pass (every Interval, and right after anything is opened). Nil before the
+// first pass.
+func (k *Keeper) OpenSpaces() []Space {
+	if open := k.open.Load(); open != nil {
+		return slices.Clone(*open)
+	}
+	return nil
 }
 
 var jobName = regexp.MustCompile(`^job-([0-9]{1,18})$`)

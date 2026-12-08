@@ -1,6 +1,8 @@
-// The Projects view (DESIGN.md 21): /projects lists the projects, each with its directory, its
-// lead's state (and Chat with the lead, right there), and how many of its jobs need you or are running;
-// archived ones behind a toggle. /projects/<slug> opens one (ProjectDetail): beside the list from
+// The Projects view (DESIGN.md 21, 12.12): /projects is the Space tree, herdr's Spaces in herdr's
+// order: Home, each project with its directory, its lead's state (and Chat with the lead, right
+// there), how many of its jobs need you or are running, its herdr tabs and the job Spaces herdr
+// groups under it; then the projects with no Space open, and under Other spaces the Spaces
+// crowsnest did not make. Archived projects behind a toggle. /projects/<slug> opens one (ProjectDetail): beside the list from
 // md, on its own page on a phone. "New project" opens a sheet with the directory picker.
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, FolderKanban, MessageSquare, Plus, RefreshCw } from "lucide-react";
@@ -16,7 +18,9 @@ import { cn } from "../lib/cn";
 import { displayPath } from "../lib/format";
 import { DESKTOP_QUERY, useMediaQuery } from "../lib/media";
 import { leadAgentName, leadChip, type ProjectView } from "../lib/projects";
-import { useProjects } from "../lib/queries";
+import { useFleet, useJobs, useProjects } from "../lib/queries";
+import { spaceTree, type SpaceNode } from "../lib/spaceTree";
+import { SpaceRow, TabChips } from "../components/space/SpaceRows";
 import { countParts, countsText } from "../lib/counts";
 import { HelpButton } from "../components/help/HelpButton";
 import { Hint } from "../components/help/Hint";
@@ -81,6 +85,11 @@ export function ProjectsView({ slug, create }: { slug?: string; create?: "1" | "
 function ProjectList({ selected, onNew }: { selected?: string; onNew: () => void }) {
   const [archived, setArchived] = useState(false);
   const projects = useProjects(archived);
+  const fleet = useFleet();
+  const jobs = useJobs();
+  const list = projects.data?.projects ?? [];
+  const tree = spaceTree(fleet.data, list, jobs.data ?? []);
+  const viewOf = (id: number) => list.find((project) => project.id === id);
   return (
     <>
       <header className="flex min-h-11 shrink-0 items-center gap-2 border-b border-border bg-surface-raised px-3">
@@ -113,10 +122,31 @@ function ProjectList({ selected, onNew }: { selected?: string; onNew: () => void
         ) : (
           <>
             <ul aria-label="Projects" className="divide-y divide-border">
-              {projects.data.projects.map((project) => (
-                <ProjectRow key={project.id} project={project} selected={selected === project.slug} />
-              ))}
+              {tree.spaces.map((node) => {
+                const project = node.kind === "project" && node.project ? viewOf(node.project.id) : undefined;
+                return project ? (
+                  <ProjectRow key={node.workspace.id} project={project} selected={selected === project.slug} node={node} />
+                ) : (
+                  <SpaceRow key={node.workspace.id} node={node} />
+                );
+              })}
+              {tree.closed.map((project) => {
+                const view = viewOf(project.id);
+                return view && <ProjectRow key={project.id} project={view} selected={selected === project.slug} />;
+              })}
             </ul>
+            {tree.other.length > 0 && (
+              <section aria-labelledby="other-spaces" className="border-t border-border">
+                <h2 id="other-spaces" className="px-3 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wide text-muted">
+                  Other spaces
+                </h2>
+                <ul aria-label="Other spaces" className="divide-y divide-border">
+                  {tree.other.map((node) => (
+                    <SpaceRow key={node.workspace.id} node={node} />
+                  ))}
+                </ul>
+              </section>
+            )}
             <p className="border-t border-border px-3 py-2 text-2xs text-muted">
               Unfiled: {countsText(projects.data.unfiled, "nothing live")} · {projects.data.unfiled.total} in all
             </p>
@@ -127,11 +157,12 @@ function ProjectList({ selected, onNew }: { selected?: string; onNew: () => void
   );
 }
 
-function ProjectRow({ project, selected }: { project: ProjectView; selected: boolean }) {
+function ProjectRow({ project, selected, node }: { project: ProjectView; selected: boolean; node?: SpaceNode }) {
   const chip = leadChip(project.lead);
   const navigate = useNavigate();
   return (
-    <li className={cn("flex items-stretch", selected && "bg-selected")}>
+    <li className={cn("flex flex-col", selected && "bg-selected")}>
+      <div className="flex items-stretch">
       <Link
         to="/projects/$slug"
         params={{ slug: project.slug }}
@@ -156,6 +187,11 @@ function ProjectRow({ project, selected }: { project: ProjectView; selected: boo
             {project.counts.total} job{project.counts.total === 1 ? "" : "s"}
           </span>
         </span>
+        {node ? (
+          <TabChips tabs={node.workspace.tabs} label={`Tabs in ${project.name}`} />
+        ) : (
+          !project.archived && <span className="text-2xs text-muted">No Space open in herdr</span>
+        )}
       </Link>
       {!project.archived && (
         <div className="flex shrink-0 items-center pr-2">
@@ -173,6 +209,14 @@ function ProjectRow({ project, selected }: { project: ProjectView; selected: boo
             Chat
           </Button>
         </div>
+      )}
+      </div>
+      {node && node.children.length > 0 && (
+        <ul aria-label={`Work in ${project.name}`} className="border-t border-border/60">
+          {node.children.map((child) => (
+            <SpaceRow key={child.workspace.id} node={child} nested />
+          ))}
+        </ul>
       )}
     </li>
   );

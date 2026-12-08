@@ -4,11 +4,17 @@
 
 ### Added
 
+- **Projects shows your herdr Spaces.** The list follows herdr: its Spaces in herdr's order, each
+  project with its tabs and each tab's agent state, the Spaces of a project's job worktrees under
+  it, and the Spaces you opened yourself under **Other spaces**.
+
 - **Closed Spaces and Reopen.** A cancelled or failed job's herdr Space is closed a minute later,
   keeping its worktree and branch. The Review tab says it is read only and offers **Reopen**, which
   opens the same worktree again by its branch. Land and Discard reopen it themselves.
 
 ### Changed
+
+- **herdr's words for an agent's state**: working, blocked or ready. "Lead idle" is now "Lead ready".
 
 - **crowsnest removes a worktree only with proof it is the job's own.** It now marks each
   worktree it creates, and removes one (and deletes its branch) only when the mark, herdr and git

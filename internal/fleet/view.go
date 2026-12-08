@@ -5,6 +5,7 @@
 package fleet
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/jclement/crowsnest/internal/herdr"
@@ -36,7 +37,8 @@ type Counts struct {
 	Workspaces int `json:"workspaces"`
 }
 
-// Workspace is one herdr workspace and its tabs.
+// Workspace is one herdr workspace (a Space) and its tabs, with what it is in crowsnest's model
+// (the Space tree, DESIGN.md 12.12).
 type Workspace struct {
 	ID          string            `json:"id"`
 	Number      int               `json:"number"`
@@ -45,6 +47,33 @@ type Workspace struct {
 	AgentStatus herdr.AgentStatus `json:"agent_status"`
 	Worktree    *herdr.Worktree   `json:"worktree,omitempty"`
 	Tabs        []Tab             `json:"tabs"`
+	// Kind is what the Space is: home (the orchestrator's), project (a project's own), job (a
+	// job's worktree, or an unfiled job's folder) or other (one crowsnest did not make).
+	Kind      SpaceKind `json:"kind"`
+	ProjectID int64     `json:"project_id,omitempty"`
+	JobID     string    `json:"job_id,omitempty"` // "j_<n>" for a job's Space
+	// ParentID is the Space this one is listed under, as herdr groups a worktree under its
+	// repository's Space; "" at the top.
+	ParentID string `json:"parent_id,omitempty"`
+}
+
+// SpaceKind is what a Space is in crowsnest's model.
+type SpaceKind string
+
+// The kinds of Space.
+const (
+	SpaceHome    SpaceKind = "home"
+	SpaceProject SpaceKind = "project"
+	SpaceJob     SpaceKind = "job"
+	SpaceOther   SpaceKind = "other"
+)
+
+// SpaceRef is a workspace crowsnest knows as its own (layout.Keeper.OpenSpaces): what it is for.
+type SpaceRef struct {
+	ID        string
+	Kind      SpaceKind
+	ProjectID int64
+	JobID     int64
 }
 
 // Tab is one tab and its panes.
@@ -130,8 +159,9 @@ func (f Fleet) PermissionDialog(paneID string) (dialog, known bool) {
 	return false, true // the agent is gone
 }
 
-// buildFleet reshapes a snapshot. dialogs says which panes show a dialog on screen.
-func buildFleet(session string, snapshot herdr.Snapshot, dialogs map[string]paneDialog) Fleet {
+// buildFleet reshapes a snapshot. dialogs says which panes show a dialog on screen; spaces are the
+// workspaces crowsnest knows as its own.
+func buildFleet(session string, snapshot herdr.Snapshot, dialogs map[string]paneDialog, spaces []SpaceRef) Fleet {
 	agentsByPane := make(map[string]herdr.Agent, len(snapshot.Agents))
 	for _, agent := range snapshot.Agents {
 		agentsByPane[agent.PaneID] = agent
@@ -164,8 +194,52 @@ func buildFleet(session string, snapshot herdr.Snapshot, dialogs map[string]pane
 		}
 		fleet.Workspaces = append(fleet.Workspaces, workspace)
 	}
+	classify(fleet.Workspaces, spaces)
 	fleet.Counts = countFleet(fleet, len(snapshot.Panes))
 	return fleet
+}
+
+// classify says what each Space is and which one it is listed under. A linked worktree goes under
+// the open Space on the same repository that is not a worktree, as herdr's sidebar groups it; a
+// job's Space with no such Space open goes under its project's own, when that is open. Otherwise
+// it stays at the top, in herdr's order.
+func classify(workspaces []Workspace, spaces []SpaceRef) {
+	refs := make(map[string]SpaceRef, len(spaces))
+	for _, ref := range spaces {
+		refs[ref.ID] = ref
+	}
+	for i := range workspaces {
+		ws := &workspaces[i]
+		ws.Kind = SpaceOther
+		if ref, ok := refs[ws.ID]; ok {
+			ws.Kind, ws.ProjectID = ref.Kind, ref.ProjectID
+			if ref.JobID != 0 {
+				ws.JobID = fmt.Sprintf("j_%d", ref.JobID)
+			}
+		}
+	}
+	for i := range workspaces {
+		ws := &workspaces[i]
+		linked := ws.Worktree != nil && ws.Worktree.IsLinked
+		for _, parent := range workspaces {
+			if parent.ID == ws.ID {
+				continue
+			}
+			if linked && ws.Worktree.RepoKey != "" && parent.Worktree != nil && !parent.Worktree.IsLinked && parent.Worktree.RepoKey == ws.Worktree.RepoKey {
+				ws.ParentID = parent.ID
+				break
+			}
+		}
+		if ws.ParentID != "" || ws.Kind != SpaceJob || ws.ProjectID == 0 {
+			continue
+		}
+		for _, parent := range workspaces {
+			if parent.Kind == SpaceProject && parent.ProjectID == ws.ProjectID && (parent.Worktree == nil || !parent.Worktree.IsLinked) {
+				ws.ParentID = parent.ID
+				break
+			}
+		}
+	}
 }
 
 func buildPane(p herdr.Pane, agentsByPane map[string]herdr.Agent, dialogs map[string]paneDialog) Pane {

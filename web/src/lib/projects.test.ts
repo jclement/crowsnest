@@ -6,6 +6,7 @@ import {
   filterFromParam,
   filterJobs,
   filterToParam,
+  herdrStateWord,
   isWorktreeDir,
   leadAgentName,
   leadChip,
@@ -93,7 +94,7 @@ describe("leads", () => {
 
   it("say their state in words", () => {
     expect(leadChip({ state: "off", running: false }).label).toBe("Lead off");
-    expect(leadChip({ state: "idle", running: true })).toEqual({ label: "Lead idle", tone: "success" });
+    expect(leadChip({ state: "idle", running: true })).toEqual({ label: "Lead ready", tone: "success" });
     expect(leadChip({ state: "working", running: true }).tone).toBe("accent");
     expect(leadChip({ state: "blocked", running: true }).tone).toBe("danger");
   });
@@ -137,5 +138,11 @@ describe("a new project's directory choices", () => {
     expect(newProjectDirChoices(dirs, [{ dir: "/h/src/website/" }]).map((entry) => entry.path)).toEqual(["/h/src/mobile"]);
     expect(isWorktreeDir("/h/src/.worktrees")).toBe(true);
     expect(isWorktreeDir("/h/src/worktrees-app")).toBe(false);
+  });
+});
+
+describe("herdrStateWord", () => {
+  it("says ready for idle and done, and keeps the other words", () => {
+    expect(["idle", "done", "working", "blocked", "needs_terminal", "off"].map(herdrStateWord)).toEqual(["ready", "ready", "working", "blocked", "needs terminal", "off"]);
   });
 });

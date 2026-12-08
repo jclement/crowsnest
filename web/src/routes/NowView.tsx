@@ -34,7 +34,7 @@ import { cn } from "../lib/cn";
 import { relativeTime } from "../lib/format";
 import { useOrchestrator } from "../lib/conversation-queries";
 import { lastProject } from "../lib/giveJob";
-import { leadChip, leadRunning, type LeadState } from "../lib/projects";
+import { herdrStateWord, leadChip, leadRunning, type LeadState } from "../lib/projects";
 import { findProject, useAttention, useMe, useNow, useNowSince, useProjects } from "../lib/queries";
 import type { RemoteControlFields } from "../lib/remote";
 import { formatUSD } from "../lib/spend";
@@ -233,8 +233,8 @@ function ProjectRow({ row }: { row: NowRow }) {
             <span className="text-sm font-semibold text-heading">{name}</span>
             {row.lead && leadLabel && (
               <Chip tone={leadTone[row.lead.state] ?? "neutral"}>
-                {/* The Projects view's words, "Lead idle" (R11 Opus polish: "lead idle" here, "Lead idle" there). */}
-                {leadLabel === "lead" ? leadChip({ state: row.lead.state as LeadState, running: row.lead.state !== "off" }).label : `Orchestrator ${row.lead.state.replace("_", " ")}`}
+                {/* The Projects view's words, in herdr's: "Lead ready" (idle and done are both ready, DESIGN.md 12.12). */}
+                {leadLabel === "lead" ? leadChip({ state: row.lead.state as LeadState, running: row.lead.state !== "off" }).label : `Orchestrator ${herdrStateWord(row.lead.state)}`}
               </Chip>
             )}
             {row.counts.waiting > 0 && <Chip tone="danger">{row.counts.waiting} need you</Chip>}

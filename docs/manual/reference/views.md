@@ -17,9 +17,11 @@ and Now](../concepts/attention-and-now.md).
 
 `/projects` · `g` then `p` · [Open Projects](app:/projects)
 
-The list of projects, each with its lead's state, **Start**/**Stop**, and a chat button (**Chat with
+Your herdr Spaces, in herdr's order: each project with its lead's state, a chat button (**Chat with
 lead**: opens Chat with that lead, not the project; an archived project has neither), its needs-you
-and running counts; **Show archived**; **New project**. A project's page (`/projects/<slug>`) has the lead's
+and running counts, its herdr tabs (each with its agent's state: working, blocked or ready), and
+the Spaces of its jobs' worktrees under it. Projects with no Space open follow, then **Other
+spaces**, the ones you opened yourself. **Show archived**; **New project**. A project's page (`/projects/<slug>`) has the lead's
 controls, its jobs, schedules, approval rules, acceptance and budget, and instructions. See [Create
 a project and tune its lead](../how-to/projects.md).
 

@@ -4519,6 +4519,35 @@ the Appearance sheet have their own "?". While a feature is still on its branch,
 manual carries a visible "Coming soon" note and an HTML comment `STUB(wip/…)`
 (`grep -rn STUB docs/manual`); none is left.
 
+### 12.12 Mirroring herdr: the Space tree (j_125 plan, step 3)
+
+crowsnest shows herdr's own model: a Space in crowsnest is a herdr Space (a workspace), in herdr's
+order and with herdr's nesting; the tabs of a Space are its herdr tabs; an agent is a herdr agent
+with herdr's state (the j_125 plan, pg_6, is the spec; steps 1 and 2 are 6.11's marks and 21.2's
+adoption by session id).
+
+- **The Space tree is in the API.** Each workspace of `GET /fleet` (and of the `fleet` event)
+  carries `kind` (`home`, the orchestrator's; `project`, a project's own; `job`, a job's worktree
+  or an unfiled job's folder; `other`, one crowsnest did not make), `project_id`, `job_id`
+  (`j_<n>`) and `parent_id`. What a Space is comes from the layout keeper's last pass
+  (`layout.Keeper.OpenSpaces`: its record of the Spaces it opened, with 5.2's proofs), never from a
+  label. `parent_id` is herdr's grouping, which `workspace list` does not report: a linked worktree
+  goes under the open Space on the same `repo_key` that is not a worktree (`fleet.classify`). A
+  job's Space that has no such Space (herdr reports no repository for a folder that is not a git
+  repository, and the demo's fake has none) goes under its project's own Space when that is open;
+  otherwise it stays at the top, in herdr's order. The fleet refetches every 3 s, so a Space the
+  keeper adopts shows in its place within one poll.
+- **Projects is the tree** (`lib/spaceTree.ts`, `routes/ProjectsView.tsx`): the top-level Spaces in
+  herdr's order (Home, each project with its lead, counts and Chat, the job Spaces nested under
+  it), then the projects with no Space open ("No Space open in herdr"), then **Other spaces**. Each
+  Space row has its herdr tabs as chips, each with its agent's state. A job's Space is named
+  `j_<n> <title>`: herdr's label keeps the `Project: title` prefix for its own Agents panel, and
+  the nesting shows the project here.
+- **herdr's words.** An agent's state reads `working`, `blocked` (also when a dialog is on screen)
+  or `ready`: herdr's `idle` and `done` are both ready, because "done" is per herdr client and
+  crowsnest marks nothing seen (`herdrWord`). The lead chips on Projects and Now say "Lead ready",
+  the orchestrator's row "Orchestrator ready".
+
 ## 13. Talk mode
 
 On while crowsnest has an ElevenLabs key, configured at start or set in Settings → Voice (13.7);

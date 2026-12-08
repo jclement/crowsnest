@@ -369,7 +369,7 @@ describe("projects in the palette", () => {
     expect(changes[0]!.command).toEqual({ kind: "navigate", to: "/diff", search: { project: "crowsnest" } });
     const crowsnest = projects[0]!;
     expect(crowsnest.command).toEqual({ kind: "navigate", to: "/projects/crowsnest" });
-    expect(crowsnest.chip?.label).toBe("Lead idle");
+    expect(crowsnest.chip?.label).toBe("Lead ready");
     expect(crowsnest.actions?.map((action) => action.id)).toEqual(["open", "job", "chat", "stop", "board"]);
     expect(crowsnest.actions?.find((action) => action.id === "chat")?.command).toEqual({ kind: "navigate", to: "/chat", search: { target: "lead-crowsnest" } });
     expect(projects[2]!.actions?.find((action) => action.id === "start")?.command).toEqual({ kind: "leadAction", slug: "infra", name: "Infra", action: "start" });

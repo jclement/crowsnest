@@ -380,3 +380,26 @@ func TestAFailedMoveIsTriedAgain(t *testing.T) {
 	r.arrange()
 	r.want("mine [1]", "Alpha [lead]", "Alpha: One [terminal, builder j_1]")
 }
+
+// TestOpenSpacesSaysWhatEachWorkspaceIsFor: the Space tree reads what the last pass found.
+func TestOpenSpacesSaysWhatEachWorkspaceIsFor(t *testing.T) {
+	r := newRig(t)
+	if got := r.keeper.OpenSpaces(); got != nil {
+		t.Fatalf("before any pass: %+v", got)
+	}
+	alpha := r.project("Alpha", "alpha")
+	mine, _, _ := r.fake.AddWorkspace("mine", r.dir("elsewhere"))
+	if _, err := r.keeper.OpenWorktree(r.ctx, herdr.WorktreeCreateParams{Cwd: r.dir("alpha"), Branch: "job/2-a-thing", Path: r.dir("worktrees/j_2")}, alpha, 2, "Add a thing"); err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[Kind][]int64{}
+	for _, space := range r.keeper.OpenSpaces() {
+		if space.ID == mine {
+			t.Errorf("the human's workspace is listed as crowsnest's: %+v", space)
+		}
+		kinds[space.Kind] = append(kinds[space.Kind], space.ProjectID*100+space.JobID)
+	}
+	if !slices.Equal(kinds[KindProject], []int64{alpha * 100}) || !slices.Equal(kinds[KindJob], []int64{alpha*100 + 2}) {
+		t.Errorf("open spaces by kind: %v", kinds)
+	}
+}

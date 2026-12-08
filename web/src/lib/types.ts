@@ -68,6 +68,11 @@ export interface Worktree {
   repo_key: string;
 }
 
+/** What a Space is in crowsnest's model (DESIGN.md 12.12): the orchestrator's (Home), a project's
+ * own, a job's, or one crowsnest did not make. */
+export type SpaceKind = "home" | "project" | "job" | "other";
+
+/** One herdr workspace, a Space, with its tabs in herdr's order. */
 export interface Workspace {
   id: string;
   number: number;
@@ -76,6 +81,13 @@ export interface Workspace {
   agent_status: AgentStatus;
   worktree?: Worktree;
   tabs: Tab[];
+  /** Missing (an older server, a fixture): "other". */
+  kind?: SpaceKind;
+  project_id?: number;
+  /** "j_<n>" for a job's Space. */
+  job_id?: string;
+  /** The Space this one is listed under, as herdr groups a worktree under its repository's. */
+  parent_id?: string;
 }
 
 /** Agent states summed for badges. `blocked` includes agents showing a dialog. */
