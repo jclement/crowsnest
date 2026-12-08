@@ -602,11 +602,12 @@ test.describe("the orchestrator's chord", () => {
     await expect.poll(() => prompts, { timeout: 15_000 }).toEqual(["orchestrator: what is the status"]);
   });
 
-  test("on a lead's Chat the chord still talks to that lead", async ({ page, browserName }) => {
+  test("on a lead's Chat (its tab on its project's page) the chord still talks to that lead", async ({ page, browserName }) => {
     chromiumOnly(browserName);
     await pinPlatform(page, true);
     const prompts = recordPrompts(page);
     await page.goto("/chat?target=lead-crowsnest");
+    await expect(page).toHaveURL(/\/projects\/crowsnest$/);
     await expect(page.getByTestId("mic-button")).toBeVisible({ timeout: 15_000 });
     await page.keyboard.down("Alt");
     await page.keyboard.down("Space");

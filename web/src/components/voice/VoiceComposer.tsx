@@ -16,6 +16,7 @@ import { endpoints } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import { DESKTOP_QUERY, useMediaQuery } from "../../lib/media";
 import { useHoldToTalk } from "../../lib/voice/holdToTalk";
+import { useClaimVoiceChord } from "../../lib/voice/composerPresence";
 import { usePushToTalk, type PushToTalk } from "../../lib/voice/recorder";
 import { canTalkTo, insecureNotice, micSupport, unsupportedNotice } from "../../lib/voice/support";
 import { isChatFieldHoldKey, isChatTalkKey } from "../../lib/voice/talkKeys";
@@ -57,6 +58,7 @@ export function VoiceComposer(props: ComposerProps) {
   };
   // The talk review (Send now, Cancel) sits above the composer: the tray keeps clear of both.
   const rootRef = useRef<HTMLDivElement>(null);
+  useClaimVoiceChord();
   useHoldToTalk(guarded, enabled && desktop, {
     starts: isChatTalkKey,
     startsWhenHeld: (event) => isChatFieldHoldKey(event, rootRef.current),

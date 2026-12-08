@@ -19,7 +19,8 @@ const views = [
   { name: "inbox", path: "/inbox", ready: (page: Page) => page.getByRole("list", { name: "Needs you" }) },
   { name: "question", path: "/inbox?q=q_1", ready: (page: Page) => page.getByRole("region", { name: "Diff of internal/fleet/cache.go" }) },
   { name: "projects", path: "/projects", ready: (page: Page) => page.getByRole("heading", { name: "Projects" }).first() },
-  { name: "fleet", path: "/agents", ready: (page: Page) => page.getByRole("list", { name: "Workspaces" }) },
+  { name: "home", path: "/home", ready: (page: Page) => page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /orchestrator/ }) },
+  { name: "project", path: "/projects/crowsnest", ready: (page: Page) => page.getByRole("tablist", { name: "Tabs in Crowsnest" }) },
   { name: "terminal", path: "/agents?session=true", ready: (page: Page) => page.getByRole("status").filter({ hasText: "Connected" }) },
   { name: "system", path: "/system", ready: (page: Page) => page.getByRole("heading", { name: "System" }).first() },
 ] as const;

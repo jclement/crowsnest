@@ -8,6 +8,7 @@
 // On Chat the same keys belong to its composer, which talks to the conversation on screen, so the
 // chord is off there. AppFrame mounts this once beside the frame, so moving to another view (the
 // full-screen diff included) does not drop what is being said.
+import { useVoiceComposerOnScreen } from "../../lib/voice/composerPresence";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback } from "react";
@@ -27,13 +28,15 @@ import { VoiceStatus } from "./VoiceStatus";
 /** A newer talk toast replaces the last one. */
 const TOAST_KEY = "orchestrator-talk";
 
-/** The chord and its strip, on every view but Chat; nothing without voice. */
+/** The chord and its strip, on every view but Chat and where a chat's composer is on screen; nothing without voice. */
 export function OrchestratorTalk() {
   const voice = useMe().data?.features.voice ?? false;
   const onChat = useRouterState({ select: (state) => state.location.pathname === "/chat" });
+  // A chat's composer on screen (a lead's tab on its project's page) owns the keys there.
+  const composer = useVoiceComposerOnScreen();
   const navigate = useNavigate();
   const openChat = useCallback(() => void navigate({ to: "/chat", search: { target: ORCHESTRATOR } }), [navigate]);
-  return voice ? <OrchestratorTalkStrip enabled={!onChat} openChat={openChat} /> : null;
+  return voice ? <OrchestratorTalkStrip enabled={!onChat && !composer} openChat={openChat} /> : null;
 }
 
 export function OrchestratorTalkStrip({ enabled, openChat }: { enabled: boolean; openChat: () => void }) {
