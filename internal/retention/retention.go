@@ -73,7 +73,7 @@ type Options struct {
 	// Spaces settled jobs left open for a week (j_125 plan, step 11). Nil: nothing.
 	Nightly func(ctx context.Context)
 	Logger  *slog.Logger
-	Now    func() time.Time
+	Now     func() time.Time
 }
 
 // Service runs retention. Build it with New.

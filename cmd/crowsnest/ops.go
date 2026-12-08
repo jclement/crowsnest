@@ -189,7 +189,7 @@ func newRetention(cfg func() config.Config, db *store.Store, journalLog *journal
 	base := cfg()
 	return retention.New(retention.Options{
 		Nightly: nightly,
-		Store: db, AttachmentsDir: base.DataDir + "/attachments", StateDir: base.StateDir, DataDir: base.DataDir,
+		Store:   db, AttachmentsDir: base.DataDir + "/attachments", StateDir: base.StateDir, DataDir: base.DataDir,
 		DatabasePath: base.DatabasePath(), BackupDir: base.BackupDir(), Journal: journalLog, Logger: logger, Paused: paused,
 		Policy: func() retention.Policy {
 			current := cfg()
