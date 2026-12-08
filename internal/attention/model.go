@@ -12,6 +12,7 @@ package attention
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -536,6 +537,7 @@ func (b *builder) addViolations() {
 // addJobs lists jobs no other item already stands for: stuck ones, ones needing a fix only the
 // human can make, ones held for approval to start, and recent failures.
 func (b *builder) addJobs() {
+	waiters := b.landWaiters()
 	for i := range b.src.Jobs {
 		job := b.src.Jobs[i]
 		if b.covered[job.ID] {
@@ -544,6 +546,13 @@ func (b *builder) addJobs() {
 		urgency, rank, action, ok := b.jobDisposition(job)
 		if !ok {
 			continue
+		}
+		detail := jobDetail(job, b.now)
+		if waiting := waiters[job.ID]; len(waiting) > 0 && readyToLand(job) {
+			// One human action, one item (j_114): the jobs that wait for this land are said here,
+			// and the land carries their urgency. They stay on their own pages and the board.
+			urgency, rank = Blocking, max(rank, rankJobBlocking)
+			detail = waitersLine(waiting) + " " + detail
 		}
 		id := "job:" + job.ID
 		since := job.CreatedAt
@@ -554,10 +563,68 @@ func (b *builder) addJobs() {
 			since = *job.SettledAt
 		}
 		item := Item{ID: id, Kind: KindJob, Urgency: urgency, Rank: rank, Since: since, Title: job.Title,
-			Detail: jobDetail(job, b.now), Project: b.projectRef(job.ProjectID), JobID: job.ID, JobTitle: job.Title,
+			Detail: detail, Project: b.projectRef(job.ProjectID), JobID: job.ID, JobTitle: job.Title,
 			Agent: job.AgentName, PaneID: job.PaneID, Action: action, Job: &job}
 		b.items = append(b.items, item)
 	}
+}
+
+// landWords match a blocked reason that waits for the human to land something.
+var landWords = regexp.MustCompile(`(?i)\b(land|merg|pull request|PR\b|push)`)
+
+// jobRef finds the job ids a reason names (j_3).
+var jobRef = regexp.MustCompile(`\bj_(\d+)\b`)
+
+// landWaiters maps a job that is ready to land to the jobs blocked only until it lands (j_114:
+// "Blocked until you look: waiting for the human to merge j_3" beside j_3's own "Ready to land"
+// was two items for one action). A waiter is a job blocked on that job (until_job), or blocked
+// until the human with a reason that names the job and landing it. Waiters are marked covered:
+// the land item stands for them.
+func (b *builder) landWaiters() map[string][]jobs.Job {
+	out := map[string][]jobs.Job{}
+	for _, waiter := range b.src.Jobs {
+		if waiter.State != jobs.StateBlocked || b.covered[waiter.ID] {
+			continue
+		}
+		var targets []string
+		switch {
+		case waiter.WakeKind == jobs.WakeJob && waiter.WakeJob != "":
+			targets = []string{waiter.WakeJob}
+		case waiter.WakeKind == jobs.WakeHuman && landWords.MatchString(waiter.BlockedReason):
+			for _, match := range jobRef.FindAllString(waiter.BlockedReason, -1) {
+				targets = append(targets, match)
+			}
+		}
+		for _, target := range targets {
+			if land, ok := b.jobByID[target]; ok && target != waiter.ID && readyToLand(land) {
+				out[target] = append(out[target], waiter)
+				b.covered[waiter.ID] = true
+				break
+			}
+		}
+	}
+	return out
+}
+
+// waitersLine says which jobs wait for a land: "j_1 (Ship the release) waits for this to land."
+func waitersLine(waiting []jobs.Job) string {
+	names := make([]string, 0, len(waiting))
+	for _, job := range waiting {
+		names = append(names, fmt.Sprintf("%s (%s)", job.ID, oneLineTitle(job.Title)))
+	}
+	verb := "waits"
+	if len(names) > 1 {
+		verb = "wait"
+	}
+	return strings.Join(names, ", ") + " " + verb + " for this to land."
+}
+
+func oneLineTitle(title string) string {
+	title = strings.Join(strings.Fields(title), " ")
+	if runes := []rune(title); len(runes) > 60 {
+		return string(runes[:59]) + "…"
+	}
+	return title
 }
 
 // jobDisposition says whether a job is an item by itself, and how urgent.
@@ -702,10 +769,15 @@ func jobDetail(job jobs.Job, now time.Time) string {
 			return string(step) + ": the fix job made them; accept them to land"
 		}
 		// What will land, not the branch it is on (R11 Opus polish).
-		if what := firstSentence(strings.TrimLeft(jobs.WithoutVerdict(job.ResultMD), "#*- \n")); what != "" {
-			return string(step) + ": " + what
+		said := string(step)
+		if step == LandUnchecked {
+			// "Not checked" in plain words (j_114): nothing was tested, and why.
+			said = "Ready to land, not tested (the project has no check command, so crowsnest ran nothing on it)"
 		}
-		return string(step)
+		if what := firstSentence(strings.TrimLeft(jobs.WithoutVerdict(job.ResultMD), "#*- \n")); what != "" {
+			return said + ": " + what
+		}
+		return said
 	case job.State == jobs.StateNeedsYou && job.Cause == jobs.CauseReview:
 		if lead, until, ok := jobs.LeadFirst(job, now); ok {
 			return fmt.Sprintf("With its lead (%s) until %s: %s", lead, until.Local().Format("15:04"), job.CauseDetail)

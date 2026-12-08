@@ -256,7 +256,7 @@ type Job struct {
 	StartAnyway   bool       `json:"start_anyway"`
 
 	// Acceptance (6.15): crowsnest's evidence, separate from the agent's done.
-	AcceptState     string `json:"accept_state"` // "" | checking | accepted | unverified | failed | stale | needs_rebase
+	AcceptState     string `json:"accept_state"` // "" | checking | accepted | unverified | failed | stale | needs_rebase | no_changes
 	AcceptDetail    string `json:"accept_detail"`
 	CheckRounds     int    `json:"check_rounds"`
 	NoCommitsReason string `json:"no_commits_reason,omitempty"`
@@ -285,6 +285,9 @@ type Job struct {
 	// Feedback is what waits to be typed to the agent (findings, the human's comments), oldest
 	// first (R9-C3).
 	Feedback []WaitingFeedback `json:"feedback,omitempty"`
+	// HeldForYou says why the job waits on the human and what each choice does (j_114); nil
+	// when it does not wait on them.
+	HeldForYou *HeldFor `json:"held_for_you,omitempty"`
 
 	isolate   bool // the job asked for a worktree (Isolated)
 	briefSent bool // the brief reached the agent (a restart resumes rather than briefs again)

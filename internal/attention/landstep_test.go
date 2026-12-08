@@ -39,7 +39,7 @@ func TestSentBackJobIsNeverReadyToLand(t *testing.T) {
 	want := map[string]string{
 		"job:j_3": "Review the changes: ",
 		"job:j_4": "Fix failed: ",
-		"job:j_5": "Ready to land (not checked): Fetch now retries a failed call three times.",
+		"job:j_5": "Ready to land, not tested (the project has no check command, so crowsnest ran nothing on it): Fetch now retries a failed call three times.",
 		"job:j_6": "Ready to land: Fetch now retries a failed call three times.",
 	}
 	for id, prefix := range want {

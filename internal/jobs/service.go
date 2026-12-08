@@ -644,6 +644,7 @@ func (s *Service) toJob(r store.JobRecord, open int) Job {
 	}
 	job.WaitOwner, job.Wake = waitOf(r, s.paused())
 	job.DoingNow = doingNow(r)
+	job.HeldForYou = HeldForYou(job)
 	return job
 }
 
