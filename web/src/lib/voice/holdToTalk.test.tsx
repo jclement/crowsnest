@@ -202,6 +202,17 @@ describe("useHoldToTalk with startsWhenHeld", () => {
     expect(ptt.press).not.toHaveBeenCalled();
   });
 
+  it("leaves the space typed when a press would not record", () => {
+    const ptt = fakePtt({ phase: "review", text: "hi" });
+    renderHook(() => useHoldToTalk(ptt, true, { starts: never, startsWhenHeld: held }));
+    focusWith("a");
+    typeSpace();
+    vi.advanceTimersByTime(FIELD_HOLD_MS);
+    expect(field.value).toBe("a ");
+    expect(ptt.press).not.toHaveBeenCalled();
+    expect(typeSpace({ repeat: true })).toBe(true);
+  });
+
   it("an edit after the space leaves the text alone but still talks", () => {
     const ptt = fakePtt();
     renderHook(() => useHoldToTalk(ptt, true, { starts: never, startsWhenHeld: held }));

@@ -109,6 +109,10 @@ export function useHoldToTalk(ptt: PushToTalk, enabled: boolean, options: HoldOp
       if (!pending) return;
       const before = pending;
       pending = null;
+      // A press only records from idle or after an error. Otherwise (the Send now / Cancel
+      // review, an upload, a locked recording) the held Space is just typing.
+      const phase = latest.current.ptt.state.phase;
+      if (phase !== "idle" && phase !== "error") return;
       untypeSpace(before.field, before);
       holding = true;
       latest.current.ptt.press("key");
