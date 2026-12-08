@@ -44,8 +44,8 @@ The `g` sequences and `?` do nothing while you type in a field or a terminal, so
 | `⌘ ↵` | `Ctrl ↵` | Jobs: give the job in the text box |
 | `↵` | `↵` | Chat: send (Shift ↵ for a new line), from a wide screen |
 | `/` | `/` | Fleet: filter the agents |
-| `Space` | `Space` | Chat: hold to talk, let go to send (outside a text field; a quick tap does nothing) |
-| `⌥ Space` | `Ctrl Space` | Chat, in the message box: hold to talk |
+| `Space` | `Space` | Chat: hold to talk, let go to send (a quick tap does nothing; in the message box it types a space) |
+| `⌥ Space` | `Ctrl Space` | Chat, in the message box: hold to talk at once |
 | `esc` | `esc` | A chat's message box, when empty: leave it, so the one-key shortcuts work (opening a chat puts the cursor there) |
 | `esc` | `esc` | Close a sheet or menu; cancel a recording |
 | `←` / `→` | `←` / `→` | Move between tabs |
