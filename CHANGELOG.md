@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## v0.4.6
+
+### Added
+
+- **Hold Space in the message box to talk.** A tap still types a space; holding it records, and
+  letting go stops.
+
+### Changed
+
+- **The tab title starts with the host name** (`quark · crowsnest`), so tabs from different
+  machines can be told apart.
 
 ### Fixed
 
