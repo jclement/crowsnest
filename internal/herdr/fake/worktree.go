@@ -53,7 +53,7 @@ func (f *Fake) WorktreeCreate(ctx context.Context, params herdr.WorktreeCreatePa
 	}
 	info := herdr.WorktreeInfo{Path: path, Branch: params.Branch, Label: params.Label}
 	f.mu.Lock()
-	f.workspaces[created.Workspace.ID].info.Worktree = &herdr.Worktree{RepoRoot: params.Cwd, CheckoutPath: path, IsLinked: true, RepoName: filepath.Base(params.Cwd)}
+	f.workspaces[created.Workspace.ID].info.Worktree = &herdr.Worktree{RepoRoot: params.Cwd, CheckoutPath: path, IsLinked: true, RepoName: filepath.Base(params.Cwd), RepoKey: filepath.Join(params.Cwd, ".git")}
 	f.worktrees = append(f.worktrees, params)
 	created.Workspace = f.workspaces[created.Workspace.ID].info
 	f.mu.Unlock()
@@ -114,6 +114,66 @@ func (f *Fake) WorktreeRemove(ctx context.Context, params herdr.WorktreeRemovePa
 	f.mu.Unlock()
 	f.emit(herdr.Event{Kind: "workspace_closed", WorkspaceID: params.WorkspaceID})
 	return herdr.WorktreeRemoved{WorkspaceID: params.WorkspaceID, Worktree: herdr.WorktreeInfo{Path: tree.CheckoutPath}, Forced: params.Force}, nil
+}
+
+// WorktreeOpen implements herdr.Client: the checkout of the branch (or at the path) among the
+// worktrees this fake created, opened as a workspace again. A branch no worktree.create made is
+// herdr's not-found. With RealGitWorktrees the checkout must still exist on disk.
+func (f *Fake) WorktreeOpen(ctx context.Context, params herdr.WorktreeOpenParams) (herdr.WorktreeOpened, error) {
+	if err := f.takeFailure("worktree.open"); err != nil {
+		return herdr.WorktreeOpened{}, err
+	}
+	f.mu.Lock()
+	var made *herdr.WorktreeCreateParams
+	for i := range f.worktrees {
+		w := f.worktrees[i]
+		path := w.Path
+		if path == "" {
+			path = filepath.Join(w.Cwd, ".worktrees", strings.ReplaceAll(w.Branch, "/", "-"))
+		}
+		if (params.Branch != "" && w.Branch == params.Branch) || (params.Path != "" && path == params.Path) {
+			w.Path = path
+			made = &w
+		}
+	}
+	var already *workspace
+	if made != nil {
+		for _, id := range f.order {
+			if ws := f.workspaces[id]; ws.info.Worktree != nil && ws.info.Worktree.CheckoutPath == made.Path {
+				already = ws
+			}
+		}
+	}
+	f.opened = append(f.opened, params)
+	f.mu.Unlock()
+	if made == nil {
+		return herdr.WorktreeOpened{}, &herdr.Error{Code: "worktree_not_found", Message: "no worktree for " + params.Branch + params.Path, Method: "worktree.open"}
+	}
+	info := herdr.WorktreeInfo{Path: made.Path, Branch: made.Branch, Label: params.Label}
+	if already != nil {
+		return herdr.WorktreeOpened{Workspace: already.info, Worktree: info, AlreadyOpen: true}, nil
+	}
+	if f.realGit {
+		if out, err := exec.CommandContext(ctx, "git", "-C", made.Path, "rev-parse", "--git-dir").CombinedOutput(); err != nil { //nolint:gosec // test fake
+			return herdr.WorktreeOpened{}, &herdr.Error{Code: "worktree_not_found", Message: strings.TrimSpace(string(out)), Method: "worktree.open"}
+		}
+	}
+	created, err := f.WorkspaceCreate(ctx, herdr.WorkspaceCreateParams{Label: params.Label, Cwd: made.Path})
+	if err != nil {
+		return herdr.WorktreeOpened{}, err
+	}
+	f.mu.Lock()
+	f.workspaces[created.Workspace.ID].info.Worktree = &herdr.Worktree{RepoRoot: made.Cwd, CheckoutPath: made.Path, IsLinked: true, RepoName: filepath.Base(made.Cwd), RepoKey: filepath.Join(made.Cwd, ".git")}
+	ws := f.workspaces[created.Workspace.ID].info
+	f.mu.Unlock()
+	return herdr.WorktreeOpened{Workspace: ws, Worktree: info}, nil
+}
+
+// Opened lists every worktree.open asked, in order.
+func (f *Fake) Opened() []herdr.WorktreeOpenParams {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]herdr.WorktreeOpenParams(nil), f.opened...)
 }
 
 // WorkspaceClose implements herdr.Client.

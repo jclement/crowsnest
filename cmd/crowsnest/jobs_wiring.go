@@ -109,6 +109,7 @@ func newJobService(cfg config.Config, client herdr.Client, db *store.Store, even
 			StateDir: cfg.StateDir, Executable: executable, AgentSocket: socket, BinDir: binDir, BasePath: os.Getenv("PATH"),
 			Session: cfg.Session, PermissionMode: cfg.PermissionMode, ClaudeConfigDir: claudeDir,
 			Identity: identity, RemoteControlPrefix: jobRemoteControlPrefix(cfg), Guard: refs.guard, ExtraEnv: extraEnv,
+			WorktreeRoot: demoWorktreeRoot(cfg),
 		},
 		ApprovalPending: func(ctx context.Context, jobID string) bool {
 			return refs.approvals != nil && refs.approvals.PendingForJob(ctx, jobID)
@@ -212,6 +213,16 @@ func executablePaths() (binDir, executable string) {
 }
 
 // rolesDir is ~/.config/crowsnest/roles (next to the config file).
+// demoWorktreeRoot is where the demo's worktrees go (beside its repositories under
+// <state>/demo-src, as jobs.SeedDemoLanding makes them), so they are inside the folder a job's
+// worktree must be in to be removed; "" (herdr's own folder) outside the demo.
+func demoWorktreeRoot(cfg config.Config) string {
+	if !cfg.Demo {
+		return ""
+	}
+	return filepath.Join(cfg.StateDir, "demo-src", ".worktrees")
+}
+
 func rolesDir(cfg config.Config) string {
 	if cfg.ConfigFile != "" {
 		return filepath.Join(filepath.Dir(cfg.ConfigFile), "roles")

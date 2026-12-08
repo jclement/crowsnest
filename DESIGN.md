@@ -1463,6 +1463,40 @@ last mile is now crowsnest's (`internal/landing`, `internal/jobs/land.go`, `revi
   request), revoke the job's tokens and remove `<state>/jobs/j_N/`. A step that fails stops the
   teardown, leaves the job landed but not torn down, and says why; "Tear down again" retries.
   A discard checks the tree first and refuses a dirty one before anything happens.
+- **Six proofs before anything is removed** (j_125 step 2; a recorded path is never enough).
+  When `Keeper.OpenWorktree` creates a worktree it writes the **creation mark**, kv
+  `layout.worktree.<job>` = the path and branch herdr reported (`layout.Mark`); a restore drops
+  every `layout.*` key, so a restored record has none. Teardown removes the worktree, and deletes
+  a branch, only when (1) the mark exists; (2) herdr has a Space open on a linked worktree at the
+  marked path whose `repo_key` is the job's repository's git common dir; (3) git says the marked
+  branch is checked out there and it is `job/<id>-…`; (4) the checkout is inside herdr's
+  worktrees folder (`[worktrees] directory` in herdr's config.toml, `~/.herdr/worktrees` by
+  default; `WorktreeRoot` in tests and the demo) once links are resolved; (5) no other job record,
+  of any state, names the path or branch (the job's own reviewers and fix jobs excepted); (6) the
+  record's path and branch equal the mark's. The record's own workspace, when open, must also be
+  on the job's worktree (`worktreeIsTheJobs`). **The branch deleted is the mark's**, never the
+  record's. Any proof missing: nothing removed, no branch deleted, the job says which proof
+  failed and "remove it by hand" (`internal/jobs/worktree_proof.go`). A builder that renamed its
+  branch fails proofs 3 and 6: Merge and PR still follow the rename; the teardown is refused.
+- **Close space and Reopen.** A cancelled or failed job's worktree Space is closed a minute after
+  it settles (`SpaceCloseDelay`; long enough for an agent that called `fail` to get its answer),
+  when the Space is still the job's own and no fix job works there; herdr's `workspace.close`
+  keeps the worktree and branch. **Reopen** (`POST /jobs/{id}/reopen`, and a Teardown that finds
+  the Space closed) uses herdr's `worktree.open` with the **mark's branch** on the project's
+  Space, so herdr finds the checkout in git's list of worktrees, and the path it returns must be
+  the mark's (verified on herdr 0.9.5: it regroups the checkout under its repository's Space, and
+  `worktree.remove` works on it). A job with no mark is never reopened by its record's path or
+  branch: its Changes are read through git, read only. On a Space crowsnest reopened
+  (`layout.reopened.<job>`), writing (a fix job, a Terminal, Merge or PR) needs the mark and proofs
+  2, 3 and 5; `ReviewView.write_blocked` says why it is refused, and the Review tab shows it with
+  a Reopen button when the Space is merely closed.
+- **The mark backfill**, once per database (kv `jobs.worktree_marks_backfilled`, outside
+  `layout.*` so a restore does not run it again), on the first supervisor tick herdr answers:
+  a job with a worktree of its own and no mark is marked only when its recorded Space is open now
+  and passes `worktreeIsTheJobs` against herdr's live provenance, and git's branch there is
+  `job/<id>-…` and the record's. The record only matches; the mark's values are what herdr and git
+  report. Every other unmarked job stays unmarked: Land and Discard refuse it ("made before marks:
+  remove it by hand", with the path).
 - **An agent never lands.** `job_land` (MCP) and `crowsnest job land j_N merge|pr|discard`
   only ask: the request becomes a confirm question to the human (`land_for` in its context),
   the job records `land_request`, and the human's Allow (with no note: a note is a condition
@@ -1471,8 +1505,8 @@ last mile is now crowsnest's (`internal/landing`, `internal/jobs/land.go`, `revi
   (`GET /sweep`), oldest first with their age and whether the tree is dirty, behind an "N to
   land" button above the board and "Worktrees to land" in the palette; bulk discard after one
   confirmation (`POST /sweep/discard`), each refused dirty tree reported, never forced.
-- **A failed or cancelled job keeps everything** (its agent, pane, workspace, worktree and branch),
-  whatever the reason, "superseded" included: the branch may hold unmerged work, so only the human
+- **A failed or cancelled job keeps its worktree and branch** (its Space is closed, see Close
+  space above; its agent stopped with it), whatever the reason, "superseded" included: the branch may hold unmerged work, so only the human
   discards it. The job's page says so, with "Review or discard", until it is torn down, and a failed
   job's Needs you item says it too (that item leaves after 72 hours or a Dismiss; the page and the
   sweep do not). A job with no worktree of its own has no teardown.
@@ -3868,7 +3902,8 @@ The client sends a resize first; the server starts the process on that first res
 files in reading order, the agent's account, review rounds, which land actions are open, why
 not, and each one's confirmation text), `GET /jobs/{id}/review/diff?path=`, `POST
 /jobs/{id}/land` `{action: merge|pr|discard, confirm: true}` (409 `CONFIRM_REQUIRED` without),
-`POST /jobs/{id}/teardown` `{confirm: true}`, `POST /jobs/{id}/start-anyway`, `GET /sweep`, `POST
+`POST /jobs/{id}/teardown` `{confirm: true}`, `POST /jobs/{id}/start-anyway`, `POST /jobs/{id}/reopen`
+(j_125 step 2), `GET /sweep`, `POST
 /sweep/discard` `{ids, confirm: true}`, `GET /queue`, `GET|POST /pause`, `POST /resume`, `GET|PUT|DELETE
 /throttle`, `GET /system/heavy`, `GET|POST /presence` (heartbeat `{client, visible, focused,
 idle_seconds}`), `POST /presence/gone`, `PUT /presence/dnd` `{until}`, `GET /digests`, `GET|PUT

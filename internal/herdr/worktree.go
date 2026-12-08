@@ -69,3 +69,30 @@ func (c *SocketClient) WorktreeCreate(ctx context.Context, params WorktreeCreate
 	err := c.call(ctx, "worktree.create", params, &result, 0)
 	return result, err
 }
+
+// WorktreeOpenParams are worktree.open's options: an existing checkout, found by Branch (git's
+// own list of worktrees, so not from any record of crowsnest's) or by Path, opened as a workspace
+// grouped under WorkspaceID's repository.
+type WorktreeOpenParams struct {
+	WorkspaceID string `json:"workspace_id,omitempty"`
+	Cwd         string `json:"cwd,omitempty"`
+	Path        string `json:"path,omitempty"`
+	Branch      string `json:"branch,omitempty"`
+	Label       string `json:"label,omitempty"`
+	Focus       bool   `json:"focus"`
+}
+
+// WorktreeOpened is the result of worktree.open. AlreadyOpen: herdr had a workspace on that
+// checkout and returned it.
+type WorktreeOpened struct {
+	Workspace   Workspace    `json:"workspace"`
+	Worktree    WorktreeInfo `json:"worktree"`
+	AlreadyOpen bool         `json:"already_open"`
+}
+
+// WorktreeOpen implements Client.
+func (c *SocketClient) WorktreeOpen(ctx context.Context, params WorktreeOpenParams) (WorktreeOpened, error) {
+	var result WorktreeOpened
+	err := c.call(ctx, "worktree.open", params, &result, 0)
+	return result, err
+}

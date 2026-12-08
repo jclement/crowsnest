@@ -200,6 +200,15 @@ func (l *Lazy) WorktreeRemove(ctx context.Context, params WorktreeRemoveParams) 
 	return c.WorktreeRemove(ctx, params)
 }
 
+// WorktreeOpen implements Client.
+func (l *Lazy) WorktreeOpen(ctx context.Context, params WorktreeOpenParams) (WorktreeOpened, error) {
+	c, err := l.get()
+	if err != nil {
+		return WorktreeOpened{}, err
+	}
+	return c.WorktreeOpen(ctx, params)
+}
+
 // WorkspaceClose implements Client.
 func (l *Lazy) WorkspaceClose(ctx context.Context, workspaceID string) error {
 	c, err := l.get()

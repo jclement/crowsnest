@@ -78,6 +78,28 @@ func (s *Store) ListReviewJobs(ctx context.Context, id int64) ([]JobRecord, erro
 	return s.queryJobs(ctx, jobSelect+" WHERE review_of = ? ORDER BY id", id)
 }
 
+// ListJobsNamingWorktree returns every job, of any state, whose record names one of dirs as its
+// work directory or branch as its worktree branch: who else claims a worktree before crowsnest
+// removes it (j_125 plan, section 6, proof 5).
+func (s *Store) ListJobsNamingWorktree(ctx context.Context, dirs []string, branch string) ([]JobRecord, error) {
+	query, args := jobSelect+" WHERE (worktree_branch != '' AND worktree_branch = ?)", []any{branch}
+	for _, dir := range dirs {
+		if dir != "" {
+			query += " OR work_dir = ?"
+			args = append(args, dir)
+		}
+	}
+	return s.queryJobs(ctx, query+" ORDER BY id", args...)
+}
+
+// ListOpenWorktrees returns every job, of any state, that made a worktree of its own (not a
+// reviewer or a fix job, which work in another's) and has not been torn down: the upgrade's one
+// backfill of creation marks reads them.
+func (s *Store) ListOpenWorktrees(ctx context.Context) ([]JobRecord, error) {
+	return s.queryJobs(ctx, jobSelect+` WHERE worktree_branch != '' AND work_dir != '' AND torn_down_at = 0
+		AND review_of = 0 AND fix_of = 0 ORDER BY id`)
+}
+
 // ListUnlandedWorktrees returns finished jobs (done, failed, cancelled) that ran in a worktree
 // of their own and have not been torn down: the sweep's list, oldest first, at most limit.
 func (s *Store) ListUnlandedWorktrees(ctx context.Context, limit int) ([]JobRecord, error) {

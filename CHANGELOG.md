@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Added
+
+- **Closed Spaces and Reopen.** A cancelled or failed job's herdr Space is closed a minute later,
+  keeping its worktree and branch. The Review tab says it is read only and offers **Reopen**, which
+  opens the same worktree again by its branch. Land and Discard reopen it themselves.
+
+### Changed
+
+- **crowsnest removes a worktree only with proof it is the job's own.** It now marks each
+  worktree it creates, and removes one (and deletes its branch) only when the mark, herdr and git
+  all agree, the folder is inside herdr's worktrees folder, and no other job claims it. A restored
+  database brings no marks. Worktrees made before this version are marked once, at upgrade, if
+  their Space is open; any other job says "made before marks: remove it by hand". A builder that
+  renamed its branch still lands, but its worktree is then removed by hand.
+
 ### Fixed
 
 - **One lead, one pane, after herdr restarts.** herdr resumes Claude by itself after a restart,

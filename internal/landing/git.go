@@ -219,6 +219,13 @@ func CurrentBranch(ctx context.Context, dir string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
+// CommonDir is the repository's common git directory for dir, absolute: the same for the main
+// checkout and every linked worktree of one repository (herdr's repo_key).
+func CommonDir(ctx context.Context, dir string) (string, error) {
+	out, err := git(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	return strings.TrimSpace(out), err
+}
+
 // Head is dir's HEAD commit.
 func Head(ctx context.Context, dir string) (string, error) {
 	out, err := git(ctx, dir, "rev-parse", "HEAD")

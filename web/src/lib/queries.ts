@@ -571,6 +571,15 @@ export function useTeardown() {
   });
 }
 
+/** Opens a closed job's Space again, by its creation mark (POST /jobs/{id}/reopen). */
+export function useReopen() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => endpoints.reopen(id),
+    onSettled: (_job, _error, id) => Promise.all([queryClient.invalidateQueries({ queryKey: queryKeys.jobs }), queryClient.invalidateQueries({ queryKey: queryKeys.review(id) })]),
+  });
+}
+
 export function useStartAnyway() {
   const queryClient = useQueryClient();
   return useMutation({

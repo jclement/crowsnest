@@ -17,6 +17,22 @@ Whether a job gets a worktree:
 At launch crowsnest records the job's **base**: the branch the main checkout was on, and the
 worktree's first commit. Everything below compares against that.
 
+It also records the worktree's **mark**: the folder and branch herdr made. Only a worktree with a
+mark is ever removed by crowsnest, and only when herdr and git still agree it is that job's (the
+folder is a worktree of the job's repository, inside herdr's worktrees folder, on the marked
+branch `job/<n>-…`, and no other job claims it). If anything does not match, crowsnest removes
+nothing, deletes no branch, and the job says what did not match and "remove it by hand". A
+restored backup brings no marks, and worktrees from before marks existed have one only if their
+herdr Space was open when you upgraded.
+
+### Closed Spaces
+
+When a job is cancelled or fails, crowsnest closes its herdr Space a minute later. The worktree
+and the branch are kept. Its Review tab then says **Read only** with a **Reopen** button, which
+opens the Space again on the same worktree (found by its branch, not by the job's record). Land
+and Discard reopen it themselves when they need it. A job without a mark cannot be reopened: its
+changes stay readable, and you remove its worktree by hand.
+
 ## Landing
 
 When a builder says done in its worktree, its branch and worktree are still there. **Landing** is
@@ -96,6 +112,10 @@ project's main checkout. See [Review changes with the diff viewer](../how-to/rev
 - **The worktree has uncommitted work**: open the job's terminal, commit or stash, then land.
 - **The main checkout is dirty or on another branch**: that is your working copy; crowsnest will
   not touch it. Clean it up and land again.
+- **"Remove it by hand"**: crowsnest could not prove the worktree is the job's own (see
+  Worktrees above), so it left the worktree and branch alone. Check them and remove them yourself
+  (`git worktree remove <path>`, `git branch -D <branch>`). A builder that renamed its branch
+  (`feature/…`) lands normally, but this is how its worktree is cleaned up.
 - **A lead working in the main checkout** has no worktree and no Review tab: its commits are already
   in your checkout.
 

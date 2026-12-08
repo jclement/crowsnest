@@ -101,6 +101,14 @@ func (s *Service) startFix(ctx context.Context, id, kind string, input CreateInp
 		return Job{}, err
 	}
 	record.ProjectID = projectID
+	// A fix job writes in the parent's worktree: on a Space crowsnest reopened that needs the
+	// proofs, and a closed Space is reopened first (worktree_proof.go). Read outside the lock: it
+	// asks herdr and git.
+	if before, err := s.Get(ctx, id); err == nil {
+		if why := s.WriteBlocked(ctx, before.Job); why != "" {
+			return Job{}, invalid("job %s: %s", id, why)
+		}
+	}
 	s.mu.Lock()
 	parent, err := s.opts.Store.GetJob(ctx, numeric)
 	if err == nil {

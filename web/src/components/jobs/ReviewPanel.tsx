@@ -16,7 +16,7 @@ import { acceptChip } from "../../lib/accept";
 import { isFinished, landedLine, readyToLand, type JobDetail } from "../../lib/jobs";
 import { chipText, formatDuration } from "../../lib/spend";
 import { whereText } from "../../lib/comments";
-import { useJobs, useLand, useLandOverride, useProjects, useReview, useTeardown } from "../../lib/queries";
+import { useJobs, useLand, useLandOverride, useProjects, useReopen, useReview, useTeardown } from "../../lib/queries";
 import { useDiffSummary } from "../../lib/changes-queries";
 import { useComments } from "../../lib/comments-queries";
 import { withoutVerdict } from "../../lib/protocol";
@@ -77,6 +77,7 @@ export function ReviewPanel({ job }: { job: JobDetail }) {
       {view.produced && !view.land.state && <ReviewComments job={job} />}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-3">
+          <WriteBlocked job={job} view={view} />
           <Summary view={view} />
         </div>
         <aside aria-label="The agent's account" className="flex min-w-0 flex-col gap-3">
@@ -460,6 +461,37 @@ function LandFacts({ job, view, unviewed, total }: { job: JobDetail; view: Revie
 }
 
 // ---- What it produced ----------------------------------------------------------------------
+
+/**
+ * Why the worktree is read only now: its Space is closed (Reopen opens it again, by the branch
+ * crowsnest recorded when it made the worktree), or it was reopened and a proof failed, or it was
+ * made before crowsnest marked worktrees (no Reopen: remove it by hand).
+ */
+function WriteBlocked({ job, view }: { job: JobDetail; view: ReviewView }) {
+  const reopen = useReopen();
+  const toast = useToast();
+  if (!view.write_blocked || view.land.state || view.land.torn_down) return null;
+  const canReopen = view.write_blocked.includes("reopen it first");
+  const action = canReopen ? (
+    <Button
+      compact
+      variant="secondary"
+      disabled={reopen.isPending}
+      onClick={() =>
+        reopen.mutate(job.id, {
+          onError: (error) => toast.show({ tone: "danger", title: "Not reopened", description: error instanceof Error ? error.message : String(error) }),
+        })
+      }
+    >
+      Reopen
+    </Button>
+  ) : undefined;
+  return (
+    <Banner tone="info" action={action}>
+      Read only: {view.write_blocked}
+    </Banner>
+  );
+}
 
 function Summary({ view }: { view: ReviewView }) {
   if (view.inspect_error) return <Banner tone="warning">The worktree could not be read: {view.inspect_error}</Banner>;

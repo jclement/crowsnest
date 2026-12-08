@@ -49,7 +49,7 @@ test("the review tab shows what the job produced, and Merge lands it after a con
 
   await detail.getByRole("button", { name: "Merge", exact: true }).click();
   const confirm = detail.getByRole("alertdialog", { name: "Confirm Merge" });
-  await expect(confirm).toContainText("Merge job/91-retry-with-back-off into main with a merge commit");
+  await expect(confirm).toContainText("Merge job/18-retry-with-back-off into main with a merge commit");
   await shot(page, testInfo, "confirm");
   await confirm.getByRole("button", { name: "Yes, merge" }).click();
   // The merge ends on a line that stays on the card, not a toast (R11 Fable Delight 2): what

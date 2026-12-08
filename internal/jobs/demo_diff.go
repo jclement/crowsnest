@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/jclement/crowsnest/internal/herdr"
+	"github.com/jclement/crowsnest/internal/layout"
 	"github.com/jclement/crowsnest/internal/scratchgit"
 	"github.com/jclement/crowsnest/internal/store"
 )
@@ -54,16 +55,16 @@ func SeedDemoDiffs(ctx context.Context, s *Service, repo string, projectID int64
 	// The job rows are written now, so the demo's job ids never depend on timing (the hermetic
 	// suite names them); the repository, its worktrees and the panes are made in the background,
 	// because serve answers "starting" until seeding returns and this is a few dozen git calls.
-	running, err := insertDiffJob(ctx, s, repo, projectID, "job/120-checkout-redesign", "Redesign the checkout", StateRunning)
+	running, err := insertDiffJob(ctx, s, repo, projectID, "checkout-redesign", "Redesign the checkout", StateRunning)
 	if err != nil {
 		return err
 	}
-	done, err := insertDiffJob(ctx, s, repo, projectID, "job/121-price-rounding", "Round prices to the cent", StateDone)
+	done, err := insertDiffJob(ctx, s, repo, projectID, "price-rounding", "Round prices to the cent", StateDone)
 	if err != nil {
 		return err
 	}
 	demoDiff.mu.Lock()
-	demoDiff.jobID, demoDiff.dir = FormatID(running), worktreePath(repo, "job/120-checkout-redesign")
+	demoDiff.jobID, demoDiff.dir = FormatID(running), worktreePath(repo, demoBranch(running, "checkout-redesign"))
 	demoDiff.mu.Unlock()
 	go func() {
 		if err := buildDemoDiffs(ctx, s, repo, running, done); err != nil {
@@ -109,10 +110,10 @@ func buildDemoDiffs(ctx context.Context, s *Service, repo string, running, done 
 	if err := demoWrite(repo, "NOTES.md", "# Lead's notes\n\n- Checkout redesign is j_running; review the cart once it settles.\n"); err != nil {
 		return err
 	}
-	if err := makeDiffWorktree(ctx, s, repo, running, "job/120-checkout-redesign", demoCheckoutWork); err != nil {
+	if err := makeDiffWorktree(ctx, s, repo, running, demoBranch(running, "checkout-redesign"), demoCheckoutWork); err != nil {
 		return err
 	}
-	return makeDiffWorktree(ctx, s, repo, done, "job/121-price-rounding", demoRoundingWork)
+	return makeDiffWorktree(ctx, s, repo, done, demoBranch(done, "price-rounding"), demoRoundingWork)
 }
 
 func worktreePath(repo, branch string) string {
@@ -177,6 +178,9 @@ func makeDiffWorktree(ctx context.Context, s *Service, repo string, id int64, br
 	if err != nil {
 		return fmt.Errorf("making a demo worktree: %w", err)
 	}
+	if err := layout.WriteMark(ctx, s.opts.Store, id, layout.Mark{Path: path, Branch: branch, At: s.opts.Now().UTC()}); err != nil {
+		return err
+	}
 	if err := work(path); err != nil {
 		return err
 	}
@@ -217,11 +221,11 @@ func demoDiffRunning() int64 {
 }
 
 // insertDiffJob writes a diff demo job's row (its worktree comes later, from buildDemoDiffs).
-func insertDiffJob(ctx context.Context, s *Service, repo string, projectID int64, branch, title string, state State) (int64, error) {
-	path := worktreePath(repo, branch)
+// The branch is job/<its id>-slug, as a launch names it, so its id is known first.
+func insertDiffJob(ctx context.Context, s *Service, repo string, projectID int64, slug, title string, state State) (int64, error) {
 	now := s.opts.Now()
 	record := store.JobRecord{
-		Title: title, BriefMD: title, Role: "builder", Dir: repo, WorktreeBranch: branch, WorkDir: path, Isolate: true, ProjectID: projectID,
+		Title: title, BriefMD: title, Role: "builder", Dir: repo, Isolate: true, ProjectID: projectID,
 		Engine: EngineClaude, State: string(state), AgentName: "job-demo", BriefSent: true,
 		CreatedAt: now.Add(-2 * time.Hour), StartedAt: now.Add(-2 * time.Hour), LastActivityAt: now.Add(-time.Minute),
 		BaseBranch: "main", VerifiedJSON: "[]", NotVerifiedJSON: "[]", Reviewer: ReviewerOff,
@@ -237,6 +241,11 @@ func insertDiffJob(ctx context.Context, s *Service, repo string, projectID int64
 	}
 	id, err := s.opts.Store.InsertJob(ctx, record)
 	if err != nil {
+		return 0, err
+	}
+	branch := demoBranch(id, slug)
+	record.ID, record.WorktreeBranch, record.WorkDir = id, branch, worktreePath(repo, branch)
+	if err := s.opts.Store.UpdateJob(ctx, record); err != nil {
 		return 0, err
 	}
 	_, _ = s.opts.Store.InsertJobEvent(ctx, store.JobEventRecord{JobID: id, Kind: EventLaunch, Summary: "Opened a worktree on " + branch, At: now.Add(-2 * time.Hour)})

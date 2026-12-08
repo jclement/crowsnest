@@ -248,9 +248,57 @@ func (k *Keeper) OpenWorktree(ctx context.Context, params herdr.WorktreeCreatePa
 	}
 	s.spaces = append(s.spaces, Space{ID: created.Workspace.ID, Kind: KindJob, ProjectID: projectID, JobID: jobID, Label: params.Label})
 	k.record(ctx, s)
+	k.markCreated(ctx, created, params.Branch, jobID)
 	k.nameTab(ctx, created.Tab.ID, TabTerminal)
 	k.settle(ctx)
 	return created, nil
+}
+
+// markCreated writes the job's creation mark from what herdr reported for the checkout it made.
+// A failure is logged: the job runs, but nothing will remove its worktree for it later.
+func (k *Keeper) markCreated(ctx context.Context, created herdr.WorktreeCreated, asked string, jobID int64) {
+	mark := Mark{Path: created.Worktree.Path, Branch: created.Worktree.Branch, At: time.Now().UTC()}
+	if mark.Path == "" && created.Workspace.Worktree != nil {
+		mark.Path = created.Workspace.Worktree.CheckoutPath
+	}
+	if mark.Branch == "" {
+		mark.Branch = asked // herdr made the branch it was asked for
+	}
+	if err := WriteMark(ctx, k.opts.Store, jobID, mark); err != nil {
+		k.opts.Logger.Warn("recording the worktree crowsnest made; it will not be removed automatically", "job", jobID, "err", err)
+	}
+}
+
+// ReopenJobSpace opens a Space again on a job's worktree whose Space was closed, by the branch its
+// creation mark names: herdr finds the checkout in git's own list of worktrees, never from the
+// job's record, and groups it under its project's Space (opened first when there is none; repo,
+// the job's repository, names it for a job with no project). The
+// caller checks that the checkout herdr returns is the marked one before using it.
+func (k *Keeper) ReopenJobSpace(ctx context.Context, projectID, jobID int64, title, repo, branch string) (herdr.WorktreeOpened, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	s, err := k.read(ctx)
+	if err != nil {
+		return herdr.WorktreeOpened{}, fmt.Errorf("reading the herdr session: %w", err)
+	}
+	project, ok := s.projects[projectID]
+	home := s.home(projectID)
+	if ok && home == "" {
+		if home, _, err = k.create(ctx, s, homeSpace(project), project.Dir, nil, TabTerminal); err != nil {
+			return herdr.WorktreeOpened{}, err
+		}
+	}
+	label := WorkLabel(project.Name, title, formatJob(jobID))
+	opened, err := k.opts.Herdr.WorktreeOpen(ctx, herdr.WorktreeOpenParams{WorkspaceID: home, Cwd: repo, Branch: branch, Label: label})
+	if err != nil {
+		return opened, fmt.Errorf("reopening the worktree of branch %s: %w", branch, err)
+	}
+	if !slices.ContainsFunc(s.spaces, func(space Space) bool { return space.ID == opened.Workspace.ID }) {
+		s.spaces = append(s.spaces, Space{ID: opened.Workspace.ID, Kind: KindJob, ProjectID: projectID, JobID: jobID, Label: label})
+		k.record(ctx, s)
+	}
+	k.settle(ctx)
+	return opened, nil
 }
 
 // Claim records a workspace as crowsnest's. Only for one the caller knows crowsnest made.

@@ -304,6 +304,7 @@ export const endpoints = {
     api<LandResult>(`/jobs/${encodeURIComponent(id)}/land`, { method: "POST", body: { action, confirm: true, ...(head ? { expected_head: head } : {}) } }),
   teardown: (id: string) => api<LandResult>(`/jobs/${encodeURIComponent(id)}/teardown`, { method: "POST", body: { confirm: true } }),
   startAnyway: (id: string) => api<Job>(`/jobs/${encodeURIComponent(id)}/start-anyway`, { method: "POST" }),
+  reopen: (id: string) => api<Job>(`/jobs/${encodeURIComponent(id)}/reopen`, { method: "POST" }),
   // ---- Acceptance, budgets, wake-ups, the usage limit, receipt (DESIGN.md 6.15 to 6.19) ----
   landOverride: (id: string, action: LandAction, head?: string) =>
     api<LandResult>(`/jobs/${encodeURIComponent(id)}/land`, { method: "POST", body: { action, confirm: true, override: true, ...(head ? { expected_head: head } : {}) } }),

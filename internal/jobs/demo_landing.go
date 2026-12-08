@@ -199,6 +199,17 @@ func demoInReview() demoWork {
 	}
 }
 
+// demoBranch is a seeded job's branch, named as a launch names it: job/<id>-<the story's slug>.
+func demoBranch(id int64, story string) string {
+	slug := story
+	if rest, ok := strings.CutPrefix(story, "job/"); ok {
+		if _, after, found := strings.Cut(rest, "-"); found {
+			slug = after
+		}
+	}
+	return fmt.Sprintf("job/%d-%s", id, slug)
+}
+
 // demoWorktreeSpace records a demo worktree's workspace as its job's, as a launch does, so it is
 // named and placed like a real one. The demo's job sits in the first tab.
 func (s *Service) demoWorktreeSpace(ctx context.Context, created herdr.WorktreeCreated, id int64) {
@@ -210,11 +221,28 @@ func (s *Service) demoWorktreeSpace(ctx context.Context, created herdr.WorktreeC
 	_ = s.opts.Herdr.TabRename(ctx, created.Tab.ID, layout.TabLabel(record.Role, id))
 }
 
-// seedDemoWorktreeJob makes the worktree through herdr (real git in the demo fake), commits the
-// work in it, and stores the job.
+// seedDemoWorktreeJob stores the job, then makes its worktree through herdr (real git in the demo
+// fake) on branch job/<its id>-<slug>, as a launch names it, commits the work in it and records
+// the worktree's creation mark, so Land and Discard pass the same proofs as a real job's.
 func seedDemoWorktreeJob(ctx context.Context, s *Service, repo string, work demoWork) (int64, error) {
-	path := filepath.Join(filepath.Dir(repo), ".worktrees", strings.ReplaceAll(work.branch, "/", "-"))
-	created, err := s.opts.Herdr.WorktreeCreate(ctx, herdr.WorktreeCreateParams{Cwd: repo, Branch: work.branch, Path: path, Label: work.branch})
+	now := s.opts.Now()
+	record := store.JobRecord{
+		Title: work.title, BriefMD: work.brief, Role: "builder", Dir: repo, Isolate: true,
+		Engine: EngineClaude, State: string(StateRunning), AgentName: "job-demo", BriefSent: true,
+		CreatedAt: now.Add(-3 * 60 * 60e9), StartedAt: now.Add(-3 * 60 * 60e9), LastActivityAt: now.Add(-5 * 60e9),
+		BaseBranch: "main", VerifiedJSON: "[]", NotVerifiedJSON: "[]", Reviewer: EngineClaude,
+	}
+	work.record(&record)
+	if State(record.State).Terminal() {
+		record.SettledAt = now.Add(-20 * 60e9)
+	}
+	id, err := s.opts.Store.InsertJob(ctx, record)
+	if err != nil {
+		return 0, err
+	}
+	branch := demoBranch(id, work.branch)
+	path := worktreePath(repo, branch)
+	created, err := s.opts.Herdr.WorktreeCreate(ctx, herdr.WorktreeCreateParams{Cwd: repo, Branch: branch, Path: path, Label: branch})
 	if err != nil {
 		return 0, fmt.Errorf("making a demo worktree: %w", err)
 	}
@@ -229,23 +257,16 @@ func seedDemoWorktreeJob(ctx context.Context, s *Service, repo string, work demo
 	if err := demoGit(path, "commit", "-q", "-m", work.commit); err != nil {
 		return 0, err
 	}
-	now := s.opts.Now()
-	record := store.JobRecord{
-		Title: work.title, BriefMD: work.brief, Role: "builder", Dir: repo, WorktreeBranch: work.branch, WorkDir: path, Isolate: true,
-		Engine: EngineClaude, State: string(StateRunning), PaneID: created.RootPane.ID, AgentName: "job-demo", BriefSent: true,
-		CreatedAt: now.Add(-3 * 60 * 60e9), StartedAt: now.Add(-3 * 60 * 60e9), LastActivityAt: now.Add(-5 * 60e9),
-		BaseBranch: "main", WorkspaceID: created.Workspace.ID, VerifiedJSON: "[]", NotVerifiedJSON: "[]", Reviewer: EngineClaude,
+	record.ID, record.WorktreeBranch, record.WorkDir = id, branch, path
+	record.PaneID, record.WorkspaceID = created.RootPane.ID, created.Workspace.ID
+	if err := s.opts.Store.UpdateJob(ctx, record); err != nil {
+		return 0, err
 	}
-	work.record(&record)
-	if State(record.State).Terminal() {
-		record.SettledAt = now.Add(-20 * 60e9)
-	}
-	id, err := s.opts.Store.InsertJob(ctx, record)
-	if err != nil {
+	if err := layout.WriteMark(ctx, s.opts.Store, id, layout.Mark{Path: path, Branch: branch, At: now.UTC()}); err != nil {
 		return 0, err
 	}
 	s.demoWorktreeSpace(ctx, created, id)
-	events := []store.JobEventRecord{{Kind: EventLaunch, Summary: "Opened a worktree on " + work.branch, At: now.Add(-3 * 60 * 60e9)}}
+	events := []store.JobEventRecord{{Kind: EventLaunch, Summary: "Opened a worktree on " + branch, At: now.Add(-3 * 60 * 60e9)}}
 	if record.ReviewRound > 0 && record.ReviewVerdict != "" {
 		// Only a review that happened: never "Review round 0:" with nothing after it (R11 Fable polish).
 		verdict := map[string]string{VerdictApprove: "approved", VerdictChanges: "changes requested"}[record.ReviewVerdict]

@@ -106,6 +106,8 @@ export interface ReviewView {
   not_verified: string[];
   reviews: ReviewRound[];
   land: LandOptions;
+  /** Why nothing may write in the worktree now (its Space is closed, or reopened and a proof failed); Changes stay readable. */
+  write_blocked?: string;
   /** Settings require every file viewed before Land: unsent diff comments are named in Land's confirmation. */
   require_viewed?: boolean;
 }

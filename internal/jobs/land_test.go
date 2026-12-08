@@ -338,12 +338,17 @@ func TestLandFollowsARenamedPushedBranch(t *testing.T) {
 	if !view.Land.Allowed[LandDiscard] {
 		t.Fatalf("discard must stay open: %+v", view.Land)
 	}
+	// The renamed branch is not the one crowsnest made (j_125 section 6, proofs 3 and 6): Discard
+	// records the decision but removes nothing and deletes no branch; the human removes it by hand.
 	result, err := r.svc.Land(ctx, job.ID, LandDiscard, "you")
-	if err != nil || !result.TornDown {
+	if err != nil || result.TornDown || !strings.Contains(result.TeardownError, "remove it by hand") {
 		t.Fatalf("discard: %+v %v", result, err)
 	}
-	if out := gitIn(t, repo, "branch", "--list", "feature/widget"); out != "" {
-		t.Fatalf("the renamed branch was not deleted: %q", out)
+	if out := gitIn(t, repo, "branch", "--list", "feature/widget"); out == "" {
+		t.Fatal("the renamed branch was deleted")
+	}
+	if _, err := os.Stat(job.WorkDir); err != nil {
+		t.Fatalf("the worktree was removed: %v", err)
 	}
 }
 

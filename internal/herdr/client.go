@@ -27,6 +27,8 @@ type Client interface {
 	// (DESIGN.md 6.11, Land's teardown). herdr refuses a dirty tree unless forced; crowsnest
 	// never forces.
 	WorktreeRemove(ctx context.Context, params WorktreeRemoveParams) (WorktreeRemoved, error)
+	// WorktreeOpen opens a workspace on an existing git worktree, found by branch or path.
+	WorktreeOpen(ctx context.Context, params WorktreeOpenParams) (WorktreeOpened, error)
 	// WorkspaceClose closes a workspace and every pane in it.
 	WorkspaceClose(ctx context.Context, workspaceID string) error
 	// WorkspaceRename, WorkspaceMove and TabRename change what herdr shows and nothing else: every

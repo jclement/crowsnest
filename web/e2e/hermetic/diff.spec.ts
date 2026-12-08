@@ -1,9 +1,9 @@
 // The diff view and viewed tracking as a user drives them (DESIGN.md 6.21), against `crowsnest
 // --demo`. The diff demo (internal/jobs/demo_diff.go): the Website project's folder is a real
 // throwaway git repository with the lead's uncommitted edits, a running job on
-// job/120-checkout-redesign (Go, TypeScript, CSS, Markdown, a rename, a deletion, a PNG and a
+// job/<its id>-checkout-redesign (Go, TypeScript, CSS, Markdown, a rename, a deletion, a PNG and a
 // large generated file, plus uncommitted work whose web/src/cart.ts keeps changing), and a done
-// job on job/121-price-rounding. POST /changes/jobs/{id}/demo-touch makes the running job edit its
+// job on job/<its id>-price-rounding. POST /changes/jobs/{id}/demo-touch makes the running job edit its
 // cart now, which is how these tests make "the file changes".
 //
 // Phones run at 390x844 here. Screenshots (Chromium, light and dark, 390 and 1440 px) go to
@@ -12,10 +12,12 @@ import type { APIRequestContext, Page, TestInfo } from "@playwright/test";
 import { detailRegion, expect, expectAccessible, expectNoSidewaysScroll, isPhone, sameOriginHeaders, test } from "../support/fixtures";
 import type { Instance } from "../support/instance";
 
-async function jobId(request: APIRequestContext, branch: string): Promise<string> {
+// jobId finds the demo job whose branch is job/<its id>-<slug>.
+async function jobId(request: APIRequestContext, slug: string): Promise<string> {
+  const branch = `job/<id>-${slug}`;
   const response = await request.get("/api/v1/jobs");
   const body = (await response.json()) as { data: Array<{ id: string; worktree_branch?: string }> };
-  const job = body.data.find((entry) => entry.worktree_branch === branch);
+  const job = body.data.find((entry) => entry.worktree_branch === `job/${entry.id.replace(/^j_/, "")}-${slug}`);
   if (!job) throw new Error(`no demo job on ${branch}`);
   // The demo makes the repository and worktrees in the background, after the rows: wait for both
   // diffs to read (the running job's, and the Website project's main checkout).
@@ -41,7 +43,7 @@ async function touch(page: Page, app: Instance, id: string) {
 
 test("a running job's diff: mark a file viewed, hide it, it changes, it comes back flagged, since-viewed shows only the new edit", async ({ page, app }, testInfo) => {
   await phoneSize(page, testInfo);
-  const id = await jobId(page.request, "job/120-checkout-redesign");
+  const id = await jobId(page.request, "checkout-redesign");
   let viewer;
   if (isPhone(testInfo)) {
     // On a phone the diff is its own full-screen page, one file at a time.
@@ -110,7 +112,7 @@ test("a running job's diff: mark a file viewed, hide it, it changes, it comes ba
 
 test("full screen keeps the scope and file, hides the app's chrome, and Esc comes back", async ({ page }, testInfo) => {
   test.skip(isPhone(testInfo), "a phone opens the diff page directly; covered above");
-  const id = await jobId(page.request, "job/120-checkout-redesign");
+  const id = await jobId(page.request, "checkout-redesign");
   await page.goto(`/jobs?job=${id}`);
   const detail = detailRegion(page, testInfo, "Selected job");
   await detail.getByRole("tab", { name: "Review" }).click();
@@ -136,7 +138,7 @@ test("full screen keeps the scope and file, hides the app's chrome, and Esc come
 
 test("a lead's uncommitted changes, from the project page, in light and dark", async ({ page }, testInfo) => {
   await phoneSize(page, testInfo);
-  await jobId(page.request, "job/120-checkout-redesign"); // waits for the demo's repository
+  await jobId(page.request, "checkout-redesign"); // waits for the demo's repository
   await page.goto("/projects/website");
   const card = page.getByRole("region", { name: "Changes", exact: true });
   await expect(card).toContainText("Main checkout (the lead's)");
@@ -180,7 +182,7 @@ test("the palette opens a job's changes", async ({ page }, testInfo) => {
 // now, and the job merges.
 test("the demo's ready Website job can land beside the lead's uncommitted notes", async ({ page, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "one run is enough: it merges for real");
-  const id = await jobId(page.request, "job/121-price-rounding");
+  const id = await jobId(page.request, "price-rounding");
   // What the Review tab shows is what lands: send its head, as the Merge button does.
   const review = ((await (await page.request.get(`/api/v1/jobs/${id}/review`)).json()) as { data: { land: { head?: string } } }).data;
   const response = await page.request.post(`/api/v1/jobs/${id}/land`, {

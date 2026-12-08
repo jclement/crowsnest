@@ -1,5 +1,5 @@
 // Line comments on the diff (DESIGN.md 6.21), as a user drives them, against `crowsnest --demo`.
-// The diff demo's running job (internal/jobs/demo_diff.go, on job/120-checkout-redesign) has an
+// The diff demo's running job (internal/jobs/demo_diff.go, on job/<its id>-checkout-redesign) has an
 // agent in its pane and a transcript, so what is typed to it shows in its Conversation; it starts
 // with review comments the demo left (cmd/crowsnest/demo_comments.go: two drafts, one sent, one
 // outdated). POST /changes/jobs/{id}/demo-touch makes the agent edit web/src/cart.ts, which is how
@@ -16,8 +16,8 @@ import type { Instance } from "../support/instance";
 async function runningJob(request: APIRequestContext): Promise<string> {
   const response = await request.get("/api/v1/jobs");
   const body = (await response.json()) as { data: Array<{ id: string; worktree_branch?: string }> };
-  const job = body.data.find((entry) => entry.worktree_branch === "job/120-checkout-redesign");
-  if (!job) throw new Error("no demo job on job/120-checkout-redesign");
+  const job = body.data.find((entry) => /^job\/[0-9]+-checkout-redesign$/.test(entry.worktree_branch ?? ""));
+  if (!job) throw new Error("no demo job on job/<id>-checkout-redesign");
   // The repository, the worktrees and the demo's own comments are made in the background.
   await expect
     .poll(async () => {

@@ -100,6 +100,7 @@ type Fake struct {
 	// there (OpensRepoWorkspaces).
 	repoWorkspaces bool
 	removed        []string // workspace ids whose worktree was removed, in order
+	opened         []herdr.WorktreeOpenParams
 	closed         []string // workspace ids closed, in order
 	// arranged is every rename and move, in order (arrange.go).
 	arranged []string

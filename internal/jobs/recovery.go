@@ -87,6 +87,9 @@ func (s *Service) Tick(ctx context.Context) {
 		return
 	}
 	s.DispatchStanding(ctx)
+	if !s.marksBackfilled.Load() && s.backfillMarks(ctx) {
+		s.marksBackfilled.Store(true) // once per database (backfill_marks.go)
+	}
 	s.reconciled.Do(func() { s.reconcileCheckWorkspaces(ctx) }) // R9-C7: isolated copies a crash left
 	// R10 new-M3: a land a dead crowsnest left is dropped before land requests are reconciled, or
 	// an allowed land would be refused by its own stale reservation and abandoned.

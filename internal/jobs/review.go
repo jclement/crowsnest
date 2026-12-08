@@ -226,6 +226,9 @@ func (s *Service) afterSettled(ctx context.Context, job Job) {
 	if job.FixOf != "" {
 		s.fixSettled(ctx, job)
 	}
+	if job.State == StateCancelled || job.State == StateFailed {
+		s.closeSpaceLater(ctx, job)
+	}
 	if job.ReviewOf == "" {
 		return
 	}

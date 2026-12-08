@@ -231,7 +231,7 @@ test("a line selected in a job's Review tab shows its Comment bar on screen", as
   await sizeFor(page, testInfo);
   await page.goto("/");
   const jobs = ((await (await page.request.get("/api/v1/jobs")).json()) as { data: Array<{ id: string; worktree_branch?: string }> }).data;
-  const job = jobs.find((candidate) => candidate.worktree_branch === "job/120-checkout-redesign");
+  const job = jobs.find((candidate) => /^job\/[0-9]+-checkout-redesign$/.test(candidate.worktree_branch ?? ""));
   expect(job, "the demo has the checkout redesign").toBeDefined();
   await page.goto(`/jobs?job=${job!.id}`);
   await page.getByRole("tab", { name: /^Review/ }).first().click();

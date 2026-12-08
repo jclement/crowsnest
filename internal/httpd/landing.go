@@ -8,6 +8,7 @@
 //	POST /api/v1/jobs/{id}/land              {action: merge|pr|discard, confirm: true}
 //	POST /api/v1/jobs/{id}/teardown          {confirm: true}: retry a landed job's teardown
 //	POST /api/v1/jobs/{id}/start-anyway      a held job starts past the limits
+//	POST /api/v1/jobs/{id}/reopen            open a closed job's Space again, by its creation mark
 //	GET  /api/v1/sweep                       finished jobs whose worktrees are still around
 //	POST /api/v1/sweep/discard               {ids: [...], confirm: true}
 //	GET  /api/v1/queue                       running / limit / waiting, for the board's header
@@ -52,6 +53,9 @@ func (s *Server) registerLandingRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/jobs/{id}/teardown", auth(s.handleTeardown))
 	mux.Handle("POST /api/v1/jobs/{id}/start-anyway", auth(s.handleJobAction(func(ctx context.Context, service *jobs.Service, id string) (jobs.Job, error) {
 		return service.StartAnyway(ctx, id)
+	})))
+	mux.Handle("POST /api/v1/jobs/{id}/reopen", auth(s.handleJobAction(func(ctx context.Context, service *jobs.Service, id string) (jobs.Job, error) {
+		return service.Reopen(ctx, id)
 	})))
 	mux.Handle("GET /api/v1/sweep", auth(s.handleSweep))
 	mux.Handle("POST /api/v1/sweep/discard", auth(s.handleSweepDiscard))

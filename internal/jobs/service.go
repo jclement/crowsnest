@@ -97,6 +97,10 @@ type Options struct {
 	Activity ActivityFunc
 	// Notify tells Jeff something (serve wires --notify-url). It must not block.
 	Notify func(text string)
+	// SpaceCloseDelay is how long after a job is cancelled or fails its worktree Space is closed
+	// (the worktree and branch are kept): long enough for an agent that called fail to get its
+	// answer. Zero: DefaultSpaceCloseDelay; negative: at once, before Cancel or Fail returns (tests).
+	SpaceCloseDelay time.Duration
 	// Roles are the role prompts (embedded plus overrides). Nil: the embedded set.
 	Roles *Roles
 	// Synchronous runs launches and restarts inline instead of in goroutines (tests).
@@ -202,6 +206,8 @@ type Service struct {
 	checkCancel context.CancelFunc
 	checkRuns   sync.WaitGroup
 	reconciled  sync.Once // the first tick's clean-up of copies a crash left
+	// marksBackfilled: the one-time backfill of worktree creation marks has run (backfill_marks.go).
+	marksBackfilled atomic.Bool
 
 	landingMu  sync.Mutex
 	landingNow map[string]bool // jobs whose allowed land this process is running (landrequest.go)

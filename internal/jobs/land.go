@@ -67,6 +67,9 @@ type ReviewView struct {
 	NotVerified []string          `json:"not_verified"`
 	Reviews     []ReviewRound     `json:"reviews"`
 	Land        LandOptions       `json:"land"`
+	// WriteBlocked is why nothing may write in the job's worktree now (a fix job, a Terminal):
+	// its Space is closed, or was reopened and a proof failed. Changes stay readable.
+	WriteBlocked string `json:"write_blocked,omitempty"`
 }
 
 // LandOptions says what the human may do now, with a sentence for each action that is closed.
@@ -141,6 +144,12 @@ func (s *Service) ReviewOf(ctx context.Context, id string) (ReviewView, error) {
 		view.Reviews = append(view.Reviews, ReviewRound{Round: max(job.ReviewRound, 1), Verdict: job.ReviewVerdict, Findings: job.ReviewMD, State: StateDone})
 	}
 	view.Land = s.landOptions(job, view.Produced)
+	for _, action := range []string{LandMerge, LandPR, LandDiscard} {
+		if why := s.landProofBlocked(ctx, job, action); why != "" && view.Land.Allowed[action] {
+			view.Land.Allowed[action], view.Land.Why[action] = false, why
+		}
+	}
+	view.WriteBlocked = s.WriteBlocked(ctx, job)
 	var snap *landing.Snapshot
 	if view.Produced != nil {
 		snap = &landing.Snapshot{Head: view.Produced.Head, Clean: view.Produced.Clean, Ahead: view.Produced.Ahead, Behind: view.Produced.Behind,
@@ -379,6 +388,9 @@ func (s *Service) LandWith(ctx context.Context, id, action, by string, flags Lan
 	if why := s.landBlocked(job, action, nil); why != "" {
 		return LandResult{}, invalid("%s", why)
 	}
+	if why := s.landProofBlocked(ctx, job, action); why != "" {
+		return LandResult{}, invalid("%s", why)
+	}
 	if action == LandMerge {
 		// A branch already pushed is for its pull request (a builder may have opened one itself,
 		// on a host crowsnest cannot see): merging it locally would go round that.
@@ -577,6 +589,9 @@ func (s *Service) teardown(ctx context.Context, job Job, deleteMerged, deleteUnm
 		return false, "herdr is not connected"
 	}
 	s.stopReviewers(ctx, job.ID)
+	if job.PaneID != "" && s.paneGone(ctx, job.PaneID) {
+		job.PaneID = "" // closed with its Space: there is no agent to stop
+	}
 	if job.PaneID != "" {
 		if err := s.stopAgent(ctx, job.PaneID, job.AgentName); err != nil {
 			_ = s.Journal(ctx, job.ID, EventLand, "Teardown: the agent was not stopped: "+oneLine(err.Error(), 200), nil)
@@ -584,15 +599,20 @@ func (s *Service) teardown(ctx context.Context, job Job, deleteMerged, deleteUnm
 			_ = s.Journal(ctx, job.ID, EventLand, "Teardown: stopped "+job.AgentName, nil)
 		}
 	}
-	workspace := s.workspaceOf(ctx, job)
-	if workspace == "" {
-		return false, s.teardownFailed(ctx, job.ID, "the job's herdr workspace cannot be found, so the worktree was not removed; remove it by hand")
-	}
 	// The workspace id comes from the job's record, and a restored backup's records are someone
-	// else's (R10 new-H1): herdr is asked to remove a worktree only when the workspace is open on a
-	// linked worktree whose checkout is this job's own directory.
-	if why := s.worktreeIsTheJobs(ctx, workspace, job); why != "" {
-		return false, s.teardownFailed(ctx, job.ID, why+", so it was not removed; remove it by hand")
+	// else's (R10 new-H1): the record's Space, when open, must be on the job's own worktree; a
+	// closed one is reopened only by the creation mark's branch. Then all six proofs must hold
+	// (worktree_proof.go): anything missing or in doubt removes nothing.
+	workspace, why := s.spaceFor(ctx, job)
+	if why != "" {
+		return false, s.teardownFailed(ctx, job.ID, why+", so the worktree was not removed; remove it by hand")
+	}
+	proof, why := s.proveWorktree(ctx, job, proofRemove)
+	if why == "" && proof.workspace != workspace {
+		why = "the job's Space " + workspace + " is not the one open on the marked worktree " + proof.mark.Path
+	}
+	if why != "" {
+		return false, s.teardownFailed(ctx, job.ID, why+", so the worktree was not removed and no branch was deleted; remove it by hand")
 	}
 	removeCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	_, err := s.opts.Herdr.WorktreeRemove(removeCtx, herdr.WorktreeRemoveParams{WorkspaceID: workspace})
@@ -604,7 +624,7 @@ func (s *Service) teardown(ctx context.Context, job Job, deleteMerged, deleteUnm
 	_ = s.Journal(ctx, job.ID, EventLand, "Teardown: removed the worktree "+job.WorkDir, nil)
 	// worktree.remove closes the workspace; close it anyway in case herdr left it open.
 	_ = s.opts.Herdr.WorkspaceClose(ctx, workspace)
-	s.deleteBranch(ctx, job, deleteMerged, deleteUnmerged)
+	s.deleteBranch(ctx, job, proof.mark.Branch, deleteMerged, deleteUnmerged)
 	s.releaseFiles(ctx, job)
 	_, _ = s.mutate(ctx, job.ID, func(r *store.JobRecord, c *change) error {
 		r.TornDownAt = s.opts.Now()
@@ -612,6 +632,14 @@ func (s *Service) teardown(ctx context.Context, job Job, deleteMerged, deleteUnm
 		return nil
 	})
 	return true, ""
+}
+
+// paneGone reports whether herdr says the pane no longer exists (closed with its Space).
+func (s *Service) paneGone(ctx context.Context, paneID string) bool {
+	callCtx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
+	defer cancel()
+	_, err := s.opts.Herdr.PaneGet(callCtx, paneID)
+	return herdr.IsNotFound(err)
 }
 
 // worktreeIsTheJobs says why herdr workspace ws is not open on job's own worktree ("" when it is).
@@ -673,19 +701,21 @@ func (s *Service) workspaceOf(ctx context.Context, job Job) string {
 	return pane.WorkspaceID
 }
 
-func (s *Service) deleteBranch(ctx context.Context, job Job, merged, unmerged bool) {
+// deleteBranch deletes branch: the creation mark's, after the proofs confirmed it, never the
+// record's.
+func (s *Service) deleteBranch(ctx context.Context, job Job, branch string, merged, unmerged bool) {
 	if !merged && !unmerged {
 		return
 	}
 	mainDir, err := landing.MainCheckout(ctx, job.Dir)
 	if err == nil {
-		err = landing.DeleteBranch(ctx, mainDir, job.WorktreeBranch, unmerged)
+		err = landing.DeleteBranch(ctx, mainDir, branch, unmerged)
 	}
 	if err != nil {
 		_ = s.Journal(ctx, job.ID, EventLand, "Teardown: the branch was kept: "+oneLine(err.Error(), 200), nil)
 		return
 	}
-	_ = s.Journal(ctx, job.ID, EventLand, "Teardown: deleted the branch "+job.WorktreeBranch, nil)
+	_ = s.Journal(ctx, job.ID, EventLand, "Teardown: deleted the branch "+branch, nil)
 }
 
 // releaseFiles revokes the job's tokens and removes its state directory (brief, prompt,
