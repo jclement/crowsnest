@@ -31,7 +31,7 @@ test("a merge of a job opened from its queue row ends on the Landed card", async
   await detail.getByRole("button", { name: "Merge", exact: true }).click();
   await detail.getByRole("alertdialog", { name: "Confirm Merge" }).getByRole("button", { name: "Yes, merge" }).click();
   await expect(detail.getByTestId("landed-line")).toContainText(/^Merged into main/, { timeout: 20_000 });
-  await expect(detail.getByRole("tab", { name: "Review" })).toHaveAttribute("aria-selected", "true");
+  await expect(detail.getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
   // And it is what the job shows when it is opened again later.
   await page.goto("/jobs?job=j_18");
   await expect(page.getByTestId("landed-line")).toContainText(/^Merged into main/);
@@ -104,12 +104,12 @@ test("Merge from the palette opens Review, and a commit made while confirming is
   await page.goto("/jobs?job=j_18");
   const detail = detailRegion(page, testInfo, "Selected job");
   // On another tab: the palette's row still brings Review up, in the job already open.
-  await detail.getByRole("tab", { name: "Overview" }).click();
+  await detail.getByRole("tab", { name: "Details" }).click();
   if (isPhone(testInfo)) await page.goto("/jobs"); // the phone's sheet covers the header's button
   const active = await typeInPalette(page, "merge j_18");
   await expect(active).toContainText("Merge j_18");
   await page.keyboard.press("Enter");
-  await expect(detail.getByRole("tab", { name: "Review" })).toHaveAttribute("aria-selected", "true");
+  await expect(detail.getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
   await detail.getByRole("button", { name: "Merge", exact: true }).click();
   const confirm = detail.getByRole("alertdialog", { name: "Confirm Merge" });
   await expect(confirm).toContainText(/Commit [0-9a-f]{7}/);

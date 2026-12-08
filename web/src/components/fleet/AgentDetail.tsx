@@ -1,6 +1,6 @@
 // AgentDetail: everything about one agent. On desktop it is the right-hand panel of the Fleet
 // view; on mobile it fills a Sheet (FleetView decides). From the top: who and where, the dialog
-// card when the agent is asking something, the Conversation/Terminal toggle (slots that later
+// card when the agent is asking something, the Chat/Screen toggle (slots that later
 // milestones fill). The screen-text preview that used to sit below was removed: the Terminal tab shows the same thing live, and a dialog has its own card.
 //
 // Stopping it (Jeff, 2026-12-03: "how do you terminate an agent?") goes through whoever owns it:
@@ -96,8 +96,8 @@ export function AgentDetail({ agent, heading = agent.name, workspace, tab, onClo
           onChange={setView}
           className="w-full md:w-auto md:self-start"
           items={[
-            { value: "conversation", label: "Conversation", icon: MessagesSquare },
-            { value: "terminal", label: "Terminal", icon: SquareTerminal },
+            { value: "conversation", label: "Chat", icon: MessagesSquare },
+            { value: "terminal", label: "Screen", icon: SquareTerminal },
           ]}
         />
         <TabPanel id={tabsId} value={view} className="rounded-md border border-border">

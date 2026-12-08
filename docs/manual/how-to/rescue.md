@@ -7,7 +7,7 @@ now?](../troubleshooting/agent-stopped.md).
 
 ## The one action
 
-A stuck job's Overview opens with the cause and **the one action that fits it**:
+A stuck job's Details opens with the cause and **the one action that fits it**:
 
 | Action | For |
 |---|---|

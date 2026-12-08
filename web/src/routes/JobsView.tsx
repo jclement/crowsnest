@@ -40,7 +40,7 @@ import { findProject, useJobs, useProjects, useQueue, useSweep } from "../lib/qu
 import { HelpButton } from "../components/help/HelpButton";
 
 export function JobsView() {
-  const { job: selected, new: formParam, tab } = useSearch({ strict: false }) as { job?: string; new?: true; tab?: "review" };
+  const { job: selected, new: formParam, tab } = useSearch({ strict: false }) as { job?: string; new?: true; tab?: string };
   const navigate = useNavigate();
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const projects = useProjects();

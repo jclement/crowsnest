@@ -21,7 +21,7 @@ Your herdr Spaces, in herdr's order: each project with its lead's state, a chat 
 lead**: opens Chat with that lead, not the project; an archived project has neither), its needs-you
 and running counts, its herdr tabs (each with its agent's state: working, blocked or ready), and
 the Spaces of its jobs' worktrees under it. Projects with no Space open follow, then **Other
-spaces**, the ones you opened yourself. **Show archived**; **New project**. A project's page (`/projects/<slug>`) has the lead's
+spaces**, the ones you opened yourself. **Show archived**; **New project**. Each tab chip opens that tab. A project's page (`/projects/<slug>`) has the lead's
 controls, its jobs, schedules, approval rules, acceptance and budget, and instructions. See [Create
 a project and tune its lead](../how-to/projects.md).
 
@@ -53,8 +53,8 @@ for a new line), takes attachments, and has the mic with talk mode on.
 The board, a list. The project buttons filter it (All, each project, Unfiled). **New job** opens
 the new-job form (the same as Now's job box) in a sheet; `/jobs?new=1` opens it too. Spend totals,
 the running count (opens **Limits**), **N to land**, **Schedule** and **Journal**. Then **Needs
-you or stuck**, **In progress**, **Finished today**. A job (`/jobs?job=j_12`) has **Overview**,
-**Conversation**, **Terminal** and, for a worktree job, **Review**/**Land**. See [Jobs and their
+you or stuck**, **In progress**, **Finished today**. A job (`/jobs?job=j_12`) is its Space: its herdr tabs (an agent's on **Chat**, with **Screen**),
+then **Changes** and **Details**. See [Jobs and their
 states](../concepts/jobs.md).
 
 ## Decision packet

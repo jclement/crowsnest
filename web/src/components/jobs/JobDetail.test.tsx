@@ -43,7 +43,7 @@ describe("JobDetail", () => {
     renderDetail(makeDetail({ state, fail_reason: "superseded by j_32", worktree_branch: "crowsnest/j_1", pane_id: "w3:p1", torn_down_at: null, land_state: "" }));
     expect(await screen.findByText(/agent, worktree and branch are still here/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Review or discard" }));
-    expect(await screen.findByRole("tab", { name: /Review|Land/, selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: /Changes/, selected: true })).toBeInTheDocument();
   });
 
   it.each([
@@ -52,8 +52,22 @@ describe("JobDetail", () => {
     { state: "running", worktree_branch: "crowsnest/j_1" },
   ] as const)("says nothing is kept for %o", async (job) => {
     renderDetail(makeDetail(job));
-    await screen.findByRole("tab", { name: "Overview" });
+    await screen.findByRole("tab", { name: "Details" });
     expect(screen.queryByText(/are still here/)).not.toBeInTheDocument();
+  });
+
+  it("is its Space: the herdr tab of its agent in the strip, opening on Chat with a Screen toggle and a pane picker for a split", async () => {
+    renderDetail(makeDetail());
+    // A job without a worktree Space of its own: its page is its agent's tab alone (DESIGN.md 12.12).
+    const strip = await screen.findByRole("tablist", { name: "Tabs in j_1's Space" });
+    expect(within(strip).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["build, ready"]);
+    expect(screen.getByRole("tab", { name: "Details", selected: true })).toBeInTheDocument();
+    await userEvent.click(within(strip).getByRole("tab", { name: /build/ }));
+    expect(within(strip).getByRole("tab", { name: /build/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Details" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("combobox", { name: "Pane in build" })).toHaveValue("w2:p1");
+    expect(await screen.findByRole("tab", { name: "Chat" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Screen" })).toBeInTheDocument();
   });
 
   it("shows the timeline, the brief and a message box for a running job", async () => {
@@ -94,9 +108,9 @@ describe("JobDetail", () => {
 
   it("shows the result with what was verified and what was not", async () => {
     renderDetail(makeDetail({ state: "done", result_md: "Fixed the **race**.", verified: ["npm test: 50 runs"], not_verified: ["Safari"] }));
-    // A finished job waiting to be landed opens on Review, where its diff and Land are (R11 Fable F2).
-    expect(await screen.findByRole("tab", { name: /Review/, selected: true })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    // A finished job waiting to be landed opens on Changes, where its diff and Land are (R11 Fable F2).
+    expect(await screen.findByRole("tab", { name: /Changes/, selected: true })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Details" }));
     // The agent's own account is labelled as such: crowsnest's evidence is a separate card (6.15).
     const verified = await screen.findByRole("region", { name: "Verified (reported by the agent)" });
     expect(within(verified).getByText("npm test: 50 runs")).toBeInTheDocument();

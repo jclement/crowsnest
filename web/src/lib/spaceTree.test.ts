@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { herdrWord, jobSpace, projectSpace, spaceName, spaceTree, tabAgent, tabOfPane, tabState } from "./spaceTree";
+import { herdrWord, jobSpace, tabLinkFor, projectSpace, spaceName, spaceTree, tabAgent, tabOfPane, tabState } from "./spaceTree";
 import type { AgentStatus, Fleet, Pane, SpaceKind, Workspace } from "./types";
 
 const projects = [
@@ -97,5 +97,17 @@ describe("a Space's page", () => {
       "unknown",
       "blocked",
     ]);
+  });
+});
+
+describe("tabLinkFor", () => {
+  it("opens a tab on its Space's page", () => {
+    const tree = spaceTree(fleet, projects, jobs);
+    const [home, crowsnest] = tree.spaces;
+    const design = crowsnest!.children[0]!;
+    expect(tabLinkFor(crowsnest!)(crowsnest!.workspace.tabs[1]!)).toEqual({ to: "/projects/$slug", params: { slug: "crowsnest" }, search: { tab: "w2:t2" } });
+    expect(tabLinkFor(design)(design.workspace.tabs[0]!)).toEqual({ to: "/jobs", search: { job: "j_125", tab: "w3:t1" } });
+    expect(tabLinkFor(home!)(home!.workspace.tabs[0]!)).toEqual({ to: "/chat" });
+    expect(tabLinkFor(tree.other[0]!)(tree.other[0]!.workspace.tabs[0]!)).toEqual({ to: "/agents", search: { agent: "w5:p1" } });
   });
 });

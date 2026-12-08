@@ -23,7 +23,7 @@ too, when the agent calls `job_adopt`.
 
 ## States
 
-A job's state, and crowsnest's own check of it, are in the job's Overview. A card carries one chip
+A job's state, and crowsnest's own check of it, are in the job's Details. A card carries one chip
 instead: [what happens next](#the-cards-chip), which comes from the state.
 
 | State | What it means for you |
@@ -33,7 +33,7 @@ instead: [what happens next](#the-cards-chip), which comes from the state.
 | **Needs you** | Every line of work is waiting on you: a question, an approval, a terminal dialog, a budget, a failed check or review. The card says which, and the job is in your [queue](attention-and-now.md). |
 | **Blocked** | Waiting on something that is not you: another job, an outage, a time. It always says what it waits on and when crowsnest will wake it ("rechecks at 07:12"). |
 | **In review** | The agent said done. crowsnest is running the project's check, or a reviewer agent is reading the change. |
-| **Done** | Finished. For a coding job, look at crowsnest's check of it in the Overview (below). |
+| **Done** | Finished. For a coding job, look at crowsnest's check of it in Details (below). |
 | **Failed** | The agent declared it cannot be done, or it kept dying (three restarts in an hour). The reason is on the card. |
 | **Cancelled** | You stopped it. Its pane stays open. |
 
@@ -59,10 +59,10 @@ crowsnest or a reviewer). The commonest:
 | **Waiting on a job** / **Waiting** / **Blocked** | Waiting on another job, a time, or something the agent named. |
 | **Merged**, **PR open**, **Discarded**, **Done**, **Failed**, **Cancelled** | Finished. |
 
-### Acceptance in the Overview
+### Acceptance in Details
 
 A coding job's **done** is the agent's claim. crowsnest checks it and shows its own verdict in the
-job's Overview, beside the state (the card folds it into its one chip):
+job's Details, beside the state (the card folds it into its one chip):
 
 | Chip | Meaning |
 |---|---|
@@ -119,9 +119,10 @@ orchestrator](projects-and-leads.md).
 - **Jobs** ([Open Jobs](app:/jobs)) is the board: **Needs you or stuck** first, then **In
   progress**, then **Finished today**. The row of project buttons above it filters by project;
   **Unfiled** is work in no project.
-- Pick a job for its **Overview** (the reason it waits, rescue, the result, the brief, spend,
-  instructions, timeline), **Conversation**, **Terminal**, and, once finished in a worktree,
-  **Land**.
+- Pick a job for its page: the herdr tabs of its Space (an agent's opens on **Chat**, with
+  **Screen** for its live terminal), **Details** (the reason it waits, rescue, the result, the
+  brief, spend, instructions, timeline) and, once finished in a worktree, **Changes**, where
+  you land it.
 
 ![The Jobs board: needs you or stuck first, then in progress, then finished today](../img/jobs-1440.jpg)
 

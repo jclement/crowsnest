@@ -22,8 +22,8 @@ test("the review tab shows what the job produced, and Merge lands it after a con
   const detail = detailRegion(page, testInfo, "Selected job");
   await expect(detail.getByRole("heading", { name: "Retry widget fetches with back-off" })).toBeVisible();
   // It opens on Review, where Land is (R11 Fable F2); Overview says it is finished and leads back.
-  await expect(detail.getByRole("tab", { name: /Review/, selected: true })).toBeVisible();
-  await detail.getByRole("tab", { name: "Overview" }).click();
+  await expect(detail.getByRole("tab", { name: /Changes/, selected: true })).toBeVisible();
+  await detail.getByRole("tab", { name: "Details" }).click();
   await expect(detail.getByText(/Finished in its worktree, review approved/)).toBeVisible();
   await detail.getByRole("button", { name: "Review and land" }).click();
 
@@ -60,7 +60,7 @@ test("the review tab shows what the job produced, and Merge lands it after a con
   await expect(landed).toContainText("3 files +");
   await expect(landed.getByRole("link", { name: /^Next to land: / })).toBeVisible();
   await shot(page, testInfo, "landed");
-  await detail.getByRole("tab", { name: "Overview" }).click();
+  await detail.getByRole("tab", { name: "Details" }).click();
   await expect(detail.getByRole("list", { name: "Timeline" })).toContainText("Teardown finished");
 });
 

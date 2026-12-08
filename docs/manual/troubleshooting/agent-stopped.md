@@ -14,7 +14,7 @@ flowchart TD
     D -- no --> E{Card says Queued, Waiting to start?}
     E -- yes --> E1[Held: slots, load, pause or usage limit.<br/>Start anyway, or wait]
     E -- no --> F{Card says Running but nothing changes?}
-    F -- yes --> F1[Open Conversation: is it working?<br/>If silent 20 min it will turn Stuck]
+    F -- yes --> F1[Open its tab, on Chat: is it working?<br/>If silent 20 min it will turn Stuck]
     F -- no --> G{Pause or usage-limit banner?}
     G -- yes --> G1[Resume, or wait for the reset]
     G -- no --> H[Open the terminal and look]
@@ -22,7 +22,7 @@ flowchart TD
 
 ## 1. "Needs you"
 
-Every line of work is waiting on you. The card and the Overview say which:
+Every line of work is waiting on you. The card and Details say which:
 
 - **Waiting on your answers**: answer the question (Inbox, Now, or **Answer in Inbox**).
 - **A tool call is waiting for your approval**: **Allow once** or **Deny**.
@@ -37,7 +37,7 @@ Every line of work is waiting on you. The card and the Overview say which:
 
 ## 2. "Stuck"
 
-A running job that is not moving. The cause tells you what happened and the Overview offers the
+A running job that is not moving. The cause tells you what happened and Details offers the
 one action that fits. The full table is in [the supervisor](../concepts/supervisor.md#stuck-causes).
 In short:
 
@@ -68,7 +68,7 @@ now. Too many held jobs often? Raise **Running jobs at once** in Settings.
 
 ## 5. Running, but nothing seems to happen
 
-Open its **Conversation**: it may be in a long tool call (a test suite) or thinking. The heartbeat
+Open its tab, on **Chat**: it may be in a long tool call (a test suite) or thinking. The heartbeat
 on the card ("active 2 min ago") says when it last did anything. A job with no activity for 10
 minutes whose agent is not working becomes stuck by itself; one that herdr calls working with a
 quiet transcript for 20 minutes becomes **Working but silent**.
@@ -86,6 +86,6 @@ running?
 
 ## Still stuck
 
-**Open the terminal** for the job (or Agents → the agent → **Terminal**) and look at the pane
+**Open the terminal** for the job (or Agents → the agent → **Screen**) and look at the pane
 itself: a login prompt, a crash, a draft in its input box, a dialog crowsnest did not recognise.
 [Common problems](common-problems.md) lists the ones seen so far.

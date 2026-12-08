@@ -9,7 +9,7 @@ you do, there are three kinds, and all are real: what you type reaches the agent
 |---|---|---|
 | **Terminal** | A plain shell on this machine, as you, starting in your home directory: for anything that is not an agent's | **More** → **Terminal**; `g` then `t` |
 | **Session terminal** | herdr's own TUI for the whole session: every workspace, tab and pane, exactly as `herdr --session crowsnest` shows it | **Agents** (under **More**), beside the tree when no agent is picked; on a phone its **Session terminal** row; `g` then `a` |
-| **A pane's terminal** | One pane only (an agent's, or a plain shell), sized to fit your screen | A job's **Terminal** tab; Agents → an agent → **Terminal**; **Open terminal** on a stuck card |
+| **A pane's terminal** | One pane only (an agent's, or a plain shell), sized to fit your screen | A job's or project's agent tab → **Screen**, or a shell's tab; Agents → an agent → **Screen**; **Open terminal** on a stuck card |
 
 Closing a browser tab only closes that client: never the herdr server, never an agent.
 
@@ -24,7 +24,7 @@ Closing a browser tab only closes that client: never the herdr server, never an 
 
 ## How
 
-1. Open the job and press its **Terminal** tab (or **Open terminal** / **Open the terminal**).
+1. Open the job, press its agent's tab and then **Screen** (or **Open terminal** / **Open the terminal**).
 2. Click or tap into it and type. The status line says **connected**, **reconnecting** (with a
    countdown and **Retry now**), or **Ended** with the reason and **Reconnect**.
 3. On a phone or touch screen, the key bar under it supplies what the on-screen keyboard lacks: on
@@ -34,8 +34,9 @@ Closing a browser tab only closes that client: never the herdr server, never an 
 
 The Agents view ([Open Agents](app:/agents), `g` then `a`) lists the orchestrator,
 unfiled jobs, each project with its lead and its work, then your own workspaces; a project with
-something waiting on you comes before the others. Pick an agent for its **Conversation** or
-**Terminal**. A project's page lists its own under **Terminals**. `/` filters it. Plain
+something waiting on you comes before the others. Pick an agent for its **Chat** or
+**Screen**. A project's page shows its herdr tabs at the top: an agent's opens on Chat, a shell's as
+a terminal. `/` filters it. Plain
 shell panes can be opened too. (It was two views, Fleet and Terminal; their old links land here.)
 
 ## Keys to know

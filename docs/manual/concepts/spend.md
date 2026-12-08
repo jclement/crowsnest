@@ -33,7 +33,7 @@ says "(estimated)".
 ## Where you see it
 
 - **On each job card**: "Spend: $0.81 (estimate)".
-- **In a job's Overview**: the **Spend** section, one figure; its **Details** has the breakdown
+- **In a job's Details**: the **Spend** section, one figure; its **Details** has the breakdown
   (tokens, calls, wall time), the share of the prompt read from the cache, the models, and a small
   chart of tokens per model call (point at a bar for that call).
 - **Above the Jobs board**: today's and this week's totals ("Spend: $31.16 today · $32.11 wk

@@ -28,7 +28,7 @@ herdr Space was open when you upgraded.
 ### Closed Spaces
 
 When a job is cancelled or fails, crowsnest closes its herdr Space a minute later. The worktree
-and the branch are kept. Its Review tab then says **Read only** with a **Reopen** button, which
+and the branch are kept. Its **Changes** then says **Read only** with a **Reopen** button, which
 opens the Space again on the same worktree (found by its branch, not by the job's record). Land
 and Discard reopen it themselves when they need it. A job without a mark cannot be reopened: its
 changes stay readable, and you remove its worktree by hand.
@@ -116,7 +116,7 @@ project's main checkout. See [Review changes with the diff viewer](../how-to/rev
   Worktrees above), so it left the worktree and branch alone. Check them and remove them yourself
   (`git worktree remove <path>`, `git branch -D <branch>`). A builder that renamed its branch
   (`feature/…`) lands normally, but this is how its worktree is cleaned up.
-- **A lead working in the main checkout** has no worktree and no Review tab: its commits are already
+- **A lead working in the main checkout** has no worktree and no Changes: its commits are already
   in your checkout.
 
 Step by step: [Review and land a job](../how-to/review-and-land.md).

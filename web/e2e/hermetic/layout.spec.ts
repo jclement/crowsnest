@@ -17,7 +17,7 @@ const views = [
   { name: "question", path: "/inbox?q=q_1", ready: (page: Page) => page.getByRole("region", { name: "Diff of internal/fleet/cache.go" }) },
   { name: "dialog", path: "/inbox?q=dialog%3Aw6%3Ap1", ready: (page: Page) => page.getByLabel("Dialog from j_5") },
   { name: "fleet", path: "/agents", ready: (page: Page) => page.getByRole("list", { name: "Workspaces" }) },
-  { name: "agent", path: "/agents?agent=w2%3Ap1", ready: (page: Page) => page.getByRole("tab", { name: "Conversation" }) },
+  { name: "agent", path: "/agents?agent=w2%3Ap1", ready: (page: Page) => page.getByRole("tab", { name: "Chat" }) },
   { name: "terminal", path: "/agents?session=true", ready: (page: Page) => page.getByRole("status").filter({ hasText: "Connected" }) },
 ] as const;
 

@@ -49,7 +49,8 @@ test("the projects list shows each lead's state and counts; a project page has i
   // The Space tree (DESIGN.md 12.12): the five projects, and the job Spaces herdr has open, each
   // with its tabs in herdr's order.
   await expect(list.getByRole("link", { name: /^(Crowsnest|Website|Mobile|Infra|Handbook)/ })).toHaveCount(5);
-  await expect(list.getByRole("link", { name: /^j_18 Retry widget fetches/ }).getByRole("list", { name: /^Tabs in/ })).toContainText("builder j_18");
+  await expect(list.getByRole("link", { name: /^j_18 Retry widget fetches/ })).toBeVisible();
+  await expect(list.getByRole("list", { name: /^Tabs in j_18 Retry widget fetches/ })).toContainText("builder j_18");
   await expect(list.getByRole("list", { name: "Tabs in Crowsnest" })).toContainText("fleet cache");
   await expect(list.getByRole("link", { name: /Infra/ })).toContainText("Lead off");
   await expect(list.getByRole("link", { name: /Handbook/ })).toContainText("Lead off");

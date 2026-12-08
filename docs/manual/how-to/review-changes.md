@@ -6,7 +6,7 @@ code?"), before you land a job, or to see a lead's uncommitted edits in a projec
 
 ## Where to open it
 
-- **A worktree job**: its **Review** tab (called **Land** once it is ready to land).
+- **A worktree job**: **Changes** in its header.
 - **A job working in a directory** (no worktree of its own): its **Changes** tab.
 - **A project**: the **Changes** card on its page lists the main checkout and every job checkout
   with changes, each with its line counts and how much of it you have viewed; the lead's controls
@@ -50,7 +50,7 @@ marked it, the file comes back, flagged **changed since you viewed it**, and **S
 shows only the new edits, not the whole file again. A mark made in one scope counts in the others
 when it is the same change. Marks go away when the job lands, is discarded or is deleted.
 
-On the Review tab, the Land card and its confirmation say how many of the committed files (what a
+On Changes, the Land card and its confirmation say how many of the committed files (what a
 merge takes) you have **not viewed** ("2 of 7 committed files not viewed"); the viewer's own count
 covers uncommitted work too. On a phone, ticking **Viewed** moves on to the next file not viewed. To make that a rule, turn on **Require all files viewed before
 Land** in Settings ([Open Settings](app:sheet/settings)); Land then refuses until every committed
@@ -74,7 +74,7 @@ Point at the code you want changed instead of describing where it is.
    Comments sheet: every note by file, an optional **overall note**, **Preview the message**
    (exactly what the agent will get), and **Send N comments to the agent**. All of them go as
    **one message**: each note with its file, its lines, the quoted code and what you wrote. A long
-   one goes as an attached file. The job's **Review** tab counts the notes waiting
+   one goes as an attached file. The job's **Changes** counts the notes waiting
    ("Review · 2") and has the same Send under the diff, with when they were last
    sent.
 

@@ -7,6 +7,9 @@
 - **Projects shows your herdr Spaces.** The list follows herdr: its Spaces in herdr's order, each
   project with its tabs and each tab's agent state, the Spaces of a project's job worktrees under
   it, and the Spaces you opened yourself under **Other spaces**.
+- **A job's or project's page shows its herdr tabs.** Each tab opens as what is in it: an agent's on
+  **Chat**, with **Screen** for its live terminal (the choice is remembered on each device; a
+  dialog opens it on Screen); a shell's as a terminal; a split one pane at a time.
 
 - **Closed Spaces and Reopen.** A cancelled or failed job's herdr Space is closed a minute later,
   keeping its worktree and branch. The Review tab says it is read only and offers **Reopen**, which
@@ -14,6 +17,9 @@
 
 ### Changed
 
+- **A job's page: Changes and Details.** Review (or Land) is now **Changes** and Overview is
+  **Details**, beside the job's herdr tabs. **Conversation** is now **Chat** and **Terminal** is
+  **Screen**, also in Agents.
 - **herdr's words for an agent's state**: working, blocked or ready. "Lead idle" is now "Lead ready".
 
 - **crowsnest removes a worktree only with proof it is the job's own.** It now marks each

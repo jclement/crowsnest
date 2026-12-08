@@ -76,6 +76,9 @@ Open a project from **Projects** or a row on **Now**. Top to bottom:
 
 - **Edit** and **Archive** (archived projects take no jobs; their lead stops; **Show archived** on
   the list brings them back into view).
+- **Its Space's tabs**, as herdr has them (`lead`, `terminal`, a job's tab): pick one to open it
+  below. An agent's tab opens on **Chat**, with **Screen** for its live terminal; a shell's tab is
+  a terminal.
 - **The lead**: its state, then **Start lead** / **Stop lead**, **Chat with lead**, **Terminal**
   (its pane in Agents), **Poke now**, **Restart** (same conversation), **New conversation**, and
   **Open in Claude** when its Remote Control link is known.

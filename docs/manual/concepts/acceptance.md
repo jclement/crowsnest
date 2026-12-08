@@ -87,7 +87,7 @@ its account, not crowsnest's evidence. Read **Not verified** before you land.
 
 ## Where you see it
 
-- The job's Overview, beside its state: **Checking**, **Accepted**, **Not checked**, **Check failed
+- The job's Details, beside its state: **Checking**, **Accepted**, **Not checked**, **Check failed
   (round N)**, **Evidence stale**, **Needs rebase**. The card folds it into its one chip:
   **Ready to land**, **Fixing check**, **Check failed**, **Re-check to land**, **Needs rebase**.
 - The job view's **crowsnest's check** panel: the verdict, the command, the commit, the exit code

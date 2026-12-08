@@ -1,4 +1,5 @@
-// ProjectDetail: one project in full (DESIGN.md 21): what and where it is, its lead
+// ProjectDetail: one project in full (DESIGN.md 21): what and where it is, its Space's herdr tabs
+// (DESIGN.md 12.12: the lead's tab on Chat with a Screen toggle, a shell's as a terminal), its lead
 // (LeadControls), its jobs, its schedules (GET /schedule?project=id, with Run now and the Schedule
 // sheet filtered to it), its own instruction layer (edited in place) and what its lead was
 // started with, and its approval rules (ApprovalRulesCard, 8.7 Policy). Opening it tells the
@@ -11,14 +12,14 @@ import { endpoints, queryKeys } from "../../lib/api";
 import { leadSubject } from "../../lib/instructions";
 import { boardSections, type Job } from "../../lib/jobs";
 import { relativeTime } from "../../lib/format";
-import { fleetTree } from "../../lib/fleetTree";
+import { projectSpace } from "../../lib/spaceTree";
 import { leadRunning, type ProjectView } from "../../lib/projects";
 import { useFleet, useJobs, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
 import { nextDueText, targetOf } from "../../lib/schedule";
 import { ApprovalRulesCard } from "../approvals/ApprovalRulesCard";
 import { AgentInstructionsCard } from "../instructions/AgentInstructionsCard";
 import { LayerEditor } from "../instructions/LayerEditor";
-import { WorkRows } from "../fleet/FleetTree";
+import { SpaceTabBody, SpaceTabStrip } from "../space/SpaceTabs";
 import { JobCard } from "../jobs/JobCard";
 import { ScheduleSheet } from "../schedule/SchedulePanel";
 import { Banner } from "../ui/Banner";
@@ -38,7 +39,7 @@ import { LeadControls } from "./LeadControls";
 import { RepoConfigBanner } from "./RepoConfigBanner";
 import { ArchiveButton, EditProjectSheet } from "./ProjectSheets";
 
-export function ProjectDetail({ slug }: { slug: string }) {
+export function ProjectDetail({ slug, tab }: { slug: string; tab?: string }) {
   const query = useProject(slug);
   useOpenProject(slug);
   if (query.isPending) return <SkeletonRows rows={8} label="Loading the project" />;
@@ -49,7 +50,7 @@ export function ProjectDetail({ slug }: { slug: string }) {
       </Banner>
     );
   }
-  return <Detail project={query.data} />;
+  return <Detail project={query.data} tab={tab} />;
 }
 
 /** Tells the server the project was opened, once per mount (lead_start=open starts the lead). */
@@ -66,7 +67,7 @@ function useOpenProject(slug: string) {
   }, [slug, queryClient]);
 }
 
-function Detail({ project }: { project: ProjectView }) {
+function Detail({ project, tab }: { project: ProjectView; tab?: string }) {
   const [editing, setEditing] = useState(false);
   return (
     <article aria-label={project.name} className="flex max-w-4xl flex-col gap-3 p-3 md:p-4">
@@ -98,10 +99,10 @@ function Detail({ project }: { project: ProjectView }) {
       {project.folder_trusted === false && !project.archived && <TrustFolderBanner project={project} />}
       {project.codex_config && !project.codex_config.seen && !project.archived && <RepoConfigBanner project={project} engine="codex" />}
       {project.agy_config && !project.agy_config.seen && !project.archived && <RepoConfigBanner project={project} engine="agy" />}
+      <ProjectSpace project={project} tab={tab} />
       <LeadControls project={project} />
       <ProjectChangesCard slug={project.slug} />
       <PagesCard filter={{ project: project.id }} from={`/projects/${project.slug}`} />
-      <ProjectWork project={project} />
       <ProjectJobs project={project} />
       <ProjectSchedules project={project} />
       <ApprovalRulesCard projectRef={project.slug} archived={project.archived} />
@@ -173,23 +174,33 @@ function Defaults({ project }: { project: ProjectView }) {
   );
 }
 
-/** What is open for the project in herdr, as the Agents tree lists it: its lead, its work and its
- * shells. Each row opens that terminal. Nothing open, no card. */
-function ProjectWork({ project }: { project: ProjectView }) {
+/** The project's Space in herdr: its tabs, as herdr has them; a tab opens below (DESIGN.md 12.12). */
+function ProjectSpace({ project, tab }: { project: ProjectView; tab?: string }) {
   const fleet = useFleet();
-  const jobs = useJobs();
   const navigate = useNavigate();
+  const [selected, setSelected] = useState(tab ?? "");
+  const [asked, setAsked] = useState(tab);
+  if (asked !== tab) {
+    setAsked(tab);
+    setSelected(tab ?? "");
+  }
+  const space = projectSpace(fleet.data, project.id);
   if (!fleet.data) return null;
-  const group = fleetTree(fleet.data, jobs.data ?? [], [project]).find((entry) => entry.kind === "project");
-  if (group?.kind !== "project") return null;
+  if (!space) {
+    return <p className="text-2xs text-muted">No Space open in herdr for this project: one opens when its lead starts or a job needs it.</p>;
+  }
+  const open = space.tabs.find((candidate) => candidate.id === selected);
+  const id = `project-${project.id}`;
+  const pick = (next: string) => {
+    const value = next === selected ? "" : next; // a second press folds it away
+    setSelected(value);
+    void navigate({ to: "/projects/$slug", params: { slug: project.slug }, search: value ? { tab: value } : {}, replace: true });
+  };
   return (
-    <Card title="Terminals" aria-label="Project terminals" bodyClassName="p-0">
-      <WorkRows
-        label={`Agents in ${project.name}`}
-        rows={group.rows}
-        onSelect={(pane) => void navigate({ to: "/agents", search: { agent: pane, view: "terminal" } })}
-      />
-    </Card>
+    <section aria-label={`${project.name}'s Space`} className="flex flex-col gap-2">
+      <SpaceTabStrip id={id} label={`Tabs in ${project.name}`} tabs={space.tabs} value={open?.id ?? ""} onChange={pick} />
+      {open ? <SpaceTabBody key={open.id} id={id} tab={open} /> : <p className="text-2xs text-muted">Pick a tab to open it: an agent's opens on Chat, a shell's as a terminal.</p>}
+    </section>
   );
 }
 

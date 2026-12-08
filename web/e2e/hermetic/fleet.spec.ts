@@ -13,7 +13,7 @@
 // "infra" (job-17), w6 "handbook" (job-5 at a terminal dialog, w6:p1). Leads are
 // tabs in their project's workspace; jobs in a worktree have a workspace each.
 import type { Page } from "@playwright/test";
-import { detailRegion, expect, isPhone, test } from "../support/fixtures";
+import { detailRegion, expect, expectNoSidewaysScroll, isPhone, test } from "../support/fixtures";
 
 async function openFleet(page: Page, search = "") {
   await page.goto(`/agents${search}`);
@@ -58,13 +58,21 @@ for (const size of [
   });
 }
 
-test("a project's page lists its terminals with the same names, and a row opens one", async ({ page }) => {
+test("a project's page is its Space: herdr's tabs in herdr's order, an agent's on Chat with Screen, a shell's a terminal", async ({ page }, testInfo) => {
   await page.goto("/projects/crowsnest");
-  const rows = page.getByRole("list", { name: "Agents in Crowsnest" }).getByRole("button");
-  await expect(rows.first()).toContainText("Lead");
-  await rows.filter({ hasText: "job-1 ·" }).click();
-  await expect(page).toHaveURL(/\/agents\?agent=w2(%3A|:)p1&view=terminal$/);
-  await expect(page.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
+  const strip = page.getByRole("tablist", { name: "Tabs in Crowsnest" });
+  await expect(strip.getByRole("tab")).toHaveText([/^1/, /^fleet cache/, /^cache review/, /^limiter review/, /^profile/, /^shell/, /^lead/]);
+  await strip.getByRole("tab", { name: /^fleet cache/ }).click();
+  await expect(page).toHaveURL(/tab=w2(%3A|:)t2/);
+  const space = page.getByRole("region", { name: "Crowsnest's Space" });
+  await expect(space.getByRole("tab", { name: "Chat" })).toBeVisible();
+  await space.getByRole("tab", { name: "Screen" }).click();
+  await expect(space.locator("[data-terminal]")).toBeVisible();
+  // A shell's tab is its terminal, nothing more.
+  await strip.getByRole("tab", { name: /^shell/ }).click();
+  await expect(space.getByRole("tab", { name: "Chat" })).toHaveCount(0);
+  await expect(space.locator("[data-terminal]")).toBeVisible();
+  if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
 });
 
 test("the tree shows every project and agent, with the ones that need you first", async ({ page }) => {
@@ -115,11 +123,11 @@ test("an agent's detail: its conversation, then its terminal", async ({ page }, 
   const detail = isPhone(testInfo) ? page.getByRole("dialog") : page.getByRole("article", { name: "Agent job-1" });
   await expect(detail.getByText("w2:p1", { exact: true })).toBeVisible();
   // The webhook builder (job-1) has a transcript, so the conversation opens first.
-  await expect(detail.getByRole("tab", { name: "Conversation" })).toHaveAttribute("aria-selected", "true");
+  await expect(detail.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
   await expect(detail.getByRole("list", { name: "Conversation" })).toBeVisible();
   await expect(detail.getByRole("textbox", { name: "Message to job-1" })).toBeVisible();
 
-  await detail.getByRole("tab", { name: "Terminal" }).click();
+  await detail.getByRole("tab", { name: "Screen" }).click();
   await expect(detail.locator("[data-terminal]")).toBeVisible();
   await expect(detail.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
 
@@ -135,7 +143,7 @@ test("an agent at a dialog shows the dialog card in its detail", async ({ page }
   // Codex agents have no transcript: the linter opens on its terminal.
   await openFleet(page, "?agent=w4%3Ap3");
   const linter = isPhone(testInfo) ? page.getByRole("dialog") : page.getByRole("article", { name: "Agent linter" });
-  await expect(linter.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
+  await expect(linter.getByRole("tab", { name: "Screen" })).toHaveAttribute("aria-selected", "true");
 });
 
 test("a plain shell pane opens a terminal on that pane", async ({ page }, testInfo) => {

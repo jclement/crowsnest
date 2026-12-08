@@ -39,10 +39,10 @@ test("a Claude agent's Conversation and Terminal tabs in Fleet", async ({ page }
   await page.getByRole("button", { name: "Send", exact: true }).click();
   expect((await sent).status()).toBe(200);
 
-  await page.getByRole("tab", { name: "Terminal" }).click();
+  await page.getByRole("tab", { name: "Screen" }).click();
   await expect.poll(() => page.locator("[data-terminal] .xterm-rows").innerText(), { timeout: 15_000 }).toMatch(/standing in for pane/);
 
-  await page.getByRole("tab", { name: "Conversation" }).click();
+  await page.getByRole("tab", { name: "Chat" }).click();
   await expect(page.getByRole("list", { name: "Conversation" })).toBeVisible();
   expect(errors).toEqual([]);
 });

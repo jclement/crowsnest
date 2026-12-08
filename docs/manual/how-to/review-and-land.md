@@ -7,10 +7,10 @@ and [Acceptance](../concepts/acceptance.md).
 ## When it is ready
 
 A finished worktree job is **Ready to land** in your queue (can wait), the board's **N to land**
-button counts it, and its Overview says, for example, "Finished in its worktree, review approved:
+button counts it, and its Details says, for example, "Finished in its worktree, review approved:
 merge it, open a pull request, or discard it" with **Review and land**.
 
-Before you look at the diff, check two things in the Overview (the card's one chip says **Ready to
+Before you look at the diff, check two things in Details (the card's one chip says **Ready to
 land** when both are fine):
 
 - crowsnest's check, beside the state: **Accepted** (crowsnest's check passed at this commit), **Not checked** (no
@@ -19,7 +19,7 @@ land** when both are fine):
 
 ## Review it
 
-1. Open the job and press **Review and land**, or the **Review** tab (one name whatever the state;
+1. Open the job and press **Review and land**, or **Changes** in its header (one name whatever the state;
    "Review · 2" when two line comments wait to be sent). While the job is still working, Land is
    one line at the top, "Lands when it finishes".
 2. **What it produced**: the branch and base ("job/91-retry-with-back-off → main"), commits ahead,
@@ -57,7 +57,7 @@ confirmation then says how many of the files it would merge you have not viewed.
    A refused land stays in the card with the reason, **Try again**, and, when the main checkout
    has uncommitted changes, a link to them on the project page.
 
-![The Review tab: Land, what it produced, the changes, the agent's account](../img/land-1440.jpg)
+![Changes: Land, what it produced, the changes, the agent's account](../img/land-1440.jpg)
 
 ## When not to push or merge
 
@@ -75,7 +75,7 @@ confirmation then says how many of the files it would merge you have not viewed.
 
 ## Sending it back
 
-To point at code, comment in the diff on the Review tab: select a line number (or a range), press
+To point at code, comment in the diff on Changes: select a line number (or a range), press
 `c`, write what to change; then **Send N comments to the agent** sends them all as one message, with
 the quoted code ([Review changes: Comments](review-changes.md#comments)). For a job that is already
 done, that starts a fix job in its worktree, and the job is checked again when it finishes.

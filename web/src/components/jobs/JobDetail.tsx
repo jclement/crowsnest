@@ -1,7 +1,9 @@
 // JobDetail: one job in full (DESIGN.md 12): what it is and where it runs, why it is stuck and
 // the one action that fits, the result with what was verified and what was not, its questions
 // (answerable right here with the Inbox's components), a message box to its agent, the
-// timeline, its estimated spend, and the agent's Conversation and Terminal (the Fleet view's slots).
+// timeline, its estimated spend. Its page is its Space (DESIGN.md 12.12): the tab strip is the herdr
+// tabs of its worktree's Space (or its own tab, for a job without a worktree), each agent tab on
+// Chat with a Screen toggle, and the header adds crowsnest's own views, Changes and Details.
 import { useNavigate, Link } from "@tanstack/react-router";
 import { ApiError } from "../../lib/api";
 import { Ban, CheckCircle2, FileDiff, CircleSlash, FolderGit2, GitCompareArrows, MessageSquare, Play, RefreshCw, SquareTerminal, Zap } from "lucide-react";
@@ -18,10 +20,8 @@ import { EmbeddedDiff } from "../changes/JobChanges";
 import { BudgetCard, ChangesCard, EvidenceCard, LastMessage, WaitLine } from "./AcceptPanels";
 import { acceptChip } from "../../lib/accept";
 import { withoutVerdict } from "../../lib/protocol";
-import { AgentConversation } from "../agent/AgentConversation";
 import { JobRulesCard } from "../approvals/JobRulesCard";
 import { AgentInstructionsCard } from "../instructions/AgentInstructionsCard";
-import { AgentTerminal } from "../agent/AgentTerminal";
 import { QuestionDetail } from "../inbox/QuestionDetail";
 import { JobFiles, JobMessageBox } from "./JobMessageBox";
 import { RescuePanel } from "./RescuePanel";
@@ -33,21 +33,24 @@ import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Chip } from "../ui/Chip";
-import { EmptyState } from "../ui/EmptyState";
 import { SkeletonRows } from "../ui/Skeleton";
 import { PagesCard, PublishedLine } from "../pages/PageList";
 import { TabPanel, Tabs } from "../ui/Tabs";
+import { jobSpace, tabOfPane } from "../../lib/spaceTree";
+import { SpaceTabBody, SpaceTabStrip, type AgentView } from "../space/SpaceTabs";
 import { useToast } from "../ui/toast-context";
 import { HelpButton } from "../help/HelpButton";
 
-type DetailTab = "overview" | "review" | "changes" | "conversation" | "terminal";
+/** What the page shows: crowsnest's Changes or Details, a herdr tab (`tab:<id>`), or "agent", the
+ * tab of the job's own agent (Details while it has none). */
+type DetailTab = "details" | "changes" | "agent" | `tab:${string}`;
 
-export function JobDetail({ id, asked }: { id: string; asked?: "review" }) {
+export function JobDetail({ id, asked }: { id: string; asked?: string }) {
   const query = useJob(id);
   // Decided once per job, when it first loads, and then only by the person: recomputing it moved
   // you off Review as Land (or a send-back) ended "ready", hiding the Landed card (R12 M1).
   // A link that asks for Review (the palette's "Review and merge") is followed once, in place.
-  const [shown, setShown] = useState<{ id: string; asked?: "review"; tab: DetailTab } | null>(null);
+  const [shown, setShown] = useState<{ id: string; asked?: string; tab: DetailTab } | null>(null);
   if (query.isPending) return <SkeletonRows rows={8} label="Loading the job" />;
   if (query.isError) {
     // No such job: Retry cannot help, the board can (R10, Fable polish).
@@ -69,48 +72,88 @@ export function JobDetail({ id, asked }: { id: string; asked?: "review" }) {
   }
   const job = query.data;
   const settled = shown?.id === id && (!asked || shown.asked === asked);
-  const current = settled ? shown : { id, asked, tab: asked && hasReview(job) ? asked : openingTab(job) };
+  const current = settled ? shown : { id, asked, tab: askedTab(job, asked) ?? openingTab(job) };
   if (current !== shown) setShown(current);
   return <JobView job={job} tab={current.tab} setTab={(tab) => setShown({ id, asked, tab })} />;
 }
 
-/** Where a job opens: on Review when its diff waits for a person (R11 Fable F2) or it has landed
- * (the Landed card is there), else on Overview. */
+/** A link's ?tab=: review (the palette's "Review and merge") is Changes, anything else a herdr tab. */
+function askedTab(job: Detail, asked: string | undefined): DetailTab | undefined {
+  if (!asked) return undefined;
+  if (asked === "review") return hasReview(job) ? "changes" : undefined;
+  return `tab:${asked}`;
+}
+
+/** Where a job opens: on Changes when its diff waits for a person (R11 Fable F2) or it has landed
+ * (the Landed card is there), else on Details, where why it waits and the one action that fits
+ * are; its agent's tab is one press away in the strip. */
 function openingTab(job: Detail): DetailTab {
   const review = readyToLand(job) || job.changes_state === "made" || (hasReview(job) && !!job.land_state);
-  return review ? "review" : "overview";
+  return review ? "changes" : "details";
 }
 
 /** The job's header and tabs; the Review (or Land) tab counts the diff comments waiting to be sent. */
 function JobView({ job, tab, setTab }: { job: Detail; tab: DetailTab; setTab: (tab: DetailTab) => void }) {
   const drafts = useComments({ kind: "job", id: job.id }, hasReview(job) && !job.land_state && !job.torn_down_at).data?.drafts ?? 0;
+  const fleet = useFleet();
+  const toast = useToast();
+  const [agentView, setAgentView] = useState<AgentView | undefined>(undefined);
+  const space = jobSpace(fleet.data, job);
+  const agentTab = space ? tabOfPane(space.tabs, job.pane_id) : "";
   // One name whatever the state (R10 Fable "one tab, three names", Opus F21): the state is the
   // header's chip; only the comments waiting to be sent are counted here.
-  const reviewLabel = drafts > 0 ? `Review · ${drafts}` : "Review";
+  const changes = hasReview(job) || hasChanges(job);
+  const changesLabel = drafts > 0 ? `Changes · ${drafts}` : "Changes";
+  const shown: DetailTab = tab === "agent" ? (agentTab ? `tab:${agentTab}` : "details") : tab === "changes" && !changes ? "details" : tab;
+  const herdrTab = shown.startsWith("tab:") ? space?.tabs.find((candidate) => `tab:${candidate.id}` === shown) : undefined;
+  // A tab that is not open (closed, or the agent gone): Details.
+  const view = herdrTab ? shown : shown.startsWith("tab:") ? "details" : shown;
+  const id = `job-${job.id}`;
+  const pick = (next: DetailTab) => {
+    setAgentView(undefined);
+    setTab(next);
+  };
   return (
     <article aria-label={job.title} className="flex min-h-full max-w-4xl flex-col gap-3 p-3 md:p-4">
       <JobHeader job={job} />
-      <Tabs<DetailTab>
-        id={`job-${job.id}`}
-        label="Job views"
-        className="max-w-full overflow-x-auto"
-        value={tab}
-        onChange={setTab}
-        items={[
-          { value: "overview", label: "Overview" },
-          ...(hasReview(job) ? [{ value: "review" as const, label: reviewLabel, icon: GitCompareArrows }] : []),
-          ...(hasChanges(job) ? [{ value: "changes" as const, label: "Changes", icon: FileDiff }] : []),
-          { value: "conversation", label: "Conversation", icon: MessageSquare },
-          { value: "terminal", label: "Terminal", icon: SquareTerminal },
-        ]}
-      />
-      <TabPanel id={`job-${job.id}`} value={tab} className="flex min-h-0 flex-1 flex-col gap-3">
-        {tab === "overview" && <Overview job={job} openTerminal={() => setTab("terminal")} openReview={() => setTab("review")} />}
-        {tab === "review" && hasReview(job) && <ReviewPanel job={job} />}
-        {tab === "changes" && hasChanges(job) && <EmbeddedDiff who={{ kind: "job", id: job.id }} />}
-        {tab === "conversation" && <AgentPanel job={job} kind="conversation" />}
-        {tab === "terminal" && <AgentPanel job={job} kind="terminal" />}
-      </TabPanel>
+      <div className="flex flex-wrap items-center gap-2">
+        {space && (
+          <SpaceTabStrip
+            id={id}
+            label={`Tabs in ${job.id}'s Space`}
+            tabs={space.tabs}
+            value={herdrTab?.id ?? ""}
+            onChange={(tabId) => pick(`tab:${tabId}`)}
+          />
+        )}
+        <Tabs<"changes" | "details">
+          id={id}
+          label="Job views"
+          className="ml-auto max-w-full overflow-x-auto"
+          value={herdrTab ? ("" as "details") : (view as "changes" | "details")}
+          onChange={pick}
+          items={[...(changes ? [{ value: "changes" as const, label: changesLabel, icon: hasReview(job) ? GitCompareArrows : FileDiff }] : []), { value: "details", label: "Details" }]}
+        />
+      </div>
+      {herdrTab ? (
+        <SpaceTabBody key={herdrTab.id} id={id} tab={herdrTab} view={agentView} />
+      ) : (
+        <TabPanel id={id} value={view} className="flex min-h-0 flex-1 flex-col gap-3">
+          {view === "details" && (
+            <Overview
+              job={job}
+              openTerminal={() => {
+                if (!agentTab) return void toast.show({ tone: "warning", title: "Its agent is not in the session any more" });
+                setTab(`tab:${agentTab}`);
+                setAgentView("screen");
+              }}
+              openReview={() => pick("changes")}
+            />
+          )}
+          {view === "changes" && hasReview(job) && <ReviewPanel job={job} />}
+          {view === "changes" && hasChanges(job) && <EmbeddedDiff who={{ kind: "job", id: job.id }} />}
+        </TabPanel>
+      )}
     </article>
   );
 }
@@ -493,27 +536,6 @@ function CancelJob({ id, effect }: { id: string; effect: string }) {
 }
 
 // ---- Conversation and terminal -----------------------------------------------------------
-
-function AgentPanel({ job, kind }: { job: Detail; kind: "conversation" | "terminal" }) {
-  const fleet = useFleet();
-  const agent = fleet.data?.agents.find((entry) => entry.pane_id === job.pane_id);
-  if (!job.pane_id) {
-    return (
-      <EmptyState icon={MessageSquare} title="No agent yet">
-        This job has not been given an agent.
-      </EmptyState>
-    );
-  }
-  if (!agent) {
-    if (fleet.isPending) return <SkeletonRows rows={4} label="Finding the agent" />;
-    return (
-      <EmptyState icon={MessageSquare} title="The agent is not running">
-        Its agent is not in the session any more.
-      </EmptyState>
-    );
-  }
-  return <div className="flex min-h-[28rem] flex-1 flex-col">{kind === "conversation" ? <AgentConversation agent={agent} /> : <AgentTerminal agent={agent} />}</div>;
-}
 
 /**
  * A failed job's way on (R11 Fable F5: its sheet had the reason and no action): Give it again opens

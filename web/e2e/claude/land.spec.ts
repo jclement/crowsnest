@@ -109,8 +109,8 @@ test.describe.serial("a coding job from Now to landed", () => {
     await page.goto(`${instance.baseURL}/jobs?project=${project.slug}&job=${id}`);
     const detail = page.getByRole("region", { name: "Selected job" });
     // A job ready to land opens on Review; the check is on Overview, whose button leads back.
-    await expect(detail.getByRole("tab", { name: "Review" })).toHaveAttribute("aria-selected", "true");
-    await detail.getByRole("tab", { name: "Overview" }).click();
+    await expect(detail.getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
+    await detail.getByRole("tab", { name: "Details" }).click();
     await expect(detail.getByRole("region", { name: "crowsnest's check" })).toContainText("Accepted");
     await detail.getByRole("button", { name: "Review and land" }).click();
 
@@ -141,7 +141,7 @@ test.describe.serial("a coding job from Now to landed", () => {
     expect(git(scratch.repo, "merge-base", "--is-ancestor", head, "main") === "").toBe(true);
     await expect.poll(async () => (await getJob(page, instance, id)).land_state).toBe("merged");
     await expect.poll(() => git(scratch.repo, "worktree", "list").includes(finished.work_dir), { timeout: 30_000 }).toBe(false);
-    await detail.getByRole("tab", { name: "Overview" }).click();
+    await detail.getByRole("tab", { name: "Details" }).click();
     await expect(detail.getByRole("list", { name: "Timeline" })).toContainText("Teardown finished");
   });
 

@@ -54,7 +54,7 @@ test("a running job's diff: mark a file viewed, hide it, it changes, it comes ba
   } else {
     await page.goto(`/jobs?job=${id}`);
     const detail = detailRegion(page, testInfo, "Selected job");
-    await detail.getByRole("tab", { name: "Review" }).click();
+    await detail.getByRole("tab", { name: "Changes" }).click();
     viewer = detail.getByRole("region", { name: /^Changes: / });
     // Narrower than the window, the viewer starts with its file list folded away.
     await viewer.getByRole("button", { name: "Show the file list" }).click();
@@ -115,7 +115,7 @@ test("full screen keeps the scope and file, hides the app's chrome, and Esc come
   const id = await jobId(page.request, "checkout-redesign");
   await page.goto(`/jobs?job=${id}`);
   const detail = detailRegion(page, testInfo, "Selected job");
-  await detail.getByRole("tab", { name: "Review" }).click();
+  await detail.getByRole("tab", { name: "Changes" }).click();
   const viewer = detail.getByRole("region", { name: /^Changes: / });
   await viewer.getByRole("radio", { name: /Uncommitted/ }).click();
   await viewer.getByRole("button", { name: "Show the file list" }).click();

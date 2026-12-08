@@ -61,7 +61,7 @@ test("rescue on a phone", async ({ page }) => {
 
 test("the land tab at 1440", async ({ page }) => {
   await open(page, "/jobs?job=j_18", 1440, 900);
-  await page.getByRole("tab", { name: /^Review/ }).click();
+  await page.getByRole("tab", { name: /^Changes/ }).click();
   await expect(page.getByRole("group", { name: "Land actions" })).toBeVisible();
   await shot(page, "land-1440");
 });
@@ -106,7 +106,7 @@ test("the folder picker at 1440", async ({ page }) => {
 test("the diff viewer at 1440", async ({ page }) => {
   await open(page, "/jobs?job=j_24", 1440, 900);
   const detail = page.getByRole("region", { name: "Selected job" });
-  await detail.getByRole("tab", { name: "Review" }).click();
+  await detail.getByRole("tab", { name: "Changes" }).click();
   const viewer = detail.getByRole("region", { name: /^Changes: / });
   // One toolbar row: the view options are folded behind "View options" (R11 Fable F11).
   await viewer.getByRole("button", { name: "View options" }).click();

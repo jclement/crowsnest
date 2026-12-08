@@ -133,11 +133,12 @@ const jobsRoute = createRoute({
   // ?job=j_12 selects a job, so a link or a reload opens the same one; ?project=<slug> (or
   // "unfiled", or "all") picks the board's project; ?new=1 opens the new-job form over the board
   // (the palette's "open the full form" and a project's New job land there; ?new=1 is read too);
-  // ?tab=review shows the selected job's Review tab (the palette's "Review and merge").
-  validateSearch: (search: Record<string, unknown>): { job?: string; project?: string; tab?: "review"; new?: true } => ({
+  // ?tab=review shows the selected job's Changes (the palette's "Review and merge"); ?tab=<herdr
+  // tab id> one of its Space's tabs (DESIGN.md 12.12).
+  validateSearch: (search: Record<string, unknown>): { job?: string; project?: string; tab?: string; new?: true } => ({
     job: typeof search.job === "string" && search.job ? search.job : undefined,
     project: typeof search.project === "string" && search.project ? search.project : undefined,
-    tab: search.tab === "review" ? "review" : undefined,
+    tab: typeof search.tab === "string" && /^[\w:.-]{1,64}$/.test(search.tab) ? search.tab : undefined,
     new: search.new === true || search.new === 1 || search.new === "1" ? true : undefined,
   }),
   component: JobsView,
@@ -167,9 +168,14 @@ const projectsRoute = createRoute({
 const projectRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/projects/$slug",
+  // ?tab=<herdr tab id> opens that tab of the project's Space (DESIGN.md 12.12).
+  validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
+    tab: typeof search.tab === "string" && /^[\w:.-]{1,64}$/.test(search.tab) ? search.tab : undefined,
+  }),
   component: function ProjectRoute() {
     const { slug } = projectRoute.useParams();
-    return <ProjectsView slug={slug} />;
+    const { tab } = projectRoute.useSearch();
+    return <ProjectsView slug={slug} tab={tab} />;
   },
 });
 const inboxRoute = createRoute({

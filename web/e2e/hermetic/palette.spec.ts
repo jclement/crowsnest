@@ -214,7 +214,7 @@ test("an agent opens straight to its terminal, and the theme changes from the pa
   await page.keyboard.press("ArrowRight");
   await palette(page).getByRole("option", { name: "Open terminal" }).click();
   await expect(page).toHaveURL(/view=terminal/);
-  await expect(page.getByRole("tab", { name: "Terminal", selected: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Screen", selected: true })).toBeVisible();
 });
 
 for (const platform of ["mac", "other"] as const) {

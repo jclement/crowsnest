@@ -63,7 +63,7 @@ With talk mode on (an ElevenLabs key; [Talk and listen](voice.md)), Now's job bo
    text>** next, or first when nothing matches it well; Enter gives it to the orchestrator. A word
    or two reads as a search and never gives a job: **Write a job** opens the full form with it. A
    verb first (`nudge`, `cancel`, `reply`, `merge`, `snooze`) lists what you can do it to, and
-   `cancel j_22` picks that job and no other. `merge` opens the job's Review tab, where you merge.
+   `cancel j_22` picks that job and no other. `merge` opens the job's Changes, where you merge.
 3. `⌘ Enter` instead opens the full job form (the Jobs board's **New job** sheet) with the text
    filled in. `→` on Give job lists every project: **Give it to <project>'s lead**.
 4. Start with `>`, `job ` or `give ` to offer only Give job (the word itself is not kept).

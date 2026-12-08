@@ -209,13 +209,14 @@ test("each stuck cause shows its reason and the one action that fits", async ({ 
   await banner.getByRole("button", { name: "Retry now" }).click();
   await expect(page.getByText("Retry now: done")).toBeVisible();
 
-  // A dialog: Open terminal switches to the job's terminal.
+  // A dialog: Open terminal switches to the job's tab, on its Screen.
   await openBoard(page, "?job=j_5");
   detail = detailRegion(page, testInfo, "Selected job");
   banner = detail.getByRole("alert");
   await expect(banner).toContainText("Claude wants to run: rm -rf dist && npm run build");
   await banner.getByRole("button", { name: "Open terminal" }).click();
-  await expect(detail.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
+  // Its agent's herdr tab, on Screen (DESIGN.md 12.12).
+  await expect(detail.getByRole("tab", { name: "Screen" })).toHaveAttribute("aria-selected", "true");
   await expect(detail.locator("[data-terminal]")).toBeVisible();
 
   // Unresponsive after three nudges: not a fourth nudge but a reply, with the agent's words and the

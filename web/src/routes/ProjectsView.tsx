@@ -19,13 +19,13 @@ import { displayPath } from "../lib/format";
 import { DESKTOP_QUERY, useMediaQuery } from "../lib/media";
 import { leadAgentName, leadChip, type ProjectView } from "../lib/projects";
 import { useFleet, useJobs, useProjects } from "../lib/queries";
-import { spaceTree, type SpaceNode } from "../lib/spaceTree";
+import { spaceTree, tabLinkFor, type SpaceNode } from "../lib/spaceTree";
 import { SpaceRow, TabChips } from "../components/space/SpaceRows";
 import { countParts, countsText } from "../lib/counts";
 import { HelpButton } from "../components/help/HelpButton";
 import { Hint } from "../components/help/Hint";
 
-export function ProjectsView({ slug, create }: { slug?: string; create?: "1" | "browse" }) {
+export function ProjectsView({ slug, create, tab }: { slug?: string; create?: "1" | "browse"; tab?: string }) {
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const [creating, setCreating] = useState(!!create);
   const navigate = useNavigate();
@@ -56,7 +56,7 @@ export function ProjectsView({ slug, create }: { slug?: string; create?: "1" | "
             <ArrowLeft className="h-4 w-4" aria-hidden /> Projects
           </Link>
         </div>
-        <ProjectDetail key={slug} slug={slug} />
+        <ProjectDetail key={slug} slug={slug} tab={tab} />
         {sheet}
       </div>
     );
@@ -69,7 +69,7 @@ export function ProjectsView({ slug, create }: { slug?: string; create?: "1" | "
       {desktop && (
         <section aria-label="Selected project" className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           {slug ? (
-            <ProjectDetail key={slug} slug={slug} />
+            <ProjectDetail key={slug} slug={slug} tab={tab} />
           ) : (
             <EmptyState icon={FolderKanban} title="Pick a project">
               Its lead, jobs, schedules and instructions open here.
@@ -187,11 +187,7 @@ function ProjectRow({ project, selected, node }: { project: ProjectView; selecte
             {project.counts.total} job{project.counts.total === 1 ? "" : "s"}
           </span>
         </span>
-        {node ? (
-          <TabChips tabs={node.workspace.tabs} label={`Tabs in ${project.name}`} />
-        ) : (
-          !project.archived && <span className="text-2xs text-muted">No Space open in herdr</span>
-        )}
+        {!node && !project.archived && <span className="text-2xs text-muted">No Space open in herdr</span>}
       </Link>
       {!project.archived && (
         <div className="flex shrink-0 items-center pr-2">
@@ -211,6 +207,7 @@ function ProjectRow({ project, selected, node }: { project: ProjectView; selecte
         </div>
       )}
       </div>
+      {node && <TabChips tabs={node.workspace.tabs} label={`Tabs in ${project.name}`} link={tabLinkFor(node)} className="px-3 pb-2" />}
       {node && node.children.length > 0 && (
         <ul aria-label={`Work in ${project.name}`} className="border-t border-border/60">
           {node.children.map((child) => (

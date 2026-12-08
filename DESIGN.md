@@ -4548,6 +4548,31 @@ adoption by session id).
   crowsnest marks nothing seen (`herdrWord`). The lead chips on Projects and Now say "Lead ready",
   the orchestrator's row "Orchestrator ready".
 
+**Space pages (step 4).** A Space's page is its herdr tabs (`components/space/SpaceTabs.tsx`):
+the strip is a tablist of the tabs, same names, same order, each with its agent's state; what
+crowsnest adds sits beside it, never in it.
+
+- **An agent's tab opens on Chat**: its conversation from the transcript, the message box and
+  voice (`AgentConversation`). **Screen** is the pane itself, live, with the key bar
+  (`AgentTerminal`). The choice is remembered per device (localStorage `crowsnest-agent-view`).
+  When herdr says blocked, or a dialog is on screen, the tab opens on Screen with the dialog's
+  card above it. When the agent exits and herdr reports a plain shell, the tab is a terminal: the
+  page follows herdr's "name follows the occupant".
+- **A tab of shells is a terminal**; a split shows one pane at a time with a pane picker (herdr's
+  layout is not drawn).
+- **A job's page** (`JobDetail`): the strip is the tabs of its worktree's Space (`jobSpace`: its
+  own, or the job Space its agent works in, for a reviewer or fix job beside the builder); a job
+  without a worktree is a tab in its project's Space, and its strip is that tab alone. Beside it,
+  crowsnest's own views: **Changes** (the diff, Review and Land; "Changes · N" counts unsent
+  comments) and **Details** (what used to be Overview: why it waits, rescue, result, questions,
+  the timeline). It opens on Changes when its diff waits for you or it has landed, else on
+  Details; Details' "Open terminal" opens the agent's tab on Screen. `?tab=review` still opens
+  Changes, and `?tab=<herdr tab id>` a tab.
+- **A project's page** (`ProjectDetail`): its Space's strip under the header (no tab open until
+  one is picked; `?tab=<id>`, which the Projects list's tab chips link to); the rest of the page is
+  unchanged until step 7 moves it into the header's Jobs and Settings.
+- **Conversation is now Chat** and Terminal is Screen, also in the Agents view.
+
 ## 13. Talk mode
 
 On while crowsnest has an ElevenLabs key, configured at start or set in Settings → Voice (13.7);

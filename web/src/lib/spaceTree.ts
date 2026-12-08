@@ -119,3 +119,25 @@ export function spaceName(node: SpaceNode): string {
     return node.workspace.label.slice(node.project.name.length + 2);
   return node.workspace.label;
 }
+
+/** Where a link goes, as the router takes it. */
+export interface TabTarget {
+  to: string;
+  params?: Record<string, string>;
+  search?: Record<string, string>;
+}
+
+/** Where a tab opens: its Space's page on that tab (DESIGN.md 12.12). */
+export type TabLink = (tab: Tab) => TabTarget;
+
+/** Where each tab of a Space opens. */
+export function tabLinkFor(node: SpaceNode): TabLink {
+  return (tab): TabTarget => {
+    if (node.kind === "project" && node.project) return { to: "/projects/$slug", params: { slug: node.project.slug }, search: { tab: tab.id } };
+    if (node.kind === "job" && node.workspace.job_id) return { to: "/jobs", search: { job: node.workspace.job_id, tab: tab.id } };
+    if (node.kind === "home") return { to: "/chat" };
+    const pane = tab.panes[0];
+    return pane ? { to: "/agents", search: { agent: pane.id } } : { to: "/agents" };
+  };
+}
+

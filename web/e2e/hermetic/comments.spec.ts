@@ -58,7 +58,7 @@ async function openViewer(page: Page, testInfo: TestInfo, id: string, file?: str
   }
   await page.goto(`/jobs?job=${id}`);
   const detail = detailRegion(page, testInfo, "Selected job");
-  await detail.getByRole("tab", { name: /^Review/ }).click();
+  await detail.getByRole("tab", { name: /^Changes/ }).click();
   return detail.getByRole("region", { name: /^Changes: / });
 }
 
@@ -81,7 +81,7 @@ test("comment on lines in two files, send them, the agent gets one message with 
   if (!phone) {
     // The job's Review tab counts the comments waiting to be sent (the demo left two).
     await page.goto(`/jobs?job=${id}`);
-    await expect(detailRegion(page, testInfo, "Selected job").getByRole("tab", { name: "Review · 2" })).toBeVisible();
+    await expect(detailRegion(page, testInfo, "Selected job").getByRole("tab", { name: "Changes · 2" })).toBeVisible();
   }
   const viewer = await openViewer(page, testInfo, id, "server/checkout.go");
 
@@ -121,7 +121,9 @@ test("comment on lines in two files, send them, the agent gets one message with 
   // The agent's conversation shows one message holding both.
   await page.goto(`/jobs?job=${id}`);
   const detail = detailRegion(page, testInfo, "Selected job");
-  await detail.getByRole("tab", { name: "Conversation" }).click();
+  // Its page is its Space: the builder's herdr tab, on Chat (DESIGN.md 12.12).
+  await detail.getByRole("tablist", { name: `Tabs in ${id}'s Space` }).getByRole("tab", { name: new RegExp(`builder ${id}`) }).click();
+  await detail.getByRole("tab", { name: "Chat" }).click();
   const message = detail.getByText(/Review comments on your changes: 4 comments/);
   await expect(message).toHaveCount(1, { timeout: 15_000 });
   await expect(message).toContainText("server/checkout.go");
