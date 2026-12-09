@@ -240,6 +240,7 @@ func newHarness(t *testing.T, opts harnessOptions) *harness {
 		Web:            testWeb,
 		Heartbeat:      opts.heartbeat,
 		Herdr:          opts.herdr,
+		AgentNames:     db,
 		Fleet:          opts.fleet,
 		HerdrVersion:   "0.9.5-test",
 		Pages:          opts.pages,

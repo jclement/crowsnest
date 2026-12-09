@@ -16,7 +16,7 @@ import { relativeTime } from "../../lib/format";
 import { projectSpace, tabAgent } from "../../lib/spaceTree";
 import { leadTabs } from "../../lib/shellTree";
 import { leadAgentName, leadChip, leadRunning, type ProjectView } from "../../lib/projects";
-import { useAddTerminal, useFleet, useJobs, useMe, usePageTitle, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
+import { useAddTerminal, useAgentNames, useFleet, useJobs, useMe, usePageTitle, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
 import type { Tab } from "../../lib/types";
 import { LeadChat } from "../chat/LeadChat";
 import { TabPanel } from "../ui/Tabs";
@@ -355,13 +355,14 @@ function DuplicateLeads({ project, count, tabs }: { project: ProjectView; count:
 /** The lead's own chat inside its tab (components/chat/LeadChat.tsx), headed by its name. */
 function ProjectLeadChat({ project, onOpenTerminal }: { project: ProjectView; onOpenTerminal?: () => void }) {
   const voice = useMe().data?.features.voice ?? false;
+  const given = useAgentNames().data?.[leadAgentName(project.slug)];
   const [showThinking, setShowThinking] = useState(false);
   return (
     <LeadChat
       slug={project.slug}
       project={project}
       pending={false}
-      switcher={<h3 className="text-sm font-semibold text-heading">Lead</h3>}
+      switcher={<h3 className="text-sm font-semibold text-heading">{given ?? "Lead"}</h3>}
       voice={voice}
       showThinking={showThinking}
       onToggleThinking={() => setShowThinking((value) => !value)}

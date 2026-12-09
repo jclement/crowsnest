@@ -153,6 +153,7 @@ func (s *Server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 		}
 		body.Text = voicePrompt(body.Text)
 	}
+	body.Text = s.withAgentNames(r, target, body.Text)
 	ctx, cancel := context.WithTimeout(r.Context(), promptTimeout)
 	defer cancel()
 	if refusal := s.engineCommandRefusal(ctx, target, body.Text); refusal != "" {

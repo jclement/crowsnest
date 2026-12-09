@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jclement/crowsnest/internal/agentnames"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -574,5 +575,21 @@ func TestPreviewAndReplySay(t *testing.T) {
 	}
 	if again, _, _ := service.ReplySay("SAY: All green.\n\nOther detail"); again != replyID {
 		t.Fatal("the same sentence got a second id (and would be synthesised twice)")
+	}
+}
+
+// A named standing agent's spoken line opens with its name (DESIGN.md 12.13); unnamed, unchanged.
+func TestANamedAgentIntroducesItself(t *testing.T) {
+	kv := &memKV{}
+	service := voice.NewService(voice.Options{Settings: kv})
+	if _, err := agentnames.Set(context.Background(), kv, "lead-crowsnest", "Bob"); err != nil {
+		t.Fatal(err)
+	}
+	_, sentence, ok := service.ReplySayFor("SAY: Your deployment is complete.\n\nDone.", "lead-crowsnest")
+	if !ok || sentence != "Bob here, your deployment is complete." {
+		t.Fatalf("named: %q %v", sentence, ok)
+	}
+	if _, sentence, _ := service.ReplySayFor("SAY: All green.", "orchestrator"); sentence != "All green." {
+		t.Fatalf("unnamed: %q", sentence)
 	}
 }

@@ -86,7 +86,7 @@ import {
 } from "../../lib/palette";
 import { queryTokens } from "../../lib/fuzzy";
 import { usePages } from "../../lib/pages-queries";
-import { useAttention, useFleet, useJobs, useMe, usePause, usePresence, useProjects } from "../../lib/queries";
+import { useAgentNames, useAttention, useFleet, useJobs, useMe, usePause, usePresence, useProjects } from "../../lib/queries";
 import { COARSE_POINTER_QUERY, useMediaQuery } from "../../lib/media";
 import { activeItems } from "../../lib/attention";
 import { readTheme, readThemeName, THEME_EVENT, THEME_NAME_EVENT, type ThemeChoice } from "../../lib/theme";
@@ -464,6 +464,7 @@ function usePaletteSources(speak: PaletteSources["speak"], voiceSettings: boolea
   const fleet = useFleet();
   const me = useMe();
   const orchestrator = useOrchestrator();
+  const agentNames = useAgentNames();
   const projects = useProjects();
   const pause = usePause();
   const presence = usePresence();
@@ -487,6 +488,7 @@ function usePaletteSources(speak: PaletteSources["speak"], voiceSettings: boolea
       fleet: fleet.data,
       orchestrator: !!orchestrator.data && orchestrator.data.state !== "disabled",
       orchestratorModel: orchestrator.data?.model,
+      agentNames: agentNames.data,
       auth: !!me.data?.features.auth,
       theme,
       themeName,
@@ -498,7 +500,7 @@ function usePaletteSources(speak: PaletteSources["speak"], voiceSettings: boolea
       paused: pause.data?.paused ?? false,
       dnd: !!presence.data?.dnd_until,
     }),
-    [jobs.data, attention.data, fleet.data, orchestrator.data, me.data, theme, themeName, speak, voiceSettings, projects.data, pages.data, pause.data, presence.data],
+    [jobs.data, attention.data, fleet.data, orchestrator.data, agentNames.data, me.data, theme, themeName, speak, voiceSettings, projects.data, pages.data, pause.data, presence.data],
   );
 }
 

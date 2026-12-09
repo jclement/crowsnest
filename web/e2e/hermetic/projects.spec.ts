@@ -364,3 +364,27 @@ test("+ Agent on a worktree's page starts another agent there, with its role and
   expect(job).toMatchObject({ role: "reviewer", isolate: false });
   expect(job?.dir).toContain("job-18");
 });
+
+test("an agent can be given a name: its tab and chat say it, and ⌘K finds it (DESIGN.md 12.13)", async ({ page }) => {
+  await page.goto("/projects/crowsnest");
+  const project = page.getByRole("article", { name: "Crowsnest" });
+  await expect(project.getByRole("textbox", { name: "Message to Crowsnest's lead" })).toBeVisible({ timeout: 15_000 });
+  await project.getByRole("button", { name: /^Name and voice:/ }).click();
+  const form = page.getByRole("form", { name: "Agent name" });
+  await form.getByLabel("Name (optional)").fill("Bob");
+  await form.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByText("Named Bob")).toBeVisible();
+  await expect(project.getByRole("tablist", { name: "Tabs in Crowsnest" }).getByRole("tab", { selected: true })).toContainText("Bob");
+  await expect(project.getByRole("heading", { name: "Bob", level: 3 })).toBeVisible();
+
+  await page.getByRole("button", { name: "Search or run…" }).click();
+  await page.getByRole("combobox", { name: "Search or run a command" }).fill("bob");
+  await expect(page.getByRole("option", { name: /Bob · Crowsnest/ }).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Taken away: back to "Lead".
+  await project.getByRole("button", { name: /^Name and voice:/ }).click();
+  await page.getByRole("form", { name: "Agent name" }).getByLabel("Name (optional)").fill("");
+  await page.getByRole("form", { name: "Agent name" }).getByRole("button", { name: "Save name" }).click();
+  await expect(project.getByRole("tablist", { name: "Tabs in Crowsnest" }).getByRole("tab", { selected: true })).toContainText("Lead");
+});

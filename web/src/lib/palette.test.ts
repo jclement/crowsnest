@@ -651,6 +651,13 @@ describe("jumping to worktrees and agents (DESIGN.md 12.13)", () => {
     expect(top?.command).toEqual({ kind: "navigate", to: "/jobs/j_7" });
   });
 
+  it("finds an agent by the name it was given", () => {
+    const named = buildItems(sources({ fleet, jobs: [job("j_7", "Build the new crowsnest shell")], agentNames: { "job-7": "Ann" } }));
+    const top = flatten(rankItems(named, "ann", [])).find((row) => row.item.group === "agents")?.item;
+    expect(top?.id).toBe("agent:w3:p1");
+    expect(top?.title).toBe("Ann · Crowsnest: shell");
+  });
+
   it("names an agent as its tab does and opens it on its tab, never by a bare id", () => {
     const agent = items.find((item) => item.id === "agent:w3:p1")!;
     expect(agent.title).toBe("Build the new crowsnest…");

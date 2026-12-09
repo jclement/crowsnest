@@ -420,7 +420,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		Terminals: terminals(cfg), Questions: questionService, Jobs: jobService, Voice: talk,
 		Journal: journalLog, Poker: poker, Push: pushService, Schedule: scheduleService, Tender: tender,
 		Attachments: files.service, AttachLayout: files.layout, Spend: meter,
-		Names: db, Projects: refs.projects.service, Leads: leads, Instructions: refs.instructions, Approvals: approvalService, Actions: &actions.Tokens{Store: db},
+		Names: db, AgentNames: db, Projects: refs.projects.service, Leads: leads, Instructions: refs.instructions, Approvals: approvalService, Actions: &actions.Tokens{Store: db},
 		System: sys, OpenShell: openShell(cfg, client), ShellPane: shellPane(client, db, identity), SpaceTerminal: spaceTerminal(keeper, identity), AdoptSpace: keeper.AdoptSpace, HerdrVersionNow: herdrVersionNow(client),
 		Processes: sysstat.NewProcesses(), Attention: attentionService, Now: nowSources,
 		Pages:   pageService.Service,

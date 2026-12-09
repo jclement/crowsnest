@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jclement/crowsnest/internal/agentnames"
 	"github.com/jclement/crowsnest/internal/machines"
 	"github.com/jclement/crowsnest/internal/tsauth"
 	"io"
@@ -145,6 +146,8 @@ type Deps struct {
 	Setup *setup.Service
 	// Names stores an instance name chosen in the Account sheet. Nil: it cannot be changed.
 	Names NameStore
+	// AgentNames keeps the names given to agents (agent_names.go). Nil: none, and none can be set.
+	AgentNames agentnames.KV
 	// Approvals serves /approvals (tool-call approvals, 8.7). Nil: those routes answer 503.
 	Approvals *approvals.Service
 	// Actions redeems the single-use tokens behind a notification's buttons (POST /push/action,
@@ -352,6 +355,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/v1/term/tui", s.requireAuth(http.HandlerFunc(s.handleTermTUI)))
 	mux.Handle("GET /api/v1/term/pane/{pane_id}", s.requireAuth(http.HandlerFunc(s.handleTermPane)))
 	mux.Handle("GET /api/v1/term/shell", s.requireAuth(http.HandlerFunc(s.handleTermShell)))
+	s.registerAgentNameRoutes(mux)
 	mux.Handle("POST /api/v1/spaces/{id}/terminal", s.requireAuth(http.HandlerFunc(s.handleSpaceTerminal)))
 	mux.Handle("POST /api/v1/projects/{ref}/lead-tabs/{tab}/close", s.requireAuth(http.HandlerFunc(s.handleCloseDuplicateLead)))
 	s.registerOpsRoutes(mux)

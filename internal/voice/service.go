@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jclement/crowsnest/internal/agentnames"
 	"io"
 	"log/slog"
 	"strings"
@@ -163,6 +164,7 @@ func (s *Service) SayAs(sentence, source, paneID, agent string) string {
 	if sentence == "" {
 		return ""
 	}
+	sentence = s.introduce(agent, sentence)
 	if !s.Enabled() {
 		// Talk mode off: the plain event the agent socket publishes without talk mode, which
 		// shows an agent said something and that nothing plays.
@@ -282,7 +284,16 @@ func (s *Service) ReplySayFor(reply, agent string) (id, sentence string, ok bool
 	if result.Kind != SaySpeak {
 		return "", "", false
 	}
-	return s.texts.AddFor(result.Sentence, agent), result.Sentence, true
+	sentence = s.introduce(agent, result.Sentence)
+	return s.texts.AddFor(sentence, agent), sentence, true
+}
+
+// introduce opens a named agent's line with its name ("Bob here, …", DESIGN.md 12.13).
+func (s *Service) introduce(agent, sentence string) string {
+	if agent == "" || s.settings == nil {
+		return sentence
+	}
+	return agentnames.Introduce(agentnames.Of(context.Background(), s.settings, agent), sentence)
 }
 
 // ---- Voices --------------------------------------------------------------------------

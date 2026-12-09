@@ -16,13 +16,14 @@ import { SkeletonRows } from "../ui/Skeleton";
 import { chatStateOf } from "../../lib/conversation";
 import { useOrchestrator } from "../../lib/conversation-queries";
 import { CHAT_ORCHESTRATOR as ORCHESTRATOR } from "../../lib/projects";
-import { useMe } from "../../lib/queries";
+import { useAgentNames, useMe } from "../../lib/queries";
 import { ChatHeader, TerminalBanner } from "./LeadChat";
 
 export function OrchestratorChat({ onOpenTerminal }: { onOpenTerminal?: () => void }) {
   const status = useOrchestrator();
   const [showThinking, setShowThinking] = useState(false);
   const voice = useMe().data?.features.voice ?? false;
+  const given = useAgentNames().data?.[ORCHESTRATOR];
   if (status.isPending) return <SkeletonRows rows={6} label="Loading the orchestrator" />;
   if (status.isError) {
     return (
@@ -31,7 +32,7 @@ export function OrchestratorChat({ onOpenTerminal }: { onOpenTerminal?: () => vo
       </EmptyState>
     );
   }
-  const switcher = <h3 className="text-sm font-semibold text-heading">Orchestrator</h3>;
+  const switcher = <h3 className="text-sm font-semibold text-heading">{given ?? "Orchestrator"}</h3>;
   const orchestrator = status.data;
   const state = chatStateOf(orchestrator.state);
   const paneId = orchestrator.pane_id;

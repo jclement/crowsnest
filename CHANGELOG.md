@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Give an agent a name (optional).** **Name** on any agent's tab gives it a name, such as "Bob".
+  Its tab and chat are then called that, and ⌘K finds it by that name. Bob's spoken lines open
+  with "Bob here, …". When you mention Bob to the orchestrator, it is told who Bob is; if more
+  than one agent has that name, it is told to ask which one you mean. The orchestrator and the
+  leads can also get their own voice there, with **Preview**, when talk mode is on. With no name
+  or voice set, nothing changes.
 - **Leads that start with crowsnest.** A project's lead can be set to start **With crowsnest
   (always running)**: it starts when crowsnest starts and when the project is made. It is the
   default for new projects; existing projects keep their setting (Details → Edit).

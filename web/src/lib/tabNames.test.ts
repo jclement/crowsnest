@@ -47,6 +47,16 @@ describe("tabName", () => {
   });
 });
 
+describe("a given name", () => {
+  it("comes first, with what the tab does still in the tooltip and the badges kept", () => {
+    const name = tabName(tab("builder j_137", { name: "job-137" }), { jobs, names: { "job-137": "Ann" } });
+    expect(name).toMatchObject({ title: "Ann", role: "builder", model: "opus" });
+    expect(name.hint).toContain("Build the new crowsnest…");
+    expect(tabName(tab("lead", { name: "lead-crowsnest" }), { jobs, names: { "lead-crowsnest": "Bob" } }).title).toBe("Bob");
+    expect(tabName(tab("lead", { name: "lead-crowsnest" }), { jobs, names: {} }).title).toBe("Lead");
+  });
+});
+
 describe("modelWord", () => {
   it("says a Claude model by its family, others whole, the engine when there is none", () => {
     expect(modelWord("claude-opus-5-5[1m]")).toBe("opus");

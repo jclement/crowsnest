@@ -4732,6 +4732,20 @@ More) is gone; the tree is the navigation and a page is a herdr Space.
   `duplicateLeadTab` proves it is not the lead's own (lead running with a known pane; tab in the
   project's own Space, named `lead`, not holding that pane, nothing in it working); otherwise 409
   with the reason.
+- **Agents' names** (optional, step 5). `internal/agentnames` keeps one JSON map in the kv store
+  (`agents.names`): agent (`orchestrator`, `lead-<slug>`, `job-<n>`) to a name of up to 24
+  letters, digits, spaces, `'`, `.` or `-`. `GET /agent-names` and `PUT /agent-names/{agent}
+  {name}` (empty clears; `httpd/agent_names.go`). Where a name is used:
+  - The browser: the name is the tab's title and the agent chat header's title (`tabName`, the
+    lead's and the orchestrator's chat), and ⌘K's row (`Bob · Crowsnest`). It is set from **Name**
+    on the agent's tab (`components/agent/AgentIdentity.tsx`), which also offers a standing
+    agent's voice (13.5's per-agent voice) with **Preview** when talk mode is on.
+  - Spoken lines: the voice service opens a named standing agent's spoken line with
+    `<name> here, …` (`SayAs`, `ReplySayFor`, `agentnames.Introduce`).
+  - Messages to the orchestrator: a message that mentions a name gets a bracketed note saying
+    who it is (`agentnames.Mentions`: a whole word, any case). When a name is shared, the note
+    tells the orchestrator to ask which agent is meant.
+  - Nothing changes for agents without a name.
 - **Full width.** Terminal (`/terminal`) and herdr's own TUI (`/agents?session=true`) have no
   tree. Terminal and Settings are icons in the top bar; Help, Pages, the board and the rest are in
   ⌘K.

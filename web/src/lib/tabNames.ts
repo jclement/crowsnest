@@ -1,7 +1,8 @@
 // Human names for herdr tabs (DESIGN.md 12.13): a tab is shown by what it does, never by a bare job
 // id. A job's tab ("builder j_137" in herdr) is its job's title, short, with its role and model as
 // badges and the id in the tooltip; a lead's is "Lead", the orchestrator's "Orchestrator"; any other
-// tab keeps herdr's name, with the agent's kind as its badge. herdr's own name is always in the
+// tab keeps herdr's name, with the agent's kind as its badge. A name the human gave the agent
+// (lib/queries useAgentNames) comes before all of these. herdr's own name is always in the
 // tooltip, so the tab can be found in herdr.
 import { shortTitle } from "./shellTree";
 import { tabAgent } from "./spaceTree";
@@ -25,6 +26,8 @@ export interface NameContext {
   /** The model of each running lead, by its agent name (lead-<slug>). */
   leadModels?: Record<string, string | undefined>;
   orchestratorModel?: string;
+  /** Names the human gave agents, by agent name (orchestrator, lead-<slug>, job-<n>). */
+  names?: Record<string, string>;
 }
 
 /** A model id said short: "claude-opus-5-5" → "opus", "claude-sonnet-4-5[1m]" → "sonnet", others whole. */
@@ -47,7 +50,15 @@ function jobOf(tab: Tab, jobs: NameJob[]): { id: string; role: string; job?: Nam
   return { id, role: job?.role || named?.[1] || "", job };
 }
 
+/** A tab's name: the one the human gave its agent first, else what it does (namedTab). */
 export function tabName(tab: Tab, context: NameContext): TabName {
+  const named = namedTab(tab, context);
+  const agent = tabAgent(tab)?.agent.name ?? "";
+  const given = agent ? context.names?.[agent] : undefined;
+  return given ? { ...named, title: given, hint: `${named.title}\n${named.hint}` } : named;
+}
+
+function namedTab(tab: Tab, context: NameContext): TabName {
   const agent = tabAgent(tab)?.agent;
   const herdr = `herdr tab "${tab.label}"`;
   const job = jobOf(tab, context.jobs);

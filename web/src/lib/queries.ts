@@ -524,6 +524,19 @@ export function useAgentVoices(enabled: boolean) {
   return useQuery({ queryKey: queryKeys.voiceAgents, queryFn: endpoints.voiceAgents, enabled, staleTime: 60_000, retry: false });
 }
 
+/** The names given to agents, by their crowsnest name (orchestrator, lead-<slug>, job-<n>). */
+export function useAgentNames() {
+  return useQuery({ queryKey: queryKeys.agentNames, queryFn: endpoints.agentNames, staleTime: 30_000, select: (data) => data.names });
+}
+
+export function useSetAgentName() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agent, name }: { agent: string; name: string }) => endpoints.setAgentName(agent, name),
+    onSuccess: (data) => queryClient.setQueryData(queryKeys.agentNames, data),
+  });
+}
+
 export function useSetAgentVoice() {
   const queryClient = useQueryClient();
   return useMutation({

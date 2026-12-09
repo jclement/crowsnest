@@ -445,6 +445,9 @@ export const endpoints = {
   voices: () => api<VoiceInfo[]>("/voice/voices"),
   /** The standing agents and the voice each speaks in ("" = the instance voice). */
   voiceAgents: () => api<AgentVoices>("/voice/agents"),
+  /** The names given to agents (DESIGN.md 12.13), by their crowsnest name. */
+  agentNames: () => api<{ names: Record<string, string> }>("/agent-names"),
+  setAgentName: (agent: string, name: string) => api<{ names: Record<string, string> }>(`/agent-names/${encodeURIComponent(agent)}`, { method: "PUT", body: { name } }),
   setAgentVoice: (agent: string, voiceId: string) => api<AgentVoices>(`/voice/agents/${encodeURIComponent(agent)}`, { method: "PUT", body: { voice_id: voiceId } }),
   /** A sample sentence in a voice, speed and model not yet saved. */
   previewVoice: (settings: VoiceSettingsChange) => api<{ text_id: string; playback_rate: number }>("/voice/preview", { method: "POST", body: settings }),
@@ -594,6 +597,7 @@ export const queryKeys = {
   instructionLayer: (scope: string, key: string) => ["instructions", "layer", scope, key] as const,
   agentInstructions: (subject: string) => ["instructions", "agent", subject] as const,
   voiceAgents: ["voice", "agents"] as const,
+  agentNames: ["agent-names"] as const,
   /** Everything about jobs sits under ["jobs"], so one `job` event refreshes the board and the detail. */
   jobs: ["jobs"] as const,
   jobList: ["jobs", "list"] as const,

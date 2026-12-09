@@ -192,6 +192,8 @@ export interface PaletteSources {
   fleet?: Fleet;
   /** The orchestrator's model, for its tab's badge. */
   orchestratorModel?: string;
+  /** The names given to agents (DESIGN.md 12.13): an agent is found and shown by its name. */
+  agentNames?: Record<string, string>;
   /** There is an orchestrator to poke, restart or start afresh (it is not disabled). */
   orchestrator: boolean;
   /** Login is on, so Sign out means something. */
@@ -404,11 +406,11 @@ function paneCommand(fleet: Fleet, projects: ProjectView[], jobs: Job[], paneId:
  * Crowsnest", a job's title, "terminal · Home". Enter opens it on its page (Chat for an agent with
  * a conversation), ⌘Enter on its Screen. herdr's names, the job id, role and model are keywords.
  */
-function fleetItems(fleet: Fleet | undefined, projects: ProjectView[], jobs: Job[], orchestratorModel?: string): PaletteItem[] {
+function fleetItems(fleet: Fleet | undefined, projects: ProjectView[], jobs: Job[], orchestratorModel?: string, names?: Record<string, string>): PaletteItem[] {
   if (!fleet) return [];
   const items: PaletteItem[] = [];
   const leadModels = Object.fromEntries(projects.map((project) => [project.lead.name, project.lead.model]));
-  const context = { jobs, leadModels, orchestratorModel };
+  const context = { jobs, leadModels, orchestratorModel, names };
   for (const workspace of fleet.workspaces) {
     const project = projects.find((candidate) => candidate.id === workspace.project_id);
     const where = workspace.kind === "home" ? "Home" : (project?.name ?? workspace.label);
@@ -425,7 +427,8 @@ function fleetItems(fleet: Fleet | undefined, projects: ProjectView[], jobs: Job
         items.push({
           id: `agent:${found.pane.id}`,
           group: "agents",
-          title: name.title === "Lead" ? `Lead · ${where}` : name.title,
+          // A given name with where it works ("Bob · Crowsnest"); a lead by its project.
+          title: names?.[found.agent.name] || name.title === "Lead" ? `${name.title} · ${where}` : name.title,
           subtitle: [where !== name.title ? where : "", name.role, name.model, cleanTitle(found.agent.title)].filter(Boolean).join(" · "),
           keywords: [found.pane.id, found.agent.name, found.agent.status, found.agent.kind, tab.label, workspace.label, name.hint, name.role, name.model, "agent"],
           icon: "agent",
@@ -725,7 +728,7 @@ export function buildItems(sources: PaletteSources): PaletteItem[] {
   items.push(...pageItems(sources.pages ?? []));
   items.push(...changesItems(jobs, (sources.projects ?? []).filter((project) => !project.archived)));
   items.push(...spaceItems(sources.fleet, live, jobs));
-  items.push(...fleetItems(sources.fleet, live, jobs, sources.orchestratorModel));
+  items.push(...fleetItems(sources.fleet, live, jobs, sources.orchestratorModel, sources.agentNames));
 
   if (sources.orchestrator) {
     items.push({ id: "action:poke", group: "actions", title: "Poke now", subtitle: "Poke the orchestrator if anything is due", keywords: ["orchestrator", "wake"], icon: "poke", command: { kind: "poke" }, verb: "Poke" });

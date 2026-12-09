@@ -7,13 +7,14 @@ import { MessagesSquare, Plus, SquareTerminal } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { terminalPaths } from "../../lib/api";
 import { cn } from "../../lib/cn";
-import { useAgentScreen, useFleet, useJobs, useProjects } from "../../lib/queries";
+import { useAgentNames, useAgentScreen, useFleet, useJobs, useProjects } from "../../lib/queries";
 import { useOrchestrator } from "../../lib/conversation-queries";
 import { tabName, type TabName } from "../../lib/tabNames";
 import { herdrTone, tabAgent, tabState } from "../../lib/spaceTree";
 import type { Agent, Pane, Tab } from "../../lib/types";
 import { AgentConversation } from "../agent/AgentConversation";
 import { AgentTerminal } from "../agent/AgentTerminal";
+import { AgentIdentityButton } from "../agent/AgentIdentity";
 import { DialogCard } from "../fleet/DialogCard";
 import { TerminalPanel } from "../terminal/TerminalPanel";
 import { EmptyState } from "../ui/EmptyState";
@@ -50,8 +51,9 @@ function useTabNames(): (tab: Tab) => TabName {
   const jobs = useJobs().data ?? [];
   const projects = useProjects().data?.projects ?? [];
   const orchestratorModel = useOrchestrator().data?.model;
+  const names = useAgentNames().data;
   const leadModels = Object.fromEntries(projects.map((project) => [project.lead.name, project.lead.model]));
-  return (tab) => tabName(tab, { jobs, leadModels, orchestratorModel });
+  return (tab) => tabName(tab, { jobs, leadModels, orchestratorModel, names });
 }
 
 export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal, onAddAgent, adding, views = [] }: StripProps) {
@@ -237,17 +239,22 @@ function AgentTab({ agent, view: asked, chat }: { agent: Agent; view?: AgentView
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       {dialog && screen.data && <DialogCard target={agent.pane_id} agentName={agent.name} screen={screen.data} onOpenTerminal={() => choose("screen")} />}
-      <Tabs
-        id={tabsId}
-        label="Agent view"
-        value={view}
-        onChange={choose}
-        className="w-full md:w-auto md:self-start"
-        items={[
-          { value: "chat", label: "Chat", icon: MessagesSquare },
-          { value: "screen", label: "Screen", icon: SquareTerminal },
-        ]}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Tabs
+          id={tabsId}
+          label="Agent view"
+          value={view}
+          onChange={choose}
+          className="w-full md:w-auto"
+          items={[
+            { value: "chat", label: "Chat", icon: MessagesSquare },
+            { value: "screen", label: "Screen", icon: SquareTerminal },
+          ]}
+        />
+        <span className="ml-auto">
+          <AgentIdentityButton agent={agent.name} title={agent.name || agent.pane_id} />
+        </span>
+      </div>
       <TabPanel id={tabsId} value={view} className="flex min-h-[28rem] flex-1 flex-col rounded-md border border-border md:min-h-0">
         {view === "chat" ? (chat?.(agent, () => choose("screen")) ?? <AgentConversation agent={agent} />) : <AgentTerminal agent={agent} />}
       </TabPanel>
