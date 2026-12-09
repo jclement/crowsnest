@@ -93,6 +93,8 @@ type JobInfo struct {
 	// ForLead, when set, is what the job's lead is asked to resolve before the human is told
 	// (j_66: a review that could not run); ForLeadKey makes each such hand-over one reason.
 	ForLead, ForLeadKey string
+	// Echo is the project lead also told of this, which reports it itself (Reason.Echo).
+	Echo string
 }
 
 // PokerOptions configure a Poker. Client, KV and Status are required.
@@ -238,6 +240,30 @@ type Poker struct {
 	alerted    bool   // the draft alert for this draft was sent
 	lastSkip   string // the gate refusal last journalled, so a held poke is journalled once
 	backstop   map[string]time.Time
+	echoes     []pokeEcho // the latest pokes that only repeated what leads were told
+}
+
+// pokeEcho is a sent poke, by its header line, and the agents that report the same things.
+type pokeEcho struct {
+	header string
+	agents []string
+}
+
+// maxPokeEchoes is how many such pokes are remembered; a reply is read right after its turn.
+const maxPokeEchoes = 4
+
+// Echoes is the agents that report everything the poke with this text was about, so the reply to
+// it need not be spoken where they are heard; nil for anything else, and after a restart.
+func (p *Poker) Echoes(prompt string) []string {
+	header, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n")
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, echo := range p.echoes {
+		if echo.header == header {
+			return slices.Clone(echo.agents)
+		}
+	}
+	return nil
 }
 
 // NewPoker returns a poker; nothing runs until Run (or Check).
@@ -345,7 +371,7 @@ func (p *Poker) JobChanged(ctx context.Context, job JobInfo) {
 	if job.HandedOver {
 		subject += " you handed it"
 	}
-	p.Add(ctx, Reason{Key: key, Source: SourceJob, Text: job.Prefix + subject + " " + what + ": " + termtext.Quote(job.Title)})
+	p.Add(ctx, Reason{Key: key, Source: SourceJob, Echo: job.Echo, Text: job.Prefix + subject + " " + what + ": " + termtext.Quote(job.Title)})
 }
 
 // Check observes the agents, runs the backstop and the timer, and pokes if anything is due and
@@ -636,7 +662,8 @@ func (p *Poker) skipped(ctx context.Context, result PokeResult, decision GateDec
 func (p *Poker) send(ctx context.Context, result PokeResult, status Status, due PrecheckResult) PokeResult {
 	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pokeSendTimeout)
 	defer cancel()
-	sent, err := Prompt(sendCtx, p.opts.Client, status.PaneID, PromptRequest{Text: PokeTextWith(result.At, due.Reasons, p.presence()), ExpectAgent: status.Name})
+	text := PokeTextWith(result.At, due.Reasons, p.presence())
+	sent, err := Prompt(sendCtx, p.opts.Client, status.PaneID, PromptRequest{Text: text, ExpectAgent: status.Name})
 	var blocked *BlockedError
 	var draft *DraftError
 	if errors.Is(err, ErrNotTyped) || errors.As(err, &blocked) || errors.As(err, &draft) {
@@ -658,6 +685,13 @@ func (p *Poker) send(ctx context.Context, result PokeResult, status Status, due 
 	}
 	result.Outcome, result.Started, result.Note = OutcomeSent, sent.Started, sent.Note
 	p.delivered(ctx, result.At, due)
+	if agents := echoesOf(due.Reasons); agents != nil {
+		header, _, _ := strings.Cut(text, "\n")
+		p.mu.Lock()
+		p.echoes = append(p.echoes, pokeEcho{header: header, agents: agents})
+		p.echoes = p.echoes[max(0, len(p.echoes)-maxPokeEchoes):]
+		p.mu.Unlock()
+	}
 	summary := "Poked " + p.label() + ": " + strings.Join(result.Reasons, "; ")
 	if result.Manual {
 		summary = "Poke now: " + strings.Join(result.Reasons, "; ")

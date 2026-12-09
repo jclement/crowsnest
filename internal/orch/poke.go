@@ -53,6 +53,9 @@ type Reason struct {
 	Source ReasonSource `json:"source"`
 	Text   string       `json:"text"` // one line, without the leading "- "
 	At     time.Time    `json:"at"`
+	// Echo is the standing agent (a project lead) that is told of the same thing and reports it
+	// itself, so a spoken line about it from this agent repeats that one (DESIGN.md 13.5).
+	Echo string `json:"echo,omitempty"`
 }
 
 // AgentSeen is one other agent as the poker last observed it.
@@ -291,6 +294,21 @@ const maxReasonRunes = 240
 // reason line) and caps its length.
 func oneLine(text string) string {
 	return termtext.Cap(termtext.Clean(text), maxReasonRunes)
+}
+
+// echoesOf is the agents a poke's reasons are all also told to: nil unless every reason has one,
+// because a reply to a mixed poke carries news only this agent has.
+func echoesOf(reasons []Reason) []string {
+	var agents []string
+	for _, reason := range reasons {
+		if reason.Echo == "" {
+			return nil
+		}
+		if !slices.Contains(agents, reason.Echo) {
+			agents = append(agents, reason.Echo)
+		}
+	}
+	return agents
 }
 
 // keysOf lists reason keys, for removing delivered reasons from the pending set.

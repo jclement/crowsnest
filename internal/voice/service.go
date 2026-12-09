@@ -75,8 +75,11 @@ type SayEvent struct {
 	PaneID string `json:"pane_id,omitempty"` // who said it
 	// Agent is the standing agent that said it ("orchestrator", "lead-<slug>"), so a browser
 	// speaks only the agents it opted into and queues them (DESIGN.md 13.5); "" when unknown.
-	Agent string    `json:"agent,omitempty"`
-	At    time.Time `json:"at"`
+	Agent string `json:"agent,omitempty"`
+	// Echoes are the agents that report what this line is about themselves: a browser speaking
+	// all of them does not speak it again (DESIGN.md 13.5).
+	Echoes []string  `json:"echoes,omitempty"`
+	At     time.Time `json:"at"`
 }
 
 // Service is talk mode. Build it with NewService. It exists whether or not a key is set, so a key
@@ -160,6 +163,10 @@ func (s *Service) Say(sentence, source, paneID string) string {
 // SayAs is Say for a standing agent's words: spoken in that agent's voice, and labelled with it
 // so each browser can choose whom it hears.
 func (s *Service) SayAs(sentence, source, paneID, agent string) string {
+	return s.sayAs(sentence, source, paneID, agent, nil)
+}
+
+func (s *Service) sayAs(sentence, source, paneID, agent string, echoes []string) string {
 	sentence = cleanForSpeech(sentence)
 	if sentence == "" {
 		return ""
@@ -172,7 +179,7 @@ func (s *Service) SayAs(sentence, source, paneID, agent string) string {
 		return ""
 	}
 	id := s.texts.AddFor(sentence, agent)
-	s.publish(SayEvent{Kind: KindSpeak, Source: source, TextID: id, Text: sentence, PaneID: paneID, Agent: agent, At: s.now().UTC()})
+	s.publish(SayEvent{Kind: KindSpeak, Source: source, TextID: id, Text: sentence, PaneID: paneID, Agent: agent, Echoes: echoes, At: s.now().UTC()})
 	return id
 }
 

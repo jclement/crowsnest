@@ -292,6 +292,13 @@ func TestLeadFirstRouting(t *testing.T) {
 			if got.Outcome != orch.OutcomeSent || !slices.Equal(got.Reasons, []string{tc.orchPoke}) || len(orchPokes) != 1 {
 				t.Fatalf("orchestrator: %+v %q, want %q", got, orchPokes, tc.orchPoke)
 			}
+			var echo []string // the lead was told too, so its spoken line stands for ours
+			if tc.leadPoke != "" {
+				echo = []string{"lead-alpha"}
+			}
+			if heard := r.orchestrator.Echoes(orchPokes[0]); !slices.Equal(heard, echo) {
+				t.Fatalf("echoes %v, want %v", heard, echo)
+			}
 		})
 	}
 }

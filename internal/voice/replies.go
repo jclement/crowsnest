@@ -35,6 +35,9 @@ type ReplyWatcher struct {
 	source  MessageSource
 	target  string // the orchestrator's agent name
 	now     func() time.Time
+	// Echoes, when set (before the first Status), names the agents that also report what the
+	// turn's prompt was about (SayEvent.Echoes).
+	Echoes func(prompt string) []string
 
 	mu        sync.Mutex
 	started   time.Time // replies older than this are history, never spoken
@@ -134,11 +137,27 @@ func (r *ReplyWatcher) checkOnce(ctx context.Context) {
 	result := ParseSay(final.Text)
 	switch result.Kind {
 	case SaySpeak:
-		r.service.SayAs(result.Sentence, SourceReply, paneID, r.target)
+		r.service.sayAs(result.Sentence, SourceReply, paneID, r.target, r.echoes(page.Messages))
 	case SayNone:
 		r.service.ChimeAs(paneID, r.target)
 	case SaySilent:
 	}
+}
+
+// echoes asks Echoes about the prompt the turn answered, when that was a poke.
+func (r *ReplyWatcher) echoes(messages []transcript.Message) []string {
+	if r.Echoes == nil {
+		return nil
+	}
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Kind == transcript.KindUser {
+			if messages[i].Tag != transcript.TagPoke {
+				return nil
+			}
+			return r.Echoes(messages[i].Text)
+		}
+	}
+	return nil
 }
 
 // finalReply is the last message of the conversation when it is the assistant's text: a turn

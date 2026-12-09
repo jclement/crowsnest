@@ -77,6 +77,7 @@ func startPoker(ctx context.Context, cfg config.Config, db *store.Store, events 
 		options.Backstop = services.jobs
 	}
 	poker := orch.NewPoker(options)
+	standingReplies.pokes.Store(poker) // spoken replies ask it which pokes repeat a lead
 	go feedPoker(ctx, events, poker, services, logger)
 	go poker.Run(ctx)
 	logger.Info("pokes on", "interval", cfg.PokeInterval, "backstop", options.Backstop != nil, "manual_only", cfg.Demo)
@@ -146,6 +147,7 @@ func questionInfo(question questions.Question) orch.QuestionInfo {
 // leadView is what routing needs to know of a project's lead.
 type leadView struct {
 	Project string      // the project's name ("" for Unfiled)
+	Agent   string      // the lead's agent name ("lead-<slug>"); "" when it is not running
 	Up      bool        // running and able to take pokes (orch.LeadCanTakePokes)
 	Poker   *orch.Poker // the lead's poker; nil when it is not running
 }
@@ -194,6 +196,9 @@ func (r pokeRouter) job(ctx context.Context, info orch.JobInfo, projectID int64,
 	}
 	if route.Orchestrator && r.orchestrator != nil {
 		info.Prefix, info.HandedOver = route.Prefix, route.HandedOver
+		if route.HandedOver {
+			info.Echo = lead.Agent // the lead reports this outcome too: don't speak it twice
+		}
 		r.orchestrator.JobChanged(ctx, info)
 	}
 }
@@ -232,7 +237,7 @@ func (s pokeServices) leadView(ctx context.Context, projectID int64) leadView {
 	var view leadView
 	if leads := s.leadsNow(); leads != nil {
 		if lead := leads.Get(projectID); lead != nil {
-			view = leadView{Project: lead.Project.Name, Up: orch.LeadCanTakePokes(lead.Agent.Status().State), Poker: lead.Poker}
+			view = leadView{Project: lead.Project.Name, Agent: projects.AgentName(lead.Project.Slug), Up: orch.LeadCanTakePokes(lead.Agent.Status().State), Poker: lead.Poker}
 		}
 	}
 	if view.Project == "" && s.db != nil {

@@ -47,6 +47,18 @@ describe("say events and the per-agent switches", () => {
     expect(speakModeOn()).toBe(true);
   });
 
+  it("does not speak the orchestrator's relay of a lead that is spoken too", async () => {
+    const enqueue = spyPlayer();
+    setAgentSpeak("orchestrator", true);
+    const relay = (textId: string) => ({ ...say("orchestrator", textId), echoes: ["lead-website"] });
+    await onSayEvent(relay("t_alone")); // the lead is not spoken here: the relay is the only telling
+    setAgentSpeak("lead-website", true);
+    await onSayEvent(relay("t_echo"));
+    await onSayEvent(say("lead-website", "t_lead"));
+    await onSayEvent({ ...say("orchestrator", "t_two"), echoes: ["lead-website", "lead-other"] }); // one is unheard
+    expect(enqueue.mock.calls.map(([line]) => line.textId)).toEqual(["t_alone", "t_lead", "t_two"]);
+  });
+
   it("is off by default for every agent", async () => {
     const enqueue = spyPlayer();
     setSpeakMode(true);
