@@ -486,6 +486,7 @@ function usePaletteSources(speak: PaletteSources["speak"], voiceSettings: boolea
       attention: activeItems(attention.data),
       fleet: fleet.data,
       orchestrator: !!orchestrator.data && orchestrator.data.state !== "disabled",
+      orchestratorModel: orchestrator.data?.model,
       auth: !!me.data?.features.auth,
       theme,
       themeName,

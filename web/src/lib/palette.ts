@@ -20,18 +20,24 @@ import type { SearchHit } from "./manual";
 import { settingsGroups, settingsKeywords, type SettingsSectionId } from "./settingsSections";
 import type { ThemeChoice } from "./theme";
 import type { AgentStatus, Fleet } from "./types";
+import { paneTarget, tabAgent } from "./spaceTree";
+import { shortTitle } from "./shellTree";
+import { tabName } from "./tabNames";
 import type { ChipTone } from "../components/ui/Chip";
 
 // ---- Commands -------------------------------------------------------------------------------
 
 export type ViewPath = "/" | "/home" | "/jobs" | "/projects" | "/inbox" | "/decide" | "/agents" | "/terminal" | "/system" | "/settings" | "/help" | "/diff" | "/pages";
 /** The sheets the palette (and the manual's "open" buttons) can open. */
+/** Where a palette row can go: a view, or one thing's page. */
+export type NavigateTo = ViewPath | `/projects/${string}` | `/jobs/${string}` | `/spaces/${string}` | `/help/${string}` | `/pages/${string}`;
+
 export const PALETTE_SHEETS = ["appearance", "journal", "notifications", "shortcuts", "voice", "schedule", "spend", "instructions", "settings", "digests", "worktrees", "limits", "pause"] as const;
 export type PaletteSheet = (typeof PALETTE_SHEETS)[number];
 
 /** What running an item does. components/palette/run.ts is the one place that does it. */
 export type PaletteCommand =
-  | { kind: "navigate"; to: ViewPath | `/projects/${string}` | `/help/${string}` | `/pages/${string}`; search?: Record<string, string>; hash?: string }
+  | { kind: "navigate"; to: NavigateTo; search?: Record<string, string>; hash?: string }
   /** A job for a project's lead (to: "lead"). */
   | { kind: "projectJob"; projectId: number; name: string; text: string }
   | { kind: "leadAction"; slug: string; name: string; action: "start" | "stop" }
@@ -184,6 +190,8 @@ export interface PaletteSources {
    */
   attention?: AttentionItem[];
   fleet?: Fleet;
+  /** The orchestrator's model, for its tab's badge. */
+  orchestratorModel?: string;
   /** There is an orchestrator to poke, restart or start afresh (it is not disabled). */
   orchestrator: boolean;
   /** Login is on, so Sign out means something. */
@@ -379,46 +387,102 @@ function readyToLand(job: Job): boolean {
   return job.state === "done" && !!job.worktree_branch && !job.torn_down_at && nextStep(job).label.startsWith("Ready to land");
 }
 
-function fleetItems(fleet: Fleet | undefined): PaletteItem[] {
+/** Where a pane's page is, as a palette command: its worktree's page, its project's, Home, or its Space's (DESIGN.md 12.13). */
+function paneCommand(fleet: Fleet, projects: ProjectView[], jobs: Job[], paneId: string, view?: "chat" | "screen"): PaletteCommand {
+  const target = paneTarget(fleet, projects, jobs, paneId, view);
+  const search = target.search ?? {};
+  if (target.to === "/jobs" && search.job) {
+    const { job, ...rest } = search;
+    return { kind: "navigate", to: `/jobs/${job}`, search: rest };
+  }
+  const to = target.to.replace("$slug", target.params?.slug ?? "").replace("$id", target.params?.id ?? "");
+  return { kind: "navigate", to: to as `/projects/${string}`, search };
+}
+
+/**
+ * Every agent and shell, by the name its tab has on its page (lib/tabNames.ts): "Lead ·
+ * Crowsnest", a job's title, "terminal · Home". Enter opens it on its page (Chat for an agent with
+ * a conversation), ⌘Enter on its Screen. herdr's names, the job id, role and model are keywords.
+ */
+function fleetItems(fleet: Fleet | undefined, projects: ProjectView[], jobs: Job[], orchestratorModel?: string): PaletteItem[] {
   if (!fleet) return [];
   const items: PaletteItem[] = [];
-  for (const agent of fleet.agents) {
-    const name = agent.name || agent.pane_id;
-    const where = `${agent.workspace} · ${cwdTail(agent.cwd)}`;
-    const conversation: PaletteCommand = { kind: "navigate", to: "/agents", search: { agent: agent.pane_id, view: "conversation" } };
-    const terminal: PaletteCommand = { kind: "navigate", to: "/agents", search: { agent: agent.pane_id, view: "terminal" } };
-    const actions: PaletteAction[] = [];
-    if (agent.has_transcript) actions.push({ id: "conversation", label: "Open conversation", command: conversation });
-    actions.push({ id: "terminal", label: "Open terminal", command: terminal });
-    items.push({
-      id: `agent:${agent.pane_id}`,
-      group: "agents",
-      title: name,
-      subtitle: [agent.kind, where, cleanTitle(agent.title)].filter(Boolean).join(" · "),
-      keywords: [agent.pane_id, agent.status, agent.kind, agent.workspace, agent.cwd, "agent"],
-      icon: "agent",
-      status: agent.status,
-      command: agent.has_transcript ? conversation : terminal,
-      verb: agent.has_transcript ? "Conversation" : "Terminal",
-      actions,
-      alt: agent.has_transcript ? actions[1] : undefined,
-    });
-  }
-  for (const workspace of fleet.workspaces)
-    for (const tab of workspace.tabs)
-      for (const pane of tab.panes) {
-        if (pane.agent) continue;
+  const leadModels = Object.fromEntries(projects.map((project) => [project.lead.name, project.lead.model]));
+  const context = { jobs, leadModels, orchestratorModel };
+  for (const workspace of fleet.workspaces) {
+    const project = projects.find((candidate) => candidate.id === workspace.project_id);
+    const where = workspace.kind === "home" ? "Home" : (project?.name ?? workspace.label);
+    for (const tab of workspace.tabs) {
+      const name = tabName(tab, context);
+      const found = tabAgent(tab);
+      if (found) {
+        const agent = fleet.agents.find((entry) => entry.pane_id === found.pane.id);
+        const chat = paneCommand(fleet, projects, jobs, found.pane.id, "chat");
+        const screen = paneCommand(fleet, projects, jobs, found.pane.id, "screen");
+        const actions: PaletteAction[] = [];
+        if (agent?.has_transcript) actions.push({ id: "conversation", label: "Open conversation", command: chat });
+        actions.push({ id: "terminal", label: "Open terminal", command: screen });
+        items.push({
+          id: `agent:${found.pane.id}`,
+          group: "agents",
+          title: name.title === "Lead" ? `Lead · ${where}` : name.title,
+          subtitle: [where !== name.title ? where : "", name.role, name.model, cleanTitle(found.agent.title)].filter(Boolean).join(" · "),
+          keywords: [found.pane.id, found.agent.name, found.agent.status, found.agent.kind, tab.label, workspace.label, name.hint, name.role, name.model, "agent"],
+          icon: "agent",
+          status: found.agent.status,
+          command: agent?.has_transcript ? chat : screen,
+          verb: agent?.has_transcript ? "Chat" : "Screen",
+          actions,
+          alt: agent?.has_transcript ? actions[1] : undefined,
+        });
+      }
+      // Shells: a tab of its own, or beside an agent in a split.
+      for (const pane of tab.panes.filter((candidate) => !candidate.agent))
         items.push({
           id: `pane:${pane.id}`,
           group: "agents",
-          title: `Shell ${pane.id}`,
-          subtitle: `${workspace.label} › ${tab.label} · ${cwdTail(pane.cwd)}`,
-          keywords: [pane.id, workspace.label, tab.label, pane.cwd, "pane", "shell"],
+          title: `${tab.label} · ${where}`,
+          subtitle: `Shell ${pane.id} · ${cwdTail(pane.cwd)}`,
+          keywords: [pane.id, workspace.label, tab.label, pane.cwd, "pane", "shell", "terminal"],
           icon: "pane",
-          command: { kind: "navigate", to: "/agents", search: { agent: pane.id } },
+          command: paneCommand(fleet, projects, jobs, pane.id),
           verb: "Terminal",
         });
-      }
+    }
+  }
+  return items;
+}
+
+/** A worktree (a job's Space) and the Spaces crowsnest did not make: open its page. */
+function spaceItems(fleet: Fleet | undefined, projects: ProjectView[], jobs: Job[]): PaletteItem[] {
+  if (!fleet) return [];
+  const items: PaletteItem[] = [];
+  for (const workspace of fleet.workspaces) {
+    if (workspace.kind === "job" && workspace.job_id) {
+      const job = jobs.find((candidate) => candidate.id === workspace.job_id);
+      const project = projects.find((candidate) => candidate.id === workspace.project_id);
+      items.push({
+        id: `worktree:${workspace.id}`,
+        group: "projects",
+        title: job ? shortTitle(job.title, 48) : workspace.label,
+        subtitle: ["Worktree", project?.name ?? "Home", workspace.worktree?.checkout_path ? cwdTail(workspace.worktree.checkout_path) : ""].filter(Boolean).join(" · "),
+        keywords: [workspace.job_id, workspace.label, job?.title ?? "", "worktree", "branch", job?.worktree_branch ?? ""],
+        icon: "project",
+        command: { kind: "navigate", to: `/jobs/${workspace.job_id}` },
+        verb: "Open",
+      });
+    } else if ((workspace.kind ?? "other") === "other")
+      items.push({
+        id: `space:${workspace.id}`,
+        group: "projects",
+        title: workspace.label,
+        subtitle: "herdr Space",
+        keywords: [workspace.id, "space", "herdr"],
+        icon: "project",
+        command: { kind: "navigate", to: `/spaces/${workspace.id}` },
+        verb: "Open",
+      });
+  }
   return items;
 }
 
@@ -660,7 +724,8 @@ export function buildItems(sources: PaletteSources): PaletteItem[] {
   items.push(...live.map(leadChatItem));
   items.push(...pageItems(sources.pages ?? []));
   items.push(...changesItems(jobs, (sources.projects ?? []).filter((project) => !project.archived)));
-  items.push(...fleetItems(sources.fleet).filter((item) => item.group === "agents"));
+  items.push(...spaceItems(sources.fleet, live, jobs));
+  items.push(...fleetItems(sources.fleet, live, jobs, sources.orchestratorModel));
 
   if (sources.orchestrator) {
     items.push({ id: "action:poke", group: "actions", title: "Poke now", subtitle: "Poke the orchestrator if anything is due", keywords: ["orchestrator", "wake"], icon: "poke", command: { kind: "poke" }, verb: "Poke" });
@@ -1034,7 +1099,7 @@ export function rankItems(items: PaletteItem[], rawQuery: string, recents: reado
       else if (id === "navigate") members = items.filter((item) => item.group === "navigate" && item.id.startsWith("nav:") && !taken.has(item.id));
       // The diff views ("Changes: …") and the leads' chats are found by typing (or from Recent),
       // not listed before a query.
-      else members = items.filter((item) => item.group === id && !taken.has(item.id) && !item.id.startsWith("changes:") && !item.id.startsWith("chat:")).slice(0, GROUP_LIMIT);
+      else members = items.filter((item) => item.group === id && !taken.has(item.id) && !item.id.startsWith("changes:") && !item.id.startsWith("chat:") && !item.id.startsWith("worktree:") && !item.id.startsWith("space:")).slice(0, GROUP_LIMIT);
       if (members.length > 0) groups.push({ id, label: groupLabels[id], items: members.map(plain) });
     }
     return groups;

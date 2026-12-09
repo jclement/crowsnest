@@ -4707,6 +4707,11 @@ More) is gone; the tree is the navigation and a page is a herdr Space.
   by herdr's name with its agent's kind. A job id is never a title on its own. A page sets the
   browser tab's title to its project and what it is doing (`usePageTitle`, kept by AppFrame when
   the count changes).
+- **⌘K** (`lib/palette.ts`) adds worktree rows (`worktree:<space>`, by the job's title, id and
+  branch, opening `/jobs/<id>`) and herdr Spaces crowsnest did not make (`space:<id>`); both are
+  found by typing, never listed before a query. Agent rows are named as their tab is, and open on
+  their page and tab (`paneTarget`), Chat first and Screen as ⌘↵; herdr's names, the job id, role
+  and model are keywords. `g h` is the Orchestrator, `g i` Needs you.
 - **Full width.** Terminal (`/terminal`) and herdr's own TUI (`/agents?session=true`) have no
   tree. Terminal and Settings are icons in the top bar; Help, Pages, the board and the rest are in
   ⌘K.

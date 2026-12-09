@@ -11,7 +11,7 @@ import { rememberAnsweredHere } from "../../lib/attention";
 import { randomKey } from "../../lib/giveJob";
 import { offerJobDraft } from "../../lib/jobDraft";
 import { pokeToast } from "../../lib/journal";
-import type { PaletteCommand, PaletteSheet, ViewPath } from "../../lib/palette";
+import type { NavigateTo, PaletteCommand, PaletteSheet } from "../../lib/palette";
 import { checkForUpdates, checkSummary } from "../../lib/update";
 import { cycleThemeName, setTheme, setThemeName } from "../../lib/theme";
 import { findTheme } from "../../themes";
@@ -32,7 +32,7 @@ export function useRunCommand(context: RunContext): (command: PaletteCommand) =>
 
   return useCallback(
     (command: PaletteCommand) => {
-      const go = (to: ViewPath | `/projects/${string}` | `/help/${string}` | `/pages/${string}`, search: Record<string, string | boolean> = {}, hash?: string) =>
+      const go = (to: NavigateTo, search: Record<string, string | boolean> = {}, hash?: string) =>
         void router.navigate({ to, search, hash } as unknown as Parameters<typeof router.navigate>[0]);
       const failed = (title: string) => (error: unknown) =>
         toast.show({ tone: "danger", title, description: error instanceof Error ? error.message : String(error) });

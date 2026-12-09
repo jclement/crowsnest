@@ -218,7 +218,9 @@ test("an agent opens straight to its terminal, and the theme changes from the pa
   await openWithButton(page);
   await input(page).fill("job-12");
   const agent = palette(page).getByRole("group", { name: "Agents and panes" }).getByRole("option").first();
-  await expect(agent).toContainText("job-12");
+  // Found by herdr's name, shown by what it does (DESIGN.md 12.13).
+  await expect(agent).toBeVisible();
+  await expect(agent).not.toContainText("job-12");
   await agent.hover();
   await page.keyboard.press("ArrowRight");
   await palette(page).getByRole("option", { name: "Open terminal" }).click();
@@ -332,4 +334,17 @@ test("the keyboard on the Needs you list: Esc, and g jumps", async ({ page }, te
     await expect(page).toHaveURL(path);
     await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
   }
+});
+
+test("jumps to a worktree and to a project's lead by name (DESIGN.md 12.13)", async ({ page }) => {
+  await openBoard(page);
+  await openWithButton(page);
+  await input(page).fill("worktree retry widget");
+  await palette(page).getByRole("option", { name: /Retry widget fetches/ }).first().click();
+  await expect(page).toHaveURL(/\/jobs\/j_18$/);
+  await openWithButton(page);
+  await input(page).fill("lead crowsnest");
+  await palette(page).getByRole("option", { name: /Lead · Crowsnest/ }).first().click();
+  await expect(page).toHaveURL(/\/projects\/crowsnest\?/);
+  await expect(page.getByRole("textbox", { name: "Message to Crowsnest's lead" })).toBeVisible({ timeout: 15_000 });
 });

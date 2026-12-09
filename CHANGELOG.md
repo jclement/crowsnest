@@ -17,6 +17,9 @@
   its role and model as small badges; the job id and herdr's own name are in the tooltip. A lead's
   tab is **Lead**, the orchestrator's **Orchestrator**. A worktree's page names its project above
   its title, and the browser's tab says the project and what it is doing.
+- **⌘K jumps anywhere.** Type part of a worktree's title, id or branch to open its page; an agent
+  or shell by its name, its job, role or model to open it on its tab (Chat, ⌘↵ for Screen); and
+  projects, jobs and pages as before.
 - **Give a job by voice** moved from Now to the New job sheet.
 - **On a phone** the bottom bar is Needs you · Projects · Orchestrator.
 - **Terminal fills the window.** Terminal (top bar, or ⌘K) has no tree beside it.

@@ -28,6 +28,8 @@ import { fixtureApprovals } from "./approvalFixtures";
 import { makeProject } from "./projectFixtures";
 import type { AttentionItem } from "./attention";
 import type { Question } from "./questions";
+import type { Job } from "./jobs";
+import type { Fleet } from "./types";
 
 /** The attention items for some questions, as the server would list them. */
 const attentionOf = (questions: Question[]): AttentionItem[] => fixtureSnapshot([], questions).items;
@@ -156,7 +158,10 @@ describe("buildItems", () => {
     expect(items.some((item) => item.group === "needs" && item.id.startsWith("dialog:"))).toBe(false);
     const withTranscript = fleet.agents.find((agent) => agent.has_transcript);
     const agentItem = items.find((item) => item.id === `agent:${withTranscript?.pane_id}`);
-    expect(agentItem?.command).toEqual({ kind: "navigate", to: "/agents", search: { agent: withTranscript?.pane_id, view: "conversation" } });
+    // It opens on its page (its Space's), on its tab, on Chat (DESIGN.md 12.13).
+    expect(agentItem?.command).toMatchObject({ kind: "navigate", search: { view: "chat" } });
+    expect((agentItem?.command as { to: string }).to).not.toBe("/agents");
+    expect(agentItem?.actions?.find((action) => action.id === "terminal")?.command).toMatchObject({ search: { view: "screen" } });
     expect(agentItem?.actions?.map((action) => action.id)).toEqual(["conversation", "terminal"]);
     expect(agentItem?.alt?.id).toBe("terminal");
     expect(items.some((item) => item.id.startsWith("pane:"))).toBe(true);
@@ -613,5 +618,45 @@ describe("chat with a project's lead from the top level", () => {
   it("leaves archived projects out", async () => {
     const items = await withProjects();
     expect(items.some((item) => item.id === "chat:lead:old")).toBe(false);
+  });
+});
+
+describe("jumping to worktrees and agents (DESIGN.md 12.13)", () => {
+  const job = (id: string, title: string, role = "builder") =>
+    ({ id, title, role, engine: "claude", model: "claude-opus-5-5", state: "running", created_at: "2026-12-09T00:00:00Z" }) as unknown as Job;
+  const pane = (id: string, agent?: string) => ({
+    id,
+    cwd: "/w",
+    title: "",
+    focused: false,
+    agent_status: "working" as const,
+    agent: agent ? { name: agent, target: agent, kind: "claude", status: "working" as const, title: "", has_dialog: false, has_transcript: true, interactive_ready: true } : null,
+  });
+  const fleet = {
+    session: "s",
+    herdr_version: "",
+    revision: 1,
+    updated_at: "",
+    counts: {} as Fleet["counts"],
+    agents: [{ ...pane("w3:p1", "job-7").agent!, pane_id: "w3:p1", tab_id: "w3:t1", workspace_id: "w3", workspace: "Crowsnest: shell", cwd: "/w", needs_you: false }],
+    workspaces: [
+      { id: "w3", number: 3, label: "Crowsnest: shell", focused: false, agent_status: "working" as const, kind: "job" as const, job_id: "j_7", tabs: [{ id: "w3:t1", number: 1, label: "builder j_7", focused: false, agent_status: "working" as const, panes: [pane("w3:p1", "job-7")] }] },
+    ],
+  } as Fleet;
+  const items = buildItems(sources({ fleet, jobs: [job("j_7", "Build the new crowsnest shell")] }));
+
+  it("finds a worktree by its job's title, id or branch and opens its page", () => {
+    const top = flatten(rankItems(items, "worktree shell", []))[0]?.item;
+    expect(top?.id).toBe("worktree:w3");
+    expect(top?.command).toEqual({ kind: "navigate", to: "/jobs/j_7" });
+  });
+
+  it("names an agent as its tab does and opens it on its tab, never by a bare id", () => {
+    const agent = items.find((item) => item.id === "agent:w3:p1")!;
+    expect(agent.title).toBe("Build the new crowsnest…");
+    expect(agent.subtitle).toContain("builder");
+    expect(agent.subtitle).toContain("opus");
+    expect(agent.command).toEqual({ kind: "navigate", to: "/jobs/j_7", search: { tab: "w3:t1", view: "chat" } });
+    expect(flatten(rankItems(items, "j_7 builder", [])).some((row) => row.item.id === "agent:w3:p1")).toBe(true);
   });
 });
