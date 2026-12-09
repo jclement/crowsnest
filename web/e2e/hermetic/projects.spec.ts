@@ -64,7 +64,7 @@ test("the tree shows each project with one short fact and its worktrees; a proje
   const project = page.getByRole("article", { name: "Crowsnest" });
   await expect(project.getByTestId("lead-state")).not.toHaveText("Lead off");
   // The page is its Space: it opens on the lead's tab, on Chat.
-  await expect(project.getByRole("tablist", { name: "Tabs in Crowsnest" }).getByRole("tab", { selected: true })).toContainText("lead");
+  await expect(project.getByRole("tablist", { name: "Tabs in Crowsnest" }).getByRole("tab", { selected: true })).toContainText("Lead");
   await expect(project.getByRole("textbox", { name: "Message to Crowsnest's lead" })).toBeVisible({ timeout: 15_000 });
   if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
   await shot(page, testInfo, "detail");
@@ -311,7 +311,7 @@ test("the Orchestrator is pinned above the projects: its page is Home, opening o
   await page.getByRole("link", { name: /^Orchestrator/ }).first().click();
   await expect(page).toHaveURL(/\/home$/);
   const page_ = page.getByRole("article", { name: "Home" });
-  await expect(page_.getByRole("tab", { name: /orchestrator/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page_.getByRole("tab", { name: /^Orchestrator/ })).toHaveAttribute("aria-selected", "true");
   await expect(page_.getByRole("button", { name: "Jobs", exact: true })).toBeVisible();
   // / is Home too.
   await page.goto("/");

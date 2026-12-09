@@ -30,13 +30,25 @@ export function useMe() {
   return useQuery({ queryKey: queryKeys.me, queryFn: endpoints.me });
 }
 
-/** Sets the tab title for a view with its own part: the host first, then the part ("quark ·
- * Pages · crowsnest"), as AppFrame's title does (lib/fleet.ts pageTitle). */
+/** The part the open view put in the tab title; AppFrame keeps it when the count changes. */
+let titlePart = "";
+
+export function currentTitlePart(): string {
+  return titlePart;
+}
+
+/** Sets the tab title for a view with its own part: the count, the host, then the part ("(3)
+ * quark · Crowsnest · crowsnest"), as AppFrame's title does (lib/fleet.ts pageTitle). */
 export function usePageTitle(part: string) {
   const name = useMe().data?.features.name;
+  const needs = useAttention().data?.counts.total ?? 0;
   useEffect(() => {
-    document.title = pageTitle(0, name, part);
-  }, [name, part]);
+    titlePart = part;
+    document.title = pageTitle(needs, name, part);
+    return () => {
+      if (titlePart === part) titlePart = "";
+    };
+  }, [name, part, needs]);
 }
 
 /** The fleet snapshot (GET /fleet). Refetched on every `fleet` and `hello` event. */

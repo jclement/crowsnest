@@ -522,8 +522,8 @@ test.describe("the orchestrator's chord", () => {
 
   test("in a text field it types nothing, even when the modifier is let go first", async ({ page }) => {
     await pinPlatform(page, false);
-    await page.goto("/");
-    const box = page.getByRole("main").getByRole("textbox").first();
+    await page.goto("/jobs?new=1");
+    const box = page.getByLabel("What needs doing?");
     await box.fill("draft");
     await page.keyboard.down("Control");
     await page.keyboard.down("Space");
@@ -607,7 +607,7 @@ test.describe("the orchestrator's chord", () => {
     await pinPlatform(page, true);
     const prompts = recordPrompts(page);
     await page.goto("/chat?target=lead-crowsnest");
-    await expect(page).toHaveURL(/\/projects\/crowsnest$/);
+    await expect(page).toHaveURL(/\/projects\/crowsnest\?view=chat$/);
     await expect(page.getByTestId("mic-button")).toBeVisible({ timeout: 15_000 });
     await page.keyboard.down("Alt");
     await page.keyboard.down("Space");

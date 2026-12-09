@@ -4701,6 +4701,12 @@ More) is gone; the tree is the navigation and a page is a herdr Space.
   own chat (`components/chat/OrchestratorChat.tsx`: status, menu, voice, Open in Claude); the old
   Chat view is gone and `/chat` redirects (`?target=lead-<slug>` to that project's page on Chat).
   Now is gone; `/` is Home. On a wide screen the pages fill the window and a chat scrolls inside.
+- **Names** (`lib/tabNames.ts`). A tab is shown by what it does: a job's by its title (short),
+  with its role and its model (`opus`, `codex`) as badges, the id and herdr's name in the
+  tooltip; a lead's as Lead, the orchestrator's as Orchestrator, with their models; anything else
+  by herdr's name with its agent's kind. A job id is never a title on its own. A page sets the
+  browser tab's title to its project and what it is doing (`usePageTitle`, kept by AppFrame when
+  the count changes).
 - **Full width.** Terminal (`/terminal`) and herdr's own TUI (`/agents?session=true`) have no
   tree. Terminal and Settings are icons in the top bar; Help, Pages, the board and the rest are in
   ⌘K.

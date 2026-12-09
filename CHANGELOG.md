@@ -13,6 +13,11 @@
   (these replace its Settings sheet). A worktree has its own page at `/jobs/<id>`.
 - **Now and Chat are gone.** `/` opens the orchestrator's page (Home), whose tab chats with the
   orchestrator as Chat did; old `/chat` links land there, or on the lead's project page.
+- **Tabs say what they do.** A job's tab shows its job's title (short), not `builder j_137`, with
+  its role and model as small badges; the job id and herdr's own name are in the tooltip. A lead's
+  tab is **Lead**, the orchestrator's **Orchestrator**. A worktree's page names its project above
+  its title, and the browser's tab says the project and what it is doing.
+- **Give a job by voice** moved from Now to the New job sheet.
 - **On a phone** the bottom bar is Needs you · Projects · Orchestrator.
 - **Terminal fills the window.** Terminal (top bar, or ⌘K) has no tree beside it.
 

@@ -16,7 +16,7 @@ const views = [
   { name: "inbox", path: "/inbox", ready: (page: Page) => page.getByRole("list", { name: "Needs you" }) },
   { name: "question", path: "/inbox?q=q_1", ready: (page: Page) => page.getByRole("region", { name: "Diff of internal/fleet/cache.go" }) },
   { name: "dialog", path: "/inbox?q=dialog%3Aw6%3Ap1", ready: (page: Page) => page.getByLabel("Dialog from j_5") },
-  { name: "home", path: "/home", ready: (page: Page) => page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /orchestrator/ }) },
+  { name: "home", path: "/home", ready: (page: Page) => page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /^Orchestrator/ }) },
   { name: "agent", path: "/agents?agent=w2%3Ap1", ready: (page: Page) => page.getByRole("tab", { name: "Chat" }) },
   { name: "terminal", path: "/agents?session=true", ready: (page: Page) => page.getByRole("status").filter({ hasText: "Connected" }) },
 ] as const;

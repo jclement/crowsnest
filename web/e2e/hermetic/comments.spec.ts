@@ -123,7 +123,7 @@ test("comment on lines in two files, send them, the agent gets one message with 
   await page.goto(`/jobs?job=${id}`);
   const detail = detailRegion(page, testInfo, "Selected job");
   // Its page is its Space: the builder's herdr tab, on Chat (DESIGN.md 12.12).
-  await detail.getByRole("tablist", { name: `Tabs in ${id}'s Space` }).getByRole("tab", { name: new RegExp(`builder ${id}`) }).click();
+  await detail.getByRole("tablist", { name: `Tabs in ${id}'s Space` }).getByRole("tab", { name: /builder/ }).click();
   await detail.getByRole("tab", { name: "Chat" }).click();
   const message = detail.getByText(/Review comments on your changes: 4 comments/);
   await expect(message).toHaveCount(1, { timeout: 15_000 });

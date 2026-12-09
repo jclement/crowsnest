@@ -51,7 +51,8 @@ voiceTest.use({
 
   voiceTest("give a job by voice: readback before anything is created, then a job id with Undo", async ({ page }, testInfo) => {
     await sizeFor(page, testInfo);
-    await page.goto("/");
+    // The New job sheet (the board's New job, ⌘K's full form) has the mic above the form.
+    await page.goto("/jobs?new=1");
     const mic = page.getByRole("button", { name: /Give a job by voice/ });
     await expect(mic).toBeVisible();
     // The job box is the last section on a phone: bring it on screen before pressing at its centre.

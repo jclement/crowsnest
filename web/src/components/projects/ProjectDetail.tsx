@@ -15,7 +15,7 @@ import { boardSections, type Job } from "../../lib/jobs";
 import { relativeTime } from "../../lib/format";
 import { projectSpace, tabAgent } from "../../lib/spaceTree";
 import { leadAgentName, leadChip, leadRunning, type ProjectView } from "../../lib/projects";
-import { useAddTerminal, useFleet, useJobs, useMe, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
+import { useAddTerminal, useFleet, useJobs, useMe, usePageTitle, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
 import type { Tab } from "../../lib/types";
 import { LeadChat } from "../chat/LeadChat";
 import { TabPanel } from "../ui/Tabs";
@@ -72,6 +72,7 @@ function useOpenProject(slug: string) {
 }
 
 function Detail({ project, tab, view }: { project: ProjectView; tab?: string; view?: AgentView }) {
+  usePageTitle(project.name);
   const [editing, setEditing] = useState(false);
   const navigate = useNavigate();
   const chip = leadChip(project.lead);

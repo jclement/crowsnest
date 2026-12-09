@@ -81,20 +81,17 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
-test("a page shows on its job, in Since you left, in Pages and in the palette; Viewed; a second publish is version 2", async ({ page, app }, testInfo) => {
+test("a page shows on its job, in Pages and in the palette; Viewed; a second publish is version 2", async ({ page, app }, testInfo) => {
   await phoneSize(page, testInfo);
   const report = await demoPage(page.request, REPORT);
 
-  await page.goto("/");
-  const since = page.getByRole("list", { name: "Since you left" });
-  await expect(since).toBeVisible();
-  const showAll = page.getByRole("button", { name: /^Show all \d+$/ });
-  if (await showAll.isVisible()) await showAll.click();
-  await since.getByRole("button", { name: new RegExp(`${REPORT}.*Published`, "s") }).click();
+  await page.goto("/pages");
+  await page.getByRole("list", { name: "Pages" }).getByRole("link", { name: new RegExp(REPORT) }).first().click();
   await expect(page.getByRole("heading", { name: REPORT, level: 1 }).first()).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Views" })).toHaveCount(0); // full screen
+  await expect(page.getByRole("navigation", { name: "Projects and worktrees" })).toHaveCount(0);
   await page.getByRole("button", { name: "Back" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/pages$/);
 
   await page.goto(`/jobs?job=${report.job_id}`);
   const card = detailRegion(page, testInfo, "Selected job").getByRole("region", { name: "Pages" });
@@ -126,7 +123,7 @@ test("a page shows on its job, in Since you left, in Pages and in the palette; V
   await expectAccessible(page, testInfo, "Pages");
   await expectNoSidewaysScroll(page);
   await shot(page, testInfo, "list");
-  await page.getByLabel("Project").selectOption({ label: "No project" });
+  await page.getByRole("combobox", { name: "Project" }).selectOption({ label: "No project" });
   await expect(page.getByText("No pages here")).toBeVisible();
 
   if (!isPhone(testInfo)) {

@@ -8,7 +8,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { FolderPlus, Home as HomeIcon, ListTodo, SquareTerminal } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useAddTerminal, useFleet } from "../../lib/queries";
+import { useAddTerminal, useFleet, usePageTitle } from "../../lib/queries";
 import { herdrTone, herdrWord, tabAgent } from "../../lib/spaceTree";
 import type { Tab, Workspace } from "../../lib/types";
 import { Button } from "../ui/Button";
@@ -89,6 +89,7 @@ function Open({ workspace, home, tab, view, actions }: { workspace: Workspace; h
     if (home) void navigate({ to: "/home", search, replace: true });
     else void navigate({ to: "/spaces/$id", params: { id: workspace.id }, search, replace: true });
   };
+  usePageTitle(home ? "Orchestrator" : name);
   const folder = spaceFolder(workspace);
   // The orchestrator's tab chats with the orchestrator's own chat (status, menu, voice).
   const chat: ChatOverride | undefined = home ? (agent, openScreen) => (agent.name === "orchestrator" ? <OrchestratorChat onOpenTerminal={openScreen} /> : null) : undefined;

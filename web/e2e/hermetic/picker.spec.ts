@@ -31,7 +31,7 @@ const folders = (page: Page, label: string) => page.getByRole("list", { name: `F
 
 test("New project from the picker: browse to a repo, its facts, select it, the form is prefilled, create it", async ({ page }, testInfo) => {
   await page.goto("/projects");
-  await page.getByRole("button", { name: "New project" }).first().click();
+  await page.getByRole("link", { name: "New project" }).click();
   const form = page.getByRole("form", { name: "New project" });
   await form.getByRole("button", { name: "Browse…" }).click();
 

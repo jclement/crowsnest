@@ -23,6 +23,7 @@ import { useState } from "react";
 import { JobCard } from "../components/jobs/JobCard";
 import { JobDetail } from "../components/jobs/JobDetail";
 import { NewJobForm } from "../components/jobs/NewJobForm";
+import { VoiceJob } from "../components/jobs/VoiceJob";
 import { ProjectSwitcher } from "../components/projects/ProjectSwitcher";
 import { useProjectFilter } from "../components/projects/useProjectFilter";
 import { JournalSheet } from "../components/journal/JournalPanel";
@@ -66,7 +67,10 @@ export function JobsView() {
       <div className="flex min-h-0 flex-col border-border md:w-96 md:shrink-0 md:border-r lg:w-[28rem]">
         {projects.data && projects.data.projects.length > 0 && <ProjectSwitcher list={projects.data} value={filter} onChange={setFilter} />}
         <Sheet open={formParam === true} onClose={() => setFormOpen(false)} title={project ? `New job for ${project.name}` : "New job"}>
-          <NewJobForm onCreated={(job) => select(job.id)} project={project} autoFocus />
+          <div className="flex flex-col gap-3">
+            <VoiceJob projects={(projects.data?.projects ?? []).filter((candidate) => !candidate.archived)} chosen={project?.slug ?? ""} />
+            <NewJobForm onCreated={(job) => select(job.id)} project={project} autoFocus />
+          </div>
         </Sheet>
         <div className="flex flex-wrap items-center justify-end gap-x-0.5 border-b border-border px-1 py-0.5">
           <Button compact variant="primary" icon={Plus} onClick={() => setFormOpen(true)} disabled={project?.archived}>

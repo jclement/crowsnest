@@ -121,18 +121,14 @@ test.describe("under the fleet's usage limit", () => {
   });
 });
 
-test("Now lists a failed check as an attention item (a phone: behind Review all, in the Inbox)", async ({ page }, testInfo) => {
-  await page.goto("/");
-  if (isPhone(testInfo)) {
-    // A phone's Now draws the top three; the failed check ranks below them (R8).
-    await page.getByRole("link", { name: /^Review all \d+$/ }).click();
-    const row = page.locator("[data-attention-item='job:j_23']").first();
-    await expect(row).toContainText("Render widgets at three sizes");
-    await shot(page, testInfo, "now");
-    return;
+test("Needs you lists a failed check as an attention item, and the tree pins it", async ({ page }, testInfo) => {
+  await page.goto("/inbox");
+  const row = page.locator("[data-attention-item='job:j_23']").first();
+  await expect(row).toContainText("Render widgets at three sizes");
+  await expect(row).toContainText("Check failed");
+  if (!isPhone(testInfo)) {
+    const pinned = page.getByRole("region", { name: "Needs you" }).getByRole("link", { name: /Render widgets at three sizes/ });
+    await expect(pinned).toContainText("Check failed");
   }
-  const item = page.locator("[data-tray-item='job:j_23']").first();
-  await expect(item).toContainText("Render widgets at three sizes");
-  await expect(item).toContainText("Check failed");
   await shot(page, testInfo, "now");
 });

@@ -7,7 +7,9 @@ import { MessagesSquare, Plus, SquareTerminal } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { terminalPaths } from "../../lib/api";
 import { cn } from "../../lib/cn";
-import { useAgentScreen, useFleet } from "../../lib/queries";
+import { useAgentScreen, useFleet, useJobs, useProjects } from "../../lib/queries";
+import { useOrchestrator } from "../../lib/conversation-queries";
+import { tabName, type TabName } from "../../lib/tabNames";
 import { herdrTone, tabAgent, tabState } from "../../lib/spaceTree";
 import type { Agent, Pane, Tab } from "../../lib/types";
 import { AgentConversation } from "../agent/AgentConversation";
@@ -41,8 +43,18 @@ interface StripProps {
 }
 
 /** The tab strip: herdr's tabs, each with its agent's state, then + Terminal. */
+/** Names each tab as people say it (lib/tabNames.ts), from the jobs, the leads and the orchestrator. */
+function useTabNames(): (tab: Tab) => TabName {
+  const jobs = useJobs().data ?? [];
+  const projects = useProjects().data?.projects ?? [];
+  const orchestratorModel = useOrchestrator().data?.model;
+  const leadModels = Object.fromEntries(projects.map((project) => [project.lead.name, project.lead.model]));
+  return (tab) => tabName(tab, { jobs, leadModels, orchestratorModel });
+}
+
 export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal, adding, views = [] }: StripProps) {
   const listRef = useRef<HTMLDivElement>(null);
+  const nameOf = useTabNames();
   const order = [...tabs.map((tab) => tab.id), ...views.map((view) => view.value)];
   const onKeyDown = (event: KeyboardEvent) => {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -77,6 +89,8 @@ export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal,
         {tabs.map((tab) => {
           const selected = tab.id === value;
           const state = tabState(tab);
+          const name = nameOf(tab);
+          const showRole = name.role && name.role.toLowerCase() !== name.title.toLowerCase();
           return (
             <button
               key={tab.id}
@@ -87,7 +101,7 @@ export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal,
               aria-selected={selected}
               aria-controls={`${id}-panel`}
               tabIndex={selected || (!value && tab === tabs[0]) ? 0 : -1}
-              title={state ? `${tab.label}: ${state}` : `${tab.label}: a terminal`}
+              title={`${name.hint}\n${state || "a terminal"}`}
               onClick={() => onChange(tab.id)}
               className={cn(
                 "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium md:min-h-8",
@@ -95,7 +109,9 @@ export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal,
               )}
             >
               {state ? <span aria-hidden className={cn("h-2 w-2 shrink-0", dotTone[herdrTone(state)])} /> : <SquareTerminal className="h-3.5 w-3.5" aria-hidden />}
-              {tab.label}
+              {name.title}
+              {showRole && <span className="rounded bg-surface-sunken px-1 text-2xs font-normal text-muted">{name.role}</span>}
+              {name.model && <span className="rounded border border-border px-1 font-mono text-2xs font-normal text-muted">{name.model}</span>}
               {state && <span className="sr-only">, {state}</span>}
             </button>
           );

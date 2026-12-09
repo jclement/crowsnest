@@ -21,7 +21,7 @@ import { pageTitle } from "../lib/fleet";
 import { isHighlightColor, textOn, useHighlightIcon } from "../lib/highlight";
 import { listenForNavigation, registerServiceWorker } from "../lib/push";
 import { useLiveQueries } from "../lib/live";
-import { useAttention, useMe } from "../lib/queries";
+import { currentTitlePart, useAttention, useMe } from "../lib/queries";
 import { playEarcon } from "../lib/voice/earcons";
 import { speakModeOn } from "../lib/voice/speak";
 import { useNoStrayFileDrops } from "./attach/useAttachments";
@@ -126,8 +126,8 @@ function Frame() {
   const color = me.data?.features.color;
   useHighlightIcon(color);
   useEffect(() => {
-    document.title = pageTitle(needsYou, name);
-  }, [needsYou, name]);
+    document.title = pageTitle(needsYou, name, currentTitlePart() || undefined);
+  }, [needsYou, name, pathname]);
 
   // With speak mode on, something new joining the queue is an earcon (R4 Fable 4.1): Jeff on a
   // walk hears that something needs him without looking. Only a rise counts, never the first load.

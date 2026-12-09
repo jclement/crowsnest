@@ -299,14 +299,14 @@ test("a job that does not exist says so", async ({ page }, testInfo) => {
   await expect(alert.getByRole("link", { name: "Back to Jobs" })).toBeVisible();
 });
 
-test("an unknown page keeps the header and the nav, and leads back to Now (R10)", async ({ page }) => {
+test("an unknown page keeps the header and the tree, and leads back to the orchestrator (R10)", async ({ page }) => {
   await page.goto("/nope");
   // Exact: the footer's random tagline can be "Nothing on the horizon but merge conflicts.", and a
   // loose match then finds two elements (a service-branch run failed on exactly that).
   await expect(page.getByText("Nothing on the horizon", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Search or run…" })).toBeVisible();
-  await page.getByRole("link", { name: "Back to Now" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("link", { name: "Back to the orchestrator" }).click();
+  await expect(page).toHaveURL(/\/home$/);
 });
 
 test("choosing Codex for a job says plainly what it runs without (R8), from GET /engines", async ({ page }) => {

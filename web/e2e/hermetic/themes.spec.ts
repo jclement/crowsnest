@@ -12,14 +12,13 @@ import { expect, expectAccessible, isPhone, test } from "../support/fixtures";
 const themes = ["crowsnest", "phosphor", "deep-sea", "ember", "contrast"] as const;
 
 const views = [
-  { name: "now", path: "/", ready: (page: Page) => page.getByRole("list", { name: "Projects" }) },
   { name: "jobs", path: "/jobs", ready: (page: Page) => page.getByRole("region", { name: "Needs you or stuck" }) },
   { name: "job", path: "/jobs?job=j_3", ready: (page: Page) => page.getByRole("heading", { name: "Migrate the settings page to the new form kit" }) },
   { name: "chat", path: "/chat", ready: (page: Page) => page.getByRole("list", { name: "Conversation" }) },
   { name: "inbox", path: "/inbox", ready: (page: Page) => page.getByRole("list", { name: "Needs you" }) },
   { name: "question", path: "/inbox?q=q_1", ready: (page: Page) => page.getByRole("region", { name: "Diff of internal/fleet/cache.go" }) },
   { name: "projects", path: "/projects", ready: (page: Page) => page.getByRole("heading", { name: "Projects" }).first() },
-  { name: "home", path: "/home", ready: (page: Page) => page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /orchestrator/ }) },
+  { name: "home", path: "/home", ready: (page: Page) => page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /^Orchestrator/ }) },
   { name: "project", path: "/projects/crowsnest", ready: (page: Page) => page.getByRole("tablist", { name: "Tabs in Crowsnest" }) },
   { name: "terminal", path: "/agents?session=true", ready: (page: Page) => page.getByRole("status").filter({ hasText: "Connected" }) },
   { name: "system", path: "/system", ready: (page: Page) => page.getByRole("heading", { name: "System" }).first() },

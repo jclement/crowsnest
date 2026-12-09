@@ -10,7 +10,8 @@ import { Ban, CheckCircle2, FileDiff, CircleSlash, FolderGit2, GitCompareArrows,
 import { useState } from "react";
 import { relativeTime, shortPath } from "../../lib/format";
 import { actionFor, actionLabels, askedInProse, cancelEffect, causeHelpTopic, childrenOf, hasReview, isFinished, jobAnswerText, keepsUnfinishedWork, nextStep, ownershipChain, readyToLand, retryLabel, type JobDetail as Detail, type JobEvent } from "../../lib/jobs";
-import { useAddTerminal, useAttention, useAttentionAction, useFleet, useJob, useJobAction, useJobGuard, useJobs, useProjects, useStartAnyway } from "../../lib/queries";
+import { useAddTerminal, useAttention, useAttentionAction, useFleet, useJob, useJobAction, useJobGuard, useJobs, usePageTitle, useProjects, useStartAnyway } from "../../lib/queries";
+import { shortTitle } from "../../lib/shellTree";
 import { offerJobDraft } from "../../lib/jobDraft";
 import { NewJobForm } from "./NewJobForm";
 import { Sheet } from "../ui/Sheet";
@@ -181,8 +182,23 @@ function JobHeader({ job }: { job: Detail }) {
   // follows only when it adds to that and nothing has overtaken it (comments sent back, a merge).
   const chip = nextStep(job);
   const accept = verdictBeside(job, chip.label);
+  // The project and what it is doing (DESIGN.md 12.13), in the header and the browser's tab.
+  const project = useProjects().data?.projects.find((candidate) => candidate.id === job.project_id);
+  usePageTitle(`${project?.name ?? "Home"} · ${shortTitle(job.title, 40)}`);
   return (
     <header className="flex flex-col gap-1.5">
+      <p className="text-2xs text-muted">
+        {project ? (
+          <Link to="/projects/$slug" params={{ slug: project.slug }} className="inline-flex min-h-11 min-w-11 items-center hover:text-heading hover:underline md:min-h-0 md:min-w-0">
+            {project.name}
+          </Link>
+        ) : (
+          <Link to="/home" className="inline-flex min-h-11 min-w-11 items-center hover:text-heading hover:underline md:min-h-0 md:min-w-0">
+            Orchestrator
+          </Link>
+        )}{" "}
+        ›
+      </p>
       <h2 className="break-words text-base font-semibold leading-snug text-heading">{job.title}</h2>
       <div className="flex flex-wrap items-center gap-1.5">
         <Chip tone={chip.tone}>{chip.label}</Chip>
