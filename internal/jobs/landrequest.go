@@ -63,6 +63,12 @@ func (s *Service) RequestLand(ctx context.Context, id, action string, caller que
 	if why := s.landBlocked(job, action, nil); why != "" {
 		return questions.Question{}, invalid("%s", why)
 	}
+	// A question whose Allow Land would refuse is not asked (j_147): stale evidence is checked
+	// again, and the agent asks once it passes.
+	if why := s.landAskEvidence(ctx, job, action); why != "" {
+		_ = s.Journal(ctx, job.ID, EventLand, "A request to "+landVerb(action)+" was not asked: "+oneLine(why, 300), nil)
+		return questions.Question{}, invalid("%s", why)
+	}
 	head := ""
 	if action != LandDiscard && job.WorkDir != "" {
 		// The request is for the branch as it is now (R5-S4): Allow lands this commit or nothing.
@@ -122,6 +128,7 @@ func (s *Service) reserveLandRequest(ctx context.Context, id, action, head strin
 			return invalid("job %s is already landed", id)
 		}
 		r.LandRequest, r.LandToken, r.LandQuestionID, r.LandRequestedAt, r.LandHead = action, token, 0, s.opts.Now(), head
+		r.LandRefused = "" // a new request: the last refusal is history (it stays on the timeline)
 		return nil
 	})
 	return token, err
@@ -260,7 +267,7 @@ func (s *Service) runApprovedLand(ctx context.Context, jobID, token string) {
 	if err != nil || record.LandToken != token || record.LandApprovedAt.IsZero() {
 		return
 	}
-	action, head := record.LandRequest, record.LandHead
+	action, head, questionID := record.LandRequest, record.LandHead, record.LandQuestionID
 	if action == LandMerge && record.LandState == "" && landing.ContainsCommit(ctx, mainCheckoutOf(ctx, record.Dir), record.BaseBranch, head) {
 		// The merge happened before crowsnest could record it: record it, do not merge again.
 		if _, err := s.recordLanded(ctx, jobID, LandedMerged, "Merged into "+record.BaseBranch+" ("+shortHash(head)+"; found merged after a restart)", "you, as an agent asked"); err == nil {
@@ -268,11 +275,14 @@ func (s *Service) runApprovedLand(ctx context.Context, jobID, token string) {
 		}
 	}
 	if record.LandState == "" {
-		if _, err := s.LandWith(ctx, jobID, action, "you, as an agent asked", LandFlags{Head: head}); err == nil {
+		_, err := s.LandWith(ctx, jobID, action, "you, as an agent asked", LandFlags{Head: head})
+		if err == nil {
 			return
-		} else {
-			_ = s.Journal(ctx, jobID, EventLand, "The land you allowed was refused: "+oneLine(err.Error(), 240), nil)
 		}
+		// Refused (stale evidence, a commit since the request) or failed: the job, the agent that
+		// asked and the human are told (j_147), not only the timeline.
+		s.landRefused(ctx, jobID, token, action, questionID, err)
+		return
 	}
 	_, _ = s.mutate(ctx, jobID, func(r *store.JobRecord, _ *change) error {
 		if r.LandToken != token {

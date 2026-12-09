@@ -99,6 +99,10 @@ func heldToLand(job Job) *HeldFor {
 		}
 	}
 	why := fmt.Sprintf("Finished with code on %s. It reaches %s only when you land it.", job.WorktreeBranch, base)
+	if job.LandRefused != "" {
+		// j_147: an Allow that did not land must not read as done.
+		why = strings.TrimSuffix(job.LandRefused, ".") + ". " + why
+	}
 	switch job.AcceptState {
 	case AcceptUnverified:
 		why += " The project has no check, so crowsnest did not test it."
@@ -127,6 +131,9 @@ func heldAfterReview(job Job) *HeldFor {
 	why := fmt.Sprintf("The reviewer still objects after %d rounds: %s. Its findings are on the Review tab.", job.ReviewRound, strings.TrimSuffix(job.CauseDetail, "."))
 	if job.ReviewVerdict == VerdictError {
 		why = "The review could not run: " + strings.TrimSuffix(job.CauseDetail, ".") + "."
+	}
+	if job.LandRefused != "" {
+		why = strings.TrimSuffix(job.LandRefused, ".") + ". " + why
 	}
 	base := firstNonEmptyDir(job.BaseBranch, "its base")
 	choices := landChoices(job, base)

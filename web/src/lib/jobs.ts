@@ -89,6 +89,8 @@ export interface Job {
   landed_at?: string | null;
   torn_down_at?: string | null;
   land_request?: string;
+  /** Why a land the human allowed did not happen ("Allowed, but not merged: …"); cleared by a new request or a land. */
+  land_refused?: string;
   start_anyway?: boolean;
   // Acceptance, budgets and wake-ups (DESIGN.md 6.15 to 6.18). Optional in fixtures.
   accept_state?: AcceptState;

@@ -806,6 +806,7 @@ func (s *Service) checkFinished(ctx context.Context, id string, record store.Che
 	if record.DefinitionChanged != "" {
 		summary += "; the branch changed its own check definition (" + oneLine(strings.ReplaceAll(record.DefinitionChanged, ",", ", "), 160) + ")"
 	}
+	passedAgain := false
 	job, err := s.mutate(ctx, id, func(r *store.JobRecord, c *change) error {
 		if r.AcceptState != AcceptChecking {
 			return errSkip
@@ -819,11 +820,13 @@ func (s *Service) checkFinished(ctx context.Context, id string, record store.Che
 				record.OutputTail = "the passing check could not be found in crowsnest's records, so it does not count; run the check again"
 			}
 		}
-		if State(r.State) == StateDone {
-			// A re-check of a finished job (after a fix job, or the human's Re-run): evidence only.
+		if evidenceOnlyCheck(*r) {
+			// A re-check of a finished job (after a fix job, the human's Re-run, or the branch
+			// moving past its evidence), or of one held for its review: evidence only.
 			switch record.Status {
 			case CheckPassed:
 				r.AcceptState, r.AcceptDetail = AcceptAccepted, "Accepted: "+summary
+				passedAgain = true
 			default:
 				r.AcceptState, r.AcceptDetail = AcceptFailed, "The check failed: "+summary
 			}
@@ -890,6 +893,9 @@ func (s *Service) checkFinished(ctx context.Context, id string, record store.Che
 	})
 	if err != nil {
 		return
+	}
+	if passedAgain || job.AcceptState == AcceptAccepted {
+		s.autoCheckPassed(id)
 	}
 	if review != "" {
 		s.startReview(ctx, job, review)

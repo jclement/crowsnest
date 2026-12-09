@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/jclement/crowsnest/internal/landing"
+	"github.com/jclement/crowsnest/internal/questions"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -72,8 +73,13 @@ func (s *Service) scanMerged(ctx context.Context) {
 			s.refreshNoChanges(ctx, s.toJob(r, 0))
 		}
 		if mergedCandidate(r) {
-			s.settleIfMerged(ctx, FormatID(r.ID), "crowsnest")
+			if _, settled, seen := s.settleIfMerged(ctx, FormatID(r.ID), "crowsnest"); settled || seen {
+				return
+			}
 		}
+		// Not merged: a branch that moved past its check is checked again (j_147), so the
+		// evidence is fresh before anyone asks to land it.
+		s.scanMoved(ctx, r)
 	}
 	if err := s.eachLive(ctx, []State{StateNeedsYou}, check); err != nil && ctx.Err() == nil {
 		s.opts.Logger.Warn("supervisor: listing jobs for merged branches", "err", err)
@@ -107,7 +113,7 @@ func (s *Service) settleIfMerged(ctx context.Context, id, by string) (Job, bool,
 	}
 	defer s.endLanding(id)
 	detail := fmt.Sprintf("Already in %s: merged outside crowsnest (at %s); nothing was left to review, check or land", record.BaseBranch, shortHash(head))
-	wasLive := false
+	wasLive, landQuestion := false, int64(0)
 	job, err := s.mutate(ctx, id, func(r *store.JobRecord, c *change) error {
 		if !mergedCandidate(*r) {
 			return errSkip
@@ -120,7 +126,11 @@ func (s *Service) settleIfMerged(ctx context.Context, id, by string) (Job, bool,
 			r.State, r.Cause, r.CauseDetail = string(StateDone), "", ""
 		}
 		r.LandState, r.LandDetail, r.LandedAt = LandedMerged, oneLine(detail, 500), s.opts.Now()
+		if r.LandRequest != "" && r.LandApprovedAt.IsZero() {
+			landQuestion = r.LandQuestionID
+		}
 		clearLandRequest(r) // a request still waiting is moot
+		r.LandRefused = ""
 		c.event(EventLand, "Merged (found by "+by+"): "+detail, map[string]any{"state": LandedMerged, "head": head, "by_hand": true})
 		return nil
 	})
@@ -130,6 +140,11 @@ func (s *Service) settleIfMerged(ctx context.Context, id, by string) (Job, bool,
 	if wasLive {
 		s.cancelQuestions(ctx, job.ID, "the job's branch was already merged")
 		s.afterSettled(ctx, job)
+	}
+	if landQuestion != 0 && s.opts.CancelQuestion != nil {
+		// A land question still open asks about work already in the base (j_147: a fast-forward
+		// by hand); its asker may be a lead, so it is withdrawn by id, and the asker told.
+		s.opts.CancelQuestion(ctx, questions.FormatID(landQuestion), "the job's branch was already merged into "+record.BaseBranch+" outside crowsnest")
 	}
 	s.teardown(ctx, job, true, false)
 	return s.jobNow(ctx, id, job), true, true

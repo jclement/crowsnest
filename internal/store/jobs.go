@@ -94,6 +94,9 @@ type JobRecord struct {
 	LandRequest    string
 	LandQuestionID int64
 	StartAnyway    bool
+	// LandRefused is why the last land the human allowed did not happen (migration 0027): ""
+	// when there is none, or the job was asked for again or landed since.
+	LandRefused string
 
 	// Acceptance, budgets, wake-ups, the last message and the spinning detector (migration
 	// 0015, DESIGN.md 6.15 to 6.19).
@@ -205,6 +208,7 @@ func jobColumns(r *JobRecord) []column {
 		int64Col("fix_applied", &r.FixApplied), timeCol("land_approved_at", &r.LandApprovedAt),
 		textCol("changes_state", &r.ChangesState), textCol("branch_op", &r.BranchOp), textCol("branch_op_owner", &r.BranchOpOwner),
 		timeCol("branch_op_at", &r.BranchOpAt), textCol("feedback_json", &r.FeedbackJSON),
+		textCol("land_refused", &r.LandRefused),
 	}
 	return cols
 }

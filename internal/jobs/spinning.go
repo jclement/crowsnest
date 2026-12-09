@@ -72,6 +72,11 @@ type jobWatch struct {
 	receiptAt   time.Time
 	feedbackAt  time.Time // the last failed attempt to type pending feedback (R6-C07)
 	checkReruns int       // check runs in a row voided by a moving HEAD (R6-S8)
+	// autoCheckHead is the commit crowsnest last re-checked by itself because the branch moved
+	// past its evidence, autoChecks how many such re-checks ran since the last pass (j_147). Read
+	// and written under watchMu.
+	autoCheckHead string
+	autoChecks    int
 	heldNoteAt  time.Time // the last "an automatic prompt waits for a hold" journal line (R7-C04)
 	spinAt      time.Time
 	spinSize    int64

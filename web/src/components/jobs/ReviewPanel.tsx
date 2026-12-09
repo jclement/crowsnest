@@ -317,6 +317,11 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
       {options.request && (
         <Banner tone="warning" className="rounded">An agent asked to {options.request === "pr" ? "push it and open a pull request" : options.request + " it"}; answer in the Inbox, or land it here.</Banner>
       )}
+      {job.land_refused && !options.state && (
+        <Banner tone="danger" role="alert" className="rounded">
+          {job.land_refused}
+        </Banner>
+      )}
       {options.evidence && (
         <Banner tone="warning" className="rounded">
           crowsnest's evidence does not support landing this revision: {options.evidence_why}. Run the check again (or ask an agent to rebase) in the
