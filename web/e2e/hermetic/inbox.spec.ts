@@ -161,7 +161,7 @@ test("a terminal dialog is answered from its card; a press against a changed scr
   const card = detail.getByLabel("Dialog from j_5");
   // The prompt is read off the screen: the command in its own block, the question on one line.
   await expect(card.getByLabel("Command")).toContainText("rm -rf dist");
-  await expect(card.getByText("Do you want to proceed?")).toBeVisible();
+  await expect(card.getByText("Do you want to proceed?", { exact: true })).toBeVisible();
   await expect(card.getByText("Show raw screen")).toBeVisible();
   // The risky option is badged.
   await expect(card.getByRole("button", { name: /don't ask again/ })).toContainText("Risky");

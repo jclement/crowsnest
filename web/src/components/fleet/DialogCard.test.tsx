@@ -39,6 +39,14 @@ describe("DialogCard", () => {
     expect(options[2]).not.toHaveClass("bg-accent");
   });
 
+  it("recommends nothing when the command itself is risky", () => {
+    stubApi(() => undefined);
+    const risky: AgentScreen = { ...pushScreen, text: pushScreen.text.replace("git push -u origin feature/head-loss       ", "rm -rf node_modules dist                   ") };
+    renderWithClient(<DialogCard target="w3:p1" agentName="head-loss" screen={risky} onOpenTerminal={() => {}} />);
+    expect(screen.getByLabelText("Command").textContent).toBe("rm -rf node_modules dist");
+    for (const option of within(screen.getByRole("list", { name: "Options" })).getAllByRole("button")) expect(option).not.toHaveClass("bg-accent");
+  });
+
   it("falls back to the raw screen when the prompt cannot be read", () => {
     stubApi(() => undefined);
     const unreadable: AgentScreen = { ...pushScreen, text: "something odd\nwith no numbered options in it" };

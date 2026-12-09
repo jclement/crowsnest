@@ -143,7 +143,13 @@ export function DialogCard({ target, agentName, screen, onOpenTerminal }: Dialog
           This is a form with several questions. Answer it in the terminal.
         </Banner>
       ) : (
-        <OptionList options={dialog.options} disabled={sendKeys.isPending} onPress={press} />
+        <OptionList
+          options={dialog.options}
+          // A risky call (rm -rf, a force push) gets no recommended answer: every option is plain.
+          callRisky={!!parsed && riskReason(parsed.code) !== null}
+          disabled={sendKeys.isPending}
+          onPress={press}
+        />
       )}
       {parsed && (
         <details className="text-2xs text-muted">
@@ -209,13 +215,24 @@ function PromptCode({ code, kind }: { code: string; kind: ParsedPrompt["codeKind
 }
 
 /**
- * One button per option. The plain "yes, this once" is the primary button; an option that widens
+ * One button per option. The plain "yes, this once" is the primary button, unless the call itself
+ * is risky; an option that widens
  * permissions or destroys work is outlined in warning and badged; the rest are plain. The digit
  * the terminal takes is a small hint at the right.
  */
-function OptionList({ options, disabled, onPress }: { options: DialogOption[]; disabled: boolean; onPress: (option: DialogOption) => void }) {
+function OptionList({
+  options,
+  callRisky,
+  disabled,
+  onPress,
+}: {
+  options: DialogOption[];
+  callRisky: boolean;
+  disabled: boolean;
+  onPress: (option: DialogOption) => void;
+}) {
   const riskOf = (option: DialogOption) => riskReason(option.label) ?? option.warning ?? null;
-  const primary = safeYesIndex(
+  const primary = callRisky ? -1 : safeYesIndex(
     options.map((option) => option.label),
     (label) => riskOf(options.find((option) => option.label === label)!) !== null,
   );
