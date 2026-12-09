@@ -47,6 +47,38 @@ describe("DialogCard", () => {
     for (const option of within(screen.getByRole("list", { name: "Options" })).getAllByRole("button")) expect(option).not.toHaveClass("bg-accent");
   });
 
+  it("recommends nothing on the raw fallback even when the raw screen shows a risky command", () => {
+    stubApi(() => undefined);
+    // Three options on screen but the server reports four: the parse gives up.
+    const fallback: AgentScreen = {
+      ...pushScreen,
+      text: pushScreen.text.replace("git push -u origin feature/head-loss       ", "git push --force origin main               "),
+      dialog: { ...pushScreen.dialog, options: [...pushScreen.dialog.options, { key: "4", label: "Something else", selected: false }] },
+    };
+    renderWithClient(<DialogCard target="w3:p1" agentName="head-loss" screen={fallback} onOpenTerminal={() => {}} />);
+    expect(screen.queryByText("Show raw screen")).not.toBeInTheDocument();
+    for (const option of within(screen.getByRole("list", { name: "Options" })).getAllByRole("button")) expect(option).not.toHaveClass("bg-accent");
+  });
+
+  it("shows two identical notes without a key clash", () => {
+    stubApi(() => undefined);
+    const errors: unknown[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => errors.push(args);
+    try {
+      const twice: AgentScreen = {
+        ...pushScreen,
+        text: `${"─".repeat(60)}\n Bash command\n\n   ls\n\n Hook says no\n\n Hook says no\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n`,
+        dialog: { present: true, form: false, warnings: [], options: [{ key: "1", label: "Yes", selected: true }, { key: "2", label: "No", selected: false }] },
+      };
+      renderWithClient(<DialogCard target="w3:p1" agentName="head-loss" screen={twice} onOpenTerminal={() => {}} />);
+      expect(screen.getAllByText("Hook says no")).toHaveLength(2);
+    } finally {
+      console.error = original;
+    }
+    expect(errors.filter((args) => String(args).includes("same key"))).toEqual([]);
+  });
+
   it("falls back to the raw screen when the prompt cannot be read", () => {
     stubApi(() => undefined);
     const unreadable: AgentScreen = { ...pushScreen, text: "something odd\nwith no numbered options in it" };
@@ -54,8 +86,10 @@ describe("DialogCard", () => {
     expect(screen.getByLabelText("Screen text")).toBeVisible();
     expect(screen.queryByText("Show raw screen")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Command")).not.toBeInTheDocument();
-    // Still answerable: the server's options are buttons.
-    expect(within(screen.getByRole("list", { name: "Options" })).getAllByRole("button")).toHaveLength(3);
+    // Still answerable: the server's options are buttons, none of them recommended.
+    const options = within(screen.getByRole("list", { name: "Options" })).getAllByRole("button");
+    expect(options).toHaveLength(3);
+    for (const option of options) expect(option).not.toHaveClass("bg-accent");
   });
 
   it("shows an Edit's file and its diff, added and removed lines marked", () => {

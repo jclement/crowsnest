@@ -118,6 +118,46 @@ describe("parsePrompt", () => {
     expect(parsed.description).toBe("Build the web app");
   });
 
+  // Review round 1: the structured view must never drop or move a line of the call.
+  const bash = (...call: string[]) => `${rule}\n Bash command\n\n${call.map((line) => `   ${line}`).join("\n")}\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend\n`;
+
+  it("keeps command lines that look like key hints", () => {
+    expect(parsePrompt(bash('echo "press enter to continue" &&', "rm -rf build"), 2)!.code).toBe('echo "press enter to continue" &&\nrm -rf build');
+    expect(parsePrompt(bash("tmux send-keys ctrl+c &&", "make deploy"), 2)!.code).toBe("tmux send-keys ctrl+c &&\nmake deploy");
+    expect(parsePrompt(bash("fzf  # Enter to select, Esc to cancel"), 2)!.code).toBe("fzf  # Enter to select, Esc to cancel");
+  });
+
+  it("keeps command lines that start like a hook or guard message", () => {
+    const parsed = parsePrompt(bash("cd web &&", "crowsnest heavy -- npx vitest run"), 2)!;
+    expect(parsed.code).toBe("cd web &&\ncrowsnest heavy -- npx vitest run");
+    expect(parsed.notes).toEqual([]);
+    expect(parsePrompt(bash("guard check --all", "Hook the thing"), 2)!.code).toMatch(/^guard check --all/);
+  });
+
+  it("never takes a heredoc's terminator, or a continued line, as the description", () => {
+    const heredoc = parsePrompt(bash("cat > notes.txt <<EOF", "Hello world", "EOF"), 2)!;
+    expect(heredoc.code).toBe("cat > notes.txt <<EOF\nHello world\nEOF");
+    expect(heredoc.description).toBe("");
+    const heredocProse = parsePrompt(bash("cat > notes.txt <<EOF", "Hello there world"), 2)!;
+    expect(heredocProse.code).toBe("cat > notes.txt <<EOF\nHello there world");
+    const continued = parsePrompt(bash("git commit -m msg &&", "Push now please"), 2)!;
+    expect(continued.code).toBe("git commit -m msg &&\nPush now please");
+    expect(parsePrompt(bash("make build", "DEPLOY"), 2)!.code).toBe("make build\nDEPLOY");
+  });
+
+  it("keeps blank lines inside a command", () => {
+    const parsed = parsePrompt(bash("cat > a.txt <<EOF", "one", "", "two", "EOF"), 2)!;
+    expect(parsed.code).toBe("cat > a.txt <<EOF\none\n\ntwo\nEOF");
+    expect(parsed.description).toBe("");
+  });
+
+  it("does not raise a note for ordinary prose that mentions a rule", () => {
+    const text = `${rule}\n Bash command\n\n   npm run lint -- --fix\n   Fix the lint findings\n\n Update the lint rule afterwards\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n`;
+    const parsed = parsePrompt(text, 2)!;
+    expect(parsed.notes).toEqual([]);
+    expect(parsed.description).toBe("Fix the lint findings Update the lint rule afterwards");
+  });
+
   it("puts a hook or guard message in notes", () => {
     const parsed = parsePrompt(hookSample, 2)!;
     expect(parsed.code).toBe("git push --force origin main");

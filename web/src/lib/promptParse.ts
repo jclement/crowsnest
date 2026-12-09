@@ -32,8 +32,12 @@ const optionLine = /^\s*(?:[❯›>▶]\s*)?(\d+)[.)]\s+\S/;
 const ruleLine = /^\s*[─━—–\-═]{8,}\s*$/;
 const boxTop = /^\s*╭/;
 const boxBottom = /^\s*╰/;
-const footerHint = /(esc to cancel|enter to confirm|tab to amend|press enter|ctrl\+[a-z]|to navigate|enter to select)/i;
-const noteHint = /\b(hook|guard|crowsnest|policy|rule|requires? (approval|confirmation)|blocked|denied|not allowed|warning)\b/i;
+// A hook's or guard's message: only ever looked for outside the call's own lines (see below).
+const noteHint = /\b(hook|guard|requires? (approval|confirmation)|not allowed|denied)\b/i;
+// A Bash call's description, as Claude prints it under the command: a sentence of plain words,
+// "Push the head-loss branch for review". Strict on purpose: a command line it took would be
+// shown as prose, outside the code block that is checked for risk.
+const proseLine = /^[A-Z][a-z]+(?:[ ,'’()-]+[A-Za-z0-9'’.,()/-]+)+\.?$/;
 
 /** Strip box-drawing borders (nested ones too) from each line, keeping the content's indent. */
 function unbox(lines: string[]): string[] {
@@ -171,7 +175,9 @@ export function parsePrompt(text: string, optionCount?: number): ParsedPrompt | 
   if (!questionText) return null;
 
   const tool = toolOf(heading, questionText);
-  const paras = paragraphs(body.filter((line) => !footerHint.test(line) || !line.trim()));
+  // No footer filtering here: the key hints sit below the options, and a filter run over the body
+  // would drop a command line that happens to say "press enter" or "ctrl+c".
+  const paras = paragraphs(body);
   let file = "";
   let code = "";
   let codeKind: ParsedPrompt["codeKind"] = "text";
@@ -194,46 +200,58 @@ export function parsePrompt(text: string, optionCount?: number): ParsedPrompt | 
       else if (noteHint.test(joined)) notes.push(joined);
       else extra.push(joined);
     }
-  } else if (paras.length > 0) {
+  } else if (paras.length > 0 && (tool === "Edit" || tool === "Write" || tool === "Read" || paras[0]!.slice(1).some((line) => diffLine.test(line)))) {
     const [main, ...rest] = paras;
-    // A hook's or guard's line inside the call's own paragraph is a note, not part of the call.
-    const own = main!.filter((line) => {
-      if (/^\s*(⚠|hook\b|guard\b|crowsnest\b)/i.test(line)) {
-        notes.push(line.trim().replace(/^⚠\s*/, ""));
-        return false;
-      }
-      return true;
-    });
-    if (own.length === 0) return null;
-    const block = dedent(own);
-    if (tool === "Edit" || tool === "Write" || tool === "Read" || block.slice(1).some((line) => diffLine.test(line))) {
-      if (looksLikePath(block[0]!)) {
-        file = block[0]!.trim();
-        const restOfBlock = block.slice(1);
-        const after = rest.length && rest[0]!.every((line) => diffLine.test(line)) ? dedent(rest.shift()!) : [];
-        const lines2 = [...restOfBlock, ...after];
-        code = dedent(lines2).join("\n");
-        codeKind = lines2.length && lines2.every((line) => diffLine.test(line)) ? "diff" : "text";
-      } else {
-        code = block.join("\n");
-        codeKind = block.every((line) => diffLine.test(line)) ? "diff" : "text";
-      }
+    const block = dedent(main!);
+    if (looksLikePath(block[0]!)) {
+      file = block[0]!.trim();
+      const restOfBlock = block.slice(1);
+      const after = rest.length && rest[0]!.every((line) => diffLine.test(line)) ? dedent(rest.shift()!) : [];
+      const lines2 = [...restOfBlock, ...after];
+      code = dedent(lines2).join("\n");
+      codeKind = lines2.length && lines2.every((line) => diffLine.test(line)) ? "diff" : "text";
     } else {
-      // Bash: the command, then (dimmed on the real screen) its description as the paragraph's
-      // last line when it reads as prose. A one-line paragraph is the command alone.
-      let commandLines = block;
-      const last = block[block.length - 1]!.trim();
-      if (block.length > 1 && /^[A-Z][^|&;$<>`=]*$/.test(last) && !/^[A-Z_]+=/.test(last)) {
-        description = last;
-        commandLines = block.slice(0, -1);
-      }
-      code = dedent(commandLines).join("\n");
-      codeKind = tool === "Bash" ? "command" : "text";
+      code = block.join("\n");
+      codeKind = block.every((line) => diffLine.test(line)) ? "diff" : "text";
     }
     for (const para of rest) {
       const joined = para.map((line) => line.trim()).join(" ");
       if (noteHint.test(joined)) notes.push(joined);
-      else if (!description && tool === "Bash" && para.length === 1) description = joined;
+      else extra.push(joined);
+    }
+  } else if (paras.length > 0) {
+    // Bash (or any other call): every line of the body is the call, blank lines included, except
+    // trailing paragraphs drawn left of the call's own indent (a hook's or guard's message is) and
+    // a description line. Nothing inside the call is ever moved out of it.
+    const indentOf = (line: string) => /^\s*/.exec(line)![0].length;
+    let end = body.length;
+    while (end > 0 && !body[end - 1]!.trim()) end--;
+    let start = 0;
+    while (start < end && !body[start]!.trim()) start++;
+    const callIndent = indentOf(body[start]!);
+    const trailing: string[][] = [];
+    for (;;) {
+      // The last paragraph of body[start, end).
+      let from = end;
+      while (from > start && body[from - 1]!.trim()) from--;
+      if (from <= start) break; // the call's own first paragraph is never taken
+      const para = body.slice(from, end);
+      if (!para.every((line) => indentOf(line) < callIndent)) break;
+      trailing.unshift(para);
+      end = from;
+      while (end > start && !body[end - 1]!.trim()) end--;
+    }
+    let call = body.slice(start, end);
+    const last = call[call.length - 1]!.trim();
+    if (call.length > 1 && proseLine.test(last) && !call.some((line) => line.includes("<<")) && !/[\\|&]\s*$/.test(call[call.length - 2]!)) {
+      description = last;
+      call = call.slice(0, -1);
+    }
+    code = dedent(call).join("\n").replace(/\n+$/, "");
+    codeKind = tool === "Bash" ? "command" : "text";
+    for (const para of trailing) {
+      const joined = para.map((line) => line.trim()).join(" ");
+      if (noteHint.test(joined)) notes.push(joined);
       else extra.push(joined);
     }
   }

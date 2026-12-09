@@ -145,8 +145,9 @@ export function DialogCard({ target, agentName, screen, onOpenTerminal }: Dialog
       ) : (
         <OptionList
           options={dialog.options}
-          // A risky call (rm -rf, a force push) gets no recommended answer: every option is plain.
-          callRisky={!!parsed && riskReason(parsed.code) !== null}
+          // A recommended answer only when the prompt was read and nothing in it is risky (rm -rf,
+          // a force push): on the raw fallback, or a risky call, every option is plain.
+          recommend={!!parsed && riskReason([parsed.code, parsed.description, ...parsed.notes].join("\n")) === null}
           disabled={sendKeys.isPending}
           onPress={press}
         />
@@ -173,8 +174,8 @@ function PromptBody({ prompt }: { prompt: ParsedPrompt }) {
       </div>
       {prompt.code && <PromptCode code={prompt.code} kind={prompt.codeKind} />}
       {prompt.description && <p className="text-xs text-body">{prompt.description}</p>}
-      {prompt.notes.map((note) => (
-        <Banner key={note} tone="warning" icon={ShieldAlert} className="rounded py-1.5">
+      {prompt.notes.map((note, index) => (
+        <Banner key={index} tone="warning" icon={ShieldAlert} className="rounded py-1.5">
           <span className="break-words">{note}</span>
         </Banner>
       ))}
@@ -215,24 +216,23 @@ function PromptCode({ code, kind }: { code: string; kind: ParsedPrompt["codeKind
 }
 
 /**
- * One button per option. The plain "yes, this once" is the primary button, unless the call itself
- * is risky; an option that widens
- * permissions or destroys work is outlined in warning and badged; the rest are plain. The digit
- * the terminal takes is a small hint at the right.
+ * One button per option. When `recommend` is set, the plain "yes, this once" is the primary
+ * button. An option that widens permissions or destroys work is outlined in warning and badged;
+ * the rest are plain. The digit the terminal takes is a small hint at the right.
  */
 function OptionList({
   options,
-  callRisky,
+  recommend,
   disabled,
   onPress,
 }: {
   options: DialogOption[];
-  callRisky: boolean;
+  recommend: boolean;
   disabled: boolean;
   onPress: (option: DialogOption) => void;
 }) {
   const riskOf = (option: DialogOption) => riskReason(option.label) ?? option.warning ?? null;
-  const primary = callRisky ? -1 : safeYesIndex(
+  const primary = !recommend ? -1 : safeYesIndex(
     options.map((option) => option.label),
     (label) => riskOf(options.find((option) => option.label === label)!) !== null,
   );
