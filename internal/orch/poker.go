@@ -15,6 +15,7 @@
 package orch
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -95,6 +96,8 @@ type JobInfo struct {
 	ForLead, ForLeadKey string
 	// Echo is the project lead also told of this, which reports it itself (Reason.Echo).
 	Echo string
+	// About is the job this one reviews or fixes; "" when its outcome is its own.
+	About string
 }
 
 // PokerOptions configure a Poker. Client, KV and Status are required.
@@ -148,6 +151,9 @@ type PokerOptions struct {
 	// lead's pane, or a job agent holding a job of a project whose lead is up): no "another
 	// agent settled" reason is made for it. Nil: none.
 	OwnedElsewhere func(paneID string) bool
+	// JobOfPane is the job a finished job agent's pane concerns (Reason.Job); "" for any other
+	// pane. Nil: none.
+	JobOfPane func(paneID string) string
 	// Escalations lists what a lead could not resolve (EscalateAfter, a lead that failed), at
 	// most every escalationEvery. Each reason is sent once per key. Nil: none.
 	Escalations func(ctx context.Context, now time.Time) []Reason
@@ -241,6 +247,9 @@ type Poker struct {
 	lastSkip   string // the gate refusal last journalled, so a held poke is journalled once
 	backstop   map[string]time.Time
 	echoes     []pokeEcho // the latest pokes that only repeated what leads were told
+	// echoedJobs are the jobs whose outcome a lead was told too, since start (one entry per
+	// job handed over, so it stays small).
+	echoedJobs map[string]string
 }
 
 // pokeEcho is a sent poke, by its header line, and the agents that report the same things.
@@ -278,7 +287,7 @@ func NewPoker(opts PokerOptions) *Poker {
 		opts.CheckInterval = DefaultPokeCheckInterval
 	}
 	return &Poker{
-		opts: opts, kick: make(chan struct{}, 1), agents: map[string]AgentSeen{}, backstop: map[string]time.Time{},
+		opts: opts, kick: make(chan struct{}, 1), agents: map[string]AgentSeen{}, backstop: map[string]time.Time{}, echoedJobs: map[string]string{},
 		state: pokeState{Pushed: map[string]string{}, Delivered: map[string]int64{}},
 	}
 }
@@ -371,7 +380,7 @@ func (p *Poker) JobChanged(ctx context.Context, job JobInfo) {
 	if job.HandedOver {
 		subject += " you handed it"
 	}
-	p.Add(ctx, Reason{Key: key, Source: SourceJob, Echo: job.Echo, Text: job.Prefix + subject + " " + what + ": " + termtext.Quote(job.Title)})
+	p.Add(ctx, Reason{Key: key, Source: SourceJob, Echo: job.Echo, Job: cmp.Or(job.About, job.ID), Text: job.Prefix + subject + " " + what + ": " + termtext.Quote(job.Title)})
 }
 
 // Check observes the agents, runs the backstop and the timer, and pokes if anything is due and
@@ -407,6 +416,7 @@ func (p *Poker) Check(ctx context.Context, manual bool) PokeResult {
 	}
 	input := p.precheckInput(now, manual)
 	input.Owned = p.ownedPanes(input.Agents)
+	input.PaneJobs = p.paneJobs(input.Agents)
 	input.Tasks, input.RideAlong = p.dueTasks(ctx, now)
 	due := Precheck(input)
 	result := PokeResult{Outcome: OutcomeNothing, Reasons: ReasonTexts(due.Reasons), Manual: manual, At: now, Agent: status.Name}
@@ -597,6 +607,36 @@ func (p *Poker) ownedPanes(agents []AgentSeen) map[string]bool {
 	return owned
 }
 
+// paneJobs asks JobOfPane about the done agents only (no other makes a reason that uses it).
+func (p *Poker) paneJobs(agents []AgentSeen) map[string]string {
+	if p.opts.JobOfPane == nil {
+		return nil
+	}
+	jobs := map[string]string{}
+	for _, agent := range agents {
+		if agent.Status == herdr.StatusDone {
+			jobs[agent.PaneID] = p.opts.JobOfPane(agent.PaneID)
+		}
+	}
+	return jobs
+}
+
+// rememberEchoes records a sent poke whose every line a lead reports too, and which jobs'
+// outcomes were echoed, for what follows about them.
+func (p *Poker) rememberEchoes(header string, reasons []Reason) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if agents := echoesOf(reasons, p.echoedJobs); agents != nil {
+		p.echoes = append(p.echoes, pokeEcho{header: header, agents: agents})
+		p.echoes = p.echoes[max(0, len(p.echoes)-maxPokeEchoes):]
+	}
+	for _, reason := range reasons {
+		if reason.Echo != "" && reason.Job != "" {
+			p.echoedJobs[reason.Job] = reason.Echo
+		}
+	}
+}
+
 func fingerprintOf(lines []string) string {
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
 	return hex.EncodeToString(sum[:8])
@@ -685,13 +725,8 @@ func (p *Poker) send(ctx context.Context, result PokeResult, status Status, due 
 	}
 	result.Outcome, result.Started, result.Note = OutcomeSent, sent.Started, sent.Note
 	p.delivered(ctx, result.At, due)
-	if agents := echoesOf(due.Reasons); agents != nil {
-		header, _, _ := strings.Cut(text, "\n")
-		p.mu.Lock()
-		p.echoes = append(p.echoes, pokeEcho{header: header, agents: agents})
-		p.echoes = p.echoes[max(0, len(p.echoes)-maxPokeEchoes):]
-		p.mu.Unlock()
-	}
+	header, _, _ := strings.Cut(text, "\n")
+	p.rememberEchoes(header, due.Reasons)
 	summary := "Poked " + p.label() + ": " + strings.Join(result.Reasons, "; ")
 	if result.Manual {
 		summary = "Poke now: " + strings.Join(result.Reasons, "; ")

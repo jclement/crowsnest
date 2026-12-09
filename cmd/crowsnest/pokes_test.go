@@ -114,7 +114,7 @@ func newRouteRig(t *testing.T) *routeRig {
 	r.services = pokeServices{jobs: r.jobs, questions: r.questions, leads: func() *projects.Leads { return r.leads }, db: db, leadWatch: newLeadWatch()}
 	r.orchestrator = orch.NewPoker(orch.PokerOptions{
 		Client: r.f, KV: db, Logger: slog.New(slog.DiscardHandler), Now: r.clock.Now, Status: r.orchStatus,
-		OwnedElsewhere: r.services.ownedElsewhere(ctx), Escalations: r.services.escalations,
+		OwnedElsewhere: r.services.ownedElsewhere(ctx), Escalations: r.services.escalations, JobOfPane: r.services.jobOfPane(ctx),
 	})
 	r.startLead()
 	return r
@@ -300,6 +300,74 @@ func TestLeadFirstRouting(t *testing.T) {
 				t.Fatalf("echoes %v, want %v", heard, echo)
 			}
 		})
+	}
+}
+
+// A handed-over job that was reviewed: the reviewer's own Unfiled line (and its pane's, and the
+// builder's) arrives with the outcome, or after it, and none of it is news the lead lacks.
+func TestRelayedOutcomeStaysAnEchoBesideItsReview(t *testing.T) {
+	handedOver := func(r *routeRig) string {
+		return r.job(store.JobRecord{ProjectID: r.alpha.ID, State: "done", Origin: jobs.OriginOrchestrator, PaneID: r.workerPane})
+	}
+	review := func(r *routeRig, of string) string {
+		id, err := jobs.ParseID(of)
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		return r.job(store.JobRecord{Title: "Review it", State: "done", ReviewOf: id})
+	}
+	cases := []struct {
+		name string
+		jobs func(r *routeRig) []string
+		want []string
+	}{
+		{"with its review", func(r *routeRig) []string { built := handedOver(r); return []string{review(r, built), built} }, []string{"lead-alpha"}},
+		{"with other news", func(r *routeRig) []string {
+			return []string{handedOver(r), r.job(store.JobRecord{Title: "Mine", State: "done"})}
+		}, nil},
+		{"a review alone", func(r *routeRig) []string {
+			return []string{review(r, r.job(store.JobRecord{ProjectID: r.alpha.ID, State: "running"}))}
+		}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRouteRig(t)
+			for _, id := range tc.jobs(r) {
+				r.settle(id)
+			}
+			r.orchestrator.Check(r.ctx, false)
+			pokes := r.prompts(r.orchPane)
+			if len(pokes) != 1 {
+				t.Fatalf("orchestrator pokes %q, want one", pokes)
+			}
+			if got := r.orchestrator.Echoes(pokes[0]); !slices.Equal(got, tc.want) {
+				t.Fatalf("echoes %v, want %v for %q", got, tc.want, pokes[0])
+			}
+		})
+	}
+}
+
+// The finished job's agent is reported in a later poke of its own: still the same news.
+func TestAFinishedJobsPaneAfterItsRelayIsAnEcho(t *testing.T) {
+	r := newRouteRig(t)
+	r.settle(r.job(store.JobRecord{ProjectID: r.alpha.ID, State: "done", Origin: jobs.OriginOrchestrator, PaneID: r.workerPane}))
+	r.orchestrator.Check(r.ctx, false)
+	if err := r.f.SetStatus(r.workerPane, herdr.StatusDone); err != nil {
+		t.Fatal(err)
+	}
+	r.screen(r.orchPane)
+	if err := r.f.SetStatus(r.orchPane, herdr.StatusIdle); err != nil {
+		t.Fatal(err)
+	}
+	r.orchestrator.Check(r.ctx, false) // seen done; held until DoneHold has passed
+	r.clock.Advance(orch.AgentPushInterval)
+	r.orchestrator.Check(r.ctx, false)
+	pokes := r.prompts(r.orchPane)
+	if len(pokes) != 2 || !strings.Contains(pokes[1], "finished its turn") {
+		t.Fatalf("orchestrator pokes %q, want the outcome then the pane", pokes)
+	}
+	if got := r.orchestrator.Echoes(pokes[1]); !slices.Equal(got, []string{"lead-alpha"}) {
+		t.Fatalf("echoes %v for %q", got, pokes[1])
 	}
 }
 
