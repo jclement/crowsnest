@@ -97,7 +97,8 @@ export class PushToTalkController {
   };
 
   press = (source: PttSource = "pointer") => this.dispatch({ type: "press", at: performance.now(), source });
-  release = () => this.dispatch({ type: "release", at: performance.now() });
+  /** `at` is when the key or button actually came up, if that was before now. */
+  release = (at: number = performance.now()) => this.dispatch({ type: "release", at });
   cancel = () => {
     window.clearTimeout(this.reviewTimer);
     this.dispatch({ type: "cancel" });
@@ -181,7 +182,7 @@ function errorText(error: unknown, fallback: string): string {
 export interface PushToTalk {
   state: PttState;
   press: (source?: PttSource) => void;
-  release: () => void;
+  release: (at?: number) => void;
   cancel: () => void;
   sendNow: () => void;
   dismiss: () => void;

@@ -4861,7 +4861,9 @@ the key stays on the server.
   taken back when the hold starts (execCommand, so undo and React see it), and any other key, a
   modifier, IME composition, a keyup or focus leaving first keeps it a typed space (Jeff,
   2026-12-08); Option+Space (Ctrl+Space) talks at once anywhere in Chat; auto-repeat is ignored; its default action is prevented on
-  keydown and keyup (capture phase), so it never scrolls or presses a focused button; inside a
+  keydown and keyup (capture phase), so it never scrolls or presses a focused button; a keyup ends
+  the hold only if the key does not come back down within `RELEASE_DEBOUNCE_MS` (100 ms), because
+  some auto-repeat arrives as keyup and keydown pairs (Jeff, 2026-12-09); inside a
   dialog or menu it is left alone; a window blur or a hidden page while it is held counts as the
   release, because the keyup will never arrive. The microphone is opened per
   recording and released after it. The transcript is shown for 1.5 s with Cancel and Send now.
