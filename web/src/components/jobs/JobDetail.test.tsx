@@ -60,7 +60,7 @@ describe("JobDetail", () => {
     renderDetail(makeDetail());
     // A job without a worktree Space of its own: its page is its agent's tab alone (DESIGN.md 12.12).
     const strip = await screen.findByRole("tablist", { name: "Tabs in j_1's Space" });
-    expect(within(strip).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["build, ready"]);
+    expect(within(strip).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["buildclaude, ready"]); // herdr's name, then the agent's kind as its badge
     expect(screen.getByRole("tab", { name: "Details", selected: true })).toBeInTheDocument();
     await userEvent.click(within(strip).getByRole("tab", { name: /build/ }));
     expect(within(strip).getByRole("tab", { name: /build/ })).toHaveAttribute("aria-selected", "true");
