@@ -93,6 +93,10 @@ type Options struct {
 	// CancelQuestions cancels a job's open questions, with reason as their note and nothing typed
 	// back (a cancelled job's questions must not wait in Needs you); nil: they stay open.
 	CancelQuestions func(ctx context.Context, jobID, reason string)
+	// CancelQuestion withdraws one open question (q_<n>) with reason as its note, telling its
+	// asker: a land question made moot because the work is already merged (j_147). Nil: it stays
+	// open (its Allow matches no request, so it does nothing).
+	CancelQuestion func(ctx context.Context, questionID, reason string)
 	// Activity reads transcript activity for the heartbeat; nil disables it.
 	Activity ActivityFunc
 	// Notify tells Jeff something (serve wires --notify-url). It must not block.
@@ -632,6 +636,9 @@ func (s *Service) toJob(r store.JobRecord, open int) Job {
 	job.BaseBranch, job.WalkthroughMD, job.Reviewer, job.ReviewRound = r.BaseBranch, r.WalkthroughMD, r.Reviewer, r.ReviewRound
 	job.ReviewVerdict, job.ReviewMD, job.LandState, job.LandDetail = r.ReviewVerdict, r.ReviewMD, r.LandState, r.LandDetail
 	job.LandedAt, job.TornDownAt, job.LandRequest, job.StartAnyway = timePtr(r.LandedAt), timePtr(r.TornDownAt), r.LandRequest, r.StartAnyway
+	if r.LandState == "" {
+		job.LandRefused = r.LandRefused
+	}
 	if r.ReviewOf > 0 {
 		job.ReviewOf = FormatID(r.ReviewOf)
 	}

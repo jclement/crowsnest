@@ -37,7 +37,10 @@ export function EvidenceCard({ job }: { job: Detail }) {
   // Unverified means the project has no check command: there is nothing to run again (R10 Fable).
   // Never offered while a fix job holds the branch: the server refuses it then (R11 Opus F-new 10).
   const canRecheck =
-    (job.state === "done" || (job.state === "needs_you" && job.cause === "check")) && job.accept_state !== "checking" && job.accept_state !== "unverified" && !job.torn_down_at && !job.fix_job;
+    (job.state === "done" ||
+      (job.state === "needs_you" && job.cause === "check") ||
+      // Held for its review with stale or failed evidence: re-checked as evidence only (j_147).
+      (job.state === "needs_you" && job.cause === "review" && (job.accept_state === "stale" || job.accept_state === "failed"))) && job.accept_state !== "checking" && job.accept_state !== "unverified" && !job.torn_down_at && !job.fix_job;
   // Not offered while a fix job makes the changes: the server refuses it then (R11 Opus F-new 10).
   return (
     <Card

@@ -128,6 +128,11 @@ func newJobService(cfg config.Config, client herdr.Client, db *store.Store, even
 				service.CancelForJob(ctx, jobID, reason)
 			}
 		},
+		CancelQuestion: func(ctx context.Context, questionID, reason string) {
+			if service := refs.questions.Load(); service != nil {
+				_, _ = service.CancelWithReason(ctx, questionID, reason)
+			}
+		},
 		AskHuman: func(ctx context.Context, input questions.AskInput, caller questions.Caller) (questions.Question, error) {
 			service := refs.questions.Load()
 			if service == nil {

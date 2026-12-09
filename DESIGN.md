@@ -1744,7 +1744,8 @@ job's `done` is now the agent's claim, and crowsnest decides whether it is **acc
   accepted ("Unverified" on the card).
 - **Pinned to a commit.** Any later commit makes the evidence **stale**: the job view compares
   HEAD with the check's commit on every read and marks it; an approval for a revision the check
-  did not see runs the check again before done.
+  did not see runs the check again before done; and a finished or review-held job whose branch
+  moved is checked again by the supervisor (j_147, below).
 - **Land** (6.11) refuses a merge or push whose evidence is stale, failed, missing or still
   running, and one whose **base branch moved on** (`behind > 0`: "needs rebase"), with `409
   EVIDENCE_<CODE>` and the reason; nothing changes. The human may override explicitly (`override:
@@ -1760,6 +1761,33 @@ job's `done` is now the agent's claim, and crowsnest decides whether it is **acc
   process is gone (two minutes) is finished by recovery, which first checks whether the merge
   already happened (then it is recorded, not merged again). A request whose commit cannot be read
   is refused rather than stored unpinned (R6-S11).
+- **An Allow never fails in silence** (j_147, `internal/jobs/landfresh.go`). In j_142 an agent
+  committed to a held job's branch after its check passed; the human allowed its land twice and
+  Land refused both on stale evidence, but only the timeline said so. Now:
+  - **At ask time** `RequestLand` refuses a merge or push whose evidence Land would refuse
+    (stale, failed, missing, still checking, needs rebase), with the reason, and asks nothing.
+    Stale evidence also starts a fresh check (when one may run, below): the agent asks again once
+    it passes. Discard is not about evidence and is asked as before.
+  - **When an allowed land is refused or fails** (`runApprovedLand`), the job keeps
+    `land_refused` ("Allowed, but not merged: <reason>", migration 0027), shown first on its held
+    card and as a banner on the Land card until a new request or a land clears it; the agent that
+    asked (the question's source pane) gets a typed `[crowsnest land j_N]` line; the human gets
+    an inbox notice ("Allowed, but not merged: job j_N") and a push. A stale or moved-head refusal
+    starts a fresh check. The refusal itself is unchanged: no override is added.
+  - **A branch that moves past its check is checked again** by the supervisor (`scanMoved`, in
+    `scanMerged`'s pass every two minutes, after the merged-by-hand look): a finished job, or one
+    held because its review objects, whose evidence is accepted, stale or failed, with its branch
+    free (no fix job, land, check or requested changes) and a clean tree. The check is evidence
+    only (a held job stays held). It respects the project's check (`none`: never), tries each
+    head once, and after `--check-rounds` automatic re-checks in a row without a pass leaves it to
+    the human's Run the check again, which a review-held job now offers too (evidence only; it
+    stays held). The once-per-head and rounds memory is per process (`jobWatch`): a crowsnest
+    restart may spend another round of automatic checks on a branch that keeps failing.
+  - An agent whose request was refused while crowsnest re-checks is typed the check's result
+    when it finishes (`[crowsnest land j_N] The check you were waiting for …`), so it need not
+    poll; also per process.
+  - **Merged by hand** (a fast-forward included) also withdraws a land question still open, with
+    the reason, so its asker is told and the inbox does not wait on it.
 - **What lands is what was reviewed** (R5-S4, `reviews/R5-opus-security.md`): the Review tab
   carries the branch's commit (`land.head`), the confirmation names it ("Commit abc1234, as
   reviewed: …; if the branch has moved past abc1234, nothing is landed"), and the browser must

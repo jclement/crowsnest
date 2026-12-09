@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **An allowed land no longer fails in silence.** When you allowed an agent's request to merge
+  and crowsnest refused it (the branch had a commit after its check), only the job's timeline
+  said so; the question looked answered and the job sat where it was. Now the job says
+  **Allowed, but not merged: <reason>** on its card and its Land card, the agent that asked is
+  told, and you get a notice in the Inbox. The refusal itself stays: stale evidence never lands.
+- **No land question that cannot work.** An agent asking to merge or push a branch whose check is
+  stale, failed or still running is told why at once instead of the request reaching you; stale
+  evidence is checked again first, and the agent asks once it passes.
+- **Fresh evidence by itself.** When a finished job's branch (or one held for its review) gets a
+  commit after its check, crowsnest runs the check again on its own, so the evidence is current
+  by the time you are asked. Projects with check `none` are never checked; each commit is checked
+  once, and after the check rounds' worth of failures in a row it waits for you.
+- **Merged by hand settles the land question too.** A job whose branch was merged or
+  fast-forwarded outside crowsnest also withdraws a land question still waiting in the Inbox.
+
 ## v0.5.0
 
 ### Added

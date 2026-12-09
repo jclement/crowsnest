@@ -806,6 +806,7 @@ func (s *Service) checkFinished(ctx context.Context, id string, record store.Che
 	if record.DefinitionChanged != "" {
 		summary += "; the branch changed its own check definition (" + oneLine(strings.ReplaceAll(record.DefinitionChanged, ",", ", "), 160) + ")"
 	}
+	passedAgain := false
 	job, err := s.mutate(ctx, id, func(r *store.JobRecord, c *change) error {
 		if r.AcceptState != AcceptChecking {
 			return errSkip
@@ -819,11 +820,13 @@ func (s *Service) checkFinished(ctx context.Context, id string, record store.Che
 				record.OutputTail = "the passing check could not be found in crowsnest's records, so it does not count; run the check again"
 			}
 		}
-		if State(r.State) == StateDone {
-			// A re-check of a finished job (after a fix job, or the human's Re-run): evidence only.
+		if evidenceOnlyCheck(*r) {
+			// A re-check of a finished job (after a fix job, the human's Re-run, or the branch
+			// moving past its evidence), or of one held for its review: evidence only.
 			switch record.Status {
 			case CheckPassed:
 				r.AcceptState, r.AcceptDetail = AcceptAccepted, "Accepted: "+summary
+				passedAgain = true
 			default:
 				r.AcceptState, r.AcceptDetail = AcceptFailed, "The check failed: "+summary
 			}
@@ -891,6 +894,10 @@ func (s *Service) checkFinished(ctx context.Context, id string, record store.Che
 	if err != nil {
 		return
 	}
+	if passedAgain || job.AcceptState == AcceptAccepted {
+		s.autoCheckPassed(id)
+	}
+	s.tellRecheckWaiter(ctx, job, record)
 	if review != "" {
 		s.startReview(ctx, job, review)
 	}
@@ -950,7 +957,8 @@ func (s *Service) EvidenceOf(ctx context.Context, job Job) *Evidence {
 		evidence.Head = head
 		evidence.Stale = head != check.Commit
 	}
-	if evidence.Stale && job.State == StateDone && (job.AcceptState == AcceptAccepted || job.AcceptState == AcceptFailed) {
+	heldForReview := job.State == StateNeedsYou && job.Cause == CauseReview // j_147 review: its card says stale too
+	if evidence.Stale && (job.State == StateDone || heldForReview) && (job.AcceptState == AcceptAccepted || job.AcceptState == AcceptFailed) {
 		_, _ = s.mutate(ctx, job.ID, func(r *store.JobRecord, c *change) error {
 			if r.AcceptState != AcceptAccepted && r.AcceptState != AcceptFailed {
 				return errSkip
@@ -995,6 +1003,11 @@ func (s *Service) recheckAs(ctx context.Context, id string, act actor) (Job, err
 		switch State(r.State) {
 		case StateDone:
 		case StateNeedsYou:
+			if evidenceOnlyCheck(*r) {
+				// Held for its review (j_147 review): the check only renews the evidence (Land
+				// refuses stale evidence), and the job stays held for the review.
+				break
+			}
 			if !hasHold(*r, HoldCheck) {
 				return invalid("job %s needs you for something else (%s)", FormatID(r.ID), r.Cause)
 			}

@@ -253,7 +253,10 @@ type Job struct {
 	LandedAt      *time.Time `json:"landed_at"`
 	TornDownAt    *time.Time `json:"torn_down_at"`
 	LandRequest   string     `json:"land_request,omitempty"` // a lead's request waiting on the human
-	StartAnyway   bool       `json:"start_anyway"`
+	// LandRefused is why a land the human allowed did not happen ("Allowed, but not merged"):
+	// set when Land refused or failed an allowed request, cleared by a new request or a land.
+	LandRefused string `json:"land_refused,omitempty"`
+	StartAnyway bool   `json:"start_anyway"`
 
 	// Acceptance (6.15): crowsnest's evidence, separate from the agent's done.
 	AcceptState     string `json:"accept_state"` // "" | checking | accepted | unverified | failed | stale | needs_rebase | no_changes

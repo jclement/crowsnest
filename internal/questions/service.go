@@ -384,6 +384,20 @@ func (s *Service) Cancel(ctx context.Context, id string, byAsker bool) (Question
 	return s.settle(ctx, question, StatusCancelled, nil, "", byAsker)
 }
 
+// CancelWithReason withdraws one open question for crowsnest, with reason as the note; the
+// asker is told (its answer line says cancelled, and why). A question no longer open is left as
+// it is (ErrNotOpen).
+func (s *Service) CancelWithReason(ctx context.Context, id, reason string) (Question, error) {
+	question, err := s.Get(ctx, id)
+	if err != nil {
+		return Question{}, err
+	}
+	if question.Status != StatusOpen {
+		return Question{}, ErrNotOpen
+	}
+	return s.settle(ctx, question, StatusCancelled, nil, reason, false)
+}
+
 // CancelForJob cancels every open question of a job that was cancelled, with reason as the note
 // and nothing typed back (the job is gone), and returns how many.
 func (s *Service) CancelForJob(ctx context.Context, jobID, reason string) int {

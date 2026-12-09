@@ -72,9 +72,17 @@ type jobWatch struct {
 	receiptAt   time.Time
 	feedbackAt  time.Time // the last failed attempt to type pending feedback (R6-C07)
 	checkReruns int       // check runs in a row voided by a moving HEAD (R6-S8)
-	heldNoteAt  time.Time // the last "an automatic prompt waits for a hold" journal line (R7-C04)
-	spinAt      time.Time
-	spinSize    int64
+	// autoCheckHead is the commit crowsnest last re-checked by itself because the branch moved
+	// past its evidence, autoChecks how many such re-checks ran since the last pass (j_147). Read
+	// and written under watchMu.
+	autoCheckHead string
+	autoChecks    int
+	// recheckWaiter is the pane of an agent whose land request was refused on stale evidence
+	// while crowsnest re-checks: it is told the result (j_147 review). Under watchMu.
+	recheckWaiter string
+	heldNoteAt    time.Time // the last "an automatic prompt waits for a hold" journal line (R7-C04)
+	spinAt        time.Time
+	spinSize      int64
 }
 
 func (s *Service) watchOf(id string) *jobWatch {
