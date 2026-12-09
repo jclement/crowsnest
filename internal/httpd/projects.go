@@ -411,6 +411,10 @@ func (s *Server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		_, _ = s.deps.Leads.Stop(ctx, project.ID)
 	}
+	// Switched to "with crowsnest": its lead starts now, not at the next start (DESIGN.md 12.13).
+	if !project.Archived && project.LeadStart == projects.LeadAlways && existing.LeadStart != projects.LeadAlways && s.deps.Leads != nil {
+		go s.deps.Leads.Created(context.WithoutCancel(r.Context()), project.ID)
+	}
 	counts := s.projectCounts(r.Context(), service)
 	writeData(w, http.StatusOK, s.viewOf(r.Context(), project, counts))
 }

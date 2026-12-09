@@ -4716,15 +4716,18 @@ More) is gone; the tree is the navigation and a page is a herdr Space.
   at the top of the tree and on the phone's bottom bar. A lead's `lead_start` can be `always`
   ("with crowsnest"): `Leads.Resume` starts it at every start even with no running flag left,
   and `Leads.Created` when the project is made (the create handler calls it in the background,
-  after any Space adoption); `Opened` starts it too should it have stopped. The New project
+  after any Space adoption, and the update handler when a project is switched to it); `Opened`
+  starts it too should it have stopped. The New project
   form's default is `always`; the API's stays `manual`.
 - **+ Agent** (`components/space/StartAgentSheet.tsx`) on a project's, worktree's or Other
   Space's page: a job with the Space's folder as `dir`, `isolate: false`, the role and engine
-  picked; `layout.Keeper.OpenTab` already opens a job's tab in the worktree Space open on its
+  picked. A job of a project may work inside a live worktree of the project's jobs
+  (`jobs.Service.inProjectWorktree`), since herdr keeps worktrees outside the project's folder; `layout.Keeper.OpenTab` already opens a job's tab in the worktree Space open on its
   folder, else the project's Space, else a Space with a pane in that folder.
 - **Duplicate leads.** Two or more tabs named `lead` (or holding `lead-<slug>`) in a project's
   Space show as `N leads` on its row and as a banner on its page offering, per tab not holding
-  the running lead's pane, "Close the extra tab" and then "Yes, close". `POST
+  the running lead's pane, "Close the extra tab" and then "Yes, close"; with the lead off it
+  offers no close and says to start the lead first. `POST
   /projects/{ref}/lead-tabs/{tab}/close` closes it with herdr's `tab.close` only when
   `duplicateLeadTab` proves it is not the lead's own (lead running with a known pane; tab in the
   project's own Space, named `lead`, not holding that pane, nothing in it working); otherwise 409

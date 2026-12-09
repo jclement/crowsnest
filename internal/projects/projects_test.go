@@ -293,6 +293,15 @@ func TestAlwaysLeadStartsWithItsProjectAndWithCrowsnest(t *testing.T) {
 	if restarted.Get(onOpen.ID) != nil {
 		t.Fatal("a lead set to start on open started with crowsnest")
 	}
+	// Stopped by hand, it is started again when its project is opened (lead_start=always).
+	if _, err := restarted.Stop(ctx, always.ID); err != nil {
+		t.Fatal(err)
+	}
+	restarted.Opened(ctx, always.ID)
+	waitFor(t, func() bool {
+		l := restarted.Get(always.ID)
+		return l != nil && l.Agent.Status().State == orch.StateIdle
+	})
 	if _, err := svc.Create(ctx, Input{Name: ptr("Bad"), Dir: ptr(mkdir(t, filepath.Join(home, "bad"))), LeadStart: ptr("sometimes")}); err == nil {
 		t.Fatal("an unknown lead_start was accepted")
 	}

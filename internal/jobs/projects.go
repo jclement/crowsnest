@@ -12,6 +12,7 @@ package jobs
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 
 	"github.com/jclement/crowsnest/internal/store"
@@ -102,15 +103,17 @@ func (s *Service) applyProject(ctx context.Context, input CreateInput) (CreateIn
 	} else {
 		return input, 0, nil // no project, no directory: the orchestrator's
 	}
-	if err := placeInProject(ctx, projects, project, &input, to, dir); err != nil {
+	if err := placeInProject(ctx, projects, project, &input, to, dir, s.inProjectWorktree); err != nil {
 		return input, 0, err
 	}
 	return withProjectDefaults(input, project), project.ID, nil
 }
 
 // placeInProject decides the directory of a job given in project: none for its lead, the
-// project's own (or one inside it) for a job agent.
-func placeInProject(ctx context.Context, projects ProjectSource, project ProjectInfo, input *CreateInput, to, dir string) error {
+// project's own (or one inside it) for a job agent, or one inside a live worktree of the
+// project's jobs (+ Agent on a worktree's page, DESIGN.md 12.13): herdr keeps worktrees outside
+// the project's folder (~/.herdr/worktrees/<repo>/<slug>).
+func placeInProject(ctx context.Context, projects ProjectSource, project ProjectInfo, input *CreateInput, to, dir string, inWorktree func(ctx context.Context, projectID int64, dir string) bool) error {
 	switch {
 	case to == ToLead && dir != "":
 		return invalid("a job for the project's lead takes no directory; the lead works in %s", project.Dir)
@@ -121,10 +124,32 @@ func placeInProject(ctx context.Context, projects ProjectSource, project Project
 		input.Dir = project.Dir
 		return nil
 	}
+	if inWorktree != nil && inWorktree(ctx, project.ID, dir) {
+		return nil
+	}
 	if owner, ok := projects.ForDir(ctx, dir); !ok || owner.ID != project.ID {
 		return invalid("%s is not inside project %s (%s)", dir, project.Name, project.Dir)
 	}
 	return nil
+}
+
+// inProjectWorktree reports whether dir is inside the worktree of one of the project's jobs that
+// is still there (has a branch and a folder, and was not torn down).
+func (s *Service) inProjectWorktree(ctx context.Context, projectID int64, dir string) bool {
+	records, err := s.opts.Store.ListJobs(ctx, nil, listLimit)
+	if err != nil {
+		return false
+	}
+	clean := filepath.Clean(dir)
+	for _, record := range records {
+		if record.ProjectID != projectID || record.WorktreeBranch == "" || record.WorkDir == "" || !record.TornDownAt.IsZero() {
+			continue
+		}
+		if within(clean, filepath.Clean(record.WorkDir)) {
+			return true
+		}
+	}
+	return false
 }
 
 // withProjectDefaults fills unset fields from the project. A job for the lead keeps the lead's

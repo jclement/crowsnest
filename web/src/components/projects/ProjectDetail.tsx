@@ -252,7 +252,9 @@ function ProjectSpace({ project, tab, view, onEdit }: { project: ProjectView; ta
   const open = ownView ? undefined : (space?.tabs.find((candidate) => candidate.id === selected) ?? lead);
   const askedView = legacy ? (tab === "terminal" ? "screen" : "chat") : open?.id === tab ? view : undefined;
   const id = `project-${project.id}`;
-  const extraLeads = space ? leadTabs(space.tabs, project.slug).filter((candidate) => !candidate.panes.some((pane) => pane.id === project.lead.pane_id)) : [];
+  const allLeads = space ? leadTabs(space.tabs, project.slug) : [];
+  // Only a running lead's pane says which tab is its own; with none, nothing is offered to close.
+  const extraLeads = project.lead.pane_id ? allLeads.filter((candidate) => !candidate.panes.some((pane) => pane.id === project.lead.pane_id)) : [];
   const pick = (next: string) => {
     setSelected(next);
     void navigate({ to: "/projects/$slug", params: { slug: project.slug }, search: next ? { tab: next } : {}, replace: true });
@@ -261,7 +263,7 @@ function ProjectSpace({ project, tab, view, onEdit }: { project: ProjectView; ta
   const chat: ChatOverride = (agent, openScreen) => (agent.name === leadAgentName(project.slug) ? leadChat(openScreen) : null);
   return (
     <section aria-label={`${project.name}'s Space`} className="flex min-h-0 flex-1 flex-col gap-2">
-      {space && extraLeads.length > 0 && leadTabs(space.tabs, project.slug).length > 1 && <DuplicateLeads project={project} tabs={extraLeads} />}
+      {allLeads.length > 1 && <DuplicateLeads project={project} count={allLeads.length} tabs={extraLeads} />}
       {!space && <p className="text-2xs text-muted">No Space open in herdr for this project: one opens when its lead starts or a job needs it.</p>}
         <SpaceTabStrip
           id={id}
@@ -305,7 +307,7 @@ function ProjectSpace({ project, tab, view, onEdit }: { project: ProjectView; ta
  * that do not hold the running lead are offered to close, each after a second press; the server
  * closes one only when it can prove it is not the lead's own, and says why otherwise.
  */
-function DuplicateLeads({ project, tabs }: { project: ProjectView; tabs: Tab[] }) {
+function DuplicateLeads({ project, count, tabs }: { project: ProjectView; count: number; tabs: Tab[] }) {
   const [asking, setAsking] = useState("");
   const [closing, setClosing] = useState(false);
   const toast = useToast();
@@ -324,7 +326,8 @@ function DuplicateLeads({ project, tabs }: { project: ProjectView; tabs: Tab[] }
     <Banner tone="warning" role="status" className="rounded">
       <div className="flex flex-col gap-1.5">
         <span>
-          {project.name} has {tabs.length + 1} tabs named lead in herdr. A project has one lead; the extra one is not it.
+          {project.name} has {count} tabs named lead in herdr. A project has one lead.
+          {tabs.length === 0 && " Start the lead first: only its running pane shows which tab is its own, and then the others can be closed here."}
         </span>
         <span className="flex flex-wrap gap-1.5">
           {tabs.map((tab) =>

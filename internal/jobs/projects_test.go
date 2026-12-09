@@ -7,6 +7,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"github.com/jclement/crowsnest/internal/store"
 	"os"
 	"path/filepath"
 	"strings"
@@ -125,6 +126,35 @@ func TestJobsJoinProjectsAndTakeTheirDefaults(t *testing.T) {
 				t.Fatalf("defaults not applied: model %q isolate %v", job.Model, job.Isolate)
 			}
 		})
+	}
+}
+
+// + Agent on a worktree's page (DESIGN.md 12.13): herdr keeps worktrees outside the project's
+// folder, so a job given to the project with a directory inside one of its live job worktrees is
+// accepted; a torn-down worktree, or another project's, is not.
+func TestAJobMayWorkInALiveWorktreeOfItsProject(t *testing.T) {
+	r, _, alpha := projectRig(t)
+	ctx := context.Background()
+	worktree := t.TempDir() // outside alpha's folder, as ~/.herdr/worktrees/<repo>/<slug> is
+	gone := t.TempDir()
+	for _, record := range []store.JobRecord{
+		{Title: "Builder", BriefMD: "x", Role: "builder", Dir: alpha.Dir, WorkDir: worktree, WorktreeBranch: "job/1-builder", ProjectID: alpha.ID, State: string(StateRunning), Engine: EngineClaude, CreatedAt: time.Now()},
+		{Title: "Landed", BriefMD: "x", Role: "builder", Dir: alpha.Dir, WorkDir: gone, WorktreeBranch: "job/2-landed", ProjectID: alpha.ID, State: string(StateDone), Engine: EngineClaude, CreatedAt: time.Now(), TornDownAt: time.Now()},
+	} {
+		if _, err := r.db.InsertJob(ctx, record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	off := false
+	job, err := r.svc.Create(ctx, CreateInput{Brief: "Review it", ProjectID: alpha.ID, To: ToJob, Dir: worktree, Role: "reviewer", Isolate: &off}, "")
+	if err != nil {
+		t.Fatalf("a dir in the project's live worktree: %v", err)
+	}
+	if job.ProjectID != alpha.ID || job.Dir != worktree || job.Isolate {
+		t.Fatalf("job %+v", job)
+	}
+	if _, err := r.svc.Create(ctx, CreateInput{Brief: "x", ProjectID: alpha.ID, To: ToJob, Dir: gone, Isolate: &off}, ""); err == nil || !strings.Contains(err.Error(), "not inside project") {
+		t.Fatalf("a torn-down worktree: %v", err)
 	}
 }
 

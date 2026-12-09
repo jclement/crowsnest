@@ -28,7 +28,7 @@ type ProjectRecord struct {
 	DefaultModel   string
 	DefaultIsolate int // -1 the role's default, 0 no, 1 yes
 	PermissionMode string
-	LeadStart      string // manual | open | job
+	LeadStart      string // manual | open | job | always
 	ArchivedAt     time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time

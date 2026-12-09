@@ -179,7 +179,7 @@ func (l *Leads) Resume(ctx context.Context) {
 // that starts with crowsnest is started too, should it have been stopped or failed to start.
 func (l *Leads) Opened(ctx context.Context, projectID int64) {
 	project, err := l.projects.ByID(ctx, projectID)
-	if err != nil || project.Archived || (project.LeadStart != LeadOnOpen && project.LeadStart != LeadAlways) || l.Get(projectID) != nil {
+	if err != nil || project.Archived || (project.LeadStart != LeadOnOpen && project.LeadStart != LeadAlways) {
 		return
 	}
 	if _, err := l.Start(ctx, projectID); err != nil {
@@ -187,7 +187,8 @@ func (l *Leads) Opened(ctx context.Context, projectID int64) {
 	}
 }
 
-// Created applies the "with crowsnest" policy to a project just made: its lead starts with it.
+// Created applies the "with crowsnest" policy to a project just made, or just switched to it: its
+// lead starts now.
 func (l *Leads) Created(ctx context.Context, projectID int64) {
 	project, err := l.projects.ByID(ctx, projectID)
 	if err != nil || project.Archived || project.LeadStart != LeadAlways {
