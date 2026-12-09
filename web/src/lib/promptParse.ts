@@ -243,7 +243,10 @@ export function parsePrompt(text: string, optionCount?: number): ParsedPrompt | 
     }
     let call = body.slice(start, end);
     const last = call[call.length - 1]!.trim();
-    if (call.length > 1 && proseLine.test(last) && !call.some((line) => line.includes("<<")) && !/[\\|&]\s*$/.test(call[call.length - 2]!)) {
+    // An odd number of quotes before the last line means that line closes a string: it is the call's.
+    const quotesBefore = call.slice(0, -1).join("\n");
+    const openQuote = (quotesBefore.match(/'/g)?.length ?? 0) % 2 === 1 || (quotesBefore.match(/"/g)?.length ?? 0) % 2 === 1;
+    if (call.length > 1 && !openQuote && proseLine.test(last) && !call.some((line) => line.includes("<<")) && !/[\\|&]\s*$/.test(call[call.length - 2]!)) {
       description = last;
       call = call.slice(0, -1);
     }

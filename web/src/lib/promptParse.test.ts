@@ -145,6 +145,15 @@ describe("parsePrompt", () => {
     expect(parsePrompt(bash("make build", "DEPLOY"), 2)!.code).toBe("make build\nDEPLOY");
   });
 
+  it("keeps the closing line of a multi-line quoted string in the command", () => {
+    const commit = parsePrompt(bash("git commit -m 'Fix parser", "", "Explain the change.'"), 2)!;
+    expect(commit.code).toBe("git commit -m 'Fix parser\n\nExplain the change.'");
+    expect(commit.description).toBe("");
+    const echo = parsePrompt(bash("echo 'Line one", "Second line here'"), 2)!;
+    expect(echo.code).toBe("echo 'Line one\nSecond line here'");
+    expect(echo.description).toBe("");
+  });
+
   it("keeps blank lines inside a command", () => {
     const parsed = parsePrompt(bash("cat > a.txt <<EOF", "one", "", "two", "EOF"), 2)!;
     expect(parsed.code).toBe("cat > a.txt <<EOF\none\n\ntwo\nEOF");
