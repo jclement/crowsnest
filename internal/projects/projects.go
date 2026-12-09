@@ -34,6 +34,7 @@ const (
 	LeadManual = "manual" // only from Start lead
 	LeadOnOpen = "open"   // when the project is opened in the app, or given a job
 	LeadOnJob  = "job"    // when the project is given a job for its lead
+	LeadAlways = "always" // with crowsnest: when it starts and when the project is made
 )
 
 // Limits on a project's fields.
@@ -345,10 +346,10 @@ func applyDefaults(record *store.ProjectRecord, input Input, roles RoleChecker) 
 	}
 	if input.LeadStart != nil {
 		switch *input.LeadStart {
-		case LeadManual, LeadOnOpen, LeadOnJob:
+		case LeadManual, LeadOnOpen, LeadOnJob, LeadAlways:
 			record.LeadStart = *input.LeadStart
 		default:
-			return invalid("lead_start is manual, open or job")
+			return invalid("lead_start is manual, open, job or always")
 		}
 	}
 	return nil

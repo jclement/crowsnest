@@ -39,6 +39,7 @@ import { PagesCard, PublishedLine } from "../pages/PageList";
 import { TabPanel, Tabs } from "../ui/Tabs";
 import { jobSpace, tabOfPane } from "../../lib/spaceTree";
 import { SpaceTabBody, SpaceTabStrip, type AgentView } from "../space/SpaceTabs";
+import { StartAgentSheet } from "../space/StartAgentSheet";
 import { useToast } from "../ui/toast-context";
 import { HelpButton } from "../help/HelpButton";
 
@@ -104,6 +105,9 @@ function JobView({ job, tab, setTab, view: askedView }: { job: Detail; tab: Deta
   const space = jobSpace(fleet.data, job);
   const agentTab = space ? tabOfPane(space.tabs, job.pane_id) : "";
   const terminal = useAddTerminal(space?.workspace.id ?? "");
+  const [starting, setStarting] = useState(false);
+  // + Agent works in the worktree's folder: its tab opens in the worktree's Space.
+  const agentDir = space?.workspace.kind === "job" ? (space.workspace.worktree?.checkout_path || job.work_dir || "") : "";
   // One name whatever the state (R10 Fable "one tab, three names", Opus F21): the state is the
   // header's chip; only the comments waiting to be sent are counted here.
   const changes = hasReview(job) || hasChanges(job);
@@ -135,6 +139,7 @@ function JobView({ job, tab, setTab, view: askedView }: { job: Detail; tab: Deta
             value={herdrTab?.id ?? ""}
             onChange={(tabId) => pick(`tab:${tabId}`)}
             onAddTerminal={space.workspace.kind === "job" ? addTerminal : undefined}
+            onAddAgent={agentDir ? () => setStarting(true) : undefined}
             adding={terminal.isPending}
           />
         )}
@@ -147,6 +152,7 @@ function JobView({ job, tab, setTab, view: askedView }: { job: Detail; tab: Deta
           items={[...(changes ? [{ value: "changes" as const, label: changesLabel, icon: hasReview(job) ? GitCompareArrows : FileDiff }] : []), { value: "details", label: "Details" }]}
         />
       </div>
+      {agentDir && <StartAgentSheet open={starting} onClose={() => setStarting(false)} dir={agentDir} projectId={job.project_id ?? undefined} where={shortTitle(job.title, 40)} />}
       {herdrTab ? (
         <SpaceTabBody key={herdrTab.id} id={id} tab={herdrTab} view={agentView} />
       ) : (

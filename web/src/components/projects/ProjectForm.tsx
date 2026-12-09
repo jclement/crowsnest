@@ -74,7 +74,7 @@ export function ProjectForm({ project, submitLabel, pending, error, onSubmit, on
   const [model, setModel] = useState(project?.default_model ?? "");
   const [isolate, setIsolate] = useState(isolateValue(project?.default_isolate));
   const [permission, setPermission] = useState(project?.permission_mode ?? "");
-  const [leadStart, setLeadStart] = useState<LeadStart>(project?.lead_start ?? "open");
+  const [leadStart, setLeadStart] = useState<LeadStart>(project?.lead_start ?? "always");
   const [open, setOpen] = useState(!creating);
   const [browsing, setBrowsing] = useState(!!startBrowsing && creating);
   const [checkCommand, setCheckCommand] = useState("");

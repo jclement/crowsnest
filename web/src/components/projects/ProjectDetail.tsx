@@ -14,11 +14,13 @@ import { leadSubject } from "../../lib/instructions";
 import { boardSections, type Job } from "../../lib/jobs";
 import { relativeTime } from "../../lib/format";
 import { projectSpace, tabAgent } from "../../lib/spaceTree";
+import { leadTabs } from "../../lib/shellTree";
 import { leadAgentName, leadChip, leadRunning, type ProjectView } from "../../lib/projects";
 import { useAddTerminal, useFleet, useJobs, useMe, usePageTitle, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
 import type { Tab } from "../../lib/types";
 import { LeadChat } from "../chat/LeadChat";
 import { TabPanel } from "../ui/Tabs";
+import { StartAgentSheet } from "../space/StartAgentSheet";
 import { nextDueText, targetOf } from "../../lib/schedule";
 import { ApprovalRulesCard } from "../approvals/ApprovalRulesCard";
 import { AgentInstructionsCard } from "../instructions/AgentInstructionsCard";
@@ -243,12 +245,14 @@ function ProjectSpace({ project, tab, view, onEdit }: { project: ProjectView; ta
   const space = projectSpace(fleet.data, project.id);
   const terminal = useAddTerminal(space?.id ?? "");
   const toast = useToast();
+  const [starting, setStarting] = useState(false);
   if (!fleet.data) return <SkeletonRows rows={4} label="Loading the project's Space" />;
   const lead = space ? leadTab(space.tabs, project.slug) : undefined;
   const ownView = isProjectView(selected) ? selected : undefined;
   const open = ownView ? undefined : (space?.tabs.find((candidate) => candidate.id === selected) ?? lead);
   const askedView = legacy ? (tab === "terminal" ? "screen" : "chat") : open?.id === tab ? view : undefined;
   const id = `project-${project.id}`;
+  const extraLeads = space ? leadTabs(space.tabs, project.slug).filter((candidate) => !candidate.panes.some((pane) => pane.id === project.lead.pane_id)) : [];
   const pick = (next: string) => {
     setSelected(next);
     void navigate({ to: "/projects/$slug", params: { slug: project.slug }, search: next ? { tab: next } : {}, replace: true });
@@ -257,6 +261,7 @@ function ProjectSpace({ project, tab, view, onEdit }: { project: ProjectView; ta
   const chat: ChatOverride = (agent, openScreen) => (agent.name === leadAgentName(project.slug) ? leadChat(openScreen) : null);
   return (
     <section aria-label={`${project.name}'s Space`} className="flex min-h-0 flex-1 flex-col gap-2">
+      {space && extraLeads.length > 0 && leadTabs(space.tabs, project.slug).length > 1 && <DuplicateLeads project={project} tabs={extraLeads} />}
       {!space && <p className="text-2xs text-muted">No Space open in herdr for this project: one opens when its lead starts or a job needs it.</p>}
         <SpaceTabStrip
           id={id}
@@ -265,6 +270,7 @@ function ProjectSpace({ project, tab, view, onEdit }: { project: ProjectView; ta
           value={ownView ?? open?.id ?? ""}
           onChange={pick}
           views={[...projectViews]}
+          onAddAgent={project.archived ? undefined : () => setStarting(true)}
           adding={terminal.isPending}
           onAddTerminal={
             space
@@ -289,7 +295,57 @@ function ProjectSpace({ project, tab, view, onEdit }: { project: ProjectView; ta
       ) : (
         !project.archived && <div className="flex min-h-[28rem] flex-1 flex-col rounded-md border border-border md:min-h-0">{leadChat()}</div>
       )}
+      <StartAgentSheet open={starting} onClose={() => setStarting(false)} dir={project.dir} projectId={project.id} where={project.name} />
     </section>
+  );
+}
+
+/**
+ * More than one herdr tab named lead in the project's Space (DESIGN.md 12.13): a fault. The tabs
+ * that do not hold the running lead are offered to close, each after a second press; the server
+ * closes one only when it can prove it is not the lead's own, and says why otherwise.
+ */
+function DuplicateLeads({ project, tabs }: { project: ProjectView; tabs: Tab[] }) {
+  const [asking, setAsking] = useState("");
+  const [closing, setClosing] = useState(false);
+  const toast = useToast();
+  const close = (tab: Tab) => {
+    setClosing(true);
+    endpoints
+      .closeDuplicateLead(project.slug, tab.id)
+      .then(() => toast.show({ tone: "success", title: `Closed the extra lead tab (${tab.id})` }))
+      .catch((error: Error) => toast.show({ tone: "danger", title: "Not closed", description: error.message }))
+      .finally(() => {
+        setClosing(false);
+        setAsking("");
+      });
+  };
+  return (
+    <Banner tone="warning" role="status" className="rounded">
+      <div className="flex flex-col gap-1.5">
+        <span>
+          {project.name} has {tabs.length + 1} tabs named lead in herdr. A project has one lead; the extra one is not it.
+        </span>
+        <span className="flex flex-wrap gap-1.5">
+          {tabs.map((tab) =>
+            asking === tab.id ? (
+              <span key={tab.id} className="flex flex-wrap items-center gap-1.5">
+                <Button compact variant="danger" disabled={closing} onClick={() => close(tab)}>
+                  Yes, close {tab.id}
+                </Button>
+                <Button compact variant="ghost" onClick={() => setAsking("")}>
+                  Keep it
+                </Button>
+              </span>
+            ) : (
+              <Button key={tab.id} compact onClick={() => setAsking(tab.id)}>
+                Close the extra tab ({tab.id})
+              </Button>
+            ),
+          )}
+        </span>
+      </div>
+    </Banner>
   );
 }
 

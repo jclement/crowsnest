@@ -9,7 +9,7 @@ import type { Job } from "./jobs";
 import type { RemoteControlFields } from "./remote";
 
 /** When a project's lead starts by itself: never (only Start lead), when opened, or on a job for it. */
-export type LeadStart = "manual" | "open" | "job";
+export type LeadStart = "always" | "manual" | "open" | "job";
 
 /** A project (internal/projects Project). */
 export interface Project {
@@ -166,6 +166,7 @@ export interface ProjectEventData {
 export const permissionModes = ["", "default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"] as const;
 
 export const leadStartLabels: Record<LeadStart, string> = {
+  always: "With crowsnest (always running)",
   manual: "Only when I start it",
   open: "When I open the project (or give it a job)",
   job: "When the project is given a job for its lead",

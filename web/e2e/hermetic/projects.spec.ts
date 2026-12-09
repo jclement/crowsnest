@@ -345,3 +345,22 @@ test("Other spaces: a Space crowsnest did not make has its own page, its tabs, a
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue("notes");
   await expect(page.getByRole("dialog", { name: "Make a project" })).toBeVisible();
 });
+
+test("+ Agent on a worktree's page starts another agent there, with its role and engine", async ({ page }) => {
+  await page.goto("/jobs/j_18");
+  const article = page.getByRole("article", { name: /^Retry widget fetches/ });
+  await article.getByRole("button", { name: "New agent in this Space" }).click();
+  const form = page.getByRole("form", { name: "Start an agent" });
+  await form.getByLabel("What should it do?").fill("Read the retry code and list what is untested");
+  await form.getByLabel("Role").selectOption("reviewer");
+  await form.getByRole("button", { name: "Start agent" }).click();
+  await expect(page.getByText("Started a reviewer here")).toBeVisible();
+  // A job in the worktree's folder, with no worktree of its own.
+  const job = await page.evaluate(() =>
+    fetch("/api/v1/jobs")
+      .then((r) => r.json())
+      .then((body: { data: Array<{ title: string; role: string; isolate: boolean; dir: string }> }) => body.data.find((j) => j.title.startsWith("Read the retry code"))),
+  );
+  expect(job).toMatchObject({ role: "reviewer", isolate: false });
+  expect(job?.dir).toContain("job-18");
+});

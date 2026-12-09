@@ -234,6 +234,11 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 	if request.WorkspaceID != "" {
 		view.SpaceNote = s.adoptSpace(r, request.WorkspaceID, project.ID)
 	}
+	// A lead set to start with crowsnest starts with its project (DESIGN.md 12.13), after any
+	// Space is adopted and in the background: the answer does not wait for Claude.
+	if s.deps.Leads != nil {
+		go s.deps.Leads.Created(context.WithoutCancel(r.Context()), project.ID)
+	}
 	writeData(w, http.StatusCreated, view)
 }
 

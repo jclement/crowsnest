@@ -157,7 +157,8 @@ func (l *Leads) Stop(ctx context.Context, projectID int64) (LeadStatus, error) {
 	return out, nil
 }
 
-// Resume starts every lead whose running flag survived a restart. Called once at start.
+// Resume starts every lead whose running flag survived a restart, and every lead set to start with
+// crowsnest ("always"). Called once at start.
 func (l *Leads) Resume(ctx context.Context) {
 	projects, err := l.projects.List(ctx, false)
 	if err != nil {
@@ -165,7 +166,8 @@ func (l *Leads) Resume(ctx context.Context) {
 		return
 	}
 	for _, project := range projects {
-		if flag, err := l.kv.GetKV(ctx, kvRunning(project.Slug)); err == nil && flag == "1" {
+		flag, err := l.kv.GetKV(ctx, kvRunning(project.Slug))
+		if (err == nil && flag == "1") || (project.LeadStart == LeadAlways && !project.Archived) {
 			if _, err := l.Start(ctx, project.ID); err != nil {
 				l.logger.Warn("resuming a project lead", "project", project.Slug, "err", err)
 			}
@@ -173,14 +175,26 @@ func (l *Leads) Resume(ctx context.Context) {
 	}
 }
 
-// Opened applies the "start when opened" policy: the human opened the project in the app.
+// Opened applies the "start when opened" policy: the human opened the project in the app. A lead
+// that starts with crowsnest is started too, should it have been stopped or failed to start.
 func (l *Leads) Opened(ctx context.Context, projectID int64) {
 	project, err := l.projects.ByID(ctx, projectID)
-	if err != nil || project.Archived || project.LeadStart != LeadOnOpen {
+	if err != nil || project.Archived || (project.LeadStart != LeadOnOpen && project.LeadStart != LeadAlways) || l.Get(projectID) != nil {
 		return
 	}
 	if _, err := l.Start(ctx, projectID); err != nil {
 		l.logger.Warn("starting a lead on open", "project", project.Slug, "err", err)
+	}
+}
+
+// Created applies the "with crowsnest" policy to a project just made: its lead starts with it.
+func (l *Leads) Created(ctx context.Context, projectID int64) {
+	project, err := l.projects.ByID(ctx, projectID)
+	if err != nil || project.Archived || project.LeadStart != LeadAlways {
+		return
+	}
+	if _, err := l.Start(ctx, projectID); err != nil {
+		l.logger.Warn("starting a lead with its project", "project", project.Slug, "err", err)
 	}
 }
 

@@ -205,6 +205,8 @@ export interface CreateJobRequest {
   project_id?: number;
   /** With a project: "lead" (no directory; the project's lead holds it) or "job" (a job agent). */
   to?: "lead" | "job";
+  /** false: no worktree of its own (+ Agent in a Space works in that Space's folder). */
+  isolate?: boolean;
 }
 
 export interface RoleInfo {

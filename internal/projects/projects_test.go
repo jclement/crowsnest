@@ -252,6 +252,49 @@ func TestManualLeadIsNotStartedByAJob(t *testing.T) {
 	}
 }
 
+// A lead set to start with crowsnest ("always") starts with its project, and again at the next
+// start even with no running flag left (DESIGN.md 12.13); one set to start on open does neither.
+func TestAlwaysLeadStartsWithItsProjectAndWithCrowsnest(t *testing.T) {
+	svc, db, home := newService(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	always, err := svc.Create(ctx, Input{Name: ptr("Always"), Dir: ptr(mkdir(t, filepath.Join(home, "always"))), LeadStart: ptr(LeadAlways)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	onOpen, err := svc.Create(ctx, Input{Name: ptr("Opened"), Dir: ptr(mkdir(t, filepath.Join(home, "opened"))), LeadStart: ptr(LeadOnOpen)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := fake.New()
+	state := t.TempDir()
+	factory := func(p Project) (*orch.Orchestrator, *orch.Poker) {
+		return orch.New(orch.Options{
+			Client: f, KV: db, Session: "crowsnest-test", Dir: p.Dir, StateDir: filepath.Join(state, p.Slug),
+			AgentName: AgentName(p.Slug), Workspace: "lead " + p.Slug, KVPrefix: "lead." + p.Slug,
+			ShellWait: 200 * time.Millisecond, WatchInterval: 50 * time.Millisecond, Logger: slog.New(slog.DiscardHandler),
+		}), nil
+	}
+	leads := NewLeads(ctx, svc, db, factory, slog.New(slog.DiscardHandler), nil)
+	leads.Created(ctx, onOpen.ID)
+	if leads.Get(onOpen.ID) != nil {
+		t.Fatal("a lead set to start on open started when its project was made")
+	}
+	leads.Created(ctx, always.ID)
+	waitFor(t, func() bool { l := leads.Get(always.ID); return l != nil && l.Agent.Status().State == orch.StateIdle })
+	_ = db.DeleteKV(ctx, "lead.always.running")
+
+	restarted := NewLeads(ctx, svc, db, factory, slog.New(slog.DiscardHandler), nil)
+	restarted.Resume(ctx)
+	waitFor(t, func() bool { l := restarted.Get(always.ID); return l != nil && l.Agent.Status().State == orch.StateIdle })
+	if restarted.Get(onOpen.ID) != nil {
+		t.Fatal("a lead set to start on open started with crowsnest")
+	}
+	if _, err := svc.Create(ctx, Input{Name: ptr("Bad"), Dir: ptr(mkdir(t, filepath.Join(home, "bad"))), LeadStart: ptr("sometimes")}); err == nil {
+		t.Fatal("an unknown lead_start was accepted")
+	}
+}
+
 func waitFor(t *testing.T, ok func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)

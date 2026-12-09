@@ -353,6 +353,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/v1/term/pane/{pane_id}", s.requireAuth(http.HandlerFunc(s.handleTermPane)))
 	mux.Handle("GET /api/v1/term/shell", s.requireAuth(http.HandlerFunc(s.handleTermShell)))
 	mux.Handle("POST /api/v1/spaces/{id}/terminal", s.requireAuth(http.HandlerFunc(s.handleSpaceTerminal)))
+	mux.Handle("POST /api/v1/projects/{ref}/lead-tabs/{tab}/close", s.requireAuth(http.HandlerFunc(s.handleCloseDuplicateLead)))
 	s.registerOpsRoutes(mux)
 	mux.HandleFunc("/api/", s.handleAPINotFound)
 	mux.Handle("/", s.spaHandler())

@@ -364,6 +364,9 @@ export const endpoints = {
   // ---- Projects and their leads (21.1, 21.2) ----
   projects: (archived = false) => api<ProjectList>(`/projects${archived ? "?archived=1" : ""}`),
   /** One project by id or slug; `opened` when the human opens it (applies lead_start=open). */
+  /** Close a second lead tab crowsnest can prove is not the lead's own (DESIGN.md 12.13). */
+  closeDuplicateLead: (ref: string, tabId: string) =>
+    api<null>(`/projects/${encodeURIComponent(ref)}/lead-tabs/${encodeURIComponent(tabId)}/close`, { method: "POST" }),
   project: (ref: string, opened = false) => api<ProjectView>(`/projects/${encodeURIComponent(ref)}${opened ? "?open=1" : ""}`),
   createProject: (input: ProjectCreateInput) => api<ProjectView>("/projects", { method: "POST", body: input }),
   /** shown is the .codex/ and .agents/ fingerprints the page showed ("" for none): the server refuses if either changed (R10 S5a). */

@@ -20,6 +20,7 @@ import { PathText } from "../ui/PathText";
 import { SpaceTabBody, SpaceTabStrip, type AgentView, type ChatOverride } from "./SpaceTabs";
 import { NewProjectSheet } from "../projects/ProjectSheets";
 import { OrchestratorChat } from "../chat/OrchestratorChat";
+import { StartAgentSheet } from "./StartAgentSheet";
 
 /** Which Space: Home, or one by its herdr id. */
 export type SpaceRef = { home: true } | { id: string };
@@ -73,6 +74,7 @@ function Open({ workspace, home, tab, view, actions }: { workspace: Workspace; h
   const navigate = useNavigate();
   const toast = useToast();
   const terminal = useAddTerminal(workspace.id);
+  const [starting, setStarting] = useState(false);
   const [selected, setSelected] = useState(tab ?? "");
   const [asked, setAsked] = useState(tab);
   if (asked !== tab) {
@@ -119,6 +121,7 @@ function Open({ workspace, home, tab, view, actions }: { workspace: Workspace; h
           )
         )}
       </header>
+      {!home && <StartAgentSheet open={starting} onClose={() => setStarting(false)} dir={spaceFolder(workspace)} where={name} />}
       <section aria-label={`${name}'s tabs`} className="flex min-h-0 flex-1 flex-col gap-2">
         <SpaceTabStrip
           id={id}
@@ -127,6 +130,7 @@ function Open({ workspace, home, tab, view, actions }: { workspace: Workspace; h
           value={open?.id ?? ""}
           onChange={pick}
           adding={terminal.isPending}
+          onAddAgent={!home && spaceFolder(workspace) ? () => setStarting(true) : undefined}
           onAddTerminal={() =>
             terminal.mutate(undefined, {
               onSuccess: (opened) => pick(opened.tab_id),

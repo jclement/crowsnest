@@ -38,6 +38,8 @@ interface StripProps {
   /** + Terminal, when the Space can have one (DESIGN.md 12.12). */
   onAddTerminal?: () => void;
   adding?: boolean;
+  /** + Agent: start another agent in this Space's folder (StartAgentSheet). */
+  onAddAgent?: () => void;
   /** crowsnest's own views (Jobs, Instructions, …), after a divider; picking one calls onChange with its value. */
   views?: Array<{ value: string; label: string }>;
 }
@@ -52,7 +54,7 @@ function useTabNames(): (tab: Tab) => TabName {
   return (tab) => tabName(tab, { jobs, leadModels, orchestratorModel });
 }
 
-export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal, adding, views = [] }: StripProps) {
+export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal, onAddAgent, adding, views = [] }: StripProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const nameOf = useTabNames();
   const order = [...tabs.map((tab) => tab.id), ...views.map((view) => view.value)];
@@ -118,6 +120,19 @@ export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal,
         })}
       </div>
       {addButton}
+      {onAddAgent && (
+        <button
+          type="button"
+          onClick={onAddAgent}
+          aria-haspopup="dialog"
+          aria-label="New agent in this Space"
+          title="Start another agent in this Space's folder"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-md border border-dashed border-border px-2 text-xs text-muted hover:text-heading md:min-h-8 md:min-w-8"
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden />
+          <span className="hidden sm:inline">Agent</span>
+        </button>
+      )}
       {views.length > 0 && <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />}
       {views.length > 0 && (
         <div role="tablist" aria-label={`${label}: crowsnest's views`} onKeyDown={onKeyDown} className="flex shrink-0 items-center gap-1">

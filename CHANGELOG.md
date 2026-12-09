@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- **Leads that start with crowsnest.** A project's lead can be set to start **With crowsnest
+  (always running)**: it starts when crowsnest starts and when the project is made. It is the
+  default for new projects; existing projects keep their setting (Details → Edit).
+
 ### Changed
 
 - **A new shell: one tree, one page.** The rail of views is gone. At the left is one tree: what
@@ -20,6 +26,13 @@
 - **⌘K jumps anywhere.** Type part of a worktree's title, id or branch to open its page; an agent
   or shell by its name, its job, role or model to open it on its tab (Chat, ⌘↵ for Screen); and
   projects, jobs and pages as before.
+- **+ Agent** on a project's, worktree's or other Space's page starts another agent there (pick
+  its role and engine): it works in that folder with no worktree of its own and opens as a tab
+  in that Space.
+- **Two lead tabs in one project** are flagged on the tree (`2 leads`) and on the project's page,
+  which offers to close the extra one (after a second press). crowsnest closes only a tab it can
+  prove is not the lead's own: the lead is running, the tab is named lead, does not hold the
+  lead's pane, and nothing in it is working.
 - **Give a job by voice** moved from Now to the New job sheet.
 - **On a phone** the bottom bar is Needs you · Projects · Orchestrator.
 - **Terminal fills the window.** Terminal (top bar, or ⌘K) has no tree beside it.
