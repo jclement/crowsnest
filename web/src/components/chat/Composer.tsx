@@ -226,6 +226,7 @@ function ComposerNotice({
     <Banner
       tone={state === "off" ? "info" : "warning"}
       role="status"
+      className="my-1 rounded-md py-2"
       action={
         needsTerminal && onOpenTerminal ? (
           <Button compact icon={SquareTerminal} onClick={onOpenTerminal}>

@@ -159,7 +159,10 @@ test("a terminal dialog is answered from its card; a press against a changed scr
   });
   const detail = await openItem(page, testInfo, "dialog:w6:p1");
   const card = detail.getByLabel("Dialog from j_5");
-  await expect(card.getByRole("region", { name: "Screen text" }).or(card.getByLabel("Screen text"))).toContainText("rm -rf dist");
+  // The prompt is read off the screen: the command in its own block, the question on one line.
+  await expect(card.getByLabel("Command")).toContainText("rm -rf dist");
+  await expect(card.getByText("Do you want to proceed?")).toBeVisible();
+  await expect(card.getByText("Show raw screen")).toBeVisible();
   // The risky option is badged.
   await expect(card.getByRole("button", { name: /don't ask again/ })).toContainText("Risky");
   await card.getByRole("list", { name: "Options" }).getByRole("button").first().click();

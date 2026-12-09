@@ -94,7 +94,7 @@ for (const theme of themes) {
 test("pressing a dialog option answers it (fixtures)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openFleet(page, "light", "&agent=w3%3Ap1");
-  await page.getByRole("button", { name: /^1\s*Yes$/ }).click();
+  await page.getByRole("button", { name: /^Yes\s*1$/ }).click();
   await expect(page.getByText("Sent “1” to head-loss")).toBeVisible();
   await expect(page.getByRole("list", { name: "Options" })).toBeHidden();
 });

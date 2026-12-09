@@ -90,7 +90,7 @@ test.describe("real herdr: fleet and Inbox", () => {
     await expect(page).toHaveTitle(/^\(1\) .*crowsnest$/);
     await row.click();
     const card = page.getByRole("region", { name: "Selected item" }).getByLabel(/^Dialog from /);
-    await expect(card.getByLabel("Screen text")).toContainText("Do you want to proceed?");
+    await expect(card).toContainText("Do you want to proceed?");
     const options = card.getByRole("list", { name: "Options" }).getByRole("button");
     await expect(options).toHaveCount(3);
     await expect(options.nth(1)).toContainText("Risky");

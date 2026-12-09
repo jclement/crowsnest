@@ -12,16 +12,73 @@ const pushScreen = makeScreens()["w3:p1"]!.screen;
 const formScreen = makeScreens()["w3:p2"]!.screen;
 
 describe("DialogCard", () => {
-  it("shows the screen verbatim and one button per option", () => {
+  it("shows the prompt as read: tool, command, description, question; the raw screen behind a disclosure", () => {
     stubApi(() => undefined);
     renderWithClient(<DialogCard target="w3:p1" agentName="head-loss" screen={pushScreen} onOpenTerminal={() => {}} />);
-    expect(screen.getByLabelText("Screen text").textContent).toBe(pushScreen.text);
+    const card = screen.getByRole("region", { name: "Dialog from head-loss" });
+    expect(within(card).getByText("Bash")).toBeInTheDocument();
+    expect(within(card).getByLabelText("Command").textContent).toBe("git push -u origin feature/head-loss");
+    expect(within(card).getByText("Push the head-loss branch for review")).toBeInTheDocument();
+    expect(within(card).getByText("Do you want to proceed?")).toBeInTheDocument();
+    // The raw screen is still there, verbatim, one tap away.
+    expect(within(card).getByText("Show raw screen").closest("details")).not.toHaveAttribute("open");
+    expect(within(card).getByLabelText("Screen text").textContent).toBe(pushScreen.text);
+  });
+
+  it("shows one clear button per option: the plain yes is primary, key hints dropped from labels, digit as a hint", () => {
+    stubApi(() => undefined);
+    renderWithClient(<DialogCard target="w3:p1" agentName="head-loss" screen={pushScreen} onOpenTerminal={() => {}} />);
     const options = within(screen.getByRole("list", { name: "Options" })).getAllByRole("button");
     expect(options.map((option) => option.textContent)).toEqual([
-      "1Yes",
-      expect.stringMatching(/^2Yes, and don't ask again.*Risky/),
-      "3No, and tell Claude what to do differently (esc)",
+      "Yes1",
+      expect.stringMatching(/^Yes, and don't ask again.*Risky.*2$/),
+      "No, and tell Claude what to do differently3",
     ]);
+    expect(options[0]).toHaveClass("bg-accent");
+    expect(options[1]).not.toHaveClass("bg-accent");
+    expect(options[2]).not.toHaveClass("bg-accent");
+  });
+
+  it("falls back to the raw screen when the prompt cannot be read", () => {
+    stubApi(() => undefined);
+    const unreadable: AgentScreen = { ...pushScreen, text: "something odd\nwith no numbered options in it" };
+    renderWithClient(<DialogCard target="w3:p1" agentName="head-loss" screen={unreadable} onOpenTerminal={() => {}} />);
+    expect(screen.getByLabelText("Screen text")).toBeVisible();
+    expect(screen.queryByText("Show raw screen")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Command")).not.toBeInTheDocument();
+    // Still answerable: the server's options are buttons.
+    expect(within(screen.getByRole("list", { name: "Options" })).getAllByRole("button")).toHaveLength(3);
+  });
+
+  it("shows an Edit's file and its diff, added and removed lines marked", () => {
+    stubApi(() => undefined);
+    const edit: AgentScreen = {
+      ...pushScreen,
+      text: [
+        "╭────────────────────────────────────────────╮",
+        "│ Edit file                                  │",
+        "│ ╭────────────────────────────────────────╮ │",
+        "│ │ internal/fleet/cache.go                │ │",
+        "│ │                                        │ │",
+        "│ │  42 -  const poll = 5 * time.Second    │ │",
+        "│ │  42 +  const poll = 3 * time.Second    │ │",
+        "│ ╰────────────────────────────────────────╯ │",
+        "│ Do you want to make this edit to cache.go? │",
+        "│ ❯ 1. Yes                                   │",
+        "│   2. No, and tell Claude what to do (esc)  │",
+        "╰────────────────────────────────────────────╯",
+      ].join("\n"),
+      dialog: { present: true, form: false, warnings: [], options: [
+        { key: "1", label: "Yes", selected: true },
+        { key: "2", label: "No, and tell Claude what to do (esc)", selected: false },
+      ] },
+    };
+    renderWithClient(<DialogCard target="w3:p1" agentName="head-loss" screen={edit} onOpenTerminal={() => {}} />);
+    expect(screen.getByText("Edit")).toBeInTheDocument();
+    expect(screen.getByText("internal/fleet/cache.go")).toBeInTheDocument();
+    expect(screen.getByText(/^42 -\s+const poll = 5/)).toHaveClass("text-danger");
+    expect(screen.getByText(/^42 \+\s+const poll = 3/)).toHaveClass("text-success");
+    expect(screen.getByText("Do you want to make this edit to cache.go?")).toBeInTheDocument();
   });
 
   it("puts a warning badge on risky options only", () => {
@@ -29,14 +86,14 @@ describe("DialogCard", () => {
     renderWithClient(<DialogCard target="w3:p1" agentName="head-loss" screen={pushScreen} onOpenTerminal={() => {}} />);
     const badges = screen.getAllByText("Risky");
     expect(badges).toHaveLength(1);
-    expect(badges[0]!.closest("button")).toHaveTextContent(/^2/);
+    expect(badges[0]!.closest("button")).toHaveTextContent(/^Yes, and don't ask again/);
   });
 
   it("sends the digit bound to the screen hash", async () => {
     const user = userEvent.setup();
     const calls = stubApi((call) => (call.method === "POST" ? { body: { data: { sent: true } } } : undefined));
     renderWithClient(<DialogCard target="w3:p1" agentName="head-loss" screen={pushScreen} onOpenTerminal={() => {}} />);
-    await user.click(screen.getByRole("button", { name: /^1\s*Yes$/ }));
+    await user.click(screen.getByRole("button", { name: /^Yes\s*1$/ }));
     await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
     expect(calls.find((call) => call.method === "POST")).toEqual({
       method: "POST",
@@ -53,7 +110,7 @@ describe("DialogCard", () => {
       dialog: { ...pushScreen.dialog, options: [{ key: "1", label: "Proceed", selected: true, warning: "bypasses permissions" }] },
     };
     renderWithClient(<DialogCard target="w3:p1" agentName="head-loss" screen={marked} onOpenTerminal={() => {}} />);
-    expect(screen.getByText("Risky").closest("button")).toHaveTextContent(/^1Proceed/);
+    expect(screen.getByText("Risky").closest("button")).toHaveTextContent(/^Proceed/);
   });
 
   it("shows the dialog-level warnings the server found", () => {
@@ -96,14 +153,14 @@ describe("DialogCard conflict", () => {
     const found = findAgent(makeFleet(), "w3:p1")!;
     renderWithClient(<AgentDetail agent={found.agent} workspace={found.workspace} tab={found.tab} />);
 
-    await user.click(await screen.findByRole("button", { name: /^1\s*Yes$/ }));
+    await user.click(await screen.findByRole("button", { name: /^Yes\s*1$/ }));
     expect(await screen.findByText(/The screen changed before your answer arrived/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText("Screen text")).toHaveTextContent("git push origin main"));
     expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
     expect(screen.queryByText(/Sent “1”/)).not.toBeInTheDocument();
 
     // The next press quotes the new hash.
-    await user.click(screen.getByRole("button", { name: /^1\s*Yes$/ }));
+    await user.click(screen.getByRole("button", { name: /^Yes\s*1$/ }));
     await waitFor(() => expect(calls.filter((call) => call.method === "POST")).toHaveLength(2));
     expect(calls.filter((call) => call.method === "POST")[1]!.body).toEqual({ keys: ["1"], screen_hash: "h-push-9" });
   });

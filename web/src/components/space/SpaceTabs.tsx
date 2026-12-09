@@ -237,7 +237,7 @@ function AgentTab({ agent, view: asked, chat }: { agent: Agent; view?: AgentView
   const dialog = !!screen.data && (screen.data.dialog.present || agent.needs_you);
   const tabsId = `agent-${agent.pane_id.replace(/[^a-zA-Z0-9]/g, "-")}`;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       {dialog && screen.data && <DialogCard target={agent.pane_id} agentName={agent.name} screen={screen.data} onOpenTerminal={() => choose("screen")} />}
       <div className="flex flex-wrap items-center gap-2">
         <Tabs
