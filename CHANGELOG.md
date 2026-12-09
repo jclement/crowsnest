@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## v0.5.1
+
+### Changed
+
+- **Permission prompts are readable.** An agent waiting at a permission dialog shows the tool, the
+  command or diff, any hook warning, the question and real Yes/No buttons, with the raw screen a
+  tap away.
+- **The speaking indicator is a toast** floating over the page instead of a strip that shifts it.
+- **The footer is the copyright and version only**, no tagline.
 
 ### Fixed
 
