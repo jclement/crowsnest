@@ -256,7 +256,7 @@ type Job struct {
 	// LandRefused is why a land the human allowed did not happen ("Allowed, but not merged"):
 	// set when Land refused or failed an allowed request, cleared by a new request or a land.
 	LandRefused string `json:"land_refused,omitempty"`
-	StartAnyway   bool       `json:"start_anyway"`
+	StartAnyway bool   `json:"start_anyway"`
 
 	// Acceptance (6.15): crowsnest's evidence, separate from the agent's done.
 	AcceptState     string `json:"accept_state"` // "" | checking | accepted | unverified | failed | stale | needs_rebase | no_changes

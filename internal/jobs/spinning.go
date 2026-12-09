@@ -77,9 +77,9 @@ type jobWatch struct {
 	// and written under watchMu.
 	autoCheckHead string
 	autoChecks    int
-	heldNoteAt  time.Time // the last "an automatic prompt waits for a hold" journal line (R7-C04)
-	spinAt      time.Time
-	spinSize    int64
+	heldNoteAt    time.Time // the last "an automatic prompt waits for a hold" journal line (R7-C04)
+	spinAt        time.Time
+	spinSize      int64
 }
 
 func (s *Service) watchOf(id string) *jobWatch {
