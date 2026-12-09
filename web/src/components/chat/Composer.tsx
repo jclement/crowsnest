@@ -184,7 +184,7 @@ export function Composer({ target, agentName, state, onSent, onOpenTerminal, acc
         />
         <AttachButtons attachments={attachments} disabled={starting} />
         {accessory}
-        <Button type="submit" variant="primary" icon={Send} disabled={!hasContent || !!hold || send.isPending || starting} aria-label="Send" className="min-w-11">
+        <Button type="submit" variant="primary" icon={Send} disabled={!hasContent || !!hold || send.isPending || starting} aria-label="Send" className="min-w-11 md:min-h-9">
           <span className="hidden md:inline">Send</span>
         </Button>
       </div>
