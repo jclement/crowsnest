@@ -70,9 +70,17 @@ func TestLandRequestOnStaleEvidenceIsNotAsked(t *testing.T) {
 	commitIn(t, job.WorkDir, "later.go", "package widget\n")
 	head := gitIn(t, job.WorkDir, "rev-parse", "HEAD")
 
-	_, err := l.svc.RequestLand(ctx, job.ID, LandMerge, own(job), "tests pass")
+	caller := questions.Caller{PaneID: job.PaneID, JobID: job.ID}
+	_, err := l.svc.RequestLand(ctx, job.ID, LandMerge, caller, "tests pass")
 	if err == nil || !strings.Contains(err.Error(), "stale") || !strings.Contains(err.Error(), "running the check again") {
 		t.Fatalf("a stale request was not refused with the reason: %v", err)
+	}
+	told := false
+	for _, prompt := range l.fake.Prompts() {
+		told = told || (strings.HasPrefix(prompt.Text, "[crowsnest land "+job.ID+"] The check you were waiting for") && strings.Contains(prompt.Text, "passed") && strings.Contains(prompt.Text, "ask to land it again"))
+	}
+	if !told {
+		t.Fatalf("the agent was not told the re-check passed: %+v", l.fake.Prompts())
 	}
 	if got := l.asked("Land job"); len(got) != 0 {
 		t.Fatalf("a question that could not work was asked: %+v", got)
@@ -300,5 +308,44 @@ func TestFastForwardByHandClearsALandRequest(t *testing.T) {
 	l.svc.LandRequestSettled(ctx, job.ID, late)
 	if d := l.get(job.ID); d.LandRefused != "" {
 		t.Fatalf("a late allow on a merged job: %q", d.LandRefused)
+	}
+}
+
+// TestReviewHeldJobCanBeRecheckedByHand (review round 1, finding 1): when crowsnest cannot re-check
+// a job held for its review by itself (here, a dirty tree), the human's Run the check again works
+// on it, as evidence only: the job stays held for its review, and its held card offers it.
+func TestReviewHeldJobCanBeRecheckedByHand(t *testing.T) {
+	l := newFreshRig(t, "true", LandingOptions{ReviewDefault: ReviewDefaultSame, MergeMode: "merge"})
+	ctx := context.Background()
+	job := l.create(CreateInput{Brief: "Add a widget", Dir: landRepo(t)})
+	commitIn(t, job.WorkDir, "widget.go", "package widget\n")
+	if _, err := l.svc.Done(ctx, job.ID, done); err != nil {
+		t.Fatal(err)
+	}
+	l.svc.reviewNeedsHuman(ctx, job.ID, "The reviewer still objects after 2 rounds", "- widget.go:1 nit")
+	commitIn(t, job.WorkDir, "fix.go", "package widget\n")
+	writeIn(t, job.WorkDir, "loose.txt", "stray\n")
+	l.svc.scanMerged(ctx)
+	d := l.get(job.ID)
+	if d.AcceptState != AcceptStale {
+		t.Fatalf("a dirty tree was checked automatically, or not marked stale: %s", d.AcceptState)
+	}
+	offered := false
+	for _, choice := range d.HeldForYou.Choices {
+		offered = offered || choice.Label == "Run the check again"
+	}
+	if !offered {
+		t.Fatalf("the held card does not offer the check: %+v", d.HeldForYou)
+	}
+	if _, err := l.svc.Recheck(ctx, job.ID); err == nil || !strings.Contains(err.Error(), "uncommitted") {
+		t.Fatalf("a dirty tree must still be refused: %v", err)
+	}
+	gitIn(t, job.WorkDir, "clean", "-fq")
+	if _, err := l.svc.Recheck(ctx, job.ID); err != nil {
+		t.Fatalf("Run the check again on a review-held job: %v", err)
+	}
+	d = l.get(job.ID)
+	if d.State != StateNeedsYou || d.Cause != CauseReview || d.AcceptState != AcceptAccepted || l.checkedAt(job.ID) != gitIn(t, job.WorkDir, "rev-parse", "HEAD") {
+		t.Fatalf("after the re-check: %s %s %s (%s)", d.State, d.Cause, d.AcceptState, d.AcceptDetail)
 	}
 }

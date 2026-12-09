@@ -143,9 +143,13 @@ func heldAfterReview(job Job) *HeldFor {
 			choices[i].Does = "Over the review: " + choices[i].Does
 		}
 	}
-	return &HeldFor{Why: why, Choices: append([]HeldChoice{
-		{Label: "Message the builder", Does: "Type what to do about the findings; the job runs again and calls done when it has."},
-	}, choices...)}
+	first := []HeldChoice{{Label: "Message the builder", Does: "Type what to do about the findings; the job runs again and calls done when it has."}}
+	if job.AcceptState == AcceptStale || job.AcceptState == AcceptFailed {
+		// j_147 review: a commit after the check makes Land refuse; the check can be run again
+		// while the job stays held for its review.
+		first = append(first, HeldChoice{Label: "Run the check again", Does: "crowsnest runs the project's check at the branch's tip; the job stays held for its review."})
+	}
+	return &HeldFor{Why: why, Choices: append(first, choices...)}
 }
 
 // landChoices are Land's actions in words: what each does to the branch and the worktree.

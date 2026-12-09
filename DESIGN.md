@@ -1780,7 +1780,12 @@ job's `done` is now the agent's claim, and crowsnest decides whether it is **acc
     free (no fix job, land, check or requested changes) and a clean tree. The check is evidence
     only (a held job stays held). It respects the project's check (`none`: never), tries each
     head once, and after `--check-rounds` automatic re-checks in a row without a pass leaves it to
-    the human's Run the check again.
+    the human's Run the check again, which a review-held job now offers too (evidence only; it
+    stays held). The once-per-head and rounds memory is per process (`jobWatch`): a crowsnest
+    restart may spend another round of automatic checks on a branch that keeps failing.
+  - An agent whose request was refused while crowsnest re-checks is typed the check's result
+    when it finishes (`[crowsnest land j_N] The check you were waiting for …`), so it need not
+    poll; also per process.
   - **Merged by hand** (a fast-forward included) also withdraws a land question still open, with
     the reason, so its asker is told and the inbox does not wait on it.
 - **What lands is what was reviewed** (R5-S4, `reviews/R5-opus-security.md`): the Review tab

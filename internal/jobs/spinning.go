@@ -77,6 +77,9 @@ type jobWatch struct {
 	// and written under watchMu.
 	autoCheckHead string
 	autoChecks    int
+	// recheckWaiter is the pane of an agent whose land request was refused on stale evidence
+	// while crowsnest re-checks: it is told the result (j_147 review). Under watchMu.
+	recheckWaiter string
 	heldNoteAt    time.Time // the last "an automatic prompt waits for a hold" journal line (R7-C04)
 	spinAt        time.Time
 	spinSize      int64

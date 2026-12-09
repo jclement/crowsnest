@@ -65,7 +65,7 @@ func (s *Service) RequestLand(ctx context.Context, id, action string, caller que
 	}
 	// A question whose Allow Land would refuse is not asked (j_147): stale evidence is checked
 	// again, and the agent asks once it passes.
-	if why := s.landAskEvidence(ctx, job, action); why != "" {
+	if why := s.landAskEvidence(ctx, job, action, caller); why != "" {
 		_ = s.Journal(ctx, job.ID, EventLand, "A request to "+landVerb(action)+" was not asked: "+oneLine(why, 300), nil)
 		return questions.Question{}, invalid("%s", why)
 	}

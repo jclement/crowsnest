@@ -33,7 +33,7 @@ import (
 // landAskEvidence is why an agent's request to merge or push job must not become a question now
 // ("" when it may): Land would refuse the human's Allow on this evidence. Stale evidence starts a
 // fresh check first, and the sentence says so.
-func (s *Service) landAskEvidence(ctx context.Context, job Job, action string) string {
+func (s *Service) landAskEvidence(ctx context.Context, job Job, action string, caller questions.Caller) string {
 	if action == LandDiscard {
 		return ""
 	}
@@ -44,11 +44,14 @@ func (s *Service) landAskEvidence(ctx context.Context, job Job, action string) s
 	case "checking":
 		return fmt.Sprintf("job %s's check is running, so an Allow now could not land it; ask again once it passes", job.ID)
 	case AcceptStale:
+		s.waitForRecheck(job.ID, caller.PaneID)
 		if started, whyNot := s.recheckMoved(ctx, job.ID, "an agent asked to land it"); started {
-			return fmt.Sprintf("job %s's evidence is stale (%s), so an Allow now would be refused. crowsnest is running the check again at the branch's tip; ask again once it passes (job_get shows the result)", job.ID, why)
+			return fmt.Sprintf("job %s's evidence is stale (%s), so an Allow now would be refused. crowsnest is running the check again at the branch's tip and will type its result to you; ask again once it passes", job.ID, why)
 		} else if whyNot != "" {
+			s.waitForRecheck(job.ID, "")
 			return fmt.Sprintf("job %s's evidence is stale (%s), so an Allow now would be refused, and crowsnest cannot run the check again by itself: %s", job.ID, why, whyNot)
 		}
+		s.waitForRecheck(job.ID, "")
 	}
 	return fmt.Sprintf("job %s cannot be landed on crowsnest's evidence (%s: %s), so an Allow now would be refused. Settle that first, then ask again", job.ID, code, why)
 }
@@ -144,6 +147,36 @@ func evidenceOnlyCheck(r store.JobRecord) bool {
 		return hasHold(r, HoldReview) && !hasHold(r, HoldCheck)
 	}
 	return false
+}
+
+// waitForRecheck records (or, with "", forgets) the pane to tell when job id's check finishes.
+func (s *Service) waitForRecheck(id, pane string) {
+	watch := s.watchOf(id)
+	s.watchMu.Lock()
+	watch.recheckWaiter = pane
+	s.watchMu.Unlock()
+}
+
+// tellRecheckWaiter types a finished check's result to the agent whose land request was refused
+// while crowsnest re-checked (j_147 review), so it need not poll for it. Once.
+func (s *Service) tellRecheckWaiter(ctx context.Context, job Job, record store.CheckRecord) {
+	watch := s.watchOf(job.ID)
+	s.watchMu.Lock()
+	pane := watch.recheckWaiter
+	watch.recheckWaiter = ""
+	s.watchMu.Unlock()
+	if pane == "" || s.opts.Herdr == nil {
+		return
+	}
+	text := fmt.Sprintf("[crowsnest land %s] The check you were waiting for ran at %s: %s. ", job.ID, shortHash(record.Commit), record.Status)
+	if record.Status == CheckPassed {
+		text += "You may ask to land it again."
+	} else {
+		text += "It cannot be landed on this evidence; see job_get for the output."
+	}
+	if err := s.sendText(ctx, pane, "", text); err != nil {
+		s.opts.Logger.Warn("telling an agent its re-check finished", "job", job.ID, "pane", pane, "err", err)
+	}
 }
 
 // autoCheckPassed resets the automatic re-check rounds once a check passes.
