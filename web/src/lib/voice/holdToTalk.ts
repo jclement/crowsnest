@@ -11,6 +11,14 @@ import type { PushToTalk } from "./recorder";
  */
 export const FIELD_HOLD_MS = 350;
 
+/**
+ * How long a keyup waits for the key to come straight back down before it ends the hold. Some
+ * systems (X11-style auto-repeat, remote desktops, key remappers) send each repeat of a held key
+ * as a keyup and a fresh keydown a moment apart, not as a keydown with `repeat` set: without the
+ * wait, a held Space would let go and press again on every repeat.
+ */
+export const RELEASE_DEBOUNCE_MS = 100;
+
 interface HoldOptions {
   /** Whether this key press starts a hold. Its default action is prevented either way. */
   starts: (event: KeyboardEvent) => boolean;
@@ -73,8 +81,9 @@ export function untypeSpace(field: Field, before: { value: string; start: number
 }
 
 /**
- * Records while the key is held and ends the recording on release. Once a hold has started, every
- * Space until its keyup is swallowed: key auto-repeat, and the plain Spaces that follow when the
+ * Records while the key is held and ends the recording on release (a keyup the key does not come
+ * straight back from, RELEASE_DEBOUNCE_MS). Once a hold has started, every Space until then is
+ * swallowed: key auto-repeat, and the plain Spaces that follow when the
  * chord's modifier is let go first, which would be typed into a field or press a button. Escape
  * cancels. If the window loses focus or the page is hidden while the key is down (the keyup would
  * never arrive), the recording ends there as if released.
@@ -91,14 +100,24 @@ export function useHoldToTalk(ptt: PushToTalk, enabled: boolean, options: HoldOp
     if (!enabled) return;
     let holding = false;
     let pending: Pending | null = null;
+    /** A keyup waiting out RELEASE_DEBOUNCE_MS: its timer, and when the key came up. */
+    let releasing: { timer: ReturnType<typeof setTimeout>; at: number } | null = null;
     const take = (event: KeyboardEvent) => {
       event.preventDefault();
       if (latest.current.options.exclusive) event.stopPropagation();
     };
+    const keepHold = () => {
+      if (!releasing) return;
+      clearTimeout(releasing.timer);
+      releasing = null;
+    };
     const endHold = () => {
       if (!holding) return;
+      // The hold ended when the key came up, not when the wait for it to return ran out.
+      const at = releasing?.at;
+      keepHold();
       holding = false;
-      latest.current.ptt.release();
+      latest.current.ptt.release(at);
     };
     const dropPending = () => {
       if (!pending) return;
@@ -125,6 +144,7 @@ export function useHoldToTalk(ptt: PushToTalk, enabled: boolean, options: HoldOp
         return;
       }
       if (holding && event.code === "Space") {
+        keepHold();
         take(event);
         return;
       }
@@ -162,7 +182,8 @@ export function useHoldToTalk(ptt: PushToTalk, enabled: boolean, options: HoldOp
       }
       if (!holding) return;
       take(event);
-      endHold();
+      keepHold();
+      releasing = { at: performance.now(), timer: setTimeout(endHold, RELEASE_DEBOUNCE_MS) };
     };
     const lost = () => {
       dropPending();
