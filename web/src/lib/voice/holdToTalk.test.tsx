@@ -3,7 +3,7 @@
 // reaches it, default prevented or not.
 import { fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FIELD_HOLD_MS, untypeSpace, useHoldToTalk } from "./holdToTalk";
+import { FIELD_HOLD_MS, RELEASE_DEBOUNCE_MS, untypeSpace, useHoldToTalk } from "./holdToTalk";
 import type { PttState } from "./ptt";
 import type { PushToTalk } from "./recorder";
 
@@ -17,17 +17,23 @@ let field: HTMLTextAreaElement;
 let reached: string[];
 
 beforeEach(() => {
+  vi.useFakeTimers();
   field = document.createElement("textarea");
   document.body.appendChild(field);
   reached = [];
   for (const type of ["keydown", "keyup"] as const) field.addEventListener(type, (event) => reached.push(`${type} ${event.code}`));
 });
 
-afterEach(() => field.remove());
+afterEach(() => {
+  field.remove();
+  vi.useRealTimers();
+});
 
 const chord = (event: KeyboardEvent) => event.code === "Space" && event.altKey;
 const down = (init: KeyboardEventInit = {}) => fireEvent.keyDown(field, { code: "Space", key: " ", ...init });
 const up = (init: KeyboardEventInit = {}) => fireEvent.keyUp(field, { code: "Space", key: " ", ...init });
+/** Lets a keyup become the release. */
+const settle = () => vi.advanceTimersByTime(RELEASE_DEBOUNCE_MS);
 
 describe("useHoldToTalk", () => {
   it("presses once, releases once, and an exclusive hold keeps its keys from the focused element", () => {
@@ -38,6 +44,7 @@ describe("useHoldToTalk", () => {
     expect(ptt.press).toHaveBeenCalledTimes(1);
     expect(ptt.press).toHaveBeenCalledWith("key");
     up({ altKey: true });
+    settle();
     expect(ptt.release).toHaveBeenCalledTimes(1);
     expect(reached).toEqual([]);
   });
@@ -49,6 +56,7 @@ describe("useHoldToTalk", () => {
     expect(down({ repeat: true })).toBe(false);
     expect(ptt.release).not.toHaveBeenCalled();
     up();
+    settle();
     expect(ptt.release).toHaveBeenCalledTimes(1);
     expect(reached).toEqual([]);
     expect(down()).toBe(true);
@@ -83,10 +91,51 @@ describe("useHoldToTalk", () => {
     fireEvent.blur(window);
     expect(ptt.release).toHaveBeenCalledTimes(1);
     up();
+    settle();
     expect(ptt.release).toHaveBeenCalledTimes(1);
     down({ altKey: true });
     rerender({ enabled: false });
     expect(ptt.release).toHaveBeenCalledTimes(2);
+  });
+
+  it("a held Space is one press and one release, whether its repeats set repeat or come as keyup and keydown", () => {
+    const ptt = fakePtt();
+    const plain = (event: KeyboardEvent) => event.code === "Space";
+    renderHook(() => useHoldToTalk(ptt, true, { starts: plain }));
+    down();
+    vi.advanceTimersByTime(500); // the OS delay before the first repeat
+    for (let i = 0; i < 5; i += 1) {
+      down({ repeat: true });
+      vi.advanceTimersByTime(30);
+    }
+    for (let i = 0; i < 5; i += 1) {
+      expect(up()).toBe(false);
+      vi.advanceTimersByTime(5);
+      expect(down()).toBe(false); // repeat is not set on these
+      vi.advanceTimersByTime(80);
+    }
+    expect(ptt.press).toHaveBeenCalledTimes(1);
+    expect(ptt.release).not.toHaveBeenCalled();
+    const liftedAt = performance.now();
+    up();
+    vi.advanceTimersByTime(RELEASE_DEBOUNCE_MS - 1);
+    expect(ptt.release).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(ptt.release).toHaveBeenCalledTimes(1);
+    expect(ptt.release).toHaveBeenCalledWith(liftedAt); // timed from the keyup, not the wait
+    down(); // the next Space is a new hold
+    expect(ptt.press).toHaveBeenCalledTimes(2);
+  });
+
+  it("a blur while a keyup is waiting releases once", () => {
+    const ptt = fakePtt();
+    renderHook(() => useHoldToTalk(ptt, true, { starts: chord }));
+    down({ altKey: true });
+    up({ altKey: true });
+    fireEvent.blur(window);
+    expect(ptt.release).toHaveBeenCalledTimes(1);
+    settle();
+    expect(ptt.release).toHaveBeenCalledTimes(1);
   });
 
   it("does nothing while off", () => {
@@ -101,9 +150,6 @@ describe("useHoldToTalk", () => {
 // Plain Space in a text field: a tap types, a hold talks. jsdom has no default actions, so each
 // test types the space itself the way a browser would after an unprevented keydown.
 describe("useHoldToTalk with startsWhenHeld", () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-
   const held = (event: KeyboardEvent) => event.code === "Space" && !event.altKey && event.target === field;
   const never = () => false;
   /** A Space keydown that, unless prevented, types a space at the caret as a browser would. */
@@ -149,6 +195,7 @@ describe("useHoldToTalk with startsWhenHeld", () => {
     expect(typeSpace({ repeat: true })).toBe(false);
     expect(field.value).toBe("hello");
     expect(up()).toBe(false);
+    settle();
     expect(ptt.release).toHaveBeenCalledTimes(1);
     // Space types again afterwards.
     expect(typeSpace()).toBe(true);

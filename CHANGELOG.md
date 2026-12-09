@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Holding Space to talk is one press.** On systems that report a held key's auto-repeat as the
+  key coming up and going down again, the recording no longer flickers off and sends itself.
+
 ## v0.5.3
 
 ### Changed
