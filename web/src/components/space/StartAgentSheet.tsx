@@ -36,12 +36,12 @@ export function StartAgentSheet({ open, onClose, dir, projectId, where, onStarte
     );
   };
   return (
-    <Sheet open={open} onClose={onClose} title={`Start an agent in ${where}`} size="md">
+    <Sheet open={open} onClose={onClose} title={`New agent · ${where}`} size="md">
       <form aria-label="Start an agent" onSubmit={submit} className="flex flex-col gap-3">
-        <p className="text-2xs text-muted">It works in this Space&apos;s folder, with no worktree of its own, and opens as a tab here.</p>
+        <p className="text-2xs text-muted">Works in this folder (no separate worktree) and opens as a tab here.</p>
         <label className="flex flex-col gap-1 text-xs text-muted">
-          What should it do?
-          <textarea value={brief} onChange={(event) => setBrief(event.target.value)} rows={4} required autoFocus className={`${fieldClass} py-1.5`} />
+          Task
+          <textarea placeholder="What should it do?" value={brief} onChange={(event) => setBrief(event.target.value)} rows={3} required autoFocus className={`${fieldClass} py-1.5`} />
         </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="flex flex-col gap-1 text-xs text-muted">
@@ -66,7 +66,7 @@ export function StartAgentSheet({ open, onClose, dir, projectId, where, onStarte
           </label>
         </div>
         <Button type="submit" variant="primary" disabled={create.isPending || !brief.trim()}>
-          Start agent
+          Start
         </Button>
       </form>
     </Sheet>

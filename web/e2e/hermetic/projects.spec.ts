@@ -351,9 +351,9 @@ test("+ Agent on a worktree's page starts another agent there, with its role and
   const article = page.getByRole("article", { name: /^Retry widget fetches/ });
   await article.getByRole("button", { name: "New agent in this Space" }).click();
   const form = page.getByRole("form", { name: "Start an agent" });
-  await form.getByLabel("What should it do?").fill("Read the retry code and list what is untested");
+  await form.getByLabel("Task").fill("Read the retry code and list what is untested");
   await form.getByLabel("Role").selectOption("reviewer");
-  await form.getByRole("button", { name: "Start agent" }).click();
+  await form.getByRole("button", { name: "Start" }).click();
   await expect(page.getByText("Started a reviewer here")).toBeVisible();
   // A job in the worktree's folder, with no worktree of its own.
   const job = await page.evaluate(() =>
