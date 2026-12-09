@@ -265,7 +265,7 @@ function Frame() {
           {!fullWidth && (
             <div className="hidden w-[252px] shrink-0 flex-col border-r border-border bg-surface-raised md:flex">
               <ShellTree className="flex-1" />
-              <Footer stacked className="px-4 pb-2 pt-1" />
+              <Footer className="px-4 pb-2 pt-1" />
             </div>
           )}
           <main
