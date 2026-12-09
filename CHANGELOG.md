@@ -12,6 +12,13 @@
   everything stays reachable without it).
 - **A stuck or failed lead shows Restart lead** beside Chat with lead.
 
+## v0.5.2
+
+### Fixed
+
+- **The Name and voice dialog and the New agent sheet are padded** instead of squashed to the edges.
+- **The Send button matches the height** of the attach and microphone buttons.
+
 ## v0.5.1
 
 ### Changed
