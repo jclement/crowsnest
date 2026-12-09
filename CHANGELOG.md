@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Project actions are easy to find.** A project's header has **Archive project** and a **...**
+  menu (Edit, Archive) beside New job, on every tab, and its Details tab ends with a **Project**
+  card: Edit, Archive and, for an archived project holding no work, Delete, each with a line saying
+  what it does. Archive is no longer in the lead's More menu.
+- **Right-click** a project in the tree, or a job's row, for its actions (a desktop shortcut;
+  everything stays reachable without it).
+- **A stuck or failed lead shows Restart lead** beside Chat with lead.
+
 ## v0.5.1
 
 ### Changed

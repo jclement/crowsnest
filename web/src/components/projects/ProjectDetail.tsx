@@ -2,11 +2,11 @@
 // the lead's (its Chat is the lead's own chat, Screen its terminal), a shell's tab as a terminal,
 // + Terminal; then, after a divider, crowsnest's own views: Jobs (its live jobs and today's),
 // Instructions (its layer and what its lead was started with), Pages, Changes and Details (its
-// lead's controls, defaults, schedules, approval rules, acceptance, edit and archive). A view is
+// lead's controls, defaults, schedules, approval rules, acceptance, and the Project card: edit, archive, delete). A view is
 // ?tab=<name> as a herdr tab is ?tab=<id>. Opening it tells the server once (?open=1), which
 // starts a lead set to start "when I open the project".
 import { useNavigate } from "@tanstack/react-router";
-import { CalendarClock, FolderLock, ListTodo, Pencil, Play, Plus, RefreshCw } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarClock, FolderLock, ListTodo, MoreHorizontal, Play, Plus, RefreshCw } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { endpoints, queryKeys } from "../../lib/api";
@@ -32,6 +32,7 @@ import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Chip } from "../ui/Chip";
+import { ActionMenu } from "../ui/Menu";
 import { SkeletonRows } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 import { PathText } from "../ui/PathText";
@@ -43,7 +44,8 @@ import { countParts } from "../../lib/counts";
 import { PagesCard } from "../pages/PageList";
 import { LeadControls } from "./LeadControls";
 import { RepoConfigBanner } from "./RepoConfigBanner";
-import { ArchiveButton, DeleteProjectButton, EditProjectSheet } from "./ProjectSheets";
+import { ProjectActionsCard, useProjectActions } from "./ProjectActions";
+import { EditProjectSheet } from "./ProjectSheets";
 
 export function ProjectDetail({ slug, tab, view }: { slug: string; tab?: string; view?: AgentView }) {
   const query = useProject(slug);
@@ -78,6 +80,7 @@ function Detail({ project, tab, view }: { project: ProjectView; tab?: string; vi
   const [editing, setEditing] = useState(false);
   const navigate = useNavigate();
   const chip = leadChip(project.lead);
+  const actions = useProjectActions(project, () => setEditing(true));
   return (
     <article aria-label={project.name} className="flex min-h-full flex-col gap-3 p-3 md:h-full md:min-h-0 md:p-4">
       <header className="flex flex-col gap-1.5">
@@ -93,6 +96,10 @@ function Detail({ project, tab, view }: { project: ProjectView; tab?: string; vi
             <Button compact variant="primary" icon={Plus} disabled={project.archived} onClick={() => void navigate({ to: "/jobs", search: { project: project.slug, new: true } })}>
               New job
             </Button>
+            <Button compact icon={project.archived ? ArchiveRestore : Archive} onClick={project.archived ? actions.unarchive : actions.archive} disabled={actions.pending}>
+              {project.archived ? "Unarchive project" : "Archive project"}
+            </Button>
+            <ActionMenu label="Project actions" icon={MoreHorizontal} items={actions.items} align="right" />
           </span>
         </div>
         <p className="text-2xs text-muted">
@@ -111,6 +118,7 @@ function Detail({ project, tab, view }: { project: ProjectView; tab?: string; vi
       {project.agy_config && !project.agy_config.seen && !project.archived && <RepoConfigBanner project={project} engine="agy" />}
       <ProjectSpace project={project} tab={tab} view={view} onEdit={() => setEditing(true)} />
       <EditProjectSheet project={project} open={editing} onClose={() => setEditing(false)} />
+      {actions.sheets}
     </article>
   );
 }
@@ -119,22 +127,16 @@ function Detail({ project, tab, view }: { project: ProjectView; tab?: string; vi
 function ProjectDetails({ project, onEdit }: { project: ProjectView; onEdit: () => void }) {
   return (
     <div className="flex flex-col gap-3" aria-label="Project details">
-      <div className="flex flex-wrap items-center gap-2">
+      <div>
         <Chip mono>{project.slug}</Chip>
-        <span className="ml-auto flex flex-wrap gap-1">
-          <Button compact variant="ghost" icon={Pencil} onClick={onEdit}>
-            Edit
-          </Button>
-          {project.archived && <ArchiveButton project={project} />}
-        </span>
       </div>
-      {project.archived && <DeleteProjectButton project={project} />}
       {project.description && <p className="text-sm text-body">{project.description}</p>}
       <Defaults project={project} />
       <LeadControls project={project} />
       <ProjectSchedules project={project} />
       <ApprovalRulesCard projectRef={project.slug} archived={project.archived} />
       <AcceptCard projectId={project.id} />
+      <ProjectActionsCard project={project} onEdit={onEdit} />
     </div>
   );
 }

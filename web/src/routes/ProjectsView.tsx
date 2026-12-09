@@ -6,6 +6,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, FolderKanban } from "lucide-react";
 import { useState } from "react";
+import { ProjectRightClick } from "../components/projects/ProjectActions";
 import { ProjectDetail } from "../components/projects/ProjectDetail";
 import { NewProjectSheet } from "../components/projects/ProjectSheets";
 import { ShellTree } from "../components/shell/ShellTree";
@@ -89,9 +90,11 @@ function ArchivedProjects() {
       <ul className="flex flex-wrap gap-x-3 gap-y-1">
         {archived.map((project) => (
           <li key={project.id}>
-            <Link to="/projects/$slug" params={{ slug: project.slug }} className="inline-flex min-h-11 items-center hover:text-heading hover:underline md:min-h-0">
-              {project.name}
-            </Link>
+            <ProjectRightClick project={project}>
+              <Link to="/projects/$slug" params={{ slug: project.slug }} className="inline-flex min-h-11 items-center hover:text-heading hover:underline md:min-h-0">
+                {project.name}
+              </Link>
+            </ProjectRightClick>
           </li>
         ))}
       </ul>

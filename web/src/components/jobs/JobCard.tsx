@@ -12,6 +12,8 @@ import { LastMessage } from "./AcceptPanels";
 import { SpendChip } from "../spend/SpendChip";
 import { EngineNote } from "./EngineNote";
 import { Chip } from "../ui/Chip";
+import { useContextMenu } from "../ui/Menu";
+import { JobContextMenu } from "./JobContextMenu";
 import { viewedText, type DiffProgress } from "../../lib/changes";
 
 interface JobCardProps {
@@ -28,6 +30,7 @@ interface JobCardProps {
 }
 
 export function JobCard({ job, selected, onSelect, projectName, progress, chosen, onChoose }: JobCardProps) {
+  const menu = useContextMenu();
   const chip = nextStep(job);
   const line = cardLine(job);
   const retry = retryLabel(job);
@@ -46,6 +49,7 @@ export function JobCard({ job, selected, onSelect, projectName, progress, chosen
       <button
         type="button"
         data-nav-row
+        onContextMenu={chosen === undefined ? menu.onContextMenu : undefined}
         onClick={() => (chosen !== undefined ? onChoose?.(job.id) : onSelect(job.id))}
         aria-current={selected || undefined}
         className={cn("flex w-full min-h-14 flex-col gap-1 px-3 py-2.5 text-left hover:bg-hover focus-visible:bg-hover", selected && "bg-selected")}
@@ -127,6 +131,7 @@ export function JobCard({ job, selected, onSelect, projectName, progress, chosen
           <Chip mono>{job.id}</Chip>
         </span>
       </button>
+      {menu.at && <JobContextMenu job={job} at={menu.at} onOpen={onSelect} onClose={menu.close} />}
     </li>
   );
 }
