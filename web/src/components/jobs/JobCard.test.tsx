@@ -16,6 +16,39 @@ function renderCard(job = makeJob(), onSelect = vi.fn()) {
 }
 
 describe("JobCard", () => {
+  it("leaves Close space off a finished job whose Space the server would not close", () => {
+    for (const overrides of [{ worktree_branch: "" }, { torn_down_at: new Date().toISOString() }, { fix_job: "j_2" }]) {
+      const { unmount } = renderWithClient(
+        <ul>
+          <JobCard job={makeJob({ state: "done", ...overrides })} onSelect={vi.fn()} />
+        </ul>,
+      );
+      fireEvent.contextMenu(screen.getByRole("button"));
+      expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open job", "Archive job"]);
+      unmount();
+    }
+  });
+
+  it("opens no menu in Select mode, nor for a touch screen's long press", () => {
+    const { rerender } = renderWithClient(
+      <ul>
+        <JobCard job={makeJob()} onSelect={vi.fn()} chosen={false} />
+      </ul>,
+    );
+    fireEvent.contextMenu(screen.getByRole("button"));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)" }));
+    rerender(
+      <ul>
+        <JobCard job={makeJob()} onSelect={vi.fn()} />
+      </ul>,
+    );
+    // true: the event was not cancelled, so the browser keeps its own long-press behaviour.
+    expect(fireEvent.contextMenu(screen.getByRole("button"))).toBe(true);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
   it("offers a finished job's actions on a right-click, and only Open for a live one", async () => {
     for (const [state, labels] of [["done", ["Open job", "Close space", "Archive job"]], ["running", ["Open job"]]] as const) {
       const onSelect = vi.fn();

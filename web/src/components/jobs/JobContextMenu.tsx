@@ -18,7 +18,10 @@ export function JobContextMenu({ job, at, onOpen, onClose }: { job: Job; at: Poi
       .catch((error: Error) => toast.show({ tone: "danger", title: "Not done", description: error.message }));
   const items: MenuEntry[] = [{ icon: SquareArrowOutUpRight, label: "Open job", onSelect: () => onOpen(job.id) }];
   if (isFinished(job.state)) {
-    items.push({ icon: FolderX, label: "Close space", onSelect: () => run("close", "closed") });
+    // The server closes only a worktree's Space that is the job's to close (tidy.go CloseSpace).
+    if (job.worktree_branch && !job.torn_down_at && !job.fix_job) {
+      items.push({ icon: FolderX, label: "Close space", onSelect: () => run("close", "closed") });
+    }
     items.push({ icon: Archive, label: "Archive job", onSelect: () => run("archive", "archived") });
   }
   return <ContextMenu at={at} label={`${job.id} actions`} items={items} onClose={onClose} />;

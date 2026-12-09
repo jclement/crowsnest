@@ -112,12 +112,14 @@ export function useContextMenu() {
 export function ContextMenu({ at, label, items, onClose }: { at: Point; label: string; items: MenuEntry[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(true, ref, onClose);
-  // Kept on screen: a click near the right or bottom edge opens the menu inwards.
+  // Kept on screen: a click near the right or bottom edge opens the menu inwards. The first item
+  // takes focus, so the Menu key or Shift+F10 opens something the keyboard can use.
   useLayoutEffect(() => {
     const menu = ref.current;
     if (!menu) return;
     menu.style.left = `${Math.max(0, Math.min(at.x, window.innerWidth - menu.offsetWidth - 4))}px`;
     menu.style.top = `${Math.max(0, Math.min(at.y, window.innerHeight - menu.offsetHeight - 4))}px`;
+    menu.querySelector("button")?.focus();
   }, [at]);
   return createPortal(<MenuList ref={ref} label={label} items={items} close={onClose} className="fixed" style={{ left: at.x, top: at.y }} />, document.body);
 }

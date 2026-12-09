@@ -26,6 +26,19 @@ describe("project actions", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("unarchives from the card of an archived project, which also offers Delete", async () => {
+    const calls = stubApi((call) => {
+      if (call.method === "PUT") return { body: { data: makeProject() } };
+      if (call.path.includes("/delete")) return { body: { data: { allowed: true, why: "", dir: "/src/crowsnest", holdings: { jobs: 0 } } } };
+      return undefined;
+    });
+    renderWithClient(<ProjectActionsCard project={makeProject({ archived: true })} onEdit={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Archive project" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Delete project" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Unarchive project" }));
+    await waitFor(() => expect(calls.find((call) => call.method === "PUT")?.body).toEqual({ archived: false }));
+  });
+
   it("offers Edit and Archive on a right-click of the row, and nothing until then", async () => {
     stubUpdate();
     renderWithClient(
@@ -36,6 +49,7 @@ describe("project actions", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     fireEvent.contextMenu(screen.getByRole("link", { name: "Crowsnest" }));
     const menu = screen.getByRole("menu", { name: "Crowsnest actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Edit project" })).toHaveFocus();
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit project", "Archive project"]);
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Archive project" }));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
