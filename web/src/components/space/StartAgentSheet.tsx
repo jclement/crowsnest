@@ -37,7 +37,7 @@ export function StartAgentSheet({ open, onClose, dir, projectId, where, onStarte
   };
   return (
     <Sheet open={open} onClose={onClose} title={`New agent · ${where}`} size="md">
-      <form aria-label="Start an agent" onSubmit={submit} className="flex flex-col gap-3">
+      <form aria-label="Start an agent" onSubmit={submit} className="flex flex-col gap-3 p-4">
         <p className="text-2xs text-muted">Works in this folder (no separate worktree) and opens as a tab here.</p>
         <label className="flex flex-col gap-1 text-xs text-muted">
           Task

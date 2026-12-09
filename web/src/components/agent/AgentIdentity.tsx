@@ -53,7 +53,7 @@ function IdentityForm({ agent, onDone }: { agent: string; onDone: () => void }) 
     );
   };
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 p-4">
       <form aria-label="Agent name" onSubmit={save} className="flex flex-col gap-2">
         <label className="flex flex-col gap-1 text-xs text-muted">
           Name (optional)
