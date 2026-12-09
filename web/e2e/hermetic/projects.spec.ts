@@ -388,3 +388,21 @@ test("an agent can be given a name: its tab and chat say it, and ⌘K finds it (
   await page.getByRole("form", { name: "Agent name" }).getByRole("button", { name: "Save name" }).click();
   await expect(project.getByRole("tablist", { name: "Tabs in Crowsnest" }).getByRole("tab", { selected: true })).toContainText("Lead");
 });
+
+test("a project's actions are in its header on every tab, on its Details card and, on a desktop, on a right-click", async ({ page }, testInfo) => {
+  await page.goto("/projects/infra?tab=jobs");
+  const project = page.getByRole("article", { name: "Infra" });
+  await project.getByRole("button", { name: "Project actions" }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Edit project", "Archive project"]);
+  await page.keyboard.press("Escape");
+  await project.getByRole("button", { name: "Archive project" }).click();
+  await page.getByRole("dialog", { name: "Archive Infra?" }).getByRole("button", { name: "Cancel" }).click();
+  if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
+  await shot(page, testInfo, "project-header-actions");
+  await page.goto("/projects/infra?tab=details");
+  await expect(project.getByRole("region", { name: "Project settings" }).getByRole("button", { name: "Archive project" })).toBeVisible();
+  if (isPhone(testInfo)) return;
+  await page.getByRole("list", { name: "Projects" }).getByRole("link", { name: /^Website/ }).click({ button: "right" });
+  await page.getByRole("menu", { name: "Website actions" }).getByRole("menuitem", { name: "Edit project" }).click();
+  await expect(page.getByRole("dialog", { name: "Edit Website" })).toBeVisible();
+});

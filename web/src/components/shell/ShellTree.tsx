@@ -12,6 +12,8 @@ import { useAttention, useFleet, useJobs, useMe, useProjects } from "../../lib/q
 import { homeWorktrees, needsIndex, projectRows, shortTitle, spaceGlyph, type ProjectRow, type WorktreeRow } from "../../lib/shellTree";
 import { spaceName, spaceTree, type TabTarget } from "../../lib/spaceTree";
 import { homeWorkspace } from "../space/SpaceView";
+import { ProjectRightClick } from "../projects/ProjectActions";
+import type { ProjectView } from "../../lib/projects";
 import { StateGlyph, StateWord } from "./StateGlyph";
 
 const rowClass =
@@ -115,7 +117,7 @@ export function ShellTree({ className }: { className?: string }) {
       ) : (
         <ul aria-label="Projects" className="flex flex-col">
           {rows.map((row) => (
-            <ProjectItem key={row.key} row={row} />
+            <ProjectItem key={row.key} row={row} project={list.find((project) => project.slug === row.slug)} />
           ))}
           {rows.length === 0 && <li className="px-2 text-2xs text-muted">No projects yet: + makes one.</li>}
         </ul>
@@ -143,16 +145,19 @@ export function ShellTree({ className }: { className?: string }) {
   );
 }
 
-function ProjectItem({ row }: { row: ProjectRow }) {
+function ProjectItem({ row, project }: { row: ProjectRow; project?: ProjectView }) {
   const [unfolded, setUnfolded] = useState(false);
+  const link = (
+    <RowLink to={{ to: "/projects/$slug", params: { slug: row.slug } }} title={row.name}>
+      <StateGlyph glyph={row.glyph} />
+      <span className="min-w-0 flex-1 truncate">{row.name}</span>
+      {row.fact && <span className={cn("shrink-0 text-2xs", row.duplicateLeads ? "text-status-blocked" : "text-muted")}>{row.fact}</span>}
+      <StateWord glyph={row.glyph} />
+    </RowLink>
+  );
   return (
     <li data-project={row.slug}>
-      <RowLink to={{ to: "/projects/$slug", params: { slug: row.slug } }} title={row.name}>
-        <StateGlyph glyph={row.glyph} />
-        <span className="min-w-0 flex-1 truncate">{row.name}</span>
-        {row.fact && <span className={cn("shrink-0 text-2xs", row.duplicateLeads ? "text-status-blocked" : "text-muted")}>{row.fact}</span>}
-        <StateWord glyph={row.glyph} />
-      </RowLink>
+      {project ? <ProjectRightClick project={project}>{link}</ProjectRightClick> : link}
       {(row.live.length > 0 || row.idle.length > 0) && (
         <ul aria-label={`Worktrees of ${row.name}`} className="ml-3 flex flex-col border-l border-border pl-1">
           {row.live.map((worktree) => (

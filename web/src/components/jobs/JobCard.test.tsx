@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { makeJob } from "../../lib/jobFixtures";
+import { renderWithClient } from "../../test/render";
 import { JobCard } from "./JobCard";
 import { queuedFor } from "../../lib/jobs";
 
@@ -15,6 +16,57 @@ function renderCard(job = makeJob(), onSelect = vi.fn()) {
 }
 
 describe("JobCard", () => {
+  it("leaves Close space off a finished job whose Space the server would not close", () => {
+    for (const overrides of [{ worktree_branch: "" }, { torn_down_at: new Date().toISOString() }, { fix_job: "j_2" }]) {
+      const { unmount } = renderWithClient(
+        <ul>
+          <JobCard job={makeJob({ state: "done", ...overrides })} onSelect={vi.fn()} />
+        </ul>,
+      );
+      fireEvent.contextMenu(screen.getByRole("button"));
+      expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open job", "Archive job"]);
+      unmount();
+    }
+  });
+
+  it("opens no menu in Select mode, nor for a touch screen's long press", () => {
+    const { rerender } = renderWithClient(
+      <ul>
+        <JobCard job={makeJob()} onSelect={vi.fn()} chosen={false} />
+      </ul>,
+    );
+    fireEvent.contextMenu(screen.getByRole("button"));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)" }));
+    rerender(
+      <ul>
+        <JobCard job={makeJob()} onSelect={vi.fn()} />
+      </ul>,
+    );
+    // true: the event was not cancelled, so the browser keeps its own long-press behaviour.
+    expect(fireEvent.contextMenu(screen.getByRole("button"))).toBe(true);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it("offers a finished job's actions on a right-click, and only Open for a live one", async () => {
+    for (const [state, labels] of [["done", ["Open job", "Close space", "Archive job"]], ["running", ["Open job"]]] as const) {
+      const onSelect = vi.fn();
+      const { unmount } = renderWithClient(
+        <ul>
+          <JobCard job={makeJob({ state })} onSelect={onSelect} />
+        </ul>,
+      );
+      fireEvent.contextMenu(screen.getByRole("button"));
+      const menu = screen.getByRole("menu", { name: "j_1 actions" });
+      expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(labels);
+      await userEvent.click(within(menu).getByRole("menuitem", { name: "Open job" }));
+      expect(onSelect).toHaveBeenCalledWith("j_1");
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it("gives a finished job the age of its end, not of its last activity (R12 Opus F7)", () => {
     const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
     renderCard(makeJob({ state: "failed", fail_reason: "No release", settled_at: ago(5 * 60), last_activity_at: ago(1) }));
