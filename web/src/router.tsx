@@ -253,8 +253,8 @@ const decideRoute = createRoute({
   }),
   component: DecideView,
 });
-// More → Terminal: Home › terminal, a shell tab in Home opened (or an idle one reused) through the
-// layout keeper (routes/ShellView.tsx); with no Home open, the plain shell of before.
+// More → Terminal: Home › terminal, full width, a shell tab in Home opened (or an idle one reused)
+// through the layout keeper (routes/ShellView.tsx); with no Home open, the plain shell.
 const terminalRoute = createRoute({ getParentRoute: () => appRoute, path: "/terminal", component: ShellView });
 const systemRoute = createRoute({ getParentRoute: () => appRoute, path: "/system", component: SystemView });
 // Settings (R8): the one door to configuration; #<section> lands on a section (lib/settingsSections.ts).

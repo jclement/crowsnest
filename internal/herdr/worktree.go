@@ -63,6 +63,11 @@ func (c *SocketClient) WorkspaceClose(ctx context.Context, workspaceID string) e
 	return c.call(ctx, "workspace.close", map[string]any{"workspace_id": workspaceID}, nil, 0)
 }
 
+// TabClose implements Client.
+func (c *SocketClient) TabClose(ctx context.Context, tabID string) error {
+	return c.call(ctx, "tab.close", map[string]any{"tab_id": tabID}, nil, 0)
+}
+
 // WorktreeCreate implements Client.
 func (c *SocketClient) WorktreeCreate(ctx context.Context, params WorktreeCreateParams) (WorktreeCreated, error) {
 	var result WorktreeCreated

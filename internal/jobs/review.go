@@ -226,6 +226,7 @@ func (s *Service) afterSettled(ctx context.Context, job Job) {
 	if job.FixOf != "" {
 		s.fixSettled(ctx, job)
 	}
+	s.closeTabLater(ctx, job) // a finished job's agent does not stay as a tab (close_tab.go)
 	if job.State == StateCancelled || job.State == StateFailed {
 		s.closeSpaceLater(ctx, job)
 	}

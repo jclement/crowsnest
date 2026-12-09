@@ -193,6 +193,30 @@ func (f *Fake) WorkspaceClose(_ context.Context, workspaceID string) error {
 	return nil
 }
 
+// TabClose implements herdr.Client.
+func (f *Fake) TabClose(_ context.Context, tabID string) error {
+	if err := f.takeFailure("tab.close"); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	t, ok := f.tabs[tabID]
+	if !ok {
+		f.mu.Unlock()
+		return &herdr.Error{Code: "tab_not_found", Message: fmt.Sprintf("no tab %s", tabID), Method: "tab.close"}
+	}
+	for _, paneID := range t.panes {
+		delete(f.panes, paneID)
+	}
+	delete(f.tabs, tabID)
+	for _, ws := range f.workspaces {
+		ws.tabs = slices.DeleteFunc(ws.tabs, func(id string) bool { return id == tabID })
+	}
+	f.revision++
+	f.mu.Unlock()
+	f.emit(herdr.Event{Kind: "tab_closed"})
+	return nil
+}
+
 func (f *Fake) closeWorkspaceLocked(id string) {
 	ws, ok := f.workspaces[id]
 	if !ok {

@@ -218,6 +218,15 @@ func (l *Lazy) WorkspaceClose(ctx context.Context, workspaceID string) error {
 	return c.WorkspaceClose(ctx, workspaceID)
 }
 
+// TabClose implements Client.
+func (l *Lazy) TabClose(ctx context.Context, tabID string) error {
+	c, err := l.get()
+	if err != nil {
+		return err
+	}
+	return c.TabClose(ctx, tabID)
+}
+
 func (l *Lazy) PaneList(ctx context.Context, workspaceID string) ([]Pane, error) {
 	c, err := l.get()
 	if err != nil {

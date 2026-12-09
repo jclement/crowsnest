@@ -442,9 +442,16 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	// The nightly run also closes Spaces settled jobs left open for a week (j_125 plan, step 11).
 	cleanup := newRetention(live.config.get, db, journalLog, ctl.paused, func(ctx context.Context) {
 		jobService.CloseStaleSpaces(ctx, jobs.StaleSpaceAge)
+		jobService.CloseFinishedTabs(ctx)
 	}, logger)
 	if !cfg.Demo {
 		go cleanup.RunNightly(ctx)
+		// Tabs left by jobs that finished before this start (or while crowsnest was down).
+		time.AfterFunc(2*time.Minute, func() {
+			if ctx.Err() == nil && !ctl.paused() {
+				jobService.CloseFinishedTabs(ctx)
+			}
+		})
 		go backupScheduler{cfg: live.config.get, db: db, journal: journalLog, paused: ctl.paused, logger: logger}.run(ctx)
 	}
 	deps.Machines = &machines.Service{Store: db}

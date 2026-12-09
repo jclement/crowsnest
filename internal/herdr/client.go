@@ -31,6 +31,8 @@ type Client interface {
 	WorktreeOpen(ctx context.Context, params WorktreeOpenParams) (WorktreeOpened, error)
 	// WorkspaceClose closes a workspace and every pane in it.
 	WorkspaceClose(ctx context.Context, workspaceID string) error
+	// TabClose closes one tab and its panes (tab.close).
+	TabClose(ctx context.Context, tabID string) error
 	// WorkspaceRename, WorkspaceMove and TabRename change what herdr shows and nothing else: every
 	// id, pane and process stays as it is (verified on 0.9.5, DESIGN.md 5.2).
 	WorkspaceRename(ctx context.Context, workspaceID, label string) error

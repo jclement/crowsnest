@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Terminal fills the window.** More → Terminal no longer opens beside the project list.
+
+### Fixed
+
+- **Finished jobs no longer pile up as tabs.** A finished job with no worktree of its own, and a
+  finished reviewer, has its agent stopped and its tab closed; the conversation stays on its page.
+
 ## v0.4.7
 
 ### Added

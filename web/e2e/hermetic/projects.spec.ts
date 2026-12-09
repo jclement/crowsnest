@@ -322,14 +322,15 @@ test("Home is the orchestrator's Space: first in Projects, its page opens on the
   await expect(page_.getByRole("tab", { name: /orchestrator/ })).toHaveAttribute("aria-selected", "true");
   await expect(page_.getByRole("button", { name: "Jobs", exact: true })).toBeVisible();
 
-  // More → Terminal: Home › terminal, opened through the layout keeper.
+  // More → Terminal: Home › terminal, full width, with no project list beside it.
   await page.goto("/terminal");
-  await expect(page).toHaveURL(/\/home\?tab=/);
-  await expect(page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /^terminal/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
+  await expect(page).toHaveURL(/\/terminal$/);
+  await expect(page.getByRole("list", { name: "Projects" })).toHaveCount(0);
   // Again: the idle terminal is reused, not a second one opened.
   await page.goto("/terminal");
-  await expect(page).toHaveURL(/\/home\?tab=/);
+  await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
+  await page.goto("/home");
   await expect(page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /^terminal/ })).toHaveCount(1);
 });
 
