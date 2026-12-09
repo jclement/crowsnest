@@ -286,7 +286,10 @@ func TestAlwaysLeadStartsWithItsProjectAndWithCrowsnest(t *testing.T) {
 
 	restarted := NewLeads(ctx, svc, db, factory, slog.New(slog.DiscardHandler), nil)
 	restarted.Resume(ctx)
-	waitFor(t, func() bool { l := restarted.Get(always.ID); return l != nil && l.Agent.Status().State == orch.StateIdle })
+	waitFor(t, func() bool {
+		l := restarted.Get(always.ID)
+		return l != nil && l.Agent.Status().State == orch.StateIdle
+	})
 	if restarted.Get(onOpen.ID) != nil {
 		t.Fatal("a lead set to start on open started with crowsnest")
 	}
