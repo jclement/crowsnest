@@ -4,7 +4,7 @@
 //   Switching on is the user gesture that unlocks audio.
 // - AgentSpeakToggle, in an agent's Chat header (and the Voice sheet): that agent's own "speak
 //   replies" switch, off by default, per browser. Lines are spoken only when both are on.
-// - NowPlaying, a thin strip under the header on every view: who is speaking and what, with Skip
+// - NowPlaying, a toast floating over the page on every view (no layout shift): who is speaking and what, with Skip
 //   (the next queued line) and Stop (everything); or Play when the browser refused to start audio
 //   without a tap (after a reload with speak mode remembered as on, the first reply needs one tap).
 import { SkipForward, Square, Volume2, VolumeX } from "lucide-react";
@@ -78,7 +78,7 @@ export function NowPlaying() {
       role="status"
       aria-live="polite"
       data-testid="player-bar"
-      className="flex min-h-9 shrink-0 items-center gap-2 border-b border-border bg-surface-raised px-3 py-1 text-xs"
+      className="fixed inset-x-2 bottom-20 z-50 flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface-raised px-3 py-1.5 text-xs shadow-lg md:inset-x-auto md:bottom-4 md:right-4 md:w-[26rem]"
     >
       <Volume2 aria-hidden className="h-4 w-4 shrink-0 text-accent" />
       <p className="min-w-0 flex-1 truncate text-heading" title={snapshot.current.text}>
