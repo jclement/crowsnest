@@ -9,7 +9,7 @@ import { expect, expectAccessible, expectNoSidewaysScroll, isPhone, smallTapTarg
 
 /** Every view, with something selected where the view has a detail, and what proves it loaded. */
 const views = [
-  { name: "now", path: "/", ready: (page: Page) => page.getByRole("list", { name: "Projects" }) },
+  { name: "projects", path: "/projects", ready: (page: Page) => page.getByRole("list", { name: "Projects" }) },
   { name: "jobs", path: "/jobs", ready: (page: Page) => page.getByRole("region", { name: "Needs you or stuck" }) },
   { name: "job", path: "/jobs?job=j_3", ready: (page: Page) => page.getByRole("heading", { name: "Migrate the settings page to the new form kit" }) },
   { name: "chat", path: "/chat", ready: (page: Page) => page.getByRole("list", { name: "Conversation" }) },
@@ -38,7 +38,7 @@ test.describe("at 375 px", () => {
     });
   }
 
-  for (const view of views.filter((candidate) => ["now", "jobs", "inbox", "home"].includes(candidate.name))) {
+  for (const view of views.filter((candidate) => ["projects", "jobs", "inbox", "home"].includes(candidate.name))) {
     test(`${view.name}: the bottom nav never covers the last row`, async ({ page }) => {
       await open(page, view.path, view.ready);
       const nav = page.getByRole("navigation", { name: "Views" }).last();

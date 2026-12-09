@@ -109,13 +109,14 @@ test("a section link scrolls the view, never the app's frame", async ({ page }) 
   await expect(page.locator("#settings-tailnet")).toBeInViewport();
 });
 
-test("Settings is reachable from More or the rail and g s; Voice says how to turn it on", async ({ page }, testInfo) => {
+test("Settings is reachable from the top bar (the palette on a phone) and g s; Voice says how to turn it on", async ({ page }, testInfo) => {
   await page.goto("/");
   if (isPhone(testInfo)) {
-    await page.getByRole("button", { name: "More", exact: true }).click();
-    await page.getByRole("dialog", { name: "More" }).getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Search or run…" }).click();
+    await page.getByRole("combobox", { name: "Search or run a command" }).fill("settings");
+    await page.keyboard.press("Enter");
   } else {
-    await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
   }
   await expect(page).toHaveURL(/\/settings$/);
   if (!isPhone(testInfo)) {

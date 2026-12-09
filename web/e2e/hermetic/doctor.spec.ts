@@ -45,11 +45,12 @@ test.describe("all green", () => {
     await expectNoSidewaysScroll(page);
     await expectAccessible(page, testInfo, "welcome");
     await page.getByRole("button", { name: "Start" }).click();
-    await expect(page).toHaveURL(/\/chat$/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/home\?view=chat$/, { timeout: 20_000 });
     await expect.poll(async () => (await (await page.request.get("/api/v1/orchestrator")).json()).data.state).toMatch(/idle|working/);
     // Reloading the app no longer goes to the checklist.
     await page.goto("/");
-    await expect(page.getByRole("textbox", { name: /What needs doing/i })).toBeVisible();
+    await expect(page).toHaveURL(/\/home$/);
+    await expect(page.getByRole("link", { name: /^Orchestrator/ }).locator("visible=true").first()).toBeVisible();
   });
 
   for (const size of sizes) {
@@ -87,7 +88,7 @@ test.describe("herdr missing", () => {
     await expect(herdr.locator('[data-status="ok"]')).toBeVisible();
     await expect(page.getByRole("button", { name: "Start" })).toBeEnabled();
     await page.getByRole("button", { name: "Start" }).click();
-    await expect(page).toHaveURL(/\/chat$/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/home\?view=chat$/, { timeout: 20_000 });
   });
 });
 
@@ -128,7 +129,7 @@ test.describe("Codex only", () => {
       }
     }
     await page.getByRole("button", { name: "Start" }).click();
-    await expect(page).toHaveURL(/\/chat$/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/home\?view=chat$/, { timeout: 20_000 });
     const system = await (await page.request.get("/api/v1/system")).json();
     expect(system.data.selection.orchestrator).toBe("codex");
   });
@@ -144,7 +145,7 @@ test.describe("both agents", () => {
     await choice.getByRole("radio", { name: /Codex/ }).check();
     await expect(page.getByText("What Codex mode lacks")).toBeVisible();
     await page.getByRole("button", { name: "Start" }).click();
-    await expect(page).toHaveURL(/\/chat$/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/home\?view=chat$/, { timeout: 20_000 });
     const settings = await (await page.request.get("/api/v1/settings")).json();
     const engine = settings.data.settings.find((setting: { name: string }) => setting.name === "engine");
     expect(engine.value).toBe("codex");

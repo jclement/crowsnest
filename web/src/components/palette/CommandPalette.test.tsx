@@ -89,9 +89,9 @@ describe("CommandPalette", () => {
   it("highlights the matched characters", async () => {
     stub();
     const { input } = setup();
-    await userEvent.type(input, "inbx");
+    await userEvent.type(input, "jbs");
     const marks = within(selectedOption()!).getAllByText((_, element) => element?.tagName === "MARK");
-    expect(marks.map((mark) => mark.textContent).join("")).toBe("Inbx");
+    expect(marks.map((mark) => mark.textContent).join("")).toBe("Jbs");
   });
 
   it("offers Give job for free text and gives it on Enter", async () => {

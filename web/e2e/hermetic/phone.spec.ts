@@ -211,7 +211,7 @@ test("a decision that cannot load says so and offers Retry", async ({ page, cont
   const question = (await items(page)).find((item) => item.kind === "question");
   expect(question).toBeDefined();
   const ref = question!.id.split(":")[1];
-  await expect(page.locator("[data-now-summary]")).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Orchestrator/ }).locator("visible=true").first()).toBeVisible();
   await context.setOffline(true);
   // In-app navigation: a page load would fail outright while offline.
   await page.evaluate((id) => {

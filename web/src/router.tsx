@@ -14,13 +14,13 @@ import { NotFound } from "./routes/NotFound";
 import { AgentsView } from "./routes/AgentsView";
 import { AgentsRedirect } from "./routes/AgentsRedirect";
 import { agentViewOf } from "./lib/spaceTree";
+import { slugOfLead } from "./lib/projects";
+import { JobDetail } from "./components/jobs/JobDetail";
 import { ShellView } from "./routes/ShellView";
 import { SettingsView } from "./routes/SettingsView";
-import { ChatView } from "./routes/ChatView";
 import { InboxView } from "./routes/InboxView";
 import { JobsView } from "./routes/JobsView";
 import { DecideView } from "./routes/DecideView";
-import { NowView } from "./routes/NowView";
 import { ProjectsView } from "./routes/ProjectsView";
 import { SystemView } from "./routes/SystemView";
 import { HelpView } from "./routes/HelpView";
@@ -115,8 +115,9 @@ const welcomeRoute = createRoute({
   component: WelcomePage,
 });
 
-// Now is home (DESIGN.md 22). Links made before it existed opened the board at /?job=j_12 or
-// /?project=<slug> (old notifications, bookmarks): those go on to the board, search and all.
+// / is the orchestrator's page, Home (DESIGN.md 12.13). Links made before it existed opened the
+// board at /?job=j_12 or /?project=<slug> (old notifications, bookmarks): those go on to the
+// board, search and all.
 const nowRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/",
@@ -126,8 +127,8 @@ const nowRoute = createRoute({
   }),
   beforeLoad: ({ search }) => {
     if (search.job || search.project) throw redirect({ to: "/jobs", search: { job: search.job, project: search.project } });
+    throw redirect({ to: "/home", search: {} });
   },
-  component: NowView,
 });
 const jobsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -146,20 +147,35 @@ const jobsRoute = createRoute({
   }),
   component: JobsView,
 });
+// The old Chat view: the orchestrator is Home's tab, a lead its project's (DESIGN.md 12.13).
 const chatRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/chat",
-  // ?target=orchestrator or lead-<slug>: who the conversation is with.
   validateSearch: (search: Record<string, unknown>): { target?: string } => ({
     target: typeof search.target === "string" && search.target ? search.target : undefined,
   }),
-  component: ChatView,
+  beforeLoad: ({ search }) => {
+    const slug = search.target ? slugOfLead(search.target) : null;
+    if (slug) throw redirect({ to: "/projects/$slug", params: { slug }, search: { view: "chat" } });
+    throw redirect({ to: "/home", search: { view: "chat" } });
+  },
 });
 // A Space page's search (DESIGN.md 12.12): ?tab=<herdr tab id> opens one of its tabs.
 // ?view=chat|screen picks an agent tab's view (the old Agents view's conversation|terminal too).
 const tabSearch = (search: Record<string, unknown>): { tab?: string; view?: "chat" | "screen" } => ({
   tab: typeof search.tab === "string" && /^[\w:.-]{1,64}$/.test(search.tab) ? search.tab : undefined,
   view: agentViewOf(search.view),
+});
+// A worktree's page (DESIGN.md 12.13): a job's Space, full width beside the tree. ?tab= as /jobs.
+const jobRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/jobs/$id",
+  validateSearch: tabSearch,
+  component: function JobRoute() {
+    const { id } = jobRoute.useParams();
+    const { tab, view } = jobRoute.useSearch();
+    return <JobDetail key={id} id={id} asked={tab} view={view} />;
+  },
 });
 const projectsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -321,7 +337,7 @@ const pageRoute = createRoute({
 // way back was the one link on it).
 const missingRoute = createRoute({ getParentRoute: () => appRoute, path: "$", component: NotFound });
 
-const routeTree = rootRoute.addChildren([loginRoute, setupRoute, welcomeRoute, appRoute.addChildren([nowRoute, jobsRoute, projectsRoute, projectRoute, homeRoute, spaceRoute, chatRoute, inboxRoute, decideRoute, agentsRoute, fleetRoute, terminalRoute, systemRoute, settingsRoute, helpRoute, helpPageRoute, diffRoute, pagesRoute, pageRoute, missingRoute])]);
+const routeTree = rootRoute.addChildren([loginRoute, setupRoute, welcomeRoute, appRoute.addChildren([nowRoute, jobsRoute, jobRoute, projectsRoute, projectRoute, homeRoute, spaceRoute, chatRoute, inboxRoute, decideRoute, agentsRoute, fleetRoute, terminalRoute, systemRoute, settingsRoute, helpRoute, helpPageRoute, diffRoute, pagesRoute, pageRoute, missingRoute])]);
 
 export function makeRouter(queryClient: QueryClient) {
   return createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent" });

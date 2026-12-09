@@ -48,7 +48,7 @@ export function WelcomePage() {
   const state = onboarding.data?.orchestrator.state ?? "";
 
   useEffect(() => {
-    if (started && startedStates.has(state)) void navigate({ to: "/chat" });
+    if (started && startedStates.has(state)) void navigate({ to: "/home", search: { view: "chat" } });
   }, [started, state, navigate]);
 
   // Someone who finished the checklist elsewhere (or reloads after Start) goes on to the app.

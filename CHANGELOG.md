@@ -4,7 +4,17 @@
 
 ### Changed
 
-- **Terminal fills the window.** More → Terminal no longer opens beside the project list.
+- **A new shell: one tree, one page.** The rail of views is gone. At the left is one tree: what
+  needs you (pinned), the Orchestrator, then each project with its worktrees under it (idle ones
+  folded), then the herdr Spaces crowsnest did not make. A row is a mark, a name and one short fact;
+  no more tab chips, counts or "ready" badges. One loud mark means you: an orange diamond, on the
+  row, its project and the top bar's count.
+- **A project's page** is its herdr tabs, then Jobs, Instructions, Pages, Changes and Details
+  (these replace its Settings sheet). A worktree has its own page at `/jobs/<id>`.
+- **Now and Chat are gone.** `/` opens the orchestrator's page (Home), whose tab chats with the
+  orchestrator as Chat did; old `/chat` links land there, or on the lead's project page.
+- **On a phone** the bottom bar is Needs you · Projects · Orchestrator.
+- **Terminal fills the window.** Terminal (top bar, or ⌘K) has no tree beside it.
 
 ### Fixed
 

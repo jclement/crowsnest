@@ -4,9 +4,9 @@
 // schedules evening-review (to the crowsnest lead) and link-check (a job for website), and edited
 // instruction layers.
 //
-// Journeys, at 1440 and 375 px: create a project from a directory the test makes; start a lead
-// and give it a job "to the lead", held by lead-<slug>; chat with a lead and get its reply; open a
-// lead's chat from its row on the list;
+// Journeys, at 1440 and 375 px: the tree (DESIGN.md 12.13); create a project from a directory the
+// test makes; start a lead and give it a job "to the lead", held by lead-<slug>; chat with a lead
+// and get its reply;
 // filter the board by project (remembered across a reload); edit a role's instructions and see
 // the diff against the built-in; make a schedule and Run it now. The desktop and phone Chromium
 // runs also photograph the views into web/screenshots (projects-*.png), light and dark.
@@ -43,20 +43,19 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("the projects list shows each lead's state and counts; a project page has its lead, jobs, schedules and instructions", async ({ page }, testInfo) => {
+test("the tree shows each project with one short fact and its worktrees; a project page has its lead, then Jobs, Instructions and Details", async ({ page }, testInfo) => {
   await page.goto("/projects");
   const list = page.getByRole("list", { name: "Projects" });
   await expect(list.getByRole("link", { name: /Crowsnest/ })).toBeVisible();
-  // The Space tree (DESIGN.md 12.12): the five projects, and the job Spaces herdr has open, each
-  // with its tabs in herdr's order.
+  // The tree (DESIGN.md 12.13): Project › Worktree. Tabs are never rows (no chips), and a
+  // worktree is named by what it does, its job id only in the tooltip.
   await expect(list.getByRole("link", { name: /^(Crowsnest|Website|Mobile|Infra|Handbook)/ })).toHaveCount(5);
-  await expect(list.getByRole("link", { name: /^j_18 Retry widget fetches/ })).toBeVisible();
-  await expect(list.getByRole("list", { name: /^Tabs in j_18 Retry widget fetches/ })).toContainText("builder j_18");
-  await expect(list.getByRole("list", { name: "Tabs in Crowsnest" })).toContainText("fleet cache");
-  await expect(list.getByRole("link", { name: /Infra/ })).toContainText("Lead off");
-  await expect(list.getByRole("link", { name: /Handbook/ })).toContainText("Lead off");
-  await expect(list.getByRole("link", { name: /Website/ })).not.toContainText("Lead off");
-  await expect(list.getByRole("link", { name: /Mobile/ })).not.toContainText("Lead off");
+  await expect(list.getByRole("list", { name: /^Tabs in/ })).toHaveCount(0);
+  // j_18 is in no project: its worktree sits under the Orchestrator.
+  const worktree = page.getByRole("list", { name: "Worktrees of no project" }).getByRole("link", { name: /^Retry widget fetches/ });
+  await expect(worktree).toHaveAttribute("title", /^j_18 · Retry widget fetches/);
+  await expect(list.getByRole("link", { name: /Infra/ })).toContainText("no lead");
+  await expect(list.getByRole("link", { name: /Website/ })).not.toContainText("no lead");
   if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
   await shot(page, testInfo, "list");
 
@@ -64,31 +63,36 @@ test("the projects list shows each lead's state and counts; a project page has i
   await expect(page).toHaveURL(/\/projects\/crowsnest$/);
   const project = page.getByRole("article", { name: "Crowsnest" });
   await expect(project.getByTestId("lead-state")).not.toHaveText("Lead off");
-  // The page is its Space (DESIGN.md 12.12): it opens on the lead's tab, on Chat.
+  // The page is its Space: it opens on the lead's tab, on Chat.
   await expect(project.getByRole("tablist", { name: "Tabs in Crowsnest" }).getByRole("tab", { selected: true })).toContainText("lead");
   await expect(project.getByRole("textbox", { name: "Message to Crowsnest's lead" })).toBeVisible({ timeout: 15_000 });
   if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
   await shot(page, testInfo, "detail");
   await shot(page, testInfo, "detail", true);
-  // What the page used to list is in Settings.
-  await project.getByRole("button", { name: "Settings", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Crowsnest: settings" });
-  await expect(settings.getByRole("region", { name: "Project schedules" })).toContainText("evening-review");
-  await expect(settings.getByRole("region", { name: "Project instructions" }).getByRole("textbox")).toHaveValue(/mise run check/);
-  await expect(settings.getByRole("region", { name: "Instructions" }).getByRole("list", { name: "Layers at start" })).toBeVisible();
+  // crowsnest's own views follow herdr's tabs, after a divider.
+  const views = project.getByRole("tablist", { name: "Tabs in Crowsnest: crowsnest's views" });
+  await views.getByRole("tab", { name: "Instructions" }).click();
+  await expect(page).toHaveURL(/tab=instructions/);
+  await expect(project.getByRole("region", { name: "Project instructions" }).getByRole("textbox")).toHaveValue(/mise run check/);
+  await expect(project.getByRole("region", { name: "Instructions" }).getByRole("list", { name: "Layers at start" })).toBeVisible();
+  await views.getByRole("tab", { name: "Details" }).click();
+  await expect(project.getByRole("region", { name: "Project schedules" })).toContainText("evening-review");
   if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
   await shot(page, testInfo, "settings");
-  // Jobs is the board, filtered to it.
-  await page.keyboard.press("Escape");
-  await project.getByRole("button", { name: "Jobs", exact: true }).click();
+  // Jobs: its live jobs, and the board filtered to it.
+  await views.getByRole("tab", { name: "Jobs" }).click();
+  await project.getByRole("region", { name: "Project jobs" }).getByRole("button", { name: "Board" }).click();
   await expect(page).toHaveURL(/\/jobs\?project=crowsnest/);
+  // A worktree's own page, beside the tree, loads from its link too.
+  await page.goto("/jobs/j_18");
+  await expect(page.getByRole("article", { name: /^Retry widget fetches/ })).toBeVisible();
 });
 
 test("create a project from a directory: the name follows the directory, and the project page opens", async ({ page }, testInfo) => {
   const dir = mkdtempSync(join(tmpdir(), "cn-e2e-garden-"));
   try {
     await page.goto("/projects");
-    await page.getByRole("button", { name: "New project" }).first().click();
+    await page.getByRole("link", { name: "New project" }).click();
     const form = page.getByRole("form", { name: "New project" });
     await form.getByLabel(/Directory/).fill(dir);
     await expect(form.getByLabel("Name", { exact: true })).toHaveValue(/^Cn e2e garden/);
@@ -104,8 +108,7 @@ test("create a project from a directory: the name follows the directory, and the
     await expect(project).toContainText(dir.split("/").pop() ?? "");
 
     // The server's refusal comes back in words: a second project on the same directory overlaps.
-    await page.goto("/projects");
-    await page.getByRole("button", { name: "New project" }).first().click();
+    await page.goto("/projects?new=1");
     await page.getByRole("form", { name: "New project" }).getByLabel(/Directory/).fill(dir);
     await page.getByRole("form", { name: "New project" }).getByLabel("Name", { exact: true }).fill("Garden again");
     await page.getByRole("button", { name: "Create project" }).click();
@@ -155,9 +158,7 @@ test("start a lead and give it a job to the lead: filed in the project, for its 
 });
 
 test("chat with a project's lead: its tab on the project's page, and the lead replies", async ({ page }, testInfo) => {
-  await page.goto("/chat");
-  await page.getByTestId("chat-target").selectOption("lead-crowsnest");
-  await expect(page).toHaveURL(/\/projects\/crowsnest/);
+  await page.goto("/projects/crowsnest");
   const box = page.getByRole("textbox", { name: "Message to Crowsnest's lead" });
   await expect(box).toBeVisible({ timeout: 15_000 });
   const replies = page.getByRole("article", { name: "Reply" });
@@ -179,41 +180,37 @@ test("chat with a project's lead: its tab on the project's page, and the lead re
   await expect(page.getByRole("dialog").getByRole("list", { name: "Layers at start" })).toBeVisible();
 });
 
-test("each row's chat button opens its lead's chat on the project's page; an off lead offers Start lead; archived rows have none; old chat links land there", async ({ page }, testInfo) => {
+test("a project opens on its lead's chat; an off lead offers Start lead; old chat links land there; archived projects leave the tree", async ({ page }, testInfo) => {
   await page.goto("/projects");
   const list = page.getByRole("list", { name: "Projects" });
-  const chat = list.getByRole("button", { name: "Chat with lead: Crowsnest" });
-  await expect(chat).toBeVisible();
-  // A phone-size tap target: 44 px on a phone (32 px from md, as every IconButton).
-  const box = await chat.boundingBox();
-  expect(box?.height ?? 0).toBeGreaterThanOrEqual(isPhone(testInfo) ? 44 : 32);
-  expect(box?.width ?? 0).toBeGreaterThanOrEqual(isPhone(testInfo) ? 44 : 32);
+  const row = list.getByRole("link", { name: /^Crowsnest/ });
+  // A phone-size tap target: 44 px on a phone.
+  const box = await row.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(isPhone(testInfo) ? 44 : 28);
   if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
-  await chat.click();
-  await expect(page).toHaveURL(/\/projects\/crowsnest\?view=chat$/);
+  await row.click();
   await expect(page.getByRole("textbox", { name: "Message to Crowsnest's lead" })).toBeVisible({ timeout: 15_000 });
 
-  // A lead that is off: its page says so and offers Start lead, so the button is never a dead end.
-  await page.goto("/projects");
-  await list.getByRole("button", { name: "Chat with lead: Infra" }).click();
-  await expect(page).toHaveURL(/\/projects\/infra\?view=chat$/);
+  // A lead that is off: its page says so and offers Start lead, so the row is never a dead end.
+  await page.goto("/projects/infra");
   await expect(page.getByText("Infra's lead is off")).toBeVisible();
   await expect(page.getByRole("button", { name: "Start lead" })).toBeVisible();
-  // An old link to a lead's chat lands on its project's page.
+  // An old link to a lead's chat lands on its project's page, on Chat.
   await page.goto("/chat?target=lead-infra");
-  await expect(page).toHaveURL(/\/projects\/infra$/);
+  await expect(page).toHaveURL(/\/projects\/infra\?view=chat$/);
   await expect(page.getByText("Infra's lead is off")).toBeVisible();
+  // And the old Chat view is the orchestrator's page.
+  await page.goto("/chat");
+  await expect(page).toHaveURL(/\/home\?view=chat$/);
 
-  // Archived: neither Start/Stop nor Chat on its row, as on the project page (archived takes no work).
+  // Archived: out of the tree, listed under Archived on the projects page.
   const archived = await page.evaluate(() =>
     fetch("/api/v1/projects/handbook", { method: "PUT", headers: { "Content-Type": "application/json", "X-Crowsnest": "1" }, body: JSON.stringify({ archived: true }) }).then((r) => r.status),
   );
   expect(archived).toBe(200);
   await page.goto("/projects");
-  await page.getByLabel("Show archived").check();
-  await expect(list.getByRole("link", { name: /Handbook/ })).toContainText("archived");
-  await expect(list.getByRole("button", { name: /: Handbook$/ })).toHaveCount(0);
-  await expect(list.getByRole("button", { name: "Chat with lead: Website" })).toBeVisible();
+  await expect(list.getByRole("link", { name: /^Handbook/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Archived projects" }).getByRole("link", { name: "Handbook" })).toBeVisible();
 });
 
 test("an archived project holding work is not deleted; one holding none is, and its folder stays", async ({ page }) => {
@@ -227,9 +224,8 @@ test("an archived project holding work is not deleted; one holding none is, and 
     );
   await page.goto("/projects");
   expect((await api("PUT", "/api/v1/projects/handbook", { archived: true })).status).toBe(200);
-  await page.goto("/projects/handbook");
-  await page.getByRole("article", { name: "Handbook" }).getByRole("button", { name: "Settings", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Handbook: settings" });
+  await page.goto("/projects/handbook?tab=details");
+  const settings = page.getByRole("article", { name: "Handbook" });
   await expect(settings.getByText(/Delete is offered once it holds no work: \d+ jobs? (is|are) not finished/)).toBeVisible();
   await expect(settings.getByRole("button", { name: "Delete project" })).toHaveCount(0);
 
@@ -238,9 +234,8 @@ test("an archived project holding work is not deleted; one holding none is, and 
   const made = await api("POST", "/api/v1/projects", { name: "Scratch", dir: handbook.body.data.dir });
   expect(made.status).toBe(201);
   expect((await api("PUT", "/api/v1/projects/scratch", { archived: true })).status).toBe(200);
-  await page.goto("/projects/scratch");
-  await page.getByRole("article", { name: "Scratch" }).getByRole("button", { name: "Settings", exact: true }).click();
-  const scratch = page.getByRole("dialog", { name: "Scratch: settings" });
+  await page.goto("/projects/scratch?tab=details");
+  const scratch = page.getByRole("article", { name: "Scratch" });
   await scratch.getByRole("button", { name: "Delete project" }).click();
   const confirm = scratch.getByRole("alertdialog", { name: "Confirm delete of Scratch" });
   await expect(confirm).toContainText("stays on disk, untouched");
@@ -311,18 +306,18 @@ test("make a schedule in the app and Run it now", async ({ page }, testInfo) => 
   await shot(page, testInfo, "schedule");
 });
 
-test("Home is the orchestrator's Space: first in Projects, its page opens on the orchestrator, and Terminal opens a tab there", async ({ page }) => {
+test("the Orchestrator is pinned above the projects: its page is Home, opening on the orchestrator, and Terminal opens a tab there", async ({ page }) => {
   await page.goto("/projects");
-  const home = page.getByRole("list", { name: "Projects" }).locator("li[data-space]").first();
-  await expect(home).toContainText("Home");
-  await expect(home.getByRole("list", { name: "Tabs in Home" })).toContainText("orchestrator");
-  await home.getByRole("link").first().click();
+  await page.getByRole("link", { name: /^Orchestrator/ }).first().click();
   await expect(page).toHaveURL(/\/home$/);
   const page_ = page.getByRole("article", { name: "Home" });
   await expect(page_.getByRole("tab", { name: /orchestrator/ })).toHaveAttribute("aria-selected", "true");
   await expect(page_.getByRole("button", { name: "Jobs", exact: true })).toBeVisible();
+  // / is Home too.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/home$/);
 
-  // More → Terminal: Home › terminal, full width, with no project list beside it.
+  // Terminal: Home › terminal, full width, with no tree beside it.
   await page.goto("/terminal");
   await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
   await expect(page).toHaveURL(/\/terminal$/);

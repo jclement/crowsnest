@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import type { AttentionItem } from "./attention";
+import { homeWorktrees, needsIndex, projectRows, shortTitle } from "./shellTree";
+import { spaceTree } from "./spaceTree";
+import type { Fleet, Tab, Workspace } from "./types";
+
+const tab = (id: string, label: string, agent?: { name: string; status?: "working" | "idle" | "blocked" }): Tab => ({
+  id,
+  number: 1,
+  label,
+  focused: false,
+  agent_status: agent?.status ?? "unknown",
+  panes: [
+    {
+      id: `${id}:p`,
+      cwd: "/w",
+      title: "",
+      focused: false,
+      agent_status: agent?.status ?? "unknown",
+      agent: agent ? { name: agent.name, target: agent.name, kind: "claude", status: agent.status ?? "idle", title: "", has_dialog: false, has_transcript: true, interactive_ready: true } : null,
+    },
+  ],
+});
+
+const space = (id: string, extra: Partial<Workspace>): Workspace => ({ id, number: 1, label: id, focused: false, agent_status: "idle", tabs: [], ...extra });
+
+const fleet = (workspaces: Workspace[]): Fleet =>
+  ({ session: "s", herdr_version: "", revision: 1, updated_at: "", workspaces, agents: [], counts: {} as Fleet["counts"] }) as Fleet;
+
+const projects = [
+  { id: 1, slug: "crowsnest", name: "Crowsnest" },
+  { id: 2, slug: "hereish", name: "Hereish" },
+  { id: 3, slug: "old", name: "Old", archived: true },
+];
+
+const workspaces = [
+  space("w1", { kind: "home", tabs: [tab("w1:t1", "orchestrator", { name: "orchestrator" })] }),
+  space("w2", { kind: "project", project_id: 1, tabs: [tab("w2:t1", "lead", { name: "lead-crowsnest", status: "working" }), tab("w2:t2", "terminal")] }),
+  space("w3", { kind: "job", project_id: 1, job_id: "j_7", parent_id: "w2", agent_status: "working", tabs: [tab("w3:t1", "builder j_7", { name: "job-7", status: "working" })] }),
+  space("w4", { kind: "job", project_id: 1, job_id: "j_8", parent_id: "w2", agent_status: "idle", tabs: [tab("w4:t1", "builder j_8", { name: "job-8" })] }),
+  space("w5", { kind: "project", project_id: 2, tabs: [tab("w5:t1", "lead", { name: "lead-hereish" }), tab("w5:t2", "lead")] }),
+  space("w6", { kind: "job", job_id: "j_9", tabs: [tab("w6:t1", "builder j_9", { name: "job-9" })] }),
+  space("w7", { kind: "other", label: "notes", tabs: [tab("w7:t1", "1")] }),
+];
+
+const jobs = [
+  { id: "j_7", title: "Design v4: make crowsnest mirror herdr in every view it has", project_id: 1 },
+  { id: "j_8", title: "Fix the tree", project_id: 1 },
+  { id: "j_9", title: "Tidy home", project_id: null },
+];
+
+describe("the shell's tree", () => {
+  const f = fleet(workspaces);
+  const tree = spaceTree(f, projects, jobs);
+
+  it("is Project › Worktree: live worktrees shown by what they do, idle ones folded, archived projects left out", () => {
+    const rows = projectRows(tree, projects, needsIndex([], f));
+    expect(rows.map((row) => row.name)).toEqual(["Crowsnest", "Hereish"]);
+    const crowsnest = rows[0]!;
+    expect(crowsnest.fact).toBe("lead working");
+    expect(crowsnest.live.map((row) => row.title)).toEqual(["Design v4: make crowsnest mirror…"]);
+    expect(crowsnest.live[0]!.hint).toBe("j_7 · Design v4: make crowsnest mirror herdr in every view it has");
+    expect(crowsnest.live[0]!.to).toEqual({ to: "/jobs/$id", params: { id: "j_7" } });
+    expect(crowsnest.idle.map((row) => row.title)).toEqual(["Fix the tree"]);
+  });
+
+  it("flags two lead tabs in one project as a fault", () => {
+    const rows = projectRows(tree, projects, needsIndex([], f));
+    expect(rows[1]).toMatchObject({ name: "Hereish", fact: "2 leads", duplicateLeads: true });
+  });
+
+  it("puts the worktrees of no project under the orchestrator", () => {
+    expect(homeWorktrees(tree, needsIndex([], f)).map((row) => row.title)).toEqual(["Tidy home"]);
+  });
+
+  it("lets a need climb the path: the tab, its worktree, and its project", () => {
+    const item = { id: "dialog:w4:t1:p", pane_id: "w4:t1:p", project: null } as unknown as AttentionItem;
+    const needs = needsIndex([item], f);
+    expect([...needs.tabs]).toEqual(["w4:t1"]);
+    expect([...needs.workspaces].sort()).toEqual(["w2", "w4"]);
+    expect([...needs.projects]).toEqual([1]);
+    const crowsnest = projectRows(tree, projects, needs)[0]!;
+    expect(crowsnest.glyph).toBe("needs");
+    // A worktree that needs you is never folded away.
+    expect(crowsnest.live.map((row) => row.title)).toContain("Fix the tree");
+  });
+});
+
+describe("shortTitle", () => {
+  it("cuts at a word and keeps short titles whole", () => {
+    expect(shortTitle("Fix the tree")).toBe("Fix the tree");
+    expect(shortTitle("Build the new crowsnest shell (Claude Design's take, chosen by Jeff)", 30)).toBe("Build the new crowsnest shell…");
+  });
+});

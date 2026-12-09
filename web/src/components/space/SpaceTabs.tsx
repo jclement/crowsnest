@@ -36,23 +36,44 @@ interface StripProps {
   /** + Terminal, when the Space can have one (DESIGN.md 12.12). */
   onAddTerminal?: () => void;
   adding?: boolean;
+  /** crowsnest's own views (Jobs, Instructions, …), after a divider; picking one calls onChange with its value. */
+  views?: Array<{ value: string; label: string }>;
 }
 
 /** The tab strip: herdr's tabs, each with its agent's state, then + Terminal. */
-export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal, adding }: StripProps) {
+export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal, adding, views = [] }: StripProps) {
   const listRef = useRef<HTMLDivElement>(null);
+  const order = [...tabs.map((tab) => tab.id), ...views.map((view) => view.value)];
   const onKeyDown = (event: KeyboardEvent) => {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (!step || tabs.length === 0) return;
+    if (!step || order.length === 0) return;
     event.preventDefault();
-    const index = Math.max(0, tabs.findIndex((tab) => tab.id === value));
-    const next = tabs[(index + step + tabs.length) % tabs.length]!;
-    onChange(next.id);
-    listRef.current?.querySelector<HTMLButtonElement>(`[data-tab-id="${CSS.escape(next.id)}"]`)?.focus();
+    const index = Math.max(0, order.indexOf(value));
+    const next = order[(index + step + order.length) % order.length]!;
+    onChange(next);
+    listRef.current?.parentElement?.querySelector<HTMLButtonElement>(`[data-tab-id="${CSS.escape(next)}"]`)?.focus();
   };
+  const viewClass = (selected: boolean) =>
+    cn(
+      "inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-2 text-xs font-medium md:min-h-8",
+      selected ? "border-accent text-heading" : "border-transparent text-muted hover:text-heading",
+    );
+  const addButton = onAddTerminal && (
+    <button
+      type="button"
+      onClick={onAddTerminal}
+      disabled={adding}
+      aria-label="New terminal in this Space"
+      title="Open a shell tab in this Space's folder"
+      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-md border border-dashed border-border px-2 text-xs text-muted hover:text-heading disabled:opacity-50 md:min-h-8 md:min-w-8"
+    >
+      <Plus className="h-3.5 w-3.5" aria-hidden />
+      <span className="hidden sm:inline">Terminal</span>
+    </button>
+  );
   return (
-    <div className="flex min-w-0 items-center gap-1">
-      <div ref={listRef} role="tablist" aria-label={label} onKeyDown={onKeyDown} className="flex min-w-0 gap-1 overflow-x-auto">
+    <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
+      <div ref={listRef} role="tablist" aria-label={label} onKeyDown={onKeyDown} className="flex shrink-0 items-center gap-1">
         {tabs.map((tab) => {
           const selected = tab.id === value;
           const state = tabState(tab);
@@ -80,18 +101,27 @@ export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal,
           );
         })}
       </div>
-      {onAddTerminal && (
-        <button
-          type="button"
-          onClick={onAddTerminal}
-          disabled={adding}
-          aria-label="New terminal in this Space"
-          title="Open a shell tab in this Space's folder"
-          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-md border border-dashed border-border px-2 text-xs text-muted hover:text-heading disabled:opacity-50 md:min-h-8 md:min-w-8"
-        >
-          <Plus className="h-3.5 w-3.5" aria-hidden />
-          <span className="hidden sm:inline">Terminal</span>
-        </button>
+      {addButton}
+      {views.length > 0 && <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />}
+      {views.length > 0 && (
+        <div role="tablist" aria-label={`${label}: crowsnest's views`} onKeyDown={onKeyDown} className="flex shrink-0 items-center gap-1">
+        {views.map((view) => (
+          <button
+            key={view.value}
+            id={`${id}-tab-${view.value}`}
+            data-tab-id={view.value}
+            type="button"
+            role="tab"
+            aria-selected={view.value === value}
+            aria-controls={`${id}-panel`}
+            tabIndex={view.value === value ? 0 : -1}
+            onClick={() => onChange(view.value)}
+            className={viewClass(view.value === value)}
+          >
+            {view.label}
+          </button>
+        ))}
+        </div>
       )}
     </div>
   );
@@ -157,7 +187,7 @@ function PaneBody({ pane, label, view, chat }: { pane: Pane; label: string; view
   if (agent) return <AgentTab key={view ?? ""} agent={agent} view={view} chat={chat} />;
   // A plain shell (or an agent that exited: herdr's name follows the occupant).
   return (
-    <div className="flex min-h-[28rem] flex-1 flex-col">
+    <div className="flex min-h-[28rem] flex-1 flex-col md:min-h-0">
       <TerminalPanel path={terminalPaths.pane(pane.id)} label={`Terminal ${label}`} fill="fixed" className="overflow-hidden rounded-md border border-border" />
     </div>
   );
@@ -187,7 +217,7 @@ function AgentTab({ agent, view: asked, chat }: { agent: Agent; view?: AgentView
           { value: "screen", label: "Screen", icon: SquareTerminal },
         ]}
       />
-      <TabPanel id={tabsId} value={view} className="flex min-h-[28rem] flex-1 flex-col rounded-md border border-border">
+      <TabPanel id={tabsId} value={view} className="flex min-h-[28rem] flex-1 flex-col rounded-md border border-border md:min-h-0">
         {view === "chat" ? (chat?.(agent, () => choose("screen")) ?? <AgentConversation agent={agent} />) : <AgentTerminal agent={agent} />}
       </TabPanel>
     </div>

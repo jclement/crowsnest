@@ -94,8 +94,8 @@ for (const view of views) {
   });
 }
 
-// Now and the Inbox draw the whole queue themselves, so the tray stays out of the way there.
-for (const path of ["/", "/inbox"]) {
+// The Inbox (Needs you) draws the whole queue itself, so the tray stays out of the way there.
+for (const path of ["/inbox"]) {
   test(`${path}: no tray where the view is the queue`, async ({ page }) => {
     await page.goto(path);
     await expect(page.locator("[data-tray-item], [data-attention-item]").first()).toBeVisible({ timeout: 15_000 });

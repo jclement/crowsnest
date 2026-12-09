@@ -1,12 +1,12 @@
-// ProjectDetail: a project's page (DESIGN.md 21, 12.12). It is its Space: the herdr tabs, opening on
+// ProjectDetail: a project's page (DESIGN.md 12.13). It is its Space: the herdr tabs, opening on
 // the lead's (its Chat is the lead's own chat, Screen its terminal), a shell's tab as a terminal,
-// + Terminal. The header has the lead's state and crowsnest's own views: Jobs (the board, filtered
-// to it) and Settings, a sheet with what the page used to list: its lead (LeadControls), changes,
-// pages, jobs, schedules (with Run now and the Schedule sheet), approval rules, acceptance, its
-// own instruction layer and what its lead was started with. Opening it tells the server once
-// (?open=1), which starts a lead set to start "when I open the project".
+// + Terminal; then, after a divider, crowsnest's own views: Jobs (its live jobs and today's),
+// Instructions (its layer and what its lead was started with), Pages, Changes and Details (its
+// lead's controls, defaults, schedules, approval rules, acceptance, edit and archive). A view is
+// ?tab=<name> as a herdr tab is ?tab=<id>. Opening it tells the server once (?open=1), which
+// starts a lead set to start "when I open the project".
 import { useNavigate } from "@tanstack/react-router";
-import { CalendarClock, FolderLock, ListTodo, Pencil, Play, Plus, RefreshCw, Settings } from "lucide-react";
+import { CalendarClock, FolderLock, ListTodo, Pencil, Play, Plus, RefreshCw } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { endpoints, queryKeys } from "../../lib/api";
@@ -18,7 +18,7 @@ import { leadAgentName, leadChip, leadRunning, type ProjectView } from "../../li
 import { useAddTerminal, useFleet, useJobs, useMe, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
 import type { Tab } from "../../lib/types";
 import { LeadChat } from "../chat/LeadChat";
-import { Sheet } from "../ui/Sheet";
+import { TabPanel } from "../ui/Tabs";
 import { nextDueText, targetOf } from "../../lib/schedule";
 import { ApprovalRulesCard } from "../approvals/ApprovalRulesCard";
 import { AgentInstructionsCard } from "../instructions/AgentInstructionsCard";
@@ -73,11 +73,10 @@ function useOpenProject(slug: string) {
 
 function Detail({ project, tab, view }: { project: ProjectView; tab?: string; view?: AgentView }) {
   const [editing, setEditing] = useState(false);
-  const [settings, setSettings] = useState(false);
   const navigate = useNavigate();
   const chip = leadChip(project.lead);
   return (
-    <article aria-label={project.name} className="flex min-h-full max-w-4xl flex-col gap-3 p-3 md:p-4">
+    <article aria-label={project.name} className="flex min-h-full flex-col gap-3 p-3 md:h-full md:min-h-0 md:p-4">
       <header className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="min-w-0 break-words text-base font-semibold text-heading">{project.name}</h2>
@@ -87,13 +86,9 @@ function Detail({ project, tab, view }: { project: ProjectView; tab?: string; vi
               <span data-testid="lead-state">{chip.label}</span>
             </Chip>
           )}
-          {/* crowsnest's own views sit here, beside herdr's tabs (DESIGN.md 12.12, q_57). */}
           <span className="ml-auto flex flex-wrap gap-1">
-            <Button compact variant="ghost" icon={ListTodo} onClick={() => void navigate({ to: "/jobs", search: { project: project.slug } })}>
-              Jobs
-            </Button>
-            <Button compact variant="ghost" icon={Settings} onClick={() => setSettings(true)} aria-haspopup="dialog">
-              Settings
+            <Button compact variant="primary" icon={Plus} disabled={project.archived} onClick={() => void navigate({ to: "/jobs", search: { project: project.slug, new: true } })}>
+              New job
             </Button>
           </span>
         </div>
@@ -111,27 +106,16 @@ function Detail({ project, tab, view }: { project: ProjectView; tab?: string; vi
       {project.folder_trusted === false && !project.archived && <TrustFolderBanner project={project} />}
       {project.codex_config && !project.codex_config.seen && !project.archived && <RepoConfigBanner project={project} engine="codex" />}
       {project.agy_config && !project.agy_config.seen && !project.archived && <RepoConfigBanner project={project} engine="agy" />}
-      <ProjectSpace project={project} tab={tab} view={view} />
-      <Sheet open={settings} onClose={() => setSettings(false)} title={`${project.name}: settings`} size="lg">
-        {settings && (
-          <ProjectSettings
-            project={project}
-            onEdit={() => {
-              setSettings(false);
-              setEditing(true);
-            }}
-          />
-        )}
-      </Sheet>
+      <ProjectSpace project={project} tab={tab} view={view} onEdit={() => setEditing(true)} />
       <EditProjectSheet project={project} open={editing} onClose={() => setEditing(false)} />
     </article>
   );
 }
 
-/** Everything the project's page used to list, in the Settings sheet (DESIGN.md 12.12, step 7). */
-function ProjectSettings({ project, onEdit }: { project: ProjectView; onEdit: () => void }) {
+/** The Details view: what the project is and how it runs (DESIGN.md 12.13). */
+function ProjectDetails({ project, onEdit }: { project: ProjectView; onEdit: () => void }) {
   return (
-    <div className="flex flex-col gap-3" aria-label="Project settings">
+    <div className="flex flex-col gap-3" aria-label="Project details">
       <div className="flex flex-wrap items-center gap-2">
         <Chip mono>{project.slug}</Chip>
         <span className="ml-auto flex flex-wrap gap-1">
@@ -145,12 +129,17 @@ function ProjectSettings({ project, onEdit }: { project: ProjectView; onEdit: ()
       {project.description && <p className="text-sm text-body">{project.description}</p>}
       <Defaults project={project} />
       <LeadControls project={project} />
-      <ProjectChangesCard slug={project.slug} />
-      <PagesCard filter={{ project: project.id }} from={`/projects/${project.slug}`} />
-      <ProjectJobs project={project} />
       <ProjectSchedules project={project} />
       <ApprovalRulesCard projectRef={project.slug} archived={project.archived} />
       <AcceptCard projectId={project.id} />
+    </div>
+  );
+}
+
+/** The Instructions view: the project's own layer, and what its lead was started with. */
+function ProjectInstructions({ project }: { project: ProjectView }) {
+  return (
+    <div className="flex flex-col gap-3">
       <Card title="Project instructions" aria-label="Project instructions">
         <LayerEditor scope="project" apiKey={String(project.id)} hint="The lead and every job agent of this project get this, after the global and role layers." />
       </Card>
@@ -158,6 +147,17 @@ function ProjectSettings({ project, onEdit }: { project: ProjectView; onEdit: ()
     </div>
   );
 }
+
+/** crowsnest's own views on a project's page, after its herdr tabs. */
+const projectViews = [
+  { value: "jobs", label: "Jobs" },
+  { value: "instructions", label: "Instructions" },
+  { value: "pages", label: "Pages" },
+  { value: "changes", label: "Changes" },
+  { value: "details", label: "Details" },
+] as const;
+type ProjectViewName = (typeof projectViews)[number]["value"];
+const isProjectView = (value: string | undefined): value is ProjectViewName => projectViews.some((view) => view.value === value);
 
 /**
  * The project's folder is not trusted by Claude Code yet (DESIGN.md 8.2.1): its lead and its first
@@ -229,7 +229,7 @@ function leadTab(tabs: Tab[], slug: string): Tab | undefined {
  * lead's tab (the lead is off, or no Space is open), the lead's chat stands in below the strip.
  * ?tab=conversation and ?tab=terminal (the old tabs' names) open the lead's tab on Chat or Screen.
  */
-function ProjectSpace({ project, tab, view }: { project: ProjectView; tab?: string; view?: AgentView }) {
+function ProjectSpace({ project, tab, view, onEdit }: { project: ProjectView; tab?: string; view?: AgentView; onEdit: () => void }) {
   const fleet = useFleet();
   const navigate = useNavigate();
   const legacy = tab === "conversation" || tab === "terminal";
@@ -244,7 +244,8 @@ function ProjectSpace({ project, tab, view }: { project: ProjectView; tab?: stri
   const toast = useToast();
   if (!fleet.data) return <SkeletonRows rows={4} label="Loading the project's Space" />;
   const lead = space ? leadTab(space.tabs, project.slug) : undefined;
-  const open = space?.tabs.find((candidate) => candidate.id === selected) ?? lead;
+  const ownView = isProjectView(selected) ? selected : undefined;
+  const open = ownView ? undefined : (space?.tabs.find((candidate) => candidate.id === selected) ?? lead);
   const askedView = legacy ? (tab === "terminal" ? "screen" : "chat") : open?.id === tab ? view : undefined;
   const id = `project-${project.id}`;
   const pick = (next: string) => {
@@ -255,28 +256,37 @@ function ProjectSpace({ project, tab, view }: { project: ProjectView; tab?: stri
   const chat: ChatOverride = (agent, openScreen) => (agent.name === leadAgentName(project.slug) ? leadChat(openScreen) : null);
   return (
     <section aria-label={`${project.name}'s Space`} className="flex min-h-0 flex-1 flex-col gap-2">
-      {space ? (
+      {!space && <p className="text-2xs text-muted">No Space open in herdr for this project: one opens when its lead starts or a job needs it.</p>}
         <SpaceTabStrip
           id={id}
           label={`Tabs in ${project.name}`}
-          tabs={space.tabs}
-          value={open?.id ?? ""}
+          tabs={space?.tabs ?? []}
+          value={ownView ?? open?.id ?? ""}
           onChange={pick}
+          views={[...projectViews]}
           adding={terminal.isPending}
-          onAddTerminal={() =>
-            terminal.mutate(undefined, {
-              onSuccess: (opened) => pick(opened.tab_id),
-              onError: (error: Error) => toast.show({ tone: "danger", title: "No terminal opened", description: error.message }),
-            })
+          onAddTerminal={
+            space
+              ? () =>
+                  terminal.mutate(undefined, {
+                    onSuccess: (opened) => pick(opened.tab_id),
+                    onError: (error: Error) => toast.show({ tone: "danger", title: "No terminal opened", description: error.message }),
+                  })
+              : undefined
           }
         />
-      ) : (
-        <p className="text-2xs text-muted">No Space open in herdr for this project: one opens when its lead starts or a job needs it.</p>
-      )}
-      {open ? (
+      {ownView ? (
+        <TabPanel id={id} value={ownView} className="flex min-h-0 max-w-4xl flex-1 flex-col gap-3 md:overflow-y-auto">
+          {ownView === "jobs" && <ProjectJobs project={project} />}
+          {ownView === "instructions" && <ProjectInstructions project={project} />}
+          {ownView === "pages" && <PagesCard filter={{ project: project.id }} from={`/projects/${project.slug}`} />}
+          {ownView === "changes" && <ProjectChangesCard slug={project.slug} />}
+          {ownView === "details" && <ProjectDetails project={project} onEdit={onEdit} />}
+        </TabPanel>
+      ) : open ? (
         <SpaceTabBody key={`${open.id}:${askedView ?? ""}`} id={id} tab={open} view={askedView} chat={chat} />
       ) : (
-        !project.archived && <div className="flex min-h-[28rem] flex-1 flex-col rounded-md border border-border">{leadChat()}</div>
+        !project.archived && <div className="flex min-h-[28rem] flex-1 flex-col rounded-md border border-border md:min-h-0">{leadChat()}</div>
       )}
     </section>
   );

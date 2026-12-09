@@ -85,7 +85,7 @@ export function useRunCommand(context: RunContext): (command: PaletteCommand) =>
             .finally(() => void queryClient.invalidateQueries({ queryKey: queryKeys.jobs }));
           return;
         case "ask":
-          if (command.open) go("/chat");
+          if (command.open) go("/home", { view: "chat" });
           endpoints
             .prompt("orchestrator", { text: command.text })
             .then((result) =>
@@ -93,7 +93,7 @@ export function useRunCommand(context: RunContext): (command: PaletteCommand) =>
                 tone: "success",
                 title: result.queued ? "Queued for the orchestrator" : "Sent to the orchestrator",
                 description: result.queued ? "It is mid-turn and reads this when the turn ends." : undefined,
-                action: command.open ? undefined : { label: "Open Chat", onClick: () => go("/chat") },
+                action: command.open ? undefined : { label: "Open Chat", onClick: () => go("/home", { view: "chat" }) },
               }),
             )
             .catch((error: unknown) => {
@@ -101,7 +101,7 @@ export function useRunCommand(context: RunContext): (command: PaletteCommand) =>
                 tone: "danger",
                 title: "Not sent",
                 description: error instanceof Error ? error.message : String(error),
-                action: command.open ? undefined : { label: "Open Chat", onClick: () => go("/chat") },
+                action: command.open ? undefined : { label: "Open Chat", onClick: () => go("/home", { view: "chat" }) },
               });
             })
             .finally(() => {

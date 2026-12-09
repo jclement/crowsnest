@@ -14,11 +14,10 @@ The `g` sequences and `?` do nothing while you type in a field or a terminal, so
 | `⌥ Space` | `Ctrl Space` | Hold to talk to the orchestrator, let go to send (also while typing or in a terminal; in Chat, to the conversation on screen). Needs voice |
 | `?` | `?` | Keyboard shortcuts (this sheet), with the way into the manual |
 | `T` | `T` | Next theme (Settings → Appearance has them all) |
-| `g` then `h` | `g` then `h` | Go to Now |
+| `g` then `h` | `g` then `h` | Go to Orchestrator |
 | `g` then `j` | `g` then `j` | Go to Jobs |
 | `g` then `p` | `g` then `p` | Go to Projects |
-| `g` then `c` | `g` then `c` | Go to Chat |
-| `g` then `i` | `g` then `i` | Go to Inbox |
+| `g` then `i` | `g` then `i` | Go to Needs you |
 | `g` then `r` | `g` then `r` | Go to Pages |
 | `g` then `a` | `g` then `a` | Go to Session terminal |
 | `g` then `t` | `g` then `t` | Go to Terminal |

@@ -35,7 +35,7 @@ test("Open in Claude on Chat's header, for the orchestrator and for a lead", asy
 
   // A lead's chat is its tab on its project's page (DESIGN.md 12.12).
   await page.goto("/chat?target=lead-website");
-  await expect(page).toHaveURL(/\/projects\/website$/);
+  await expect(page).toHaveURL(/\/projects\/website\?view=chat$/);
   const leadLink = page.getByRole("region", { name: "Chat with Website's lead" }).locator("header").getByTestId("open-in-claude-link");
   await expectSafeLink(leadLink, isPhone(testInfo));
   await expect(leadLink).toHaveAttribute("title", /Website/);
@@ -43,10 +43,9 @@ test("Open in Claude on Chat's header, for the orchestrator and for a lead", asy
 });
 
 test("Open in Claude on a lead's card, and the help sheet", async ({ page }, testInfo) => {
-  await page.goto("/projects/website");
-  // The lead's card is in the project's Settings (DESIGN.md 12.12).
-  await page.getByRole("article", { name: "Website" }).getByRole("button", { name: "Settings", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Website: settings" });
+  // The lead's card is in the project's Details (DESIGN.md 12.13).
+  await page.goto("/projects/website?tab=details");
+  const settings = page.getByRole("article", { name: "Website" });
   // The demo starts its leads in the background after the server answers, so straight after the
   // instance comes up the lead may not be running yet (no card until it is): under a full,
   // parallel run that start took longer than the default 10 s. Wait for the lead, then check it.
@@ -62,13 +61,3 @@ test("Open in Claude on a lead's card, and the help sheet", async ({ page }, tes
   await expect(sheet).toBeHidden();
 });
 
-test("Open in Claude on Now's orchestrator and running leads' rows, not on unfiled work", async ({ page }, testInfo) => {
-  await page.goto("/");
-  const projects = page.getByRole("list", { name: "Projects" });
-  await expect(projects.locator("[data-now-row=orchestrator]")).toBeVisible();
-  for (const row of ["orchestrator", "website", "crowsnest"]) {
-    await expectSafeLink(projects.locator(`[data-now-row=${row}]`).getByTestId("open-in-claude-link"), isPhone(testInfo));
-  }
-  await expect(projects.locator("[data-now-row=unfiled]").getByTestId("open-in-claude-link")).toHaveCount(0);
-  await expect(projects.locator("[data-now-row=infra]").getByTestId("open-in-claude-link")).toHaveCount(0); // its lead is not running
-});

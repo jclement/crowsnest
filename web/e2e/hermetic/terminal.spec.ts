@@ -158,16 +158,18 @@ test("a right click stays in the terminal; Shift+right click still gives the bro
   expect(await prevented(true)).toBe(false);
 });
 
-test("More → Terminal opens Home's terminal tab, and a reload reconnects to it", async ({ page }, testInfo) => {
+test("Terminal (the top bar, or the palette on a phone) opens Home's terminal tab, and a reload reconnects to it", async ({ page }, testInfo) => {
   await page.goto("/");
   if (isPhone(testInfo)) {
-    await page.getByRole("button", { name: "More", exact: true }).click();
-    await page.getByRole("dialog", { name: "More" }).getByRole("link", { name: "Terminal", exact: true }).click();
+    await page.getByRole("button", { name: "Search or run…" }).click();
+    await page.getByRole("combobox", { name: "Search or run a command" }).fill("terminal");
+    await page.getByRole("option", { name: /^Terminal/ }).first().click();
   } else {
-    await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Terminal", exact: true }).click();
+    await page.getByRole("link", { name: "Terminal", exact: true }).click();
   }
-  // Home › terminal (DESIGN.md 12.12): a shell tab in the orchestrator's Space.
-  await expect(page).toHaveURL(/\/home\?tab=/);
+  // Home › terminal (DESIGN.md 12.13): a shell tab in the orchestrator's Space, full width, no tree.
+  await expect(page).toHaveURL(/\/terminal$/);
+  await expect(page.getByRole("navigation", { name: "Projects and worktrees" })).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
   // --demo never runs a shell: the toy stands in for the shell's pane.
   await expect.poll(() => rows(page).innerText()).toMatch(/standing in for pane w\d+:p\d+/);

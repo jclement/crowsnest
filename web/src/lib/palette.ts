@@ -24,7 +24,7 @@ import type { ChipTone } from "../components/ui/Chip";
 
 // ---- Commands -------------------------------------------------------------------------------
 
-export type ViewPath = "/" | "/jobs" | "/projects" | "/chat" | "/inbox" | "/decide" | "/agents" | "/terminal" | "/system" | "/settings" | "/help" | "/diff" | "/pages";
+export type ViewPath = "/" | "/home" | "/jobs" | "/projects" | "/inbox" | "/decide" | "/agents" | "/terminal" | "/system" | "/settings" | "/help" | "/diff" | "/pages";
 /** The sheets the palette (and the manual's "open" buttons) can open. */
 export const PALETTE_SHEETS = ["appearance", "journal", "notifications", "shortcuts", "voice", "schedule", "spend", "instructions", "settings", "digests", "worktrees", "limits", "pause"] as const;
 export type PaletteSheet = (typeof PALETTE_SHEETS)[number];
@@ -209,11 +209,11 @@ export interface PaletteSources {
 }
 
 const views: Array<{ to: ViewPath; label: string; icon: PaletteIcon; keywords: string[]; key: string; search?: Record<string, string> }> = [
-  { to: "/", label: "Now", icon: "now", keywords: ["home", "overview", "projects", "since"], key: "h" },
+  // The orchestrator's page, Home (DESIGN.md 12.13): its chat is the old Chat view.
+  { to: "/home", label: "Orchestrator", icon: "chat", keywords: ["home", "chat", "conversation", "orchestrator"], key: "h" },
   { to: "/jobs", label: "Jobs", icon: "jobs", keywords: ["board"], key: "j" },
   { to: "/projects", label: "Projects", icon: "project", keywords: ["leads", "repos", "directories"], key: "p" },
-  { to: "/chat", label: "Chat", icon: "chat", keywords: ["orchestrator", "conversation"], key: "c" },
-  { to: "/inbox", label: "Inbox", icon: "inbox", keywords: ["questions", "dialogs", "answer"], key: "i" },
+  { to: "/inbox", label: "Needs you", icon: "inbox", keywords: ["inbox", "questions", "dialogs", "answer", "attention"], key: "i" },
   { to: "/pages", label: "Pages", icon: "pages", keywords: ["published", "reports", "documents", "mock-ups", "read"], key: "r" },
   // herdr's own TUI for the whole session; Projects is the Space tree (DESIGN.md 12.12).
   { to: "/agents", search: { session: "true" }, label: "Session terminal", icon: "fleet", keywords: ["agents", "fleet", "terminal", "workspaces", "panes", "herdr", "tui", "session"], key: "a" },
@@ -472,7 +472,7 @@ export function pageItems(pages: Page[]): PaletteItem[] {
 export function projectItem(project: ProjectView): PaletteItem {
   const open: PaletteCommand = { kind: "navigate", to: `/projects/${project.slug}` };
   const running = leadRunning(project.lead);
-  const chat: PaletteAction = { id: "chat", label: "Chat with its lead", command: { kind: "navigate", to: "/chat", search: { target: leadAgentName(project.slug) } } };
+  const chat: PaletteAction = { id: "chat", label: "Chat with its lead", command: { kind: "navigate", to: `/projects/${project.slug}`, search: { view: "chat" } } };
   const give: PaletteAction = {
     id: "job",
     label: `Give a job to ${project.name}'s lead…`,
@@ -519,7 +519,7 @@ export function leadChatItem(project: ProjectView): PaletteItem {
     keywords: [project.slug, agent, "lead", "talk", "conversation"],
     icon: "chat",
     chip: leadChip(project.lead),
-    command: { kind: "navigate", to: "/chat", search: { target: agent } },
+    command: { kind: "navigate", to: `/projects/${project.slug}`, search: { view: "chat" } },
     verb: "Chat",
   };
 }

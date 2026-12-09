@@ -76,48 +76,18 @@ test("every surface counts the fleet as the jobs list does, and queued is never 
     await expect(picker.locator('option[value="unfiled"]')).toHaveText(optionText("Home", countsText(t.of(0), "")), { timeout: 1000 });
   }).toPass({ timeout: 20_000 });
 
-  // The Projects list: each row's chips and the Unfiled line.
-  await page.goto("/projects");
-  const list = page.getByRole("list", { name: "Projects" });
-  await expect(list).toBeVisible();
-  await expect(async () => {
-    const t = await truth(request);
-    for (const project of t.projects) {
-      const row = list.getByRole("listitem").filter({ hasText: project.name }).first();
-      const said = await textOf(page, row);
-      for (const part of countParts(t.of(project.id))) expect(said, project.slug).toContain(part.text);
-      if (!t.of(project.id).running) expect(said, project.slug).not.toMatch(/\d+ running/);
-    }
-    // The jobs in no project are Home's: Home's row says their counts.
-    const home = await textOf(page, list.locator("li[data-space]").filter({ hasText: /^Home/ }).first());
-    for (const part of countParts(t.of(0))) expect(home, "Home").toContain(part.text);
-  }).toPass({ timeout: 20_000 });
+  // The tree (DESIGN.md 12.13) shows no counts: a row is a glyph, a name and one short fact.
 
   // A project's page.
   const crowsnest = (await truth(request)).projects.find((project) => project.slug === "crowsnest")!;
-  await page.goto("/projects/crowsnest");
-  // Its jobs card is in its Settings (DESIGN.md 12.12).
-  await page.getByRole("article", { name: "Crowsnest" }).getByRole("button", { name: "Settings", exact: true }).click();
-  const jobsCard = page.getByRole("dialog", { name: "Crowsnest: settings" }).getByRole("region", { name: "Project jobs" });
+  // Its jobs card is its page's Jobs view (DESIGN.md 12.13).
+  await page.goto("/projects/crowsnest?tab=jobs");
+  const jobsCard = page.getByRole("article", { name: "Crowsnest" }).getByRole("region", { name: "Project jobs" });
   await expect(jobsCard).toBeVisible();
   await expect(async () => {
     const t = await truth(request);
     const said = await textOf(page, jobsCard);
     for (const part of countParts(t.of(crowsnest.id))) expect(said).toContain(part.text);
-  }).toPass({ timeout: 20_000 });
-
-  // Now's rows: running and queued figures apart.
-  await page.goto("/");
-  const rows = page.getByRole("list", { name: "Projects" });
-  await expect(rows).toBeVisible();
-  await expect(async () => {
-    const t = await truth(request);
-    for (const project of t.projects) {
-      const said = await textOf(page, rows.getByRole("listitem").filter({ hasText: project.name }).first());
-      const want = t.of(project.id);
-      expect(said, project.slug).toContain(`${want.running} running`);
-      if (want.queued) expect(said, project.slug).toContain(`${want.queued} queued`);
-    }
   }).toPass({ timeout: 20_000 });
 });
 
@@ -152,10 +122,10 @@ test("a finished job sent back with comments is Changes requested everywhere, ne
   // The board's card and the job's header.
   await page.goto("/jobs?job=j_18");
   await expect(page.getByText("Changes requested").first()).toBeVisible();
-  // Now, the Inbox and the palette never call it ready to land.
-  for (const path of ["/", "/inbox"]) {
+  // The tree's pinned Needs you, the Needs you list and the palette never call it ready to land.
+  for (const path of ["/projects", "/inbox"]) {
     await page.goto(path);
-    const queue = path === "/" ? page.getByRole("region", { name: "Needs you" }) : page.getByRole("list", { name: "Needs you" });
+    const queue = path === "/projects" ? page.getByRole("region", { name: "Needs you" }).locator("visible=true") : page.getByRole("list", { name: "Needs you" });
     await expect(queue.getByRole("listitem").first()).toBeVisible();
     await expect(queue.getByText("Retry widget fetches with back-off")).toHaveCount(0);
   }

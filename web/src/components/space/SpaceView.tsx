@@ -1,7 +1,8 @@
 // A Space's own page (DESIGN.md 12.12) for a Space that is neither a project's nor a job's: Home,
 // the orchestrator's Space, and the Spaces crowsnest did not make (Other spaces). Its tab strip is
 // its herdr tabs with + Terminal; a tab opens below as what is in it. Home opens on the
-// orchestrator's tab; Home's header has Jobs (the board's Home jobs). crowsnest never renames,
+// orchestrator's tab, whose Chat is the orchestrator's own chat; Home's header has Jobs (the
+// board's Home jobs). crowsnest never renames,
 // moves or closes an Other Space; its header offers Make a project when it sits on a folder (not
 // a worktree): New project, filled in from it, and the Space becomes the project's own.
 import { useNavigate } from "@tanstack/react-router";
@@ -16,8 +17,9 @@ import { EmptyState } from "../ui/EmptyState";
 import { SkeletonRows } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 import { PathText } from "../ui/PathText";
-import { SpaceTabBody, SpaceTabStrip, type AgentView } from "./SpaceTabs";
+import { SpaceTabBody, SpaceTabStrip, type AgentView, type ChatOverride } from "./SpaceTabs";
 import { NewProjectSheet } from "../projects/ProjectSheets";
+import { OrchestratorChat } from "../chat/OrchestratorChat";
 
 /** Which Space: Home, or one by its herdr id. */
 export type SpaceRef = { home: true } | { id: string };
@@ -50,9 +52,14 @@ export function SpaceView({ space, tab, view, actions }: { space: SpaceRef; tab?
   if (!fleet.data) return <SkeletonRows rows={6} label="Loading the Space" />;
   if (!workspace) {
     return home ? (
-      <EmptyState icon={HomeIcon} title="Home is not open in herdr">
-        Home opens when the orchestrator starts: its tab is the orchestrator, and + Terminal opens a shell in your home folder.
-      </EmptyState>
+      <div className="flex min-h-full flex-col gap-2 p-3 md:h-full md:min-h-0 md:p-4">
+        <EmptyState icon={HomeIcon} title="Home is not open in herdr">
+          Home opens when the orchestrator starts: its tab is the orchestrator, and + Terminal opens a shell in your home folder.
+        </EmptyState>
+        <div className="flex min-h-[28rem] flex-1 flex-col rounded-md border border-border md:min-h-0">
+          <OrchestratorChat />
+        </div>
+      </div>
     ) : (
       <EmptyState icon={SquareTerminal} title="This Space is not open in herdr">
         It was closed, or herdr restarted. The Projects list shows the Spaces that are open.
@@ -83,8 +90,10 @@ function Open({ workspace, home, tab, view, actions }: { workspace: Workspace; h
     else void navigate({ to: "/spaces/$id", params: { id: workspace.id }, search, replace: true });
   };
   const folder = spaceFolder(workspace);
+  // The orchestrator's tab chats with the orchestrator's own chat (status, menu, voice).
+  const chat: ChatOverride | undefined = home ? (agent, openScreen) => (agent.name === "orchestrator" ? <OrchestratorChat onOpenTerminal={openScreen} /> : null) : undefined;
   return (
-    <article aria-label={name} className="flex min-h-full flex-col gap-3 p-3 md:p-4">
+    <article aria-label={name} className="flex min-h-full flex-col gap-3 p-3 md:h-full md:min-h-0 md:p-4">
       <header className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="min-w-0 break-words text-base font-semibold text-heading">{name}</h2>
@@ -124,7 +133,7 @@ function Open({ workspace, home, tab, view, actions }: { workspace: Workspace; h
             })
           }
         />
-        <SpaceTabBody key={open?.id ?? ""} id={id} tab={open} view={open?.id === tab ? view : undefined} empty={<p className="text-2xs text-muted">This Space has no tabs.</p>} />
+        <SpaceTabBody key={open?.id ?? ""} id={id} tab={open} view={open?.id === tab ? view : undefined} chat={chat} empty={<p className="text-2xs text-muted">This Space has no tabs.</p>} />
       </section>
     </article>
   );

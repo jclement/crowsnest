@@ -128,16 +128,6 @@ export function useAttentionAction() {
   });
 }
 
-/** The Now view's rows. */
-export function useNow() {
-  return useQuery({ queryKey: queryKeys.now, queryFn: endpoints.now, refetchInterval: 60_000 });
-}
-
-/** What happened since this browser was last in use. */
-export function useNowSince(browser: string) {
-  return useQuery({ queryKey: queryKeys.nowSince(browser), queryFn: () => endpoints.nowSince(browser), refetchInterval: 60_000 });
-}
-
 /** Answers a question; every question query is refreshed afterwards, whatever happened. */
 export function useAnswerQuestion(id: string) {
   const queryClient = useQueryClient();

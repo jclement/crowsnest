@@ -37,10 +37,18 @@ async function openBoard(page: Page) {
   await expect(page.getByRole("region", { name: "Needs you or stuck" })).toBeVisible();
 }
 
-/** Opens Now, whose job box is the text field these tests type in (the board has none: R8). */
+/** The orchestrator's message box on Home: the text field these tests type in. */
+const textBox = (page: Page) => page.getByRole("textbox", { name: "Message to the orchestrator" });
+
+/** Opens Home, the orchestrator's page, on its chat. */
 async function openNow(page: Page) {
-  await page.goto("/");
-  await expect(page.getByLabel("What needs doing?")).toBeVisible();
+  await page.goto("/home");
+  await expect(textBox(page)).toBeVisible({ timeout: 15_000 });
+}
+
+/** Takes focus off whatever has it, as a click on empty space would. */
+async function blur(page: Page) {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
 /** Opens the palette the way a phone or a mouse does: the header button. */
@@ -52,7 +60,7 @@ async function openWithButton(page: Page) {
 test("the chord opens it from anywhere, even a text box; Esc closes it and gives focus back", async ({ page }) => {
   await pinPlatform(page, "other");
   await openNow(page);
-  const box = page.getByLabel("What needs doing?");
+  const box = textBox(page);
   await box.click();
   await box.pressSequentially("draft");
   await page.keyboard.press(chord("other"));
@@ -74,7 +82,7 @@ test("on a Mac it is ⌘K, and Ctrl+K is left to the text field", async ({ page 
   await pinPlatform(page, "mac");
   await openNow(page);
   await expect(page.getByRole("button", { name: "Search or run…" })).toHaveAttribute("aria-keyshortcuts", "Meta+K");
-  await page.getByLabel("What needs doing?").click();
+  await textBox(page).click();
   await page.keyboard.press("Control+k");
   await expect(palette(page)).toBeHidden();
   await page.keyboard.press("Meta+k");
@@ -83,12 +91,12 @@ test("on a Mac it is ⌘K, and Ctrl+K is left to the text field", async ({ page 
 
 test("a plain k, and ? or g while typing, do nothing", async ({ page }) => {
   await openNow(page);
-  const box = page.getByLabel("What needs doing?");
+  const box = textBox(page);
   await box.click();
   await box.pressSequentially("kg?gi");
   await expect(box).toHaveValue("kg?gi");
   await expect(palette(page)).toBeHidden();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/home$/);
 });
 
 test("the header button opens it (a full-screen sheet on a phone), with the first row active", async ({ page }, testInfo) => {
@@ -180,7 +188,7 @@ test("navigating: a view, the shortcuts sheet with ?, and g i / g j / g h", asyn
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/agents\?session=true$/);
   if (isPhone(testInfo)) return; // no keyboard sequences on a phone
-  await page.locator("body").click({ position: { x: 5, y: 300 } });
+  await blur(page);
   await page.keyboard.press("g");
   await page.keyboard.press("i");
   await expect(page).toHaveURL(/\/inbox$/);
@@ -189,11 +197,12 @@ test("navigating: a view, the shortcuts sheet with ?, and g i / g j / g h", asyn
   await expect(page).toHaveURL(/\/jobs$/);
   await page.keyboard.press("g");
   await page.keyboard.press("h");
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/home$/);
+  await blur(page);
   await page.keyboard.press("Shift+?");
   const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByText("Go to Inbox")).toBeVisible();
+  await expect(sheet.getByText("Go to Needs you")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
 });
@@ -305,38 +314,19 @@ test("a search finds its section, @project routes a job, and an approval is allo
   await expect(page.getByText(/^Allowed: ap_/)).toBeVisible();
 });
 
-// R11 (Opus F-new 13, Fable F15): j and k on Now's rows; focus stays in the queue after an
-// answer from a row; Esc closes the Inbox's open item; g s and g j land focus in the view.
-test("the keyboard on Now and the Inbox: j/k, focus after an answer, Esc, and g jumps", async ({ page }, testInfo) => {
+// R11 (Opus F-new 13, Fable F15): Esc closes the Inbox's open item; g s and g j land focus in the view.
+test("the keyboard on the Needs you list: Esc, and g jumps", async ({ page }, testInfo) => {
   test.skip(isPhone(testInfo), "keys are a desktop matter");
-  await page.goto("/");
-  const queue = page.getByRole("list", { name: "Waiting on you" });
-  await expect(queue.locator("[data-tray-row]").first()).toBeVisible();
-  await page.locator("body").click({ position: { x: 5, y: 600 } });
-  await page.keyboard.press("j");
-  await expect(queue.locator("[data-tray-row]").first()).toBeFocused();
-  await page.keyboard.press("j");
-  await expect(queue.locator("[data-tray-row]").nth(1)).toBeFocused();
-  await page.keyboard.press("k");
-  await expect(queue.locator("[data-tray-row]").first()).toBeFocused();
-
-  // Answer a low-risk approval from its row: focus goes to the row in its place, not the body.
-  const row = queue.locator("[data-tray-row]", { hasText: "npm run test:links" });
-  await row.click();
-  await queue.getByRole("button", { name: /^Allow once/ }).first().click();
-  await expect(queue.locator("[data-tray-row]", { hasText: "npm run test:links" })).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => document.activeElement?.hasAttribute("data-tray-row") ?? false)).toBe(true);
-
   await page.goto("/inbox");
   const first = page.getByRole("list", { name: "Needs you" }).locator("[data-nav-row]").first();
   await first.click();
   await expect(page).toHaveURL(/q=/);
-  await page.locator("body").click({ position: { x: 5, y: 600 } });
+  await blur(page);
   await page.keyboard.press("Escape");
   await expect(page).not.toHaveURL(/q=/);
 
   for (const [key, path] of [["s", /\/settings$/], ["j", /\/jobs$/]] as const) {
-    await page.locator("body").click({ position: { x: 5, y: 600 } });
+    await blur(page);
     await page.keyboard.press("g");
     await page.keyboard.press(key);
     await expect(page).toHaveURL(path);

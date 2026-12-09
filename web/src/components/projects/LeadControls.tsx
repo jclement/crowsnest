@@ -91,7 +91,7 @@ export function LeadControls({ project }: { project: ProjectView }) {
         {lead.detail && <p className="text-warning">{lead.detail}</p>}
         <div className="flex flex-wrap items-center gap-1.5">
           {running ? (
-            <Button compact variant="primary" icon={MessageSquare} onClick={() => void navigate({ to: "/chat", search: { target: leadAgentName(project.slug) } })}>
+            <Button compact variant="primary" icon={MessageSquare} onClick={() => void navigate({ to: "/projects/$slug", params: { slug: project.slug }, search: { view: "chat" } })}>
               Chat with lead
             </Button>
           ) : (
@@ -118,7 +118,7 @@ export function LeadControls({ project }: { project: ProjectView }) {
                       { icon: MessageSquarePlus, label: "New conversation", onSelect: () => setConfirming("new") },
                       { icon: Square, label: "Stop lead", onSelect: () => setConfirming("stop") },
                     ]
-                  : [{ icon: MessageSquare, label: "Chat with lead", onSelect: () => void navigate({ to: "/chat", search: { target: leadAgentName(project.slug) } }) }]),
+                  : [{ icon: MessageSquare, label: "Chat with lead", onSelect: () => void navigate({ to: "/projects/$slug", params: { slug: project.slug }, search: { view: "chat" } }) }]),
                 { icon: Archive, label: "Archive project", onSelect: () => setConfirming("archive"), danger: true },
               ]}
               disabled={action.isPending || update.isPending}

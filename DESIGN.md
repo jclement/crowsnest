@@ -4675,6 +4675,38 @@ which a Space crowsnest did not make becomes crowsnest's, and only at the human'
   its transcript is written). It gets no token and no job.
 - `--demo` has one Other Space, `notes` on `~/notes`, a shell only (`fake.DemoNotesSpace`).
 
+### 12.13 The shell: one tree, one page (j_138; the design is pg_7)
+
+Jeff chose Claude Design's take (pg_7, job j_137). The rail of views (Now, Projects, Inbox, Chat,
+More) is gone; the tree is the navigation and a page is a herdr Space.
+
+- **The tree** (`components/shell/ShellTree.tsx`, model `lib/shellTree.ts`): this machine (one at
+  a time: each machine runs its own crowsnest), then **Needs you** pinned (the attention queue's
+  first six, each a link to where it is answered), then **Orchestrator** (Home, with the job Spaces
+  of no project under it), then **Projects**, each a row with a glyph, its name and one short fact
+  (`2 leads`, `lead working`, `no lead`, `closed`), its worktrees (job Spaces nested by herdr, and
+  those herdr lists at the top with the project's id) under it, live ones shown and idle ones
+  folded into `+N idle worktrees`; then **Other herdr spaces**. Archived projects leave the tree
+  and are listed under the empty Projects page. Tabs are never rows, so there are no tab chips,
+  counts or ready badges in the tree.
+- **Signals.** One loud mark: an orange diamond is "needs you"; a cyan dot is working; a hollow
+  ring is ready or idle (not news); grey is unknown (`components/shell/StateGlyph.tsx`). A need
+  climbs its path (`needsIndex`): the tab, its Space, the Space it is nested under and its project
+  are all marked. The top bar shows the count (`N need you`, a link to the Needs you list).
+- **Pages.** A project's page (`/projects/<slug>`) is its Space's herdr tabs, `+ Terminal`, a
+  divider, then crowsnest's own views: Jobs, Instructions, Pages, Changes, Details (they replaced
+  its Settings sheet), each `?tab=<name>` as a herdr tab is `?tab=<id>`. A worktree's page is its
+  job's, full width beside the tree at `/jobs/<id>` (herdr tabs, then Changes · Details).
+  Home's page (`/home`, also `/`) opens on the orchestrator's tab, whose Chat is the orchestrator's
+  own chat (`components/chat/OrchestratorChat.tsx`: status, menu, voice, Open in Claude); the old
+  Chat view is gone and `/chat` redirects (`?target=lead-<slug>` to that project's page on Chat).
+  Now is gone; `/` is Home. On a wide screen the pages fill the window and a chat scrolls inside.
+- **Full width.** Terminal (`/terminal`) and herdr's own TUI (`/agents?session=true`) have no
+  tree. Terminal and Settings are icons in the top bar; Help, Pages, the board and the rest are in
+  ⌘K.
+- **Phone.** The bottom bar is **Needs you** (`/inbox`), **Projects** (the tree itself) and
+  **Orchestrator** (`/home`); a project or worktree page opens in place of the tree with a way back.
+
 ## 13. Talk mode
 
 On while crowsnest has an ElevenLabs key, configured at start or set in Settings → Voice (13.7);

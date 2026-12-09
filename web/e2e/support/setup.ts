@@ -24,5 +24,5 @@ export async function completeSetup(page: Page, app: Instance, name = "e2e-box")
 export async function finishChecklist(page: Page) {
   await expect(page).toHaveURL(/\/welcome$/, { timeout: 20_000 });
   await page.getByRole("button", { name: "Start" }).click();
-  await expect(page).toHaveURL(/\/chat$/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/home\?view=chat$/, { timeout: 20_000 });
 }

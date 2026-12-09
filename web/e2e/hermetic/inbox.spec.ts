@@ -190,12 +190,12 @@ test("the badge and the tab title count what needs you, and follow new questions
   // j_9 failed, the landing demo's j_18 ready to land, j_23 whose check failed (6.15), and the
   // diff demo's j_25 ready to land (6.21).
   await expect(page).toHaveTitle(/^\(16\) (.+ · )?crowsnest$/);
-  const badge = page.getByRole("navigation", { name: "Views" }).getByLabel(/need you/).first();
-  await expect(badge).toHaveAttribute("aria-label", "16 need you");
+  // The top bar's count on a wide screen, the bottom bar's badge on a phone (DESIGN.md 12.13).
+  await expect(page.getByLabel("16 need you").locator("visible=true").first()).toBeVisible();
 
   await askAsAgent(app, { title: "A new question from an agent", kind: "ack" });
   await expect(page).toHaveTitle(/^\(17\) (.+ · )?crowsnest$/, { timeout: 10_000 });
-  await expect(page.getByRole("navigation", { name: "Views" }).getByLabel("17 need you").first()).toBeAttached();
+  await expect(page.getByLabel("17 need you").locator("visible=true").first()).toBeVisible();
 
   // Answering one from another tab brings it down here, without a reload.
   const other = await page.context().newPage();

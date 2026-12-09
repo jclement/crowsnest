@@ -10,7 +10,7 @@
 // the palette, a commit merged or a call allowed that nobody was shown.
 import { execFileSync } from "node:child_process";
 import type { Page } from "@playwright/test";
-import { detailRegion, expect, isPhone, test } from "../support/fixtures";
+import { detailRegion, dockedTray, expect, isPhone, test } from "../support/fixtures";
 
 /** How long a reply is held back: longer than the live event and its refetch take. */
 const REPLY_DELAY_MS = 1500;
@@ -37,10 +37,15 @@ test("a merge of a job opened from its queue row ends on the Landed card", async
   await expect(page.getByTestId("landed-line")).toContainText(/^Merged into main/);
 });
 
-test("snoozing a row on Now says so after the row has gone, and Undo brings it back", async ({ page }) => {
+test("snoozing a row in the tray says so after the row has gone, and Undo brings it back", async ({ page }, testInfo) => {
   await replyLast(page, "/attention/snooze");
-  await page.goto("/");
-  const clock = page.getByRole("button", { name: /^Snooze for 10 minutes: / }).first();
+  await page.goto("/jobs");
+  let tray;
+  if (isPhone(testInfo)) {
+    await page.getByRole("button", { name: /need you: open the tray/ }).click();
+    tray = page.getByRole("dialog");
+  } else tray = await dockedTray(page);
+  const clock = tray.getByRole("button", { name: /^Snooze for 10 minutes: / }).first();
   const name = (await clock.getAttribute("aria-label")) ?? "";
   expect(name).not.toBe("");
   await clock.click();
@@ -96,8 +101,8 @@ test("a brief is kept when its sheet closes after a failed send, and is emptied 
   await page.context().setOffline(false);
   await sheet.getByRole("button", { name: "Give job" }).click();
   await expect(page.getByRole("heading", { name: "Check the footer links" })).toBeVisible();
-  await page.goto("/");
-  await expect(page.getByLabel("What needs doing?").first()).toHaveValue("");
+  await page.goto("/jobs?new=1");
+  await expect(page.getByRole("dialog", { name: /^New job/ }).getByLabel("What needs doing?")).toHaveValue("");
 });
 
 test("Merge from the palette opens Review, and a commit made while confirming is not merged", async ({ page }, testInfo) => {
@@ -123,19 +128,6 @@ test("Merge from the palette opens Review, and a commit made while confirming is
   await confirm.getByRole("button", { name: "Yes, merge" }).click({ timeout: 5_000 }).catch(() => undefined);
   await expect(detail.getByTestId("land-refused")).toBeVisible();
   expect(git("branch", "--contains", moved, "--format=%(refname:short)").split("\n")).not.toContain("main");
-});
-
-test("the first-run hint's Read more does not open a gap in its paragraph", async ({ page }) => {
-  await page.goto("/");
-  const readMore = page.getByRole("complementary", { name: "Hint" }).first().getByRole("button", { name: "Read more" });
-  await expect(readMore).toBeVisible();
-  const heights = await readMore.evaluate((button) => {
-    const paragraph = button.closest("p")!;
-    const withTarget = paragraph.getBoundingClientRect().height;
-    button.style.cssText = "display:inline;min-height:0;margin:0";
-    return { withTarget, asText: paragraph.getBoundingClientRect().height };
-  });
-  expect(Math.abs(heights.withTarget - heights.asText)).toBeLessThanOrEqual(1);
 });
 
 test("a reply to a stuck agent says it was sent after the banner has gone", async ({ page }, testInfo) => {

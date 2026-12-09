@@ -140,9 +140,8 @@ test("full screen keeps the scope and file, hides the app's chrome, and Esc come
 test("a lead's uncommitted changes, from the project page, in light and dark", async ({ page }, testInfo) => {
   await phoneSize(page, testInfo);
   await jobId(page.request, "checkout-redesign"); // waits for the demo's repository
-  await page.goto("/projects/website");
-  await page.getByRole("article", { name: "Website" }).getByRole("button", { name: "Settings", exact: true }).click();
-  const card = page.getByRole("dialog", { name: "Website: settings" }).getByRole("region", { name: "Changes", exact: true });
+  await page.goto("/projects/website?tab=changes");
+  const card = page.getByRole("article", { name: "Website" }).getByRole("region", { name: "Changes", exact: true });
   await expect(card).toContainText("Main checkout (the lead's)");
   await expect(card).toContainText("Redesign the checkout");
   await card.getByRole("link", { name: /Main checkout/ }).click();

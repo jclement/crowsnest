@@ -44,7 +44,8 @@ test("setup from the link in the log signs in, names the instance and starts the
   // checklist, whose Start starts the orchestrator and opens Chat.
   await finishChecklist(page);
   await page.goto("/");
-  await expect(page.getByRole("textbox", { name: /What needs doing/i })).toBeVisible();
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.getByRole("link", { name: /^Orchestrator/ }).locator("visible=true").first()).toBeVisible();
   await expect(page).toHaveTitle(/e2e-box/);
 
   const me = await (await page.request.get("/api/v1/auth/me")).json();
@@ -71,7 +72,7 @@ test("setup from the link in the log signs in, names the instance and starts the
   await page.getByLabel("Username").fill(OWNER.username);
   await page.getByLabel("Password").fill(OWNER.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("textbox", { name: /What needs doing/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Orchestrator/ }).locator("visible=true").first()).toBeVisible();
 });
 
 test("the setup page fits a phone and passes axe", async ({ page, app }, testInfo) => {

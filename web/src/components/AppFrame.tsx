@@ -1,6 +1,7 @@
-// The signed-in frame: a dark header (session, connection state, speak mode when voice is on,
-// theme, user menu) with the now-playing strip under it, the five
-// views as a left rail from md and a bottom nav on mobile, the reconnect banner, and the
+// The signed-in frame: a dark header (session, connection state, what needs you, the palette,
+// Terminal, Settings, speak mode when voice is on, theme, user menu) with the now-playing strip
+// under it, the tree (components/shell/ShellTree.tsx) at the left from md and a three-tab bottom
+// bar on a phone (Needs you, Projects, Orchestrator; DESIGN.md 12.13), the reconnect banner, and the
 // footer, the command palette (⌘K; components/palette) and the needs-you tray (components/tray). It owns the one event stream (lib/live.ts), which keeps every query fresh. The nav
 // badge and the tab title show the attention queue's one number (counts.total from the server,
 // DESIGN.md 22), the same number the tray, the palette, the Inbox and the Now view show.
@@ -12,8 +13,8 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
-import { Activity, MoreHorizontal } from "lucide-react";
+import { useEffect, useRef, type ComponentType } from "react";
+import { Bot, FolderKanban, Settings, SquareTerminal, type LucideIcon } from "lucide-react";
 import { endpoints, fixturesEnabled } from "../lib/api";
 import { cn } from "../lib/cn";
 import { pageTitle } from "../lib/fleet";
@@ -31,8 +32,7 @@ import { LimitBanner } from "./control/LimitBanner";
 import { PauseBanner } from "./control/PauseBanner";
 import { usePresenceHeartbeat } from "./control/usePresenceHeartbeat";
 import { Footer } from "./Footer";
-import { inMore, moreNav, primaryNav, type NavItem } from "./nav";
-import { Sheet } from "./ui/Sheet";
+import { ShellTree } from "./shell/ShellTree";
 import { useBrowserBeat } from "../lib/browserBeat";
 import { useListKeys } from "../lib/listKeys";
 import { PaletteButton } from "./palette/PaletteButton";
@@ -97,7 +97,6 @@ function Frame() {
   const stream = useLiveQueries();
   const attention = useAttention();
   const needsYou = attention.data?.counts.total ?? 0;
-  const [moreOpen, setMoreOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   // After a move to another view (a g key, a nav link), focus starts in the view rather than on
   // the page's body (R10 F-F10, O-F22), so the next Tab reaches its first row. Only when nothing
@@ -119,6 +118,7 @@ function Frame() {
   }, [pathname]);
   useBrowserBeat();
   useListKeys(pathname);
+  const fullWidth = pathname === "/terminal" || pathname === "/agents";
   const voice = me.data?.features.voice ?? false;
   useSyncPlaybackRate(voice);
 
@@ -237,8 +237,12 @@ function Frame() {
           <MachineStrip className="ml-auto" />
           <HeavyChip />
           <UpdateNotice />
+          <NeedsCount count={needsYou} />
           <NewJobButton className="md:hidden" />
           <PaletteButton className="sm:mr-1" />
+          {/* On a phone both are in the palette (and Settings in the account menu): the bar has no room. */}
+          <HeaderIcon to="/terminal" label="Terminal" icon={SquareTerminal} />
+          <HeaderIcon to="/settings" label="Settings" icon={Settings} />
           <div className="flex items-center">
             <Heartbeat status={stream.status} />
             {voice && <SpeakToggle />}
@@ -257,21 +261,13 @@ function Frame() {
         <LimitBanner />
         {voice && <NowPlaying />}
         <div className="flex min-h-0 flex-1">
-          <nav
-            aria-label="Views"
-            className="hidden w-44 shrink-0 flex-col gap-0.5 border-r border-border bg-surface-raised p-2 md:flex"
-          >
-            {primaryNav.map((item) => (
-              <RailLink key={item.to} item={item} count={needsYou} />
-            ))}
-            <p className="mt-3 px-2 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-muted">
-              More
-            </p>
-            {moreNav.map((item) => (
-              <RailLink key={item.to} item={item} count={needsYou} />
-            ))}
-            <Footer stacked className="mt-auto px-2 pt-2" />
-          </nav>
+          {/* The tree is the navigation (DESIGN.md 12.13); Terminal and herdr's own TUI are full width. */}
+          {!fullWidth && (
+            <div className="hidden w-[252px] shrink-0 flex-col border-r border-border bg-surface-raised md:flex">
+              <ShellTree className="flex-1" />
+              <Footer stacked className="px-4 pb-2 pt-1" />
+            </div>
+          )}
           <main
             id="main"
             ref={mainRef}
@@ -285,7 +281,7 @@ function Frame() {
             </div>
             {/* Not under Chat on a phone: its composer sticks to the bottom, and a footer below it
               would show up under the composer at the end of the conversation. */}
-            {pathname !== "/chat" && pathname !== "/decide" && (
+            {pathname !== "/home" && pathname !== "/decide" && (
               <Footer className="border-t border-border px-3 py-2 md:hidden" />
             )}
           </main>
@@ -297,11 +293,11 @@ function Frame() {
           aria-label="Views"
           className="flex shrink-0 border-t border-border bg-surface-raised pb-[env(safe-area-inset-bottom)] md:hidden"
         >
-          {primaryNav.map((item) => (
+          {bottomNav.map((item) => (
             <Link
               key={item.to}
               to={item.to}
-              activeOptions={{ exact: item.to === "/", includeSearch: false }}
+              activeOptions={{ includeSearch: false }}
               className={bottomItemClass}
             >
               <span className="relative">
@@ -316,36 +312,7 @@ function Frame() {
               {item.label}
             </Link>
           ))}
-          <button
-            type="button"
-            onClick={() => setMoreOpen(true)}
-            aria-haspopup="dialog"
-            data-status={inMore(pathname) ? "active" : undefined}
-            className={bottomItemClass}
-          >
-            <MoreHorizontal className="h-5 w-5" aria-hidden />
-            More
-          </button>
         </nav>
-        <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="More">
-          <ul aria-label="More views" className="divide-y divide-border">
-            {[
-              ...moreNav,
-              { to: "/system" as const, label: "System", icon: Activity },
-            ].map((item) => (
-              <li key={item.to}>
-                <Link
-                  to={item.to}
-                  onClick={() => setMoreOpen(false)}
-                  className="flex min-h-12 items-center gap-3 px-3 text-sm text-heading hover:bg-hover data-[status=active]:font-medium data-[status=active]:text-accent"
-                >
-                  <item.icon className="h-5 w-5 text-muted" aria-hidden />
-                  {item.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Sheet>
       </div>
     </PaletteProvider>
   );
@@ -354,17 +321,48 @@ function Frame() {
 const bottomItemClass =
   "relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-2xs text-muted data-[status=active]:font-medium data-[status=active]:text-accent";
 
-/** One view on the desktop rail. */
-function RailLink({ item, count }: { item: NavItem; count: number }) {
+/** The phone's bottom bar (DESIGN.md 12.13): what needs you, the tree, and the orchestrator. */
+const bottomNav: Array<{ to: "/inbox" | "/projects" | "/home"; label: string; icon: ComponentType<{ className?: string }>; badge?: true }> = [
+  { to: "/inbox", label: "Needs you", icon: DiamondIcon, badge: true },
+  { to: "/projects", label: "Projects", icon: FolderKanban },
+  { to: "/home", label: "Orchestrator", icon: Bot },
+];
+
+/** The needs-you mark as an icon: the one loud shape. */
+function DiamondIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" className={className} aria-hidden>
+      <rect x="5" y="5" width="10" height="10" rx="1" transform="rotate(45 10 10)" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+/** The top bar's count of what needs you; nothing when nothing does. */
+function NeedsCount({ count }: { count: number }) {
+  if (count <= 0) return null;
   return (
     <Link
-      to={item.to}
-      activeOptions={{ exact: item.to === "/", includeSearch: false }}
-      className="flex h-8 items-center gap-2 rounded px-2 text-sm text-body hover:bg-hover data-[status=active]:bg-selected data-[status=active]:font-medium data-[status=active]:text-heading data-[status=active]:shadow-[inset_2px_0_0_var(--color-accent)]"
+      to="/inbox"
+      title="What needs you"
+      aria-label={`${count} need you`}
+      className="hidden min-h-8 items-center gap-1.5 rounded px-2 text-xs font-semibold text-chrome-fg hover:bg-chrome-hover md:inline-flex"
     >
-      <item.icon className="h-4 w-4" aria-hidden />
-      {item.label}
-      {item.badge && <Badge count={count} className="ml-auto" />}
+      <span aria-hidden className="inline-block h-2 w-2 rotate-45 rounded-[1px] bg-status-blocked" />
+      {count} need you
+    </Link>
+  );
+}
+
+/** A view's icon in the top bar, from md (DESIGN.md 12.13). */
+function HeaderIcon({ to, label, icon: Icon }: { to: "/terminal" | "/settings"; label: string; icon: LucideIcon }) {
+  return (
+    <Link
+      to={to}
+      aria-label={label}
+      title={label}
+      className="hidden h-8 w-8 shrink-0 items-center justify-center rounded text-chrome-fg hover:bg-chrome-hover md:inline-flex"
+    >
+      <Icon className="h-4 w-4" aria-hidden />
     </Link>
   );
 }

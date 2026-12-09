@@ -19,16 +19,12 @@ async function searchBox(page: Page, testInfo: TestInfo) {
   return page.getByRole("complementary", { name: "Manual contents" }).getByRole("searchbox", { name: "Search the manual" });
 }
 
-test("Help from the nav: contents, search, a deep link and an open button", async ({ page }, testInfo) => {
+test("Help from the palette: contents, search, a deep link and an open button", async ({ page }, testInfo) => {
   await sizeFor(page, testInfo);
   await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Views" }).filter({ visible: true });
-  if (isPhone(testInfo)) {
-    await nav.getByRole("button", { name: "More", exact: true }).click();
-    await page.getByRole("dialog").getByRole("link", { name: /Help/ }).click();
-  } else {
-    await nav.getByRole("link", { name: /Help/ }).click();
-  }
+  await page.getByRole("button", { name: "Search or run…" }).click();
+  await page.getByRole("combobox", { name: "Search or run a command" }).fill("help");
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/help$/);
   await expect(page.getByRole("heading", { name: "The crowsnest manual", level: 1 })).toBeVisible();
 
@@ -92,17 +88,3 @@ test("the ? on a stuck job opens its section over the job", async ({ page }, tes
   await expect(page.getByRole("heading", { name: /git push --force/, level: 1 })).toBeVisible();
 });
 
-test("a first-visit hint is dismissed for good", async ({ page }, testInfo) => {
-  await sizeFor(page, testInfo);
-  await page.goto("/");
-  const hint = page.getByRole("complementary", { name: "Hint" });
-  await expect(hint).toContainText("New here?");
-  await hint.getByRole("button", { name: "Read more" }).click();
-  await expect(page.getByRole("dialog", { name: "Start here" })).toBeVisible();
-  await page.getByRole("dialog", { name: "Start here" }).getByRole("button", { name: "Close" }).click();
-  await hint.getByRole("button", { name: /Got it/ }).click();
-  await expect(hint).toBeHidden();
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Now", level: 1 })).toBeVisible();
-  await expect(page.getByRole("complementary", { name: "Hint" })).toHaveCount(0);
-});

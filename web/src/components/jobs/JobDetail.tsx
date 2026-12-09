@@ -123,7 +123,7 @@ function JobView({ job, tab, setTab, view: askedView }: { job: Detail; tab: Deta
       onError: (error: Error) => toast.show({ tone: "danger", title: "No terminal opened", description: error.message }),
     });
   return (
-    <article aria-label={job.title} className="flex min-h-full max-w-4xl flex-col gap-3 p-3 md:p-4">
+    <article aria-label={job.title} className="flex min-h-full flex-col gap-3 p-3 md:h-full md:min-h-0 md:p-4">
       <JobHeader job={job} />
       <div className="flex flex-wrap items-center gap-2">
         {space && (
@@ -149,7 +149,7 @@ function JobView({ job, tab, setTab, view: askedView }: { job: Detail; tab: Deta
       {herdrTab ? (
         <SpaceTabBody key={herdrTab.id} id={id} tab={herdrTab} view={agentView} />
       ) : (
-        <TabPanel id={id} value={view} className="flex min-h-0 flex-1 flex-col gap-3">
+        <TabPanel id={id} value={view} className="flex min-h-0 flex-1 flex-col gap-3 md:overflow-y-auto">
           {view === "details" && (
             <Overview
               job={job}

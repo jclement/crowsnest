@@ -371,7 +371,7 @@ describe("projects in the palette", () => {
     expect(crowsnest.command).toEqual({ kind: "navigate", to: "/projects/crowsnest" });
     expect(crowsnest.chip?.label).toBe("Lead ready");
     expect(crowsnest.actions?.map((action) => action.id)).toEqual(["open", "job", "chat", "stop", "board"]);
-    expect(crowsnest.actions?.find((action) => action.id === "chat")?.command).toEqual({ kind: "navigate", to: "/chat", search: { target: "lead-crowsnest" } });
+    expect(crowsnest.actions?.find((action) => action.id === "chat")?.command).toEqual({ kind: "navigate", to: "/projects/crowsnest", search: { view: "chat" } });
     expect(projects[2]!.actions?.find((action) => action.id === "start")?.command).toEqual({ kind: "leadAction", slug: "infra", name: "Infra", action: "start" });
     // ⌘Enter gives a job: a text level that completes into a job for the lead.
     const give = crowsnest.alt?.command;
@@ -542,7 +542,7 @@ describe("chat with a project's lead from the top level", () => {
     const items = await withProjects();
     const chats = items.filter((item) => item.id.startsWith("chat:lead:"));
     expect(chats.map((item) => item.title)).toEqual(["Chat with Crowsnest's lead", "Chat with Website's lead", "Chat with Infra's lead"]);
-    expect(chats[1]!.command).toEqual({ kind: "navigate", to: "/chat", search: { target: "lead-website" } });
+    expect(chats[1]!.command).toEqual({ kind: "navigate", to: "/projects/website", search: { view: "chat" } });
     const infra = items.find((item) => item.id === "project:infra")!;
     expect(chats[2]!.chip).toEqual(infra.chip);
     expect(chats[2]!.chip?.label).toBe("Lead off");
@@ -555,13 +555,13 @@ describe("chat with a project's lead from the top level", () => {
     for (const query of ["chat website", "website chat", "chat web", "Chat Website"]) {
       expect(top(items, query)?.id, query).toBe("chat:lead:website");
     }
-    expect(top(items, "chat infra")?.command).toEqual({ kind: "navigate", to: "/chat", search: { target: "lead-infra" } });
+    expect(top(items, "chat infra")?.command).toEqual({ kind: "navigate", to: "/projects/infra", search: { view: "chat" } });
   });
 
   it("offers the orchestrator's chat first for \"chat\" alone, then the leads", async () => {
     const items = await withProjects();
     const rows = ids(flatten(rankItems(items, "chat", [], { projects: [] })));
-    expect(rows[0]).toBe("nav:/chat");
+    expect(rows[0]).toBe("nav:/home");
     expect(rows).toEqual(expect.arrayContaining(["chat:lead:crowsnest", "chat:lead:website", "chat:lead:infra"]));
     expect(rows.indexOf("chat:lead:crowsnest")).toBeGreaterThan(0);
   });

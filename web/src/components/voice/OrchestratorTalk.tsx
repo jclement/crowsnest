@@ -31,11 +31,11 @@ const TOAST_KEY = "orchestrator-talk";
 /** The chord and its strip, on every view but Chat and where a chat's composer is on screen; nothing without voice. */
 export function OrchestratorTalk() {
   const voice = useMe().data?.features.voice ?? false;
-  const onChat = useRouterState({ select: (state) => state.location.pathname === "/chat" });
+  const onChat = useRouterState({ select: (state) => state.location.pathname === "/home" });
   // A chat's composer on screen (a lead's tab on its project's page) owns the keys there.
   const composer = useVoiceComposerOnScreen();
   const navigate = useNavigate();
-  const openChat = useCallback(() => void navigate({ to: "/chat", search: { target: ORCHESTRATOR } }), [navigate]);
+  const openChat = useCallback(() => void navigate({ to: "/home", search: { view: "chat" } }), [navigate]);
   return voice ? <OrchestratorTalkStrip enabled={!onChat && !composer} openChat={openChat} /> : null;
 }
 
