@@ -303,6 +303,7 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
   return (
     <Card
       title="Land"
+      bodyClassName="flex flex-col gap-3 p-3"
       actions={
         <span className="flex min-w-0 items-center gap-1">
           <span className="min-w-0 truncate font-mono text-2xs text-muted">
@@ -314,20 +315,20 @@ function LandCard({ job, view }: { job: JobDetail; view: ReviewView }) {
       }
     >
       {options.request && (
-        <Banner tone="warning">An agent asked to {options.request === "pr" ? "push it and open a pull request" : options.request + " it"}; answer in the Inbox, or land it here.</Banner>
+        <Banner tone="warning" className="rounded">An agent asked to {options.request === "pr" ? "push it and open a pull request" : options.request + " it"}; answer in the Inbox, or land it here.</Banner>
       )}
       {options.evidence && (
-        <Banner tone="warning">
+        <Banner tone="warning" className="rounded">
           crowsnest's evidence does not support landing this revision: {options.evidence_why}. Run the check again (or ask an agent to rebase) in the
           Overview; landing it anyway needs an explicit override.
         </Banner>
       )}
       <LandFacts job={job} view={view} unviewed={unviewed} total={committed.data?.total} />
       {options.base_protected && (
-        <p className="mb-2 text-xs text-warning">{options.base} is protected: Land never merges into it. Use the pull request.</p>
+        <p className="text-xs text-warning">{options.base} is protected: Land never merges into it. Use the pull request.</p>
       )}
       {refusal && (
-        <div role="alert" className="mb-2 flex flex-col gap-1.5 rounded border border-danger/50 bg-danger/5 p-2.5 text-xs text-danger" data-testid="land-refused">
+        <div role="alert" className="flex flex-col gap-1.5 rounded border border-danger/50 bg-danger/5 p-2.5 text-xs text-danger" data-testid="land-refused">
           <p>
             <span className="font-semibold">{landLabels[refusal.action]} refused:</span> <span title={refusal.message}>{shortPathsIn(refusal.message)}</span>
           </p>
@@ -444,7 +445,7 @@ function LandFacts({ job, view, unviewed, total }: { job: JobDetail; view: Revie
   const check = acceptChip(job);
   if (!verdict && !check && unviewed === 0) return null;
   return (
-    <p className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
+    <p className="flex flex-wrap items-center gap-1.5 text-xs">
       {verdict && <Chip tone={verdict.verdict === "approve" ? "success" : verdict.verdict === "" ? "accent" : "warning"}>Reviewer: {verdictText(verdict.verdict)}</Chip>}
       {check && (
         <Chip tone={check.tone} title={check.title}>
