@@ -197,6 +197,11 @@ type Service struct {
 	mu          sync.Mutex
 	// instance names this process in the lifecycle claims it writes (lifecycle.go).
 	instance string
+	// sandboxMu guards the sandboxed jobs' start waiters and sync locks (sandbox_launch.go,
+	// sandbox_sync.go).
+	sandboxMu    sync.Mutex
+	sandboxReady map[string]chan struct{}
+	sandboxSyncs map[string]*sync.Mutex
 
 	busyMu sync.Mutex
 	busy   map[string]bool // jobs with a launch or restart running in the background

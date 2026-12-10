@@ -264,3 +264,20 @@ func CodexHookArgs(script, guardRules string) []string {
 func tomlString(text string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(text) + `"`
 }
+
+// UserPromptSubmitHook is the extra hook a sandboxed job's settings carry: herdr cannot see a
+// turn start in a pane running `sbx exec`, so crowsnest learns it from this hook and reports it
+// (DESIGN.md 25.3). Agents on the host do not get it.
+const UserPromptSubmitHook = "user-prompt-submit"
+
+// WithUserPromptSubmit adds the UserPromptSubmit hook to a --settings map made by ClaudeSettings
+// (with hooks), so the socket hears when a turn starts.
+func WithUserPromptSubmit(settings map[string]any, executable, socket, jobID, tokenFile string) map[string]any {
+	hooks, ok := settings["hooks"].(map[string]any)
+	if !ok {
+		return settings
+	}
+	command := HookCommand(executable, socket, UserPromptSubmitHook, jobID, tokenFile)
+	hooks["UserPromptSubmit"] = []map[string]any{{"hooks": []map[string]any{{"type": "command", "command": command, "timeout": 10}}}}
+	return settings
+}

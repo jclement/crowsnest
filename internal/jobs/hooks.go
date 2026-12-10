@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jclement/crowsnest/internal/agentcfg"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -78,6 +79,13 @@ func (s *Service) HandleHook(ctx context.Context, event, jobID, callerPane strin
 	id := s.resolveHookJob(ctx, jobID, callerPane)
 	if id == "" || event == HookInstructionsLoaded {
 		return HookReply{}, nil
+	}
+	if s.opts.Sandbox != nil {
+		// A sandboxed job's hooks are also its readiness and herdr's view (DESIGN.md 25.3).
+		defer s.sandboxHookSeen(context.WithoutCancel(ctx), id, event, input)
+		if event == agentcfg.UserPromptSubmitHook {
+			return HookReply{}, nil
+		}
 	}
 	switch event {
 	case HookStop:

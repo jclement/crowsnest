@@ -45,6 +45,7 @@ import (
 
 	"github.com/jclement/crowsnest/internal/guard"
 	"github.com/jclement/crowsnest/internal/landing"
+	"github.com/jclement/crowsnest/internal/sandbox"
 	"github.com/jclement/crowsnest/internal/lifeline"
 	"github.com/jclement/crowsnest/internal/orch"
 	"github.com/jclement/crowsnest/internal/store"
@@ -267,6 +268,12 @@ func (s *Service) planAccept(ctx context.Context, id string, noCommitsReason str
 	if State(r.State).Terminal() || State(r.State) == StateInReview {
 		return acceptPlan{}, nil
 	}
+	if r.Sandbox {
+		// The worker's commits are in its sandbox until they are brought back (DESIGN.md 25.4).
+		if err := s.sandboxDoneGate(ctx, r); err != nil {
+			return acceptPlan{}, err
+		}
+	}
 	if !s.acceptApplies(ctx, r) {
 		return acceptPlan{unchanged: s.branchUnchanged(ctx, r)}, nil
 	}
@@ -435,6 +442,11 @@ func (s *Service) runCheck(ctx context.Context, id string) {
 	if err != nil || r.AcceptState != AcceptChecking {
 		return
 	}
+	if r.Sandbox {
+		// The worker's latest commits first (DESIGN.md 25.4); a sync that fails leaves the
+		// worktree as it was, and the check is about that commit.
+		_ = s.syncSandbox(ctx, id, "check")
+	}
 	dir := workDirOf(r)
 	command, _ := s.checkCommandFor(ctx, r)
 	if command == "" {
@@ -460,11 +472,15 @@ func (s *Service) runCheck(ctx context.Context, id string) {
 	}
 	defs := landing.CheckDefinitionChanges(ctx, dir, base, baseCommit, commandPaths(dir, command))
 	isolated, prepare := s.checkIsolationFor(ctx, r)
+	isolated = isolated || r.Sandbox // a sandboxed job's check always runs in a copy (DESIGN.md 25.5)
 	record := store.CheckRecord{JobID: numeric, Commit: before.Head, Command: command, Status: CheckRunning,
 		ExitCode: -1, Owner: s.instance, StartedAt: s.opts.Now(), DefinitionChanged: strings.Join(defs, ","), Mode: CheckModeWorktree}
-	if isolated {
+	switch {
+	case r.Sandbox:
+		record.Mode = CheckModeSandbox
+	case isolated:
 		record.Mode = CheckModeIsolated
-	} else {
+	default:
 		// R7-C01: a content fingerprint of the checkout (tracked and untracked files) at the start,
 		// compared with one at the end.
 		record.TreeBefore, _ = landing.TreeFingerprint(ctx, dir)
@@ -477,7 +493,10 @@ func (s *Service) runCheck(ctx context.Context, id string) {
 		return
 	}
 	var result checkResult
-	if isolated {
+	if r.Sandbox {
+		result = s.execSandboxCheck(ctx, id, record.ID, r.ProjectID, dir, before.Head, prepare, command)
+		record.TreeBefore, record.TreeAfter = result.tree, result.tree
+	} else if isolated {
 		result = s.execIsolatedCheck(ctx, id, record.ID, dir, before.Head, prepare, command)
 		// The record names the tree that was verified in the copy before and after the run.
 		record.TreeBefore, record.TreeAfter = result.tree, result.tree
@@ -675,13 +694,22 @@ func (s *Service) goCheckAgain(ctx context.Context, id string) {
 
 // execCheck runs command in dir under the heavy gate, its process group killed at the timeout.
 func (s *Service) execCheck(ctx context.Context, dir, command string) checkResult {
+	return s.execCheckArgv(ctx, dir, []string{"sh", "-c", command})
+}
+
+// execCheckArgv is execCheck for any argv (a sandboxed check's `sbx exec`, DESIGN.md 25.5). An
+// sbx argv runs with the variables package sandbox keeps from sbx removed.
+func (s *Service) execCheckArgv(ctx context.Context, dir string, argv []string) checkResult {
 	opts := s.accept()
 	ctx, cancel := context.WithTimeout(ctx, opts.timeout())
 	defer cancel()
-	args := lifeline.Command(opts.Watchdog, append(append([]string{}, opts.Heavy...), "sh", "-c", command))
+	args := lifeline.Command(opts.Watchdog, append(append([]string{}, opts.Heavy...), argv...))
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...) //nolint:gosec // the project's own check command, set by the human
 	cmd.Dir = dir
 	cmd.Env = checkEnv(s.opts.Launch.ExtraEnv)
+	if s.opts.Sandbox != nil && len(argv) > 0 && filepath.Base(argv[0]) == sandbox.Binary {
+		cmd.Env = sandbox.Env(cmd.Env)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
 		if cmd.Process != nil {
