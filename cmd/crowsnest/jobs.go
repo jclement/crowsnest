@@ -203,13 +203,15 @@ func newJobLandCommand() *cobra.Command {
 }
 
 // newJobManageCommand is a lead's or the orchestrator's action on a job (j_66): cancel, close,
-// retry_review or recheck. The server decides from the caller's token who may; nothing lands.
+// retry_review, recheck or update_from_main. The server decides from the caller's token who may; nothing lands.
 func newJobManageCommand() *cobra.Command {
 	var reason, engine string
 	command := &cobra.Command{
-		Use:   "manage j_<n> cancel|close|retry_review|recheck --reason … [--engine claude|codex|agy]",
+		Use:   "manage j_<n> cancel|close|retry_review|recheck|update_from_main --reason … [--engine claude|codex|agy]",
 		Short: "Act on a job you own as a lead or the orchestrator (never lands it)",
-		Args:  cobra.ExactArgs(2),
+		Long: "Act on a job you own as a lead or the orchestrator. update_from_main merges the job's base branch into its\n" +
+			"branch in its worktree (use it instead of running git merge there yourself); it never pushes or lands.",
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, err := agentClient()
 			if err != nil {

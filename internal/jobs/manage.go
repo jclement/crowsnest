@@ -13,13 +13,15 @@
 //     a review that objected), optionally with another engine (claude, codex, agy). A stuck
 //     reviewer of the round is cancelled first.
 //   - recheck: run crowsnest's check again, as the human's "Run the check again".
+//   - update_from_main: merge the job's base branch into its branch, in its worktree (update.go).
 //
 // Who may: decided on the caller's token, never a parameter. A project's lead manages its own
 // project's jobs; the orchestrator, the front door that escalations reach, manages any job; a job's
 // own agent manages none (it has done, fail and its children's results, as before), and a caller
 // with no token manages none. Landing stays the human's: none of these merges, pushes or deletes
 // unmerged work, and none marks a job done over an objecting review or a failing check (close
-// cancels; retry_review and recheck only start crowsnest's own gates again). Every action needs a
+// cancels; retry_review and recheck only start crowsnest's own gates again; update_from_main
+// commits a merge on the job's own branch only). Every action needs a
 // reason, and is on the job's timeline with who did it and why (EventManage).
 
 package jobs
@@ -40,6 +42,7 @@ const (
 	ManageClose       = "close"
 	ManageRetryReview = "retry_review"
 	ManageRecheck     = "recheck"
+	ManageUpdate      = "update_from_main"
 )
 
 // LiftAgent names a standing agent lifting a hold on the timeline (the lead or the orchestrator
@@ -63,7 +66,7 @@ type ManageResult struct {
 // ValidManageAction reports whether action is one Manage knows.
 func ValidManageAction(action string) bool {
 	switch action {
-	case ManageCancel, ManageClose, ManageRetryReview, ManageRecheck:
+	case ManageCancel, ManageClose, ManageRetryReview, ManageRecheck, ManageUpdate:
 		return true
 	}
 	return false
@@ -75,7 +78,7 @@ func (s *Service) Manage(ctx context.Context, id string, caller questions.Caller
 	reason := oneLine(strings.TrimSpace(input.Reason), 500)
 	engine := strings.TrimSpace(input.Engine)
 	if !ValidManageAction(action) {
-		return ManageResult{}, invalid("unknown action %q: give cancel, close, retry_review or recheck", action)
+		return ManageResult{}, invalid("unknown action %q: give cancel, close, retry_review, recheck or update_from_main", action)
 	}
 	if reason == "" {
 		return ManageResult{}, invalid("a reason is required: it goes on the job's timeline for the human")
@@ -118,6 +121,8 @@ func (s *Service) Manage(ctx context.Context, id string, caller questions.Caller
 		return s.closeAs(ctx, detail.Job, act)
 	case ManageRetryReview:
 		return s.retryReviewAs(ctx, detail.Job, engine, act)
+	case ManageUpdate:
+		return s.updateAs(ctx, id, act)
 	default:
 		job, err := s.recheckAs(ctx, id, act)
 		if err != nil {
