@@ -13,6 +13,8 @@ package jobs
 
 import (
 	"context"
+	"errors"
+	"regexp"
 	"strings"
 
 	"github.com/jclement/crowsnest/internal/sandbox"
@@ -88,3 +90,73 @@ type JobSockets interface {
 	// Close stops job id's listener and removes its socket.
 	Close(jobID string)
 }
+
+// ProjectSandbox is a project's Sandbox card (DESIGN.md 25.2): its settings, and whether this
+// server can run sandboxes at all.
+type ProjectSandbox struct {
+	Enabled bool   `json:"enabled"`
+	Hosts   string `json:"hosts"`   // pre-approved hosts, one per line
+	CPUs    int    `json:"cpus"`    // 0: a third of the cores
+	Memory  string `json:"memory"`  // "": 8g
+	Prepare string `json:"prepare"` // run once in the project's VM when it is made ("" for none)
+	// Available is false on a server without sbx: the switch has no effect there.
+	Available bool `json:"available"`
+	// VM is the project's VM's name.
+	VM string `json:"vm,omitempty"`
+	// DefaultCPUs and DefaultMemory are what 0 and "" mean.
+	DefaultCPUs   int    `json:"default_cpus"`
+	DefaultMemory string `json:"default_memory"`
+}
+
+// ProjectSandboxOf reads project id's Sandbox card.
+func (s *Service) ProjectSandboxOf(ctx context.Context, id int64) (ProjectSandbox, error) {
+	settings, err := s.opts.Store.GetProjectSandbox(ctx, id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ProjectSandbox{}, ErrNotFound
+		}
+		return ProjectSandbox{}, err
+	}
+	view := ProjectSandbox{Enabled: settings.Enabled, Hosts: settings.Hosts, CPUs: settings.CPUs, Memory: settings.Memory, Prepare: settings.Prepare,
+		Available: s.opts.Sandbox != nil, DefaultCPUs: defaultSandboxCPUs(), DefaultMemory: defaultSandboxMemory}
+	if s.opts.Sandbox != nil {
+		view.VM = s.opts.Sandbox.Names.Project(id)
+	}
+	return view, nil
+}
+
+// SetProjectSandbox saves project id's Sandbox card (the human's, from the web app) and applies it
+// to the project's VM. Hosts are cleaned to plain host names; protected hosts never go on the list.
+func (s *Service) SetProjectSandbox(ctx context.Context, id int64, input ProjectSandbox) (ProjectSandbox, error) {
+	if input.CPUs < 0 || input.CPUs > 64 {
+		return ProjectSandbox{}, invalid("cpus must be 0 (crowsnest's default) to 64")
+	}
+	memory := strings.ToLower(strings.TrimSpace(input.Memory))
+	if memory != "" && !sandboxMemory.MatchString(memory) {
+		return ProjectSandbox{}, invalid("memory must be like 8g or 4096m, or empty for crowsnest's default")
+	}
+	if input.Enabled && s.opts.Sandbox == nil {
+		return ProjectSandbox{}, invalid("sandboxes are not available on this server (sbx is not installed); the switch would do nothing")
+	}
+	var hosts []string
+	for _, host := range SandboxHostList(input.Hosts) {
+		if !s.protectedHost(host) {
+			hosts = append(hosts, host)
+		}
+	}
+	if len(input.Prepare) > 4000 {
+		return ProjectSandbox{}, invalid("the prepare script is longer than 4000 bytes; put it in a script in the repository")
+	}
+	err := s.opts.Store.SetProjectSandbox(ctx, id, store.ProjectSandbox{Enabled: input.Enabled, Hosts: strings.Join(hosts, "\n"),
+		CPUs: input.CPUs, Memory: memory, Prepare: strings.TrimSpace(input.Prepare)})
+	if errors.Is(err, store.ErrNotFound) {
+		return ProjectSandbox{}, ErrNotFound
+	}
+	if err != nil {
+		return ProjectSandbox{}, err
+	}
+	s.ProjectSandboxChanged(ctx, id)
+	return s.ProjectSandboxOf(ctx, id)
+}
+
+var sandboxMemory = regexp.MustCompile(`^[1-9][0-9]{0,5}[mg]$`)

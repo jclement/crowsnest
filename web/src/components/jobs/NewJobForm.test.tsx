@@ -197,6 +197,19 @@ describe("NewJobForm in a project", () => {
     });
   });
 
+  it("as a job, can run this one job outside the project's sandbox", async () => {
+    const { makeProject } = await import("../../lib/projectFixtures");
+    const calls = stubForm();
+    renderWithClient(<NewJobForm project={makeProject()} />);
+    await userEvent.click(screen.getByRole("radio", { name: "As a job" }));
+    await userEvent.click(screen.getByRole("button", { name: /To crowsnest · builder/ }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Sandbox" }), "off");
+    await userEvent.type(screen.getByLabelText("What needs doing?"), "Fix the flaky test");
+    await userEvent.click(screen.getByRole("button", { name: "Give job" }));
+    await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
+    expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({ to: "job", sandbox: "off" });
+  });
+
   it("says when the lead is off and will not start by itself", async () => {
     const { makeProjectList } = await import("../../lib/projectFixtures");
     stubForm();

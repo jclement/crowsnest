@@ -395,6 +395,17 @@ func (s *Service) ensureProjectVM(ctx context.Context, jobID string, projectID i
 	_ = s.Journal(ctx, jobID, EventLaunch, fmt.Sprintf("Made the project's VM %s (%d CPUs, %s; protected hosts denied; no SSH agent)", name, settings.cpus, settings.memory),
 		map[string]any{"sandbox": name})
 	s.allowProjectHosts(ctx, jobID, name, settings.hosts)
+	if settings.prepare != "" {
+		// The project's toolchain, installed once: the VM stays, and so does what it installs.
+		prepareCtx, cancel := context.WithTimeout(ctx, sandboxCreateTimeout)
+		out, err := cfg.Run(prepareCtx, sandbox.ExecArgs(name, paths.work, false, "sh", "-c", settings.prepare)...)
+		cancel()
+		if err != nil {
+			_ = s.Journal(ctx, jobID, EventLaunch, "The project's prepare script failed in its new VM (the job starts anyway): "+oneLine(err.Error()+" "+out.Stdout, 300), nil)
+		} else {
+			_ = s.Journal(ctx, jobID, EventLaunch, "Ran the project's prepare script in its new VM", nil)
+		}
+	}
 	return nil
 }
 

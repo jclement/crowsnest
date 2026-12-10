@@ -29,7 +29,7 @@ import (
 // and returns the service and a stop function. Everything stops when ctx ends or stop is called;
 // stop returns once the deliverer and the sweeper have finished, and serve calls it before the
 // database closes, so an attempt cut short by shutdown can still record its outcome (R1b-C08).
-func startQuestions(ctx context.Context, cfg config.Config, client herdr.Client, db *store.Store, identity *agentid.Registry, events *hub.Hub, jobService *jobs.Service, speaker agentapi.Speaker, pusher *push.Watcher, socket string, sessionContext standingHooks, files *attachWiring, approvalService *approvals.Service, layers *instructions.Service, subjectOf func(context.Context, string) string, projectsFor agentapi.ProjectReader, sys *system.Service, ctl *controls, digestService agentapi.DigestSubmitter, pagePublisher agentapi.PagePublisher, scheduling *scheduleProxy, logger *slog.Logger) (*questions.Service, func(), error) {
+func startQuestions(ctx context.Context, cfg config.Config, client herdr.Client, db *store.Store, identity *agentid.Registry, events *hub.Hub, jobService *jobs.Service, speaker agentapi.Speaker, pusher *push.Watcher, socket string, sessionContext standingHooks, files *attachWiring, approvalService *approvals.Service, layers *instructions.Service, subjectOf func(context.Context, string) string, projectsFor agentapi.ProjectReader, sys *system.Service, ctl *controls, digestService agentapi.DigestSubmitter, pagePublisher agentapi.PagePublisher, scheduling *scheduleProxy, sandboxes *sandboxWiring, logger *slog.Logger) (*questions.Service, func(), error) {
 	var deliverer *questions.Deliverer
 	var notifyAsked func(questions.Question)
 	if cfg.NotifyURL != "" {
@@ -85,6 +85,7 @@ func startQuestions(ctx context.Context, cfg config.Config, client herdr.Client,
 	server := agentapi.NewServer(agentapi.ServerOptions{Questions: service, Identity: identity, Jobs: jobService, Hub: events, Speaker: speaker, Logger: logger, Version: version, SessionContext: sessionContext.Context, AckSessionContext: sessionContext.Ack,
 		Attachments: files.service, AttachRoots: files.roots, Approvals: approvalService, Instructions: layers, SubjectOf: subjectOf, Projects: projectsFor, Guidance: guidanceOf(layers),
 		Pause: ctl.pauseOrNil(), Digest: digestService, Pages: pagePublisher, Schedules: scheduling, ScheduleActor: scheduling.actorOf, OnHook: sys.RecordHook, Live: func(ctx context.Context) any { return sys.Live(ctx) }})
+	sandboxes.serveSockets(ctx, server) // per-job sockets for sandboxed workers (DESIGN.md 25.3)
 	go func() {
 		if err := server.Serve(ctx, listener); err != nil {
 			logger.Error("agent socket stopped", "err", err)

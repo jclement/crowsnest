@@ -36,6 +36,7 @@ import { ActionMenu } from "../ui/Menu";
 import { SkeletonRows } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 import { PathText } from "../ui/PathText";
+import { SandboxCard } from "./SandboxCard";
 import { AcceptCard } from "./AcceptCard";
 import { AgentStartList } from "./AgentStartList";
 import { ProjectChangesCard } from "../changes/ProjectChanges";
@@ -136,6 +137,7 @@ function ProjectDetails({ project, onEdit }: { project: ProjectView; onEdit: () 
       <ProjectSchedules project={project} />
       <ApprovalRulesCard projectRef={project.slug} archived={project.archived} />
       <AcceptCard projectId={project.id} />
+      <SandboxCard projectId={project.id} />
       <ProjectActionsCard project={project} onEdit={onEdit} />
     </div>
   );

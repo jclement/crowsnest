@@ -158,8 +158,8 @@ type sandboxRig struct {
 	sbx       *fakeSbx
 	sockets   *fakeSockets
 	questions *questions.Service
-	project int64
-	repo    string
+	project   int64
+	repo      string
 }
 
 func newSandboxRig(t *testing.T) *sandboxRig {

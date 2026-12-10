@@ -78,6 +78,16 @@ go build -trimpath -ldflags="$LDFLAGS" -o bin/crowsnest ./cmd/crowsnest
 echo "built bin/crowsnest $VERSION ($COMMIT)"
 """
 
+[tasks."build:linux"]
+description = "The Linux crowsnest sandboxed workers run their hooks, MCP server and guard with (DESIGN.md 25): bin/crowsnest-linux-arm64, which crowsnest finds beside its own binary (or set CROWSNEST_SANDBOX_BINARY). No web app is embedded: it never serves"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p bin
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/crowsnest-linux-arm64 ./cmd/crowsnest
+echo "built bin/crowsnest-linux-arm64"
+"""
+
 [tasks."fonts:terminal"]
 description = "Regenerate the terminal's fallback webfonts (web/src/fonts/terminal: Nerd Font symbols, DejaVu Sans Mono, Noto Sans Math and Symbols 2, chunked by unicode-range) from pinned sources. Downloads the Nerd Fonts release; the output is committed"
 run = "uv run --script web/scripts/terminal-fonts.py"

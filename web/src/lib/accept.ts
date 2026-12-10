@@ -20,7 +20,7 @@ export interface Evidence {
   /** Files of the branch's own diff that define its check (R6-S4). */
   definition_changed?: string[];
   /** Where the check ran (R7-C01): the job's working tree, or an isolated copy of exactly the commit. */
-  mode?: "worktree" | "isolated";
+  mode?: "worktree" | "isolated" | "sandbox";
 }
 
 /** The evidence's place in words: "an isolated copy of abc1234567" or "the working tree" (R7-C01). */

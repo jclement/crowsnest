@@ -58,7 +58,9 @@ type Prober struct {
 	GOOS, GOARCH string
 	// DiagnoseEvery is how often diagnose runs (default 24 h).
 	DiagnoseEvery time.Duration
-	Now           func() time.Time
+	// NoDiagnose skips `sbx diagnose` (it goes to the network): doctor runs it only with --deep.
+	NoDiagnose bool
+	Now        func() time.Time
 
 	mu          sync.Mutex
 	diagnosedAt time.Time
@@ -96,7 +98,7 @@ func (p *Prober) probe(ctx context.Context) Status {
 		look = exec.LookPath
 	}
 	if _, err := look(Binary); err != nil {
-		return Status{State: StateMissing, Detail: "Docker Sandboxes (sbx) is not installed.", Fix: "brew install docker/tap/sbx"}
+		return Status{State: StateMissing, Detail: "Docker Sandboxes (sbx) is not installed.", Fix: "brew install --cask sbx"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -117,7 +119,7 @@ func (p *Prober) probe(ctx context.Context) Status {
 	if err != nil || !daemonRunning(daemon.Stdout) {
 		return Status{State: StateDaemonDown, Version: text, Detail: "The sandbox daemon is not running.", Fix: "sbx daemon start"}
 	}
-	if d := p.diagnose(ctx); d.ran {
+	if d := p.diagnose(ctx); !p.NoDiagnose && d.ran {
 		if !d.authenticated {
 			return Status{State: StateSignedOut, Version: text, Detail: "sbx is not signed in to Docker.", Fix: "sbx login"}
 		}
@@ -135,6 +137,9 @@ func (p *Prober) probe(ctx context.Context) Status {
 // diagnose runs `sbx diagnose --json` at most once per DiagnoseEvery and remembers the answer.
 // A diagnose that fails or prints nothing readable is not a verdict: the probe goes on.
 func (p *Prober) diagnose(ctx context.Context) diagnosis {
+	if p.NoDiagnose {
+		return diagnosis{}
+	}
 	every := p.DiagnoseEvery
 	if every <= 0 {
 		every = 24 * time.Hour

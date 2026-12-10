@@ -262,6 +262,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		return err
 	}
 	refs.approvals = approvalService
+	refs.sandbox = newSandboxWiring(cfg, refs.guard)
 	files, err := newAttachments(cfg, db, events, refs, logger)
 	if err != nil {
 		return err
@@ -293,7 +294,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	digests := &digestProxy{}
 	scheduling := &scheduleProxy{refs: refs}
 	questionService, stopQuestions, err := startQuestions(ctx, cfg, client, db, identity, events, jobService, speakerOf(talk), pusher, agentSocket,
-		standingHooks{Context: standingContext(cfg, refs, refs.questions.Load, jobService), Ack: ackStandingContext(refs)}, files, approvalService, refs.instructions, refs.projects.subjectOf, projectReader{w: refs.projects, jobs: jobService}, sys, ctl, digests, pageService, scheduling, logger)
+		standingHooks{Context: standingContext(cfg, refs, refs.questions.Load, jobService), Ack: ackStandingContext(refs)}, files, approvalService, refs.instructions, refs.projects.subjectOf, projectReader{w: refs.projects, jobs: jobService}, sys, ctl, digests, pageService, scheduling, refs.sandbox, logger)
 	refs.questions.Store(questionService)
 	defer stopQuestions() // deferred after db.Close, so it runs first
 	if err != nil {
@@ -332,6 +333,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	// herdr, so it runs in the background and the app comes up.
 	go reconcileRestore(ctx, db, fleetCache, journalLog, logger)
 	startJobs(ctx, jobService, client, projectOf, cfg.StateDir, logger)
+	refs.sandbox.start(ctx, jobService) // sandboxed workers: resume, sweep, network cards (DESIGN.md 25)
 	if cfg.Demo && projectOf != nil {
 		if id, dir := projectOf(demostory.Dir(demostory.Website)); dir != "" {
 			if err := jobs.SeedDemoDiffs(ctx, jobService, dir, id); err != nil {
@@ -435,6 +437,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		if err := seedDemoTree(cfg); err != nil {
 			logger.Warn("making the demo's folder tree", "err", err)
 		}
+	}
+	if refs.sandbox != nil {
+		deps.SandboxStatus = func(ctx context.Context) any { return refs.sandbox.status(ctx) }
 	}
 	deps.Browse = newBrowser(cfg, browserSources{jobs: jobService, projects: refs.projects.service, fleet: fleetCache})
 	// The nightly clean-up and the automatic backup are automation: the pause switch holds both

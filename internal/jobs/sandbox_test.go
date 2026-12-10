@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jclement/crowsnest/internal/sandbox"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -110,5 +111,31 @@ func TestProjectSandboxSettingsRoundTrip(t *testing.T) {
 	}
 	if any, _ := r.db.AnySandboxProject(context.Background()); !any {
 		t.Fatal("AnySandboxProject")
+	}
+}
+
+func TestSetProjectSandboxValidatesAndKeepsProtectedHostsOff(t *testing.T) {
+	ctx := context.Background()
+	r := newRig(t, func(o *Options) {
+		o.Sandbox = &SandboxConfig{ProtectedHosts: []string{"nyc1", "server-nyc1.barreleye.app"}, Run: func(context.Context, ...string) (sandbox.Result, error) {
+			return sandbox.Result{Stdout: `{"status":"stopped"}`}, nil
+		}}
+	})
+	id := sandboxProject(t, r, false)
+	view, err := r.svc.SetProjectSandbox(ctx, id, ProjectSandbox{Enabled: true, Hosts: "registry.npmjs.org\nserver-nyc1.barreleye.app, 10.0.0.1\n*.evil.example", CPUs: 2, Memory: "6G"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !view.Enabled || view.Hosts != "registry.npmjs.org" || view.Memory != "6g" || !view.Available {
+		t.Fatalf("view = %+v", view)
+	}
+	for _, bad := range []ProjectSandbox{{CPUs: 99}, {Memory: "lots"}, {Prepare: strings.Repeat("x", 5000)}} {
+		if _, err := r.svc.SetProjectSandbox(ctx, id, bad); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+	plain := newRig(t, nil)
+	if _, err := plain.svc.SetProjectSandbox(ctx, sandboxProject(t, plain, false), ProjectSandbox{Enabled: true}); err == nil {
+		t.Fatal("a server without sbx let the switch be turned on")
 	}
 }

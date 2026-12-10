@@ -70,11 +70,13 @@ const (
 
 // Deps are the server's collaborators. Config, Auth, Hub and Logger are required.
 type Deps struct {
-	Config  config.Config
-	Auth    *auth.Service
-	Hub     *hub.Hub
-	Logger  *slog.Logger
-	Version string
+	// SandboxStatus is the read-only sandbox detection (DESIGN.md 25.2); nil without sbx.
+	SandboxStatus func(ctx context.Context) any
+	Config        config.Config
+	Auth          *auth.Service
+	Hub           *hub.Hub
+	Logger        *slog.Logger
+	Version       string
 	// Web is the built SPA (the contents of web/dist, index.html at its root). Nil is allowed
 	// only with Config.WebDev, when Vite serves the UI.
 	Web fs.FS
@@ -335,6 +337,7 @@ func (s *Server) routes() http.Handler {
 	s.registerTidyRoutes(mux)
 	s.registerChangesRoutes(mux)
 	s.registerAcceptRoutes(mux)
+	s.registerSandboxRoutes(mux)
 	s.registerJournalRoutes(mux)
 	s.registerScheduleRoutes(mux)
 	s.registerProjectRoutes(mux)

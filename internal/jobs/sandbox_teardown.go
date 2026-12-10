@@ -182,6 +182,9 @@ func (s *Service) ResumeSandboxes(ctx context.Context) []string {
 			}
 		}
 	}
+	if _, err := os.Stat(filepath.Join(s.opts.Launch.StateDir, "sandboxes")); err != nil && len(live) == 0 {
+		return nil // never used here: not even a status question to sbx
+	}
 	if !s.sbxDaemonRunning(ctx) {
 		return nil
 	}
