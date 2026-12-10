@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.7
 
 - **Pages is in the navigation:** an icon in the top bar, and a button in the phone's bottom bar. Before, the list was only in the command palette.
 - **A pull request's worktree shows under its project.** A job working in a herdr worktree of a project's repository now counts for that project's pages and Changes, though the job itself stays where it was filed.
