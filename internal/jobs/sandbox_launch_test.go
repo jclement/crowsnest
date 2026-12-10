@@ -194,7 +194,7 @@ func newSandboxRig(t *testing.T) *sandboxRig {
 			return asked.Ask(ctx, input, caller)
 		}
 		o.Sandbox = &SandboxConfig{Run: sbx.run, Names: sandbox.Names{Prefix: "cntest-unit-"}, Sockets: sockets,
-			SbxPath: fakeBin, LinuxBinary: func() string { return binary }, ProtectedHosts: []string{"nyc1", "server-nyc1.barreleye.app"}}
+			SbxPath: fakeBin, HostClaudeConfig: filepath.Join(t.TempDir(), "host-claude.json"), LinuxBinary: func() string { return binary }, ProtectedHosts: []string{"nyc1", "server-nyc1.barreleye.app"}}
 	})
 	asked = questions.New(questions.Options{Store: r.db})
 	repo := landRepo(t)

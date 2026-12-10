@@ -94,6 +94,13 @@ func TestIntegrationSandboxedWorker(t *testing.T) {
 	gitInit(t, repo)
 	gitIn(t, repo, "branch", "-M", "main")
 	claudeDir := filepath.Join(short, "claude") // the job's transcript link goes here, not in ~/.claude
+	// The host's own trust of the repository, as the user's ~/.claude.json would hold it: crowsnest
+	// carries it to the job's clone in the VM, so Claude does not ask there.
+	hostClaude := filepath.Join(short, "host-claude.json")
+	trusted, _ := json.Marshal(map[string]any{"projects": map[string]any{repo: map[string]any{"hasTrustDialogAccepted": true}}})
+	if err := os.WriteFile(hostClaude, trusted, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	db, err := store.OpenMemory(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +145,7 @@ func TestIntegrationSandboxedWorker(t *testing.T) {
 			WorktreeRoot: filepath.Join(short, "worktrees"), Identity: identity, Guard: rules,
 		},
 		Sandbox: &jobs.SandboxConfig{Run: run, Names: names, Prober: prober, LinuxBinary: func() string { return linux },
-			ProtectedHosts: []string{standInProtected}, Sockets: sockets},
+			ProtectedHosts: []string{standInProtected}, Sockets: sockets, HostClaudeConfig: hostClaude},
 	})
 	listener, err := agentapi.Listen(ctx, socket)
 	if err != nil {

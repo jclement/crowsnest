@@ -57,6 +57,7 @@ import (
 	"time"
 
 	"github.com/jclement/crowsnest/internal/agentcfg"
+	"github.com/jclement/crowsnest/internal/agenttrust"
 	"github.com/jclement/crowsnest/internal/herdr"
 	"github.com/jclement/crowsnest/internal/landing"
 	"github.com/jclement/crowsnest/internal/orch"
@@ -216,6 +217,7 @@ func (s *Service) startInSandbox(ctx context.Context, cl claim, job Job, resume 
 	if err := s.waitVisible(ctx, name, paths.clone, files.settings); err != nil {
 		return err
 	}
+	s.carryTrust(ctx, job.ID, name, bin, record.Dir, paths.clone)
 	if err := s.holds(ctx, cl); err != nil {
 		return err
 	}
@@ -238,17 +240,17 @@ func (s *Service) startInSandbox(ctx context.Context, cl claim, job Job, resume 
 	if typeErr != nil {
 		return fmt.Errorf("typing the sandbox launch into pane %s: %w", job.PaneID, typeErr)
 	}
-	select {
-	case <-ready:
-	case <-time.After(sandboxReadyTimeout):
-		if screen, err := s.opts.Herdr.PaneRead(ctx, job.PaneID, herdr.ReadOptions{Source: herdr.SourceVisible}); err == nil && strings.Contains(strings.ToLower(screen.Text), "login") {
-			s.finishQuietly(ctx, cl, func(r *store.JobRecord, c *change) {
-				markDialogLocked(r, c, "The sandboxed agent stopped at a start-up prompt (probably Claude's login). Open its terminal and answer it; crowsnest sends the brief after that.")
-			})
-			return nil
-		}
+	switch s.waitSandboxReady(ctx, job.PaneID, ready) {
+	case readyDialog:
+		// A start-up prompt (folder trust the host never gave, a login): the human answers it in the
+		// terminal, and the tick sends the brief once the agent's SessionStart has been seen.
+		s.finishQuietly(ctx, cl, func(r *store.JobRecord, c *change) {
+			markDialogLocked(r, c, "The sandboxed agent stopped at a start-up prompt (folder trust or login). Open its terminal and answer it; crowsnest sends the brief after that.")
+		})
+		return nil
+	case readyTimeout:
 		return fmt.Errorf("the agent in the project's VM %s did not start within %s (no SessionStart hook arrived on its socket); look at its terminal", name, sandboxReadyTimeout)
-	case <-ctx.Done():
+	case readyCancelled:
 		return ctx.Err()
 	}
 	s.reportSandboxAgent(ctx, job.PaneID, job.SessionID, "idle")
@@ -256,6 +258,64 @@ func (s *Service) startInSandbox(ctx context.Context, cl claim, job Job, resume 
 		return fmt.Errorf("naming the sandboxed agent in pane %s: %w", job.PaneID, err)
 	}
 	return s.afterAgentStarted(ctx, cl, job, resume)
+}
+
+type readyOutcome int
+
+const (
+	readyStarted readyOutcome = iota
+	readyDialog
+	readyTimeout
+	readyCancelled
+)
+
+// waitSandboxReady waits for the job's SessionStart, looking at the pane every few seconds for a
+// start-up prompt, which no hook reports.
+func (s *Service) waitSandboxReady(ctx context.Context, paneID string, ready chan struct{}) readyOutcome {
+	deadline := time.After(sandboxReadyTimeout)
+	look := time.NewTicker(3 * time.Second)
+	defer look.Stop()
+	for {
+		select {
+		case <-ready:
+			return readyStarted
+		case <-deadline:
+			return readyTimeout
+		case <-ctx.Done():
+			return readyCancelled
+		case <-look.C:
+			if dialog, ok := s.readDialog(ctx, paneID); ok && dialog.Present {
+				select {
+				case <-ready: // it started as the screen was read
+					return readyStarted
+				default:
+				}
+				return readyDialog
+			}
+		}
+	}
+}
+
+// carryTrust records, inside the VM, Claude's trust for the job's clone when the user's host
+// Claude config already trusts the project's repository (sandbox/trust.go). Otherwise nothing is
+// done, and Claude asks the human in the terminal.
+func (s *Service) carryTrust(ctx context.Context, jobID, name, bin, repo, clone string) {
+	config := s.opts.Sandbox.HostClaudeConfig
+	if config == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return
+		}
+		config = agenttrust.DefaultPaths(home, os.Getenv).ClaudeConfig
+	}
+	if !sandbox.HostTrusts(config, repo) {
+		return
+	}
+	callCtx, cancel := context.WithTimeout(ctx, sandboxCallTimeout)
+	defer cancel()
+	if _, err := s.opts.Sandbox.Run(callCtx, sandbox.ExecArgs(name, "", false, bin, "sandbox-trust", clone)...); err != nil {
+		_ = s.Journal(ctx, jobID, EventLaunch, "Could not carry your trust of the repository into the sandbox; Claude will ask in the terminal: "+oneLine(err.Error(), 160), nil)
+	}
 }
 
 // sandboxUsable is the read-only detection, as a start's refusal.
@@ -674,6 +734,15 @@ func (s *Service) sandboxHookSeen(ctx context.Context, id, event string, input H
 		cancel()
 		return
 	}
+	if event == HookSessionStart {
+		// Reported and named here too: a start held at a prompt the human answered later has no
+		// launch waiting to do it, and the tick types its brief to the pane by this name.
+		s.reportSandboxAgent(ctx, r.PaneID, r.ClaudeSessionID, "idle")
+		callCtx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
+		_, _ = s.opts.Herdr.AgentRename(callCtx, r.PaneID, firstNonEmptyDir(r.AgentName, AgentName(id)))
+		cancel()
+		return
+	}
 	state := sandboxStates[event]
 	if event == HookNotification && strings.Contains(strings.ToLower(input.NotificationType), "permission") {
 		state = "blocked"
@@ -698,4 +767,31 @@ func (s *Service) reportSandboxAgent(ctx context.Context, paneID, sessionID, sta
 	if err := s.opts.Herdr.PaneReportAgent(ctx, report); err != nil {
 		s.opts.Logger.Warn("reporting a sandboxed agent's state to herdr", "pane", paneID, "state", state, "err", err)
 	}
+}
+
+// observeSandboxAgent is observeAgent for a sandboxed pane. herdr knows its agent only from
+// crowsnest's reports, so a pane with no report yet (claude still starting, or at a start-up
+// prompt) is not "gone": the agent is alive while `sbx exec` holds the pane's foreground, and
+// ready once a report says idle or working.
+func (s *Service) observeSandboxAgent(ctx context.Context, paneID string) (herdr.Agent, liveness) {
+	shell, err := s.foregroundIsShell(ctx, paneID)
+	switch {
+	case herdr.IsNotFound(err):
+		return herdr.Agent{}, livenessGone
+	case err != nil:
+		return herdr.Agent{}, livenessUnknown
+	case shell:
+		return herdr.Agent{}, livenessGone
+	}
+	agent, err := s.agentGet(ctx, paneID)
+	if err != nil || agent.Agent == "" {
+		return herdr.Agent{PaneID: paneID, AgentStatus: herdr.StatusUnknown}, livenessAlive
+	}
+	switch agent.AgentStatus {
+	case herdr.StatusIdle, herdr.StatusDone, herdr.StatusWorking:
+		agent.InteractiveReady = true
+	default:
+		agent.InteractiveReady = false
+	}
+	return agent, livenessAlive
 }

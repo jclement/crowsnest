@@ -80,6 +80,9 @@ type SandboxConfig struct {
 	Sockets JobSockets
 	// SbxPath is the sbx executable typed into the job's pane ("sbx" on PATH when empty).
 	SbxPath string
+	// HostClaudeConfig is the host's Claude state file, read for the trust the user gave the
+	// project's repository ("" for ~/.claude.json or $CLAUDE_CONFIG_DIR/.claude.json).
+	HostClaudeConfig string
 }
 
 // JobSockets serves one agent socket per sandboxed job, its callers pinned to that job (DESIGN.md
