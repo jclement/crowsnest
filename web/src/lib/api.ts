@@ -429,7 +429,7 @@ export const endpoints = {
   orchestratorCompact: () => api<ContextInfo>("/orchestrator/compact", { method: "POST" }),
   // ---- M11: talk mode (every route is 404 when voice is off) ----
   /** Uploads one recording as it came from MediaRecorder; returns what was said. */
-  transcribe: (audio: Blob) => uploadAudio(audio),
+  transcribe: (audio: Blob, target?: string) => uploadAudio(audio, target),
   /** A question's title and options, made speakable; play it through speechUrl. */
   readAloud: (questionId: string) => api<{ text_id: string }>("/voice/read", { method: "POST", body: { question_id: questionId } }),
   /** A reply's SAY line, made playable (Chat's play button). 404 when it has none. */
@@ -530,12 +530,14 @@ export function speechUrl(textId: string): string {
 
 /**
  * POST /voice/stt: the body is the raw recording with its own content type, so it cannot go
- * through api(), which sends JSON. The headers and error handling are the same.
+ * through api(), which sends JSON. The headers and error handling are the same. target is the agent
+ * the words are for: the server takes hint words for the transcription from its conversation.
  */
-async function uploadAudio(audio: Blob): Promise<{ text: string }> {
+async function uploadAudio(audio: Blob, target?: string): Promise<{ text: string }> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}/voice/stt`, {
+    const query = target ? `?target=${encodeURIComponent(target)}` : "";
+    response = await fetch(`${API_BASE}/voice/stt${query}`, {
       method: "POST",
       headers: { Accept: "application/json", "X-Crowsnest": "1", "Content-Type": audio.type || "audio/webm" },
       credentials: "same-origin",

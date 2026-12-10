@@ -1,7 +1,7 @@
 // A fake ElevenLabs API for the voice Playwright spec (test harness only; crowsnest is pointed at
 // it with CROWSNEST_ELEVENLABS_URL). It answers the endpoints crowsnest calls:
 //
-//   POST /v1/speech-to-text                    multipart (model_id, file) → {"text": TRANSCRIPT}
+//   POST /v1/speech-to-text                    multipart (model_id, keyterms, file) → {"text": TRANSCRIPT}
 //   POST /v1/text-to-speech/{voice}/stream     JSON {text, model_id, voice_settings} → a short WAV tone
 //   GET  /v2/voices                            two voices, in the real API's shape
 //

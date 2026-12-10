@@ -4796,7 +4796,14 @@ the key stays on the server.
 
 - **ElevenLabs** (API reference read 2026-11-26, and checked with a real key the same day, 13.4):
   `xi-api-key` header; `POST /v1/speech-to-text` multipart with `model_id=scribe_v3` and
-  `file` (the recording with its own content type), transcript in `text`; `POST
+  `file` (the recording with its own content type), transcript in `text`. Since 2026-12-10 it also
+  carries hint words as repeated `keyterms` fields (`internal/voice/keyterms.go`; at most 100,
+  below the count that bills a 20-second minimum; 20% surcharge): agents' and projects' names, then
+  the distinctive words of the last 10 typed and agent messages of the conversation the browser
+  names in `?target=` and of the newest job titles: name-like capitals, then at most 40
+  identifiers, then sentence-opening capitals. Dictated messages, answers and pane screen text are
+  not read. No model call; labelled and token-shaped secrets are dropped; the words are never
+  logged. A refusal is retried once without them. `POST
   /v1/text-to-speech/{voice}/stream?output_format=mp3_44100_64` with JSON `{text,
   model_id, apply_text_normalization: "on", voice_settings: {speed}}` (flash does not spell
   numbers out by default; `voice_settings` only when the speed is not 1); `GET /v2/voices`

@@ -2,7 +2,8 @@
 // no ElevenLabs key, so no handler below ever runs without a client; /voice/key, which sets the
 // key, is the exception (voice_key.go).
 //
-//	POST /voice/stt              audio body (a MediaRecorder blob, up to five minutes) → {text}
+//	POST /voice/stt?target=      audio body (a MediaRecorder blob, up to five minutes) → {text};
+//	                             target is the agent the words are for (voice_terms.go)
 //	GET  /voice/tts?text_id=     the audio of a server-held text, streamed as it is generated
 //	POST /voice/read             {question_id} → {text_id}: a question's title and options, to hear
 //	POST /voice/reply            {target, message_id} → {text_id, text}: a reply's SAY line, to hear
@@ -115,12 +116,17 @@ func (s *Server) handleSTT(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeValidation, "The recording was empty; hold the button while you speak.")
 		return
 	}
-	text, err := s.deps.Voice.Transcribe(r.Context(), voiceSession(r), audio, contentType)
+	target := r.URL.Query().Get("target")
+	if !targetPattern.MatchString(target) {
+		target = "" // only a hint: without it the names are still sent
+	}
+	keyterms := s.voiceKeyterms(r.Context(), target)
+	text, err := s.deps.Voice.Transcribe(r.Context(), voiceSession(r), audio, contentType, keyterms)
 	if err != nil {
 		s.voiceError(w, r, "transcribing", err)
 		return
 	}
-	s.deps.Logger.Info("transcribed speech", "bytes", len(audio), "type", voice.BaseType(contentType), "chars", len(text))
+	s.deps.Logger.Info("transcribed speech", "bytes", len(audio), "type", voice.BaseType(contentType), "chars", len(text), "keyterms", len(keyterms))
 	writeData(w, http.StatusOK, STTResponse{Text: text})
 }
 

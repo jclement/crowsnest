@@ -33,14 +33,17 @@ export function ReadAloudButton({ questionId }: { questionId: string }) {
   );
 }
 
-/** Tap to record, tap again to stop; the transcript is appended through onText. */
-export function DictateButton({ onText }: { onText: (text: string) => void }) {
+/**
+ * Tap to record, tap again to stop; the transcript is appended through onText. target is the agent
+ * the words are for, when known.
+ */
+export function DictateButton({ onText, target }: { onText: (text: string) => void; target?: string }) {
   const toast = useToast();
   const ptt = usePushToTalk(
     async (text) => {
       onText(text);
     },
-    { review: false },
+    { review: false, target },
   );
   const { state } = ptt;
   const recording = state.phase === "recording" || state.phase === "starting";

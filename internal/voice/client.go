@@ -10,7 +10,7 @@
 //
 // The endpoints and shapes here were taken from the ElevenLabs API reference on 2026-11-26
 // (https://elevenlabs.io/docs/api-reference): POST /v1/speech-to-text (multipart, `model_id` and
-// `file`, transcript in `text`; files up to 5 GB and 15 hours, so crowsnest's own caps are the
+// `file`, plus the optional `keyterms` of keyterms.go, added 2026-12-10; transcript in `text`; files up to 5 GB and 15 hours, so crowsnest's own caps are the
 // ones that bind), POST /v1/text-to-speech/{voice_id}/stream (JSON `text`, `model_id` and
 // `voice_settings.speed`, `output_format` as a query parameter, the audio streamed back) and
 // GET /v2/voices (the account's voices, paged). They were then checked once with a real key
@@ -170,11 +170,12 @@ type sttResponse struct {
 
 // Transcribe sends one recording and returns its text. contentType is the recording's MIME type
 // as the browser's MediaRecorder named it (audio/webm on Chrome, audio/mp4 on Safari); ElevenLabs
-// accepts both as they are, so nothing is transcoded.
-func (c *Client) Transcribe(ctx context.Context, audio []byte, contentType string) (string, error) {
+// accepts both as they are, so nothing is transcoded. keyterms are hint words (keyterms.go); nil
+// sends none.
+func (c *Client) Transcribe(ctx context.Context, audio []byte, contentType string, keyterms []string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, sttTimeout)
 	defer cancel()
-	body, formType, err := sttForm(audio, contentType)
+	body, formType, err := sttForm(audio, contentType, keyterms)
 	if err != nil {
 		return "", err
 	}
@@ -195,12 +196,18 @@ func (c *Client) Transcribe(ctx context.Context, audio []byte, contentType strin
 	return strings.TrimSpace(parsed.Text), nil
 }
 
-// sttForm builds the multipart body: model_id, then the file with its own content type.
-func sttForm(audio []byte, contentType string) (*bytes.Buffer, string, error) {
+// sttForm builds the multipart body: model_id, one `keyterms` field per hint word (how
+// ElevenLabs' own SDKs send the list), then the file with its own content type.
+func sttForm(audio []byte, contentType string, keyterms []string) (*bytes.Buffer, string, error) {
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	if err := form.WriteField("model_id", STTModel); err != nil {
 		return nil, "", fmt.Errorf("writing the transcription form: %w", err)
+	}
+	for _, term := range keyterms {
+		if err := form.WriteField("keyterms", term); err != nil {
+			return nil, "", fmt.Errorf("writing the transcription form: %w", err)
+		}
 	}
 	header := textproto.MIMEHeader{}
 	header.Set("Content-Disposition", `form-data; name="file"; filename="`+recordingName(contentType)+`"`)

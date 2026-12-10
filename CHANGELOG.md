@@ -3,6 +3,7 @@
 ## Unreleased
 
 - New project lists your archived projects with an Unarchive button, and offers to unarchive when the folder you choose is one of theirs. A second project on an archived project's folder is now refused (it used to be made silently). The Projects page folds its archived list, with Unarchive there too.
+- Dictation now tells ElevenLabs which words to expect (agent and project names, and the unusual words in what you typed and the agent said recently, and in job titles), so "Barreleye" is less likely to be heard as "barrel eye". Those words are sent to ElevenLabs with the recording, and ElevenLabs charges 20% more for transcriptions that carry them. Tested against a fake ElevenLabs only, not the real one.
 - A project's lead can start a job in that project's own worktree folder without asking you. Other directories still ask.
 - Leads now do only small changes inline, and hand another project's work to the orchestrator instead of starting jobs there.
 
