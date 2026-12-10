@@ -332,6 +332,19 @@ test("the Orchestrator is pinned above the projects: its page is Home, opening o
   await expect(page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /^terminal/ })).toHaveCount(1);
 });
 
+test("unarchiving from a Space's Make a project opens the project", async ({ page }) => {
+  await page.goto("/projects");
+  await page.evaluate(() =>
+    fetch("/api/v1/projects/handbook", { method: "PUT", headers: { "Content-Type": "application/json", "X-Crowsnest": "1" }, body: JSON.stringify({ archived: true }) }),
+  );
+  await page.getByRole("list", { name: "Other spaces" }).getByRole("link", { name: /^notes/ }).first().click();
+  await page.getByRole("button", { name: "Make a project" }).click();
+  const sheet = page.getByRole("dialog", { name: "Make a project" });
+  await sheet.getByRole("button", { name: "Archived projects (1)" }).click();
+  await sheet.getByRole("button", { name: "Unarchive Handbook" }).click();
+  await expect(page).toHaveURL(/\/projects\/handbook$/);
+});
+
 test("Other spaces: a Space crowsnest did not make has its own page, its tabs, and Make a project filled in from it", async ({ page }) => {
   await page.goto("/projects");
   const other = page.getByRole("list", { name: "Other spaces" });

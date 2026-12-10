@@ -358,6 +358,17 @@ func TestCreateRefusesAnArchivedProjectsFolder(t *testing.T) {
 	if err != nil || !ok || found.ID != old.ID {
 		t.Fatalf("ArchivedOn: %v %v %v", found, ok, err)
 	}
+	// Nor may a live project be moved there.
+	other, err := svc.Create(ctx, Input{Name: ptr("Other"), Dir: ptr(mkdir(t, filepath.Join(home, "Work", "other")))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(ctx, other.ID, Input{Dir: ptr(link)}); err == nil || !contains(err.Error(), "unarchive it") {
+		t.Fatalf("move onto the archived folder: %v", err)
+	}
+	if _, err := svc.Update(ctx, other.ID, Input{Name: ptr("Renamed"), Dir: ptr(other.Dir)}); err != nil {
+		t.Fatalf("an edit keeping its folder: %v", err)
+	}
 	if _, err := svc.Update(ctx, old.ID, Input{Archived: ptr(false)}); err != nil {
 		t.Fatalf("unarchive: %v", err)
 	}

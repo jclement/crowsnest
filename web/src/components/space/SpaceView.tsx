@@ -158,6 +158,7 @@ function MakeProject({ workspace, folder }: { workspace: Workspace; folder: stri
         onClose={() => setOpen(false)}
         space={{ workspaceId: workspace.id, dir: folder, name: workspace.label }}
         onCreated={(project) => void navigate({ to: "/projects/$slug", params: { slug: project.slug } })}
+        onUnarchived={(slug) => void navigate({ to: "/projects/$slug", params: { slug } })}
       />
     </>
   );

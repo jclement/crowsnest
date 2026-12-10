@@ -256,12 +256,8 @@ func (s *Service) Create(ctx context.Context, input Input) (Project, error) {
 	if err := s.apply(ctx, &record, input); err != nil {
 		return Project{}, err
 	}
-	// The store's unique root covers live projects only, so a second project on an archived
-	// one's folder would be taken silently, and the first could then never be unarchived.
-	if old, ok, err := s.ArchivedOn(ctx, record.RootDir); err != nil {
+	if err := s.refuseArchivedDir(ctx, record); err != nil {
 		return Project{}, err
-	} else if ok {
-		return Project{}, invalid("%s is the folder of the archived project %q: unarchive it instead", record.Dir, old.Name)
 	}
 	id, err := s.opts.Store.InsertProject(ctx, record)
 	if errors.Is(err, store.ErrConflict) {
@@ -273,6 +269,20 @@ func (s *Service) Create(ctx context.Context, input Input) (Project, error) {
 	record.ID = id
 	s.changed(ctx, id, "created")
 	return fromRecord(record), nil
+}
+
+// refuseArchivedDir refuses a live project an archived one's folder. The store's unique root
+// covers live projects only, so it would be taken silently, and the archived project could then
+// never be unarchived.
+func (s *Service) refuseArchivedDir(ctx context.Context, record store.ProjectRecord) error {
+	old, ok, err := s.ArchivedOn(ctx, record.RootDir)
+	if err != nil {
+		return err
+	}
+	if ok && old.ID != record.ID {
+		return invalid("%s is the folder of the archived project %q: unarchive it instead", record.Dir, old.Name)
+	}
+	return nil
 }
 
 // Update applies an edit (and archiving or un-archiving) to a project.
@@ -287,8 +297,15 @@ func (s *Service) Update(ctx context.Context, id int64, input Input) (Project, e
 	if input.Slug != nil && strings.TrimSpace(*input.Slug) != record.Slug {
 		return Project{}, invalid("a project's short name cannot change: it names its lead agent")
 	}
+	oldRoot := record.RootDir
 	if err := s.apply(ctx, &record, input); err != nil {
 		return Project{}, err
+	}
+	// Moving a live project onto an archived one's folder, as creating there (Create).
+	if input.Dir != nil && record.ArchivedAt.IsZero() && record.RootDir != oldRoot {
+		if err := s.refuseArchivedDir(ctx, record); err != nil {
+			return Project{}, err
+		}
 	}
 	record.UpdatedAt = s.opts.Now()
 	if err := s.opts.Store.UpdateProject(ctx, record); errors.Is(err, store.ErrConflict) {

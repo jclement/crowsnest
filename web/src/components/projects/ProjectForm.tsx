@@ -105,10 +105,7 @@ export function ProjectForm({ project, submitLabel, pending, error, onSubmit, on
     if (!checkTouched) setCheckCommand(facts.check_command ?? "");
     setTrustChoice(null);
   }
-  // The facts compare resolved folders as the server does, but are refused for a folder the
-  // picker may not browse (an archived project's is not one of its roots): so the path as written
-  // is compared too.
-  const archived = creating ? (facts?.archived ?? archivedAt(dir, home, withArchived.data?.projects)) : undefined;
+  const archived = creating ? unarchivable(dir, home, facts?.archived?.id, withArchived.data?.projects) : undefined;
   const findings = facts?.agent_start;
   const trustFolder = trustChoice ?? (findings !== undefined && findings.length === 0);
 
@@ -382,6 +379,19 @@ function FolderNote({ facts }: { facts: FolderFacts }) {
 
 /** Brings the archived folder's offer into view: on a phone the sheet is often scrolled past it. */
 const reveal = (element: HTMLElement | null) => element?.scrollIntoView?.({ block: "nearest" });
+
+/**
+ * The archived project to offer for dir, if unarchiving it can work. The folder's facts (byFacts)
+ * compare resolved folders as the server does, but are refused for a folder the picker may not
+ * browse, so the path as written is compared too. The facts are cached, so only a project the
+ * list still has as archived counts; and none while a live project's folder overlaps it, which
+ * the server would refuse.
+ */
+function unarchivable(dir: string, home: string | undefined, byFacts: number | undefined, projects: Project[] | undefined): Project | undefined {
+  const found = projects?.find((project) => project.archived && project.id === byFacts) ?? archivedAt(dir, home, projects);
+  const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  return found && !projects?.some((project) => !project.archived && overlaps(project.root_dir, found.root_dir)) ? found : undefined;
+}
 
 /** The archived project whose folder is dir as written (~ for home, no trailing slash). */
 function archivedAt(dir: string, home: string | undefined, projects: Project[] | undefined): Project | undefined {

@@ -20,12 +20,12 @@ const facts = (path: string, archived: boolean) => ({
   project: null, contains: [], archived: archived ? { id: 7, slug: "handbook", name: "Handbook", dir: "/src/handbook", exact: true } : null,
 });
 
-function stub({ list = [old], refuse = false } = {}) {
+function stub({ list = [old], live = [makeProject()], refuse = false } = {}) {
   return stubApi((call: Call) => {
     if (call.method === "PUT") {
       return refuse ? { status: 400, body: { error: { code: "VALIDATION", message: "it overlaps project Docs" } } } : { body: { data: makeProject({ slug: "handbook" }) } };
     }
-    if (call.path === "/projects?archived=1") return { body: { data: { projects: [makeProject(), ...list], unfiled: {} } } };
+    if (call.path === "/projects?archived=1") return { body: { data: { projects: [...live, ...list], unfiled: {} } } };
     if (call.path === "/projects") return { body: { data: { projects: [makeProject()], unfiled: {} } } };
     if (call.path.startsWith("/browse/facts")) {
       const path = new URL(call.path, "http://x").searchParams.get("path") ?? "";
@@ -79,6 +79,30 @@ describe("unarchiving from New project", () => {
     expect(await screen.findByText("it overlaps project Docs")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(onUnarchived).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["on the folder itself", "/src/handbook"],
+    ["holding it", "/src"],
+    ["inside it", "/src/handbook/docs"],
+  ])("makes no offer that must fail, with a live project %s", async (_, dir) => {
+    const calls = stub({ live: [makeProject({ id: 9, slug: "docs", name: "Docs", dir, root_dir: dir })] });
+    renderSheet();
+    await userEvent.type(screen.getByLabelText(/^Directory/), "/src/handbook");
+    await screen.findByRole("button", { name: "Archived projects (1)" });
+    await waitFor(() => expect(calls.some((call) => call.path.startsWith("/browse/facts"))).toBe(true));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("drops the offer the cached facts still make for a project since deleted", async () => {
+    // The facts say /link/handbook is Handbook's folder; the list no longer has it.
+    const calls = stub({ list: [] });
+    renderSheet();
+    await userEvent.type(screen.getByLabelText(/^Directory/), "/link/handbook");
+    await waitFor(() => expect(calls.some((call) => call.path.startsWith("/browse/facts"))).toBe(true));
+    await screen.findByText(/git repo/);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create project" })).toBeEnabled();
   });
 
   it.each([
