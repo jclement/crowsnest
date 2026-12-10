@@ -42,7 +42,9 @@ A conversation with the orchestrator or a project's lead (**Chat with** at the t
 **Open in Claude** when its Remote Control link is known; the **Conversation menu** has its spend,
 **Compact now**, **Poke now**, **Journal**, **Schedule**, **Instructions**, **Show thinking**,
 **Restart** and **New conversation**. The composer sends with Enter on a wide screen (Shift+Enter
-for a new line), takes attachments, and has the mic with talk mode on.
+for a new line), takes attachments, and has the mic with talk mode on. Unsent text is kept for each
+conversation in this browser (so is a job's message box and a question's note), through changes of
+view and reloads, for two weeks; attached files are not kept.
 
 ![Chat with the orchestrator](../img/chat-1440.jpg)
 

@@ -71,7 +71,6 @@ export function VoiceJob({ projects, chosen }: VoiceJobProps) {
       toast.show({ tone: "warning", title: "No microphone here", description: support === "insecure" ? insecureNotice : "This browser cannot record audio." });
       return;
     }
-    stopLocalSpeech(); // pressing talk stops a readback: the cheap barge-in
     ptt.press("pointer");
   };
 

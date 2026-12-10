@@ -5,6 +5,8 @@
 - Dictation now tells ElevenLabs which words to expect (agent and project names, and the unusual words in what you typed and the agent said recently, and in job titles), so "Barreleye" is less likely to be heard as "barrel eye". Those words are sent to ElevenLabs with the recording, and ElevenLabs charges 20% more for transcriptions that carry them. Tested against a fake ElevenLabs only, not the real one.
 - A project's lead can start a job in that project's own worktree folder without asking you. Other directories still ask.
 - Leads now do only small changes inline, and hand another project's work to the orchestrator instead of starting jobs there.
+- Unsent text in a message box is kept for that conversation (chat with the orchestrator, a lead or an agent, a job's message box, a question's note), across switching views or tabs and reloading. Sending clears it; it is dropped after two weeks. Attached files are not kept.
+- Spoken replies stop as soon as you start dictating and stay quiet until what you said is sent or cancelled. The line that was cut off is not repeated; lines that arrived meanwhile play afterwards unless they are more than two minutes old.
 
 ## v0.5.6
 

@@ -4987,6 +4987,20 @@ opt-in and I'd tell them apart by their voice."
   are claimed the same way. Clicks (`playNow`) are never claimed. Claims are per origin, so two
   devices (a phone and a laptop, both open with speaking on) still both speak.
 
+- **Speech gives way to dictation** (j_223). Every recording runs through the push-to-talk
+  controller (`recorder.ts`), which holds the player from the press until the words are sent,
+  cancelled or fail (`player.hold()`). The line being spoken is dropped, not resumed: half a
+  sentence replayed after the human has answered only confuses, and Chat keeps its caption. New
+  lines wait and play on release, the stale ones dropped as ever (`queue.ts`). A held page still
+  ranks as the speaker, so another tab does not take a new line and talk over the dictation. Not
+  covered: a line another tab or device is already speaking, and the phone keyboard's own
+  dictation, which a page cannot see. The spoken-job readback (the browser's own speech) holds the
+  player too, and a mic press cuts it off. A Play pressed during a dictation waits for it, however
+  long, and the "needs you" sound is skipped.
+- **A send in flight is marked** (`lib/drafts.ts` `startSend`): the prompt call can wait 30 s for
+  the agent, so a reopened composer or job message box keeps Send off, and after a reload it says
+  the text may already have gone.
+
 **13.6 The orchestrator's chord (wip/globalptt, 2026-11-30).** Jeff: "global ptt key for the
 orchestrator?" Holding Option+Space (Ctrl+Space off a Mac) on any view but Chat records, and
 letting go sends to the orchestrator (`components/voice/OrchestratorTalk.tsx`). It is 13.1's state

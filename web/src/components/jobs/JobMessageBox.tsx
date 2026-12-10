@@ -3,10 +3,11 @@
 // with them) into the job's agent; the files card lists what went to the agent and what it
 // attached to its result.
 import { Check, Send } from "lucide-react";
-import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useRef, useSyncExternalStore, type FormEvent } from "react";
 import { ApiError } from "../../lib/api";
 import { useOwnerAttachments } from "../../lib/attachment-queries";
 import { shownFromAttachment, type Attachment } from "../../lib/attachments";
+import { isSending, startSend, useDraft, useInterruptedSend, useSendingDraft } from "../../lib/drafts";
 import type { JobDetail as Detail } from "../../lib/jobs";
 import { useJobMessage } from "../../lib/queries";
 import { AttachmentList } from "../attach/AttachmentList";
@@ -39,16 +40,19 @@ function subscribeSent(listener: () => void) {
 }
 
 export function JobMessageBox({ job }: { job: Detail }) {
-  const [text, setTextValue] = useState("");
+  const draftKey = `job:${job.id}`;
+  const [text, setTextValue] = useDraft(draftKey);
   const sent = useSyncExternalStore(subscribeSent, () => lastSent.get(job.id) ?? null);
   const setText = useCallback(
     (value: string | ((current: string) => string)) => {
       setTextValue(value);
       setLastSent(job.id, null);
     },
-    [job.id],
+    [job.id, setTextValue],
   );
   const send = useJobMessage(job.id);
+  const sending = useSendingDraft(draftKey);
+  const interrupted = useInterruptedSend(draftKey);
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
@@ -66,16 +70,18 @@ export function JobMessageBox({ job }: { job: Detail }) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!hasContent || hold || send.isPending) return;
+    if (!hasContent || hold || isSending(draftKey)) return;
+    const settle = startSend(draftKey, text);
     // mutateAsync: a reply to a stuck agent clears its banner, and this box with it, before
     // mutate's own callbacks would run.
     void send.mutateAsync({ text, attachments: attachments.ids }).then(
       (result) => {
-        setTextValue("");
+        settle(true);
         attachments.clear();
         setLastSent(job.id, { text: text.trim() || "the files", queued: !!result.queued });
       },
       (error: Error) => {
+        settle(false);
         const draft = error instanceof ApiError && error.code === "DRAFT";
         toast.show({ tone: "danger", title: draft ? "Someone is typing in that terminal" : "Not sent", description: error.message });
       },
@@ -99,11 +105,13 @@ export function JobMessageBox({ job }: { job: Detail }) {
           />
         </label>
         <AttachButtons attachments={attachments} />
-        <Button type="submit" icon={Send} disabled={!hasContent || !!hold || send.isPending}>
+        <Button type="submit" icon={Send} disabled={!hasContent || !!hold || sending}>
           Send
         </Button>
       </div>
       {hold && <p className="text-2xs font-medium text-warning">{hold}</p>}
+      {sending && <p className="text-2xs text-muted">Sending…</p>}
+      {interrupted && <p className="text-2xs font-medium text-warning">The page closed while this was being sent. Check the timeline before sending it again.</p>}
       {sent && (
         <p role="status" className="flex min-w-0 items-start gap-1.5 text-xs text-success">
           <Check className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />

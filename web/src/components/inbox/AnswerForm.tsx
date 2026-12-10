@@ -16,6 +16,7 @@ import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/toast-context";
 import { DictateButton } from "../voice/VoiceButtons";
+import { startSend, useDraft } from "../../lib/drafts";
 
 interface AnswerFormProps {
   question: Question;
@@ -27,7 +28,8 @@ export function AnswerForm({ question, onAnswered }: AnswerFormProps) {
   const toast = useToast();
   const noteId = useId();
   const [picked, setPicked] = useState<string[]>([]);
-  const [note, setNote] = useState("");
+  const draftKey = `question:${question.id}`;
+  const [note, setNote] = useDraft(draftKey);
   const voice = useMe().data?.features.voice ?? false;
   const [error, setError] = useState<string | null>(null);
   const manual = question.kind === "manual";
@@ -39,7 +41,7 @@ export function AnswerForm({ question, onAnswered }: AnswerFormProps) {
     const start = box?.selectionStart ?? Number.MAX_SAFE_INTEGER;
     const end = box?.selectionEnd ?? start;
     setNote((current) => current.slice(0, start) + pasted + current.slice(end));
-  }, []);
+  }, [setNote]);
   const onPaste = usePasteToAttach(attachments, insertText);
   const dropping = useFileDrop(formRef, attachments.add, attachments.enabled);
   const hold = uploadHold(attachments);
@@ -54,13 +56,17 @@ export function AnswerForm({ question, onAnswered }: AnswerFormProps) {
     const request = { ...buildAnswer(question, keys, note), ...(attachments.ids.length > 0 ? { attachments: attachments.ids } : {}) };
     // mutateAsync rather than mutate's own callbacks: the hook awaits a refetch that replaces this
     // component (see DialogCard), and React Query drops an unmounted caller's callbacks (M9).
+    // The server refuses a second answer, so the mark here only guards the draft's clearing.
+    const settle = startSend(draftKey, note);
     answer.mutateAsync(request).then(
       () => {
+        settle(true);
         attachments.clear();
         toast.show({ tone: "success", title: `Answered ${question.id}`, description: question.title });
         onAnswered?.();
       },
       (failure: unknown) => {
+        settle(false);
         setError(failure instanceof ApiError && failure.status === 409 ? "Someone already answered this, or it expired." : failure instanceof Error ? failure.message : String(failure));
       },
     );
