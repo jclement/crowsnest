@@ -378,6 +378,7 @@ export const endpoints = {
   /** Allows the project folder's own .agents/ for agy jobs, as the page showed it (DESIGN 20.2). */
   allowAgyConfig: (ref: string, fingerprint: string) =>
     api<ProjectView>(`/projects/${encodeURIComponent(ref)}/agy-config`, { method: "POST", body: { fingerprint } }),
+  reorderProjects: (ids: number[]) => api<{ ids: number[] }>("/projects/order", { method: "POST", body: { ids } }),
   projectDeletePreview: (ref: string) => api<ProjectDeleteView>(`/projects/${encodeURIComponent(ref)}/delete`),
   deleteProject: (ref: string) =>
     api<{ jobs: number; schedules: number; pages: number }>(`/projects/${encodeURIComponent(ref)}`, { method: "DELETE", body: { confirm: true } }),

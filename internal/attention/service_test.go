@@ -244,6 +244,7 @@ func TestRows(t *testing.T) {
 			t.Fatalf("an empty Unfiled row was drawn: %+v", row)
 		}
 	}
+	// The rows keep the order the projects come in: the human's.
 	rows := Rows(OverviewSources{
 		Projects: []projects.Project{site, crow},
 		Jobs:     []jobs.Job{running, finished, old, stuck, queued, loose},
@@ -252,10 +253,10 @@ func TestRows(t *testing.T) {
 		Waiting:  map[string]int{"2": 1},
 		Now:      testNow, Location: time.UTC,
 	})
-	if len(rows) != 4 || rows[0].Project.Slug != "crowsnest" || rows[1].Project.Slug != "website" || rows[2].Kind != "unfiled" || rows[3].Kind != "orchestrator" {
+	if len(rows) != 4 || rows[0].Project.Slug != "website" || rows[1].Project.Slug != "crowsnest" || rows[2].Kind != "unfiled" || rows[3].Kind != "orchestrator" {
 		t.Fatalf("rows %+v", rows)
 	}
-	crowRow, siteRow := rows[0], rows[1]
+	siteRow, crowRow := rows[0], rows[1]
 	if crowRow.Owner != OwnerLead || siteRow.Owner != OwnerNoLead || siteRow.Lead.State != "off" {
 		t.Errorf("owners %q / %q", crowRow.Owner, siteRow.Owner)
 	}

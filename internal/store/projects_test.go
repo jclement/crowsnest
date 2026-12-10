@@ -6,7 +6,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -156,5 +158,96 @@ func TestSchedulesAndRuns(t *testing.T) {
 	}
 	if list, _ := db.ListSchedules(ctx); len(list) != 0 {
 		t.Fatalf("deleted: %+v", list)
+	}
+}
+
+func TestProjectOrder(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	add := func(slug, name string, archived bool) int64 {
+		r := ProjectRecord{Slug: slug, Name: name, Dir: "/" + slug, RootDir: "/" + slug, DefaultIsolate: -1}
+		if archived {
+			r.ArchivedAt = time.Unix(100, 0)
+		}
+		id, err := s.InsertProject(ctx, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	order := func(archived bool) []int64 {
+		list, err := s.ListProjects(ctx, archived)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []int64{}
+		for _, p := range list {
+			out = append(out, p.ID)
+		}
+		return out
+	}
+	c, a, old, b := add("c", "Cee", false), add("a", "Ay", false), add("o", "Old", true), add("b", "Bee", false)
+	if got, want := order(true), []int64{c, a, old, b}; !slices.Equal(got, want) {
+		t.Fatalf("new projects go to the end: got %v, want %v", got, want)
+	}
+	if err := s.ReorderProjects(ctx, []int64{b, c, a}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := order(true), []int64{b, c, old, a}; !slices.Equal(got, want) {
+		t.Fatalf("an archived project keeps its place: got %v, want %v", got, want)
+	}
+	for name, ids := range map[string][]int64{
+		"missing":  {b, c},
+		"unknown":  {b, c, a, 999},
+		"archived": {b, c, a, old},
+		"repeated": {b, c, c},
+		"empty":    nil,
+	} {
+		if err := s.ReorderProjects(ctx, ids); !errors.Is(err, ErrOrderStale) {
+			t.Errorf("%s ids: got %v, want ErrOrderStale", name, err)
+		}
+	}
+	if got, want := order(false), []int64{b, c, a}; !slices.Equal(got, want) {
+		t.Fatalf("a refused order changes nothing: got %v, want %v", got, want)
+	}
+}
+
+// 0028 gives projects that already exist the order they were listed in before it: by name.
+func TestProjectOrderMigration(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", "file::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	migrations, err := loadMigrations(migrationFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range migrations[:27] {
+		if _, err := db.ExecContext(ctx, m.sql); err != nil {
+			t.Fatalf("%s: %v", m.name, err)
+		}
+	}
+	for i, name := range []string{"charlie", "Bravo", "alpha", "bravo"} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO projects (slug, name, dir, root_dir, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 0)`,
+			i, name, i, i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, migrations[27].sql); err != nil {
+		t.Fatal(err)
+	}
+	list, err := (&Store{db: db}).ListProjects(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range list {
+		got = append(got, p.Name)
+	}
+	if want := []string{"alpha", "Bravo", "bravo", "charlie"}; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

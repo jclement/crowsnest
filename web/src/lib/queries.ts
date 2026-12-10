@@ -12,7 +12,9 @@ import type { BrowseOptions } from "./browse";
 import type { BudgetInput, ProjectAccept } from "./accept";
 import type { JournalKind } from "./journal";
 import type { ScheduleInput, ScheduleView } from "./schedule";
-import type { LeadAction, LeadStatus, ProjectCreateInput, ProjectInput, ProjectView } from "./projects";
+import { applyOrder } from "./projectOrder";
+import { useToast } from "../components/ui/toast-context";
+import type { LeadAction, LeadStatus, ProjectCreateInput, ProjectInput, ProjectList, ProjectView } from "./projects";
 import type { LayerScope } from "./instructions";
 import type { PokeResult } from "./journal";
 import type { AnswerRequest } from "./questions";
@@ -366,6 +368,34 @@ export function useProjects(archived = false) {
 /** One project by slug or id. */
 export function useProject(ref: string | undefined) {
   return useQuery({ queryKey: queryKeys.project(ref ?? ""), queryFn: () => endpoints.project(ref ?? ""), enabled: !!ref });
+}
+
+/**
+ * Saves the human's order of the live projects (every id, in order). Every cached project list
+ * shows it at once; a failed save puts the old order back and says so. Saves go one at a time,
+ * and the lists are read again after the last.
+ */
+export function useReorderProjects() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const mutationKey = ["project-order"];
+  const lists = { queryKey: [...queryKeys.projects, "list"] };
+  return useMutation({
+    mutationKey,
+    scope: { id: "project-order" },
+    mutationFn: (ids: number[]) => endpoints.reorderProjects(ids),
+    onMutate: async (ids) => {
+      await queryClient.cancelQueries(lists);
+      const before = queryClient.getQueriesData<ProjectList>(lists);
+      queryClient.setQueriesData<ProjectList>(lists, (list) => list && { ...list, projects: applyOrder(list.projects, ids) });
+      return { before };
+    },
+    onError: (error, _ids, context) => {
+      for (const [key, data] of context?.before ?? []) queryClient.setQueryData(key, data);
+      toast.show({ tone: "danger", title: "The new order was not saved", description: error.message });
+    },
+    onSettled: () => (queryClient.isMutating({ mutationKey }) === 1 ? queryClient.invalidateQueries({ queryKey: queryKeys.projects }) : undefined),
+  });
 }
 
 /** Creates a project; the list and the remembered directories refresh. */

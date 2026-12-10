@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- You can put your projects in your own order: **Arrange** beside **Projects** in the tree gives each one Move up and Move down, and with a mouse you can drag a row. The order is saved and used by every project list, including the agents' `project_list`. New projects go to the end.
 - A project's lead can start a job in that project's own worktree folder without asking you. Other directories still ask.
 - Leads now do only small changes inline, and hand another project's work to the orchestrator instead of starting jobs there.
 

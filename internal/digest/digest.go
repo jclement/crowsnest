@@ -85,6 +85,7 @@ type Project struct {
 
 // Store is what the digest reads and writes.
 type Store interface {
+	ListProjects(ctx context.Context, includeArchived bool) ([]store.ProjectRecord, error)
 	GetKV(ctx context.Context, key string) (string, error)
 	SetKV(ctx context.Context, key, value string) error
 	JobsSettledBetween(ctx context.Context, from, to time.Time) ([]store.JobRecord, error)
@@ -473,7 +474,15 @@ func (s *Service) Facts(ctx context.Context, now time.Time) (Facts, error) {
 	for id := range perProject {
 		ids = append(ids, id)
 	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	order, err := s.opts.Store.ListProjects(ctx, true)
+	if err != nil {
+		return Facts{}, err
+	}
+	place := make(map[int64]int, len(order))
+	for i, p := range order {
+		place[p.ID] = i
+	}
+	sort.Slice(ids, func(i, j int) bool { return place[ids[i]] < place[ids[j]] })
 	for _, id := range ids {
 		if p := perProject[id]; p.Name != "" {
 			facts.Projects = append(facts.Projects, *p)

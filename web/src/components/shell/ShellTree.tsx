@@ -13,6 +13,7 @@ import { homeWorktrees, needsIndex, projectRows, shortTitle, spaceGlyph, type Pr
 import { spaceName, spaceTree, type TabTarget } from "../../lib/spaceTree";
 import { homeWorkspace } from "../space/SpaceView";
 import { ProjectRightClick } from "../projects/ProjectActions";
+import { ProjectArrange } from "../projects/ProjectArrange";
 import type { ProjectView } from "../../lib/projects";
 import { StateGlyph, StateWord } from "./StateGlyph";
 
@@ -45,6 +46,7 @@ export function ShellTree({ className }: { className?: string }) {
   const items = activeItems(attention.data);
   const needs = needsIndex(items, fleet.data);
   const list = projects.data?.projects ?? [];
+  const [arranging, setArranging] = useState(false);
   const tree = spaceTree(fleet.data, list, jobs.data ?? []);
   const rows = projectRows(tree, list, needs);
   const homeWork = homeWorktrees(tree, needs);
@@ -105,15 +107,29 @@ export function ShellTree({ className }: { className?: string }) {
       </ul>
       <Heading
         action={
-          <Link to="/projects" search={{ new: "1" }} aria-label="New project" title="New project" className="inline-flex h-11 w-11 items-center justify-center rounded hover:bg-hover hover:text-heading md:h-6 md:w-6">
-            <Plus className="h-3.5 w-3.5" aria-hidden />
-          </Link>
+          <>
+            {(list.length > 1 || arranging) && (
+              <button
+                type="button"
+                onClick={() => setArranging((value) => !value)}
+                aria-label={arranging ? "Done arranging projects" : "Arrange projects"}
+                className="inline-flex min-h-11 items-center rounded px-2 text-2xs font-semibold uppercase tracking-wide hover:bg-hover hover:text-heading md:min-h-6"
+              >
+                {arranging ? "Done" : "Arrange"}
+              </button>
+            )}
+            <Link to="/projects" search={{ new: "1" }} aria-label="New project" title="New project" className="inline-flex h-11 w-11 items-center justify-center rounded hover:bg-hover hover:text-heading md:h-6 md:w-6">
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+            </Link>
+          </>
         }
       >
         Projects
       </Heading>
       {projects.isPending ? (
         <p className="px-2 text-2xs text-muted">Loading…</p>
+      ) : arranging ? (
+        <ProjectArrange projects={list} />
       ) : (
         <ul aria-label="Projects" className="flex flex-col">
           {rows.map((row) => (
