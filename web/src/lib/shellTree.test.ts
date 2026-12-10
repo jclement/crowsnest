@@ -64,6 +64,12 @@ describe("the shell's tree", () => {
     expect(crowsnest.idle.map((row) => row.title)).toEqual(["Fix the tree"]);
   });
 
+  it("keeps the projects' own order, not herdr's, closed ones included", () => {
+    const ordered = [{ id: 4, slug: "closed", name: "Closed" }, projects[1]!, projects[0]!];
+    const rows = projectRows(spaceTree(f, ordered, jobs), ordered, needsIndex([], f));
+    expect(rows.map((row) => row.name)).toEqual(["Closed", "Hereish", "Crowsnest"]);
+  });
+
   it("flags two lead tabs in one project as a fault", () => {
     const rows = projectRows(tree, projects, needsIndex([], f));
     expect(rows[1]).toMatchObject({ name: "Hereish", fact: "2 leads", duplicateLeads: true });

@@ -110,9 +110,15 @@ export function fleetTree(fleet: Fleet, jobs: Job[], projects: TreeProject[]): T
 
   const urgent = (rows: { pane: Pane }[]) => (rows.some((row) => needsYou(row.pane.agent)) ? 0 : 1);
   const fixed = { orchestrator: 0, unfiled: 1, project: 2 } as const;
+  // Projects go in the human's order, the ones waiting on you first.
+  const place = new Map(projects.map((project, index) => [project.id, index]));
+  const placeOf = (group: TreeGroup) => (group.kind === "project" ? (place.get(group.projectId ?? 0) ?? projects.length) : 0);
   const sorted = [...groups.values()].sort(
     (a, b) =>
-      fixed[a.group.kind] - fixed[b.group.kind] || (a.group.kind === "project" ? urgent(a.rows) - urgent(b.rows) : 0) || a.first - b.first,
+      fixed[a.group.kind] - fixed[b.group.kind] ||
+      (a.group.kind === "project" ? urgent(a.rows) - urgent(b.rows) : 0) ||
+      placeOf(a.group) - placeOf(b.group) ||
+      a.first - b.first,
   );
   return [
     ...sorted.map(({ group, rows }) => ({ ...group, rows: sortRows(rows) })),

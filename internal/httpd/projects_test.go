@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -117,13 +118,61 @@ func TestProjectRoutes(t *testing.T) {
 	if code, got := send(http.MethodPost, "/api/v1/projects/alpha/lead/stop", ""); code != http.StatusOK || got["state"] != "off" {
 		t.Fatalf("stop lead: %d %v", code, got)
 	}
+	// The human's order: a new project goes last, and only the full list of live ids reorders.
+	second := filepath.Join(home, "second")
+	if err := os.MkdirAll(second, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	code, added := send(http.MethodPost, "/api/v1/projects", fmt.Sprintf(`{"name":"Aardvark","dir":%q}`, second))
+	if code != http.StatusCreated {
+		t.Fatalf("second project: %d %v", code, added)
+	}
+	slugs := func() []string {
+		t.Helper()
+		_, list := send(http.MethodGet, "/api/v1/projects", "")
+		var out []string
+		for _, p := range list["projects"].([]any) {
+			out = append(out, p.(map[string]any)["slug"].(string))
+		}
+		return out
+	}
+	if got := slugs(); !slices.Equal(got, []string{"alpha", "aardvark"}) {
+		t.Fatalf("new projects go last: %v", got)
+	}
+	first, last := int64(created["id"].(float64)), int64(added["id"].(float64))
+	if response := h.do(request(http.MethodPost, "/api/v1/projects/order", `{"ids":[]}`)); response.Code != http.StatusUnauthorized {
+		t.Fatalf("order without a session: %d", response.Code)
+	}
+	for name, body := range map[string]string{
+		"missing":       fmt.Sprintf(`{"ids":[%d]}`, last),
+		"unknown":       fmt.Sprintf(`{"ids":[%d,%d,99]}`, last, first),
+		"repeated":      fmt.Sprintf(`{"ids":[%d,%d]}`, last, last),
+		"unknown field": fmt.Sprintf(`{"ids":[%d,%d],"x":1}`, last, first),
+		"not json":      `nope`,
+	} {
+		if code, _ := send(http.MethodPost, "/api/v1/projects/order", body); code != http.StatusBadRequest {
+			t.Errorf("order %s: %d", name, code)
+		}
+	}
+	if got := slugs(); !slices.Equal(got, []string{"alpha", "aardvark"}) {
+		t.Fatalf("a refused order changes nothing: %v", got)
+	}
+	if code, got := send(http.MethodPost, "/api/v1/projects/order", fmt.Sprintf(`{"ids":[%d,%d]}`, last, first)); code != http.StatusOK {
+		t.Fatalf("order: %d %v", code, got)
+	}
+	if got := slugs(); !slices.Equal(got, []string{"aardvark", "alpha"}) {
+		t.Fatalf("reordered: %v", got)
+	}
+	if code, got := send(http.MethodPut, "/api/v1/projects/aardvark", `{"archived":true}`); code != http.StatusOK {
+		t.Fatalf("archive second: %d %v", code, got)
+	}
 	if code, got := send(http.MethodPut, "/api/v1/projects/alpha", `{"archived":true}`); code != http.StatusOK || got["archived"] != true {
 		t.Fatalf("archive: %d %v", code, got)
 	}
 	if code, _ := send(http.MethodPost, "/api/v1/projects/alpha/lead/start", ""); code != http.StatusConflict {
 		t.Fatalf("archived lead start: %d", code)
 	}
-	if code, list := send(http.MethodGet, "/api/v1/projects?archived=1", ""); code != http.StatusOK || len(list["projects"].([]any)) != 1 {
+	if code, list := send(http.MethodGet, "/api/v1/projects?archived=1", ""); code != http.StatusOK || len(list["projects"].([]any)) != 2 {
 		t.Fatalf("archived listing: %d %v", code, list)
 	}
 }

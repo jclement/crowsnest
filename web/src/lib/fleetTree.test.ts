@@ -77,6 +77,14 @@ describe("fleetTree", () => {
     expect(shape(fleetTree(fleet, jobs, projects))).toEqual(["Tokengesture: Lead, Fix the menu bar j_7, One j_1 · running", "Tally: Lead"]);
   });
 
+  it("lists projects in the projects' own order, not herdr's", () => {
+    const fleet = fleetOf(
+      workspace(1, "Tally", [["lead", pane("w1:p1", "lead-tally")]]),
+      workspace(2, "Tokengesture", [["lead", pane("w2:p1", "lead-gesture")]]),
+    );
+    expect(shape(fleetTree(fleet, [], [projects[2]!, projects[0]!]))).toEqual(["Tokengesture: Lead", "Tally: Lead"]);
+  });
+
   it("takes only the job's own pane from a workspace of the human's", () => {
     const fleet = fleetOf(workspace(1, "mine", [["1", pane("w1:p1", "my-agent")], ["builder j_1", pane("w1:p2", "job-1")], ["3", pane("w1:p3")]]));
     expect(shape(fleetTree(fleet, [job("j_1", 1, "w1:p2", "One")], projects))).toEqual(["Tally: One j_1 · running", "[mine] w1:p1, w1:p3"]);

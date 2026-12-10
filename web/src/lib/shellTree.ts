@@ -134,7 +134,7 @@ export function homeWorktrees(tree: SpaceTree, needs: NeedsIndex): WorktreeRow[]
   return rows;
 }
 
-/** The project rows: open Spaces in herdr's order, then the projects with none open. Archived ones are left out. */
+/** The project rows, in the projects' own order (the human's), open or closed. Archived ones are left out. */
 export function projectRows(tree: SpaceTree, projects: RowProject[], needs: NeedsIndex): ProjectRow[] {
   const byId = new Map(projects.map((project) => [project.id, project]));
   const loose = looseJobs(tree);
@@ -173,5 +173,7 @@ export function projectRows(tree: SpaceTree, projects: RowProject[], needs: Need
       idle: worktrees.filter((row) => !busy(row.glyph)),
     });
   }
-  return rows;
+  // A Space whose project is not in the list yet goes last, in herdr's order.
+  const place = new Map(projects.map((project, index) => [project.slug, index]));
+  return rows.sort((a, b) => (place.get(a.slug) ?? projects.length) - (place.get(b.slug) ?? projects.length));
 }

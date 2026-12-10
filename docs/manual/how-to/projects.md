@@ -111,6 +111,13 @@ shows whether the lead is running. `chat` alone puts the orchestrator's **Chat**
 project's name to reach its lead. These rows appear only when you type; once used, one is under
 **Recent** in the empty palette.
 
+## Reorder projects
+
+Press **Arrange** beside **Projects** in the tree (on a phone, the Projects tab), move a project
+with its up and down arrows (with a mouse you can also drag its row), then press **Done**.
+Each move is saved. The order is the same in every list of projects, and in what agents see from
+`project_list`; a new project goes to the end.
+
 ## Tune the lead
 
 - **What it should know**: write the project's instructions (its gate command, where things live,

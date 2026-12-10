@@ -139,7 +139,7 @@ func New(opts Options) *Service {
 
 // ---- Reading ------------------------------------------------------------------------------
 
-// List returns the projects by name; archived ones only when asked.
+// List returns the projects in the human's order; archived ones only when asked.
 func (s *Service) List(ctx context.Context, includeArchived bool) ([]Project, error) {
 	records, err := s.opts.Store.ListProjects(ctx, includeArchived)
 	if err != nil {
@@ -425,6 +425,19 @@ func (s *Service) applyDir(ctx context.Context, record *store.ProjectRecord, dir
 			return invalid("%s overlaps project %q (%s): a job's directory must name one project", cleaned, other.Name, other.Dir)
 		}
 	}
+	return nil
+}
+
+// Reorder sets the order every project list is shown in. ids names each live project once.
+func (s *Service) Reorder(ctx context.Context, ids []int64) error {
+	err := s.opts.Store.ReorderProjects(ctx, ids)
+	if errors.Is(err, store.ErrOrderStale) {
+		return invalid("the order must list every project exactly once, and only those: the list may have changed, so reload and try again")
+	}
+	if err != nil {
+		return err
+	}
+	s.changed(ctx, 0, "reordered")
 	return nil
 }
 

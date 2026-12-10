@@ -92,7 +92,6 @@ func Rows(src OverviewSources) []Row {
 			live = append(live, project)
 		}
 	}
-	sort.Slice(live, func(i, j int) bool { return live[i].Name < live[j].Name })
 
 	var rows []Row
 	for _, project := range live {

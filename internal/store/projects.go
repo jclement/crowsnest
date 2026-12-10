@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -65,7 +66,8 @@ func conflictOr(err error, what string) error {
 func (s *Store) InsertProject(ctx context.Context, r ProjectRecord) (int64, error) {
 	result, err := s.db.ExecContext(ctx, `INSERT INTO projects (slug, name, dir, root_dir, description,
 		default_role, default_engine, default_model, default_isolate, permission_mode, lead_start, archived_at,
-		created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		created_at, updated_at, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+		(SELECT COALESCE(MAX(position), 0) + 1 FROM projects))`,
 		r.Slug, r.Name, r.Dir, r.RootDir, r.Description, r.DefaultRole, r.DefaultEngine, r.DefaultModel,
 		r.DefaultIsolate, r.PermissionMode, r.LeadStart, unixSecondsOrZero(r.ArchivedAt), unixSecondsOrZero(r.CreatedAt), unixSecondsOrZero(r.UpdatedAt))
 	if err := conflictOr(err, "inserting project "+r.Slug); err != nil {
@@ -114,13 +116,14 @@ func (s *Store) GetProjectBySlug(ctx context.Context, slug string) (ProjectRecor
 	return r, nil
 }
 
-// ListProjects returns projects by name; archived ones only when includeArchived.
+// ListProjects returns projects in the human's order (ReorderProjects; new ones last); archived
+// ones only when includeArchived.
 func (s *Store) ListProjects(ctx context.Context, includeArchived bool) ([]ProjectRecord, error) {
 	query := projectSelect
 	if !includeArchived {
 		query += ` WHERE archived_at = 0`
 	}
-	rows, err := s.db.QueryContext(ctx, query+` ORDER BY name COLLATE NOCASE, id`)
+	rows, err := s.db.QueryContext(ctx, query+` ORDER BY position, id`)
 	if err != nil {
 		return nil, fmt.Errorf("listing projects: %w", err)
 	}
@@ -134,6 +137,43 @@ func (s *Store) ListProjects(ctx context.Context, includeArchived bool) ([]Proje
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// ErrOrderStale is ReorderProjects' refusal of a list that is not exactly the live projects.
+var ErrOrderStale = errors.New("not the list of live projects")
+
+// ReorderProjects puts the live projects in the order of ids, which must name each of them once
+// and nothing else (ErrOrderStale). They trade the places they already hold among themselves, so
+// an archived project keeps its place and returns there if unarchived.
+func (s *Store) ReorderProjects(ctx context.Context, ids []int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("reordering projects: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	live, err := idsOf(ctx, tx, `SELECT id FROM projects WHERE archived_at = 0`)
+	if err != nil {
+		return err
+	}
+	places, err := idsOf(ctx, tx, `SELECT position FROM projects WHERE archived_at = 0 ORDER BY position, id`)
+	if err != nil {
+		return err
+	}
+	want := slices.Clone(ids)
+	slices.Sort(want)
+	slices.Sort(live)
+	if !slices.Equal(want, live) {
+		return ErrOrderStale
+	}
+	for i, id := range ids {
+		if _, err := tx.ExecContext(ctx, `UPDATE projects SET position = ? WHERE id = ?`, places[i], id); err != nil {
+			return fmt.Errorf("reordering projects: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("reordering projects: %w", err)
+	}
+	return nil
 }
 
 // JobStateCount is how many of one project's jobs are in one state, stuck or not. Which live

@@ -2,6 +2,7 @@
 //
 //	GET  /projects[?archived=1]          projects with their lead's status and job counts, plus Unfiled's counts
 //	POST /projects                       create {name, dir, slug?, description?, default_role?, …}
+//	POST /projects/order                 {ids}: every live project, in the human's order
 //	GET  /projects/{ref}                 one project (id, p_<id> or slug); opening it applies lead_start=open
 //	PUT  /projects/{ref}                 edit, archive ({archived: true}) or unarchive
 //	POST /projects/{ref}/trust           record the agents' folder trust for its folder (8.2.1) {codex_fingerprint?, agy_fingerprint?}
@@ -91,6 +92,11 @@ type projectTrustRequest struct {
 	AgyFingerprint   *string `json:"agy_fingerprint"`
 }
 
+// projectOrderRequest is POST /projects/order.
+type projectOrderRequest struct {
+	IDs []int64 `json:"ids"`
+}
+
 // projectsView is GET /projects.
 type projectsView struct {
 	Projects []projectView   `json:"projects"`
@@ -100,6 +106,7 @@ type projectsView struct {
 func (s *Server) registerProjectRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/projects", s.requireAuth(http.HandlerFunc(s.handleProjects)))
 	mux.Handle("POST /api/v1/projects", s.requireAuth(http.HandlerFunc(s.handleProjectCreate)))
+	mux.Handle("POST /api/v1/projects/order", s.requireAuth(http.HandlerFunc(s.handleProjectOrder)))
 	mux.Handle("GET /api/v1/projects/{ref}", s.requireAuth(http.HandlerFunc(s.handleProject)))
 	mux.Handle("PUT /api/v1/projects/{ref}", s.requireAuth(http.HandlerFunc(s.handleProjectUpdate)))
 	mux.Handle("POST /api/v1/projects/{ref}/trust", s.requireAuth(http.HandlerFunc(s.handleProjectTrust)))
@@ -557,4 +564,23 @@ func (s *Server) adoptSpace(r *http.Request, workspaceID string, projectID int64
 		return "The project was made, but its Space was left as it was: " + err.Error() + "."
 	}
 	return ""
+}
+
+func (s *Server) handleProjectOrder(w http.ResponseWriter, r *http.Request) {
+	service := s.projectService(w)
+	if service == nil {
+		return
+	}
+	var body projectOrderRequest
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxProjectBody))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, codeValidation, "Send {\"ids\": [...]}: every project's id, in order.")
+		return
+	}
+	if err := service.Reorder(r.Context(), body.IDs); err != nil {
+		s.projectError(w, r, err)
+		return
+	}
+	writeData(w, http.StatusOK, body)
 }

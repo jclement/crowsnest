@@ -14,7 +14,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
-import { expect, expectNoSidewaysScroll, isPhone, test } from "../support/fixtures";
+import { expect, expectNoSidewaysScroll, isPhone, smallTapTargets, test } from "../support/fixtures";
 import { shotPath } from "../support/shots";
 
 /** Photographs from the two Chromium projects only (WebKit would write the same files). */
@@ -405,4 +405,37 @@ test("a project's actions are in its header on every tab, on its Details card an
   await page.getByRole("list", { name: "Projects" }).getByRole("link", { name: /^Website/ }).click({ button: "right" });
   await page.getByRole("menu", { name: "Website actions" }).getByRole("menuitem", { name: "Edit project" }).click();
   await expect(page.getByRole("dialog", { name: "Edit Website" })).toBeVisible();
+});
+
+test("projects are reordered with Arrange, and the order is kept across a reload", async ({ page }, testInfo) => {
+  await page.goto("/projects");
+  const names = () => page.getByRole("list", { name: "Projects" }).locator(":scope > li").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-project")));
+  await expect(page.getByRole("list", { name: "Projects" }).locator("[data-project]").first()).toBeVisible();
+  const before = await names();
+  await page.getByRole("button", { name: "Arrange projects" }).click();
+  const arrange = page.getByRole("list", { name: "Arrange projects" });
+  if (isPhone(testInfo)) expect(await smallTapTargets(page, "nav[aria-label='Projects and worktrees'] ol")).toEqual([]);
+  await expectNoSidewaysScroll(page);
+  const second = arrange.getByRole("listitem").nth(1);
+  const name = (await second.textContent()) ?? "";
+  const saved = page.waitForResponse((response) => response.url().endsWith("/projects/order") && response.ok());
+  await second.getByRole("button", { name: `Move ${name} up` }).click();
+  await expect(arrange.getByRole("listitem").first()).toHaveText(name);
+  await saved;
+  // With a mouse a row drags onto another's place too.
+  if (!isPhone(testInfo)) {
+    const dragged = page.waitForResponse((response) => response.url().endsWith("/projects/order") && response.ok());
+    const rows = arrange.getByRole("listitem");
+    await rows.nth(0).dragTo(rows.nth(1));
+    await dragged;
+    await expect(rows.nth(1)).toHaveText(name);
+    const back = page.waitForResponse((response) => response.url().endsWith("/projects/order") && response.ok());
+    await rows.nth(1).dragTo(rows.nth(0));
+    await back;
+    await expect(rows.nth(0)).toHaveText(name);
+  }
+  await page.getByRole("button", { name: "Done arranging projects" }).click();
+  await page.reload();
+  await expect(page.getByRole("list", { name: "Projects" }).locator("[data-project]").first()).toBeVisible();
+  expect(await names()).toEqual([before[1], before[0], ...before.slice(2)]);
 });
