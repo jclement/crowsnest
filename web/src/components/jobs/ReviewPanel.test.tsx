@@ -76,6 +76,25 @@ function render(review: ReviewView = view, landRefusal?: string, job: Parameters
 }
 
 describe("ReviewPanel", () => {
+  it("a branch that is behind offers Update from main, and a moved branch says what the review saw (j_260)", async () => {
+    const behind: ReviewView = {
+      ...view,
+      produced: { ...view.produced!, behind: 3 },
+      land: { ...view.land, head: "def" },
+      reviewed_commit: "abc1234567",
+    };
+    const calls = render(behind);
+    expect(await screen.findByText(/it looked at/)).toHaveTextContent("abc1234");
+    await userEvent.click(screen.getByRole("button", { name: "Update from main" }));
+    await waitFor(() => expect(calls.some((call) => call.path === "/jobs/j_1/update-from-base" && call.method === "POST")).toBe(true));
+  });
+
+  it("a current branch offers no update", async () => {
+    render();
+    expect(await screen.findByText("2 commits ahead of main")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Update from main" })).not.toBeInTheDocument();
+  });
+
   it("a job with no code changes says there is nothing to land and offers only to close it (j_114)", async () => {
     const empty: ReviewView = {
       ...view,

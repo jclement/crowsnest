@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Update a job's branch from main without an agent:** the Review tab has **Update from main** when the branch is behind, and leads and the orchestrator have `job_manage update_from_main`. It merges in the job's own worktree, aborts on a conflict and names the files, and never pushes. A check that passed before the merge no longer counts and runs again; a review verdict stays about the commit the reviewer saw, and the tab says so.
+
 ## v0.5.7
 
 - **Pages is in the navigation:** an icon in the top bar, and a button in the phone's bottom bar. Before, the list was only in the command palette.

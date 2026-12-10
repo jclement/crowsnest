@@ -16,7 +16,7 @@ import { acceptChip } from "../../lib/accept";
 import { isFinished, landedLine, readyToLand, type JobDetail } from "../../lib/jobs";
 import { chipText, formatDuration } from "../../lib/spend";
 import { whereText } from "../../lib/comments";
-import { useJobs, useLand, useLandOverride, useProjects, useReopen, useReview, useTeardown } from "../../lib/queries";
+import { useJobGuard, useJobs, useLand, useLandOverride, useProjects, useReopen, useReview, useTeardown } from "../../lib/queries";
 import { useDiffSummary } from "../../lib/changes-queries";
 import { useComments } from "../../lib/comments-queries";
 import { withoutVerdict } from "../../lib/protocol";
@@ -78,7 +78,7 @@ export function ReviewPanel({ job }: { job: JobDetail }) {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-3">
           <WriteBlocked job={job} view={view} />
-          <Summary view={view} />
+          <Summary job={job} view={view} />
         </div>
         <aside aria-label="The agent's account" className="flex min-w-0 flex-col gap-3">
           {view.reviews.length > 0 && <Reviews view={view} />}
@@ -499,7 +499,9 @@ function WriteBlocked({ job, view }: { job: JobDetail; view: ReviewView }) {
   );
 }
 
-function Summary({ view }: { view: ReviewView }) {
+function Summary({ job, view }: { job: JobDetail; view: ReviewView }) {
+  const guard = useJobGuard(job.id);
+  const toast = useToast();
   if (view.inspect_error) return <Banner tone="warning">The worktree could not be read: {view.inspect_error}</Banner>;
   const produced = view.produced;
   if (!produced) return <Banner tone="info">The worktree is gone; the result and review are kept.</Banner>;
@@ -515,6 +517,25 @@ function Summary({ view }: { view: ReviewView }) {
         <Chip tone={produced.clean ? "success" : "warning"}>{produced.clean ? "clean tree" : `${produced.dirty.length} uncommitted`}</Chip>
         <Chip tone={produced.pushed ? "success" : "neutral"}>{produced.pushed ? "pushed" : "not pushed"}</Chip>
       </div>
+      {produced.behind > 0 && produced.base && !view.land.state && (
+        <Button
+          compact
+          variant="secondary"
+          className="mt-2"
+          icon={GitMerge}
+          disabled={guard.isPending}
+          title={`Merge ${produced.base} into this branch, in its worktree. Nothing is pushed; the check runs again.`}
+          onClick={() =>
+            // mutateAsync: the button goes once the branch is current.
+            void guard.mutateAsync("update-from-base").then(
+              () => toast.show({ tone: "success", title: `Updated from ${produced.base}` }),
+              (error: Error) => toast.show({ tone: "danger", title: "Not updated", description: error.message }),
+            )
+          }
+        >
+          Update from {produced.base}
+        </Button>
+      )}
       {produced.commits.length > 0 && (
         <ul aria-label="Commits" className="mt-2 flex flex-col gap-0.5 text-xs">
           {produced.commits.map((commit) => (
@@ -534,8 +555,15 @@ function Summary({ view }: { view: ReviewView }) {
 // ---- Review rounds -------------------------------------------------------------------------
 
 function Reviews({ view }: { view: ReviewView }) {
+  const reviewed = view.reviewed_commit;
+  const moved = reviewed && view.land.head && reviewed !== view.land.head && !view.land.state;
   return (
     <Card title="Review" actions={<HelpButton topic="concepts/acceptance#the-review-gate" what="the review gate" />}>
+      {moved && (
+        <p className="mb-2 text-xs text-warning">
+          The branch has moved since this review: it looked at <span className="font-mono" title={reviewed}>{reviewed.slice(0, 7)}</span>. What came after was not reviewed.
+        </p>
+      )}
       <ol aria-label="Review rounds" className="flex flex-col gap-3">
         {view.reviews.map((round) => (
           <li key={round.job_id || `round-${round.round}`}>

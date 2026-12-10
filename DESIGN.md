@@ -3725,7 +3725,7 @@ The same binary, talking to the unix socket named by `CROWSNEST_SOCKET`, identif
 | `crowsnest hook <event> [--job j_<n>] [--socket PATH] [--token-file PATH] [--rules PATH]` | Claude Code hook entry point (section 6.3): stdin JSON to the server with a 5 s timeout, the server's decision to stdout (`permission-request` instead holds on a long-poll until the human decides, 8.7; `pre-tool-use` decides locally from `--rules`, the guard); silent success when the server is unreachable, slow, or anything else fails |
 | `crowsnest project list\|get <slug>` | The projects with their leads and job counts, or one project with its defaults and live jobs (21.2): what the orchestrator reads before handing a project work |
 | `crowsnest job land j_<n> merge\|pr\|discard [--reason]` | Ask the human to land a finished job (6.11): a question; only their Allow lands it. `job done --walkthrough-file` attaches the walkthrough |
-| `crowsnest job manage j_<n> cancel\|close\|retry_review\|recheck --reason … [--engine]` | A lead's or the orchestrator's action on a job (21.2.1); refused to a job's agent and to a caller with no token; never lands |
+| `crowsnest job manage j_<n> cancel\|close\|retry_review\|recheck\|update_from_main --reason … [--engine]` | A lead's or the orchestrator's action on a job (21.2.1); refused to a job's agent and to a caller with no token; never lands |
 | `crowsnest heavy [--status] [--timeout 1h] -- <command…>` | Run a build, suite or typecheck through the heavy-command gate (6.12); defers to an outside `heavy`; exit 75 when no slot came free |
 | `crowsnest pause [--until HH:MM] [--reason] \| pause --status \| resume` | The pause switch (6.13), from an agent's pane or the human's shell (the socket of `--session`); `resume` refused to an agent; with the server down `pause` writes `~/.config/crowsnest/paused` |
 | `crowsnest publish <file or folder> [--title] [--name] [--page pg_N] [--include file] [--job j_N]` | Publish a page, or a new version of one (24.1); prints the id, the version and every reference left out |
@@ -6235,7 +6235,19 @@ jobs". Four changes, each with its own tests.
     (`takeInflight`), and `reconcileReview` and a reviewer's late settle leave an in-flight job
     alone, so no second reviewer starts for the round. `engine` (claude, codex, agy) becomes the
     job's reviewer;
-  - `recheck`: the human's Run the check again, under the same rules.
+  - `recheck`: the human's Run the check again, under the same rules;
+  - `update_from_main` (j_260, `internal/jobs/update.go`, `internal/landing/update.go`; also the
+    Review tab's button, `POST /api/v1/jobs/{id}/update-from-base`): `git merge` of the job's base
+    branch (local; nothing is fetched) into its branch, in its worktree. Refused with nothing
+    changed for a main checkout, a protected branch or another branch checked out, uncommitted or
+    untracked files, the job queued or in review, a check, fix job or land on the branch, a land
+    request waiting, the job's agent not idle, another live job in that worktree, or a branch
+    already merged. A conflict is aborted and its files named. The branch is reserved
+    (`branch_op` update) while it runs. Evidence: an accepted or needs_rebase job turns stale (a
+    failed one too when its check only renews evidence) and a finished or review-held job's check
+    starts again; the review verdict stays about `review_commit`, which the timeline and the
+    Review tab say. A branch with no commits of its own fast-forwards and `base_commit` moves with
+    it, so it is not read as merged by hand.
 
   **Who may** is decided from the caller's token (`mayManage`), never a parameter: a standing
   agent found by its pane (`standingOf`); a lead for its own project's jobs only; the

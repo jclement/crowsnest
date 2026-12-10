@@ -691,7 +691,7 @@ export function useSetProjectAccept(id: number) {
   });
 }
 
-export type GuardAction = "recheck" | "rebase" | "finish-step" | "wake" | "resolve-changes";
+export type GuardAction = "recheck" | "rebase" | "update-from-base" | "finish-step" | "wake" | "resolve-changes";
 
 /** The job view's acceptance, budget and wake-up actions. */
 export function useJobGuard(id: string) {
@@ -703,6 +703,8 @@ export function useJobGuard(id: string) {
           return endpoints.recheck(id);
         case "rebase":
           return endpoints.rebase(id);
+        case "update-from-base":
+          return endpoints.updateFromBase(id);
         case "finish-step":
           return endpoints.finishStep(id);
         case "resolve-changes":
@@ -711,7 +713,7 @@ export function useJobGuard(id: string) {
           return endpoints.wake(id);
       }
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.jobs }),
+    onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: queryKeys.jobs }), queryClient.invalidateQueries({ queryKey: queryKeys.review(id) })]),
   });
 }
 

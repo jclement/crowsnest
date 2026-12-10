@@ -45,6 +45,7 @@ const (
 	branchChanges = "changes" // changes:<fix id>
 	branchRebase  = "rebase"  // rebase:<fix id>
 	branchLand    = "land"
+	branchUpdate  = "update" // update.go: the base is being merged in
 )
 
 // branchOpOf splits r's reservation into its kind and fix job ("", 0 when none).
@@ -64,6 +65,8 @@ func branchBusy(r store.JobRecord) string {
 		return fmt.Sprintf("fix job %s is bringing the branch up to date in its worktree; wait for it (or cancel it)", FormatID(fix))
 	case kind == branchLand:
 		return "crowsnest is landing this job right now"
+	case kind == branchUpdate:
+		return "crowsnest is merging its base into the branch right now"
 	case r.AcceptState == AcceptChecking:
 		return "crowsnest is running the check on this branch; wait for its result"
 	}
@@ -261,9 +264,20 @@ func (s *Service) ReconcileBranchOps(ctx context.Context) {
 	}
 }
 
-// reconcileBranchOps settles one job's reservation: a land a dead crowsnest left is dropped.
+// reconcileBranchOps settles one job's reservation: a land or an update a dead crowsnest left is
+// dropped.
 func (s *Service) reconcileBranchOps(ctx context.Context, r store.JobRecord) {
 	kind, _ := branchOpOf(r)
+	if kind == branchUpdate && r.BranchOpOwner != s.instance {
+		_, _ = s.mutate(ctx, FormatID(r.ID), func(rec *store.JobRecord, c *change) error {
+			if rec.BranchOp != branchUpdate || rec.BranchOpOwner == s.instance {
+				return errSkip
+			}
+			rec.BranchOp, rec.BranchOpOwner, rec.BranchOpAt = "", "", zeroTime
+			c.event(EventLand, "An update from the base was interrupted by a crowsnest restart; look at the worktree (an unfinished merge there is aborted with git merge --abort)", nil)
+			return nil
+		})
+	}
 	if kind == branchLand && r.BranchOpOwner != s.instance {
 		_, _ = s.mutate(ctx, FormatID(r.ID), func(rec *store.JobRecord, c *change) error {
 			if rec.BranchOp != branchLand || rec.BranchOpOwner == s.instance {
