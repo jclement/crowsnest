@@ -33,6 +33,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jclement/crowsnest/internal/herdr"
 	"github.com/jclement/crowsnest/internal/questions"
 	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/termtext"
@@ -266,7 +267,13 @@ func (s *Service) widerThanAllowed(ctx context.Context, who creator, record stor
 		if record.Engine != EngineClaude {
 			wider = append(wider, fmt.Sprintf("as %s (crowsnest's agents run as %s)", record.Engine, EngineClaude))
 		}
-		if !withinRoots(record.Dir, safeRoots([]string{who.lead.RootDir})) {
+		// Its project's own worktrees (herdr's folder, one subfolder per repository) are part of
+		// the project: a lead may start a job in one without asking.
+		roots := []string{who.lead.RootDir}
+		if wt := s.projectWorktreeRoot(who.lead.RootDir); wt != "" {
+			roots = append(roots, wt)
+		}
+		if !withinRoots(record.Dir, safeRoots(roots)) {
 			wider = append(wider, "in "+mdCode(displayPath(record.Dir))+", outside its project's directory")
 		}
 		return wider
@@ -296,6 +303,27 @@ func (s *Service) widerThanAllowed(ctx context.Context, who creator, record stor
 		wider = append(wider, "without a worktree (it works in one)")
 	}
 	return wider
+}
+
+// projectWorktreeRoot is where herdr keeps the worktrees of the repository at root: its worktrees
+// folder, resolved, plus the repository's name. "" when it cannot be worked out. record.Dir is
+// resolved before it is compared, so a link planted inside this folder leads out of it and fails.
+func (s *Service) projectWorktreeRoot(root string) string {
+	base := filepath.Base(filepath.Clean(root))
+	if base == "" || base == "." || base == string(filepath.Separator) {
+		return ""
+	}
+	folder := s.opts.Launch.WorktreeRoot
+	if folder == "" {
+		folder = herdr.WorktreesDir()
+	}
+	if resolved, err := filepath.EvalSymlinks(folder); err == nil {
+		folder = resolved
+	}
+	if !filepath.IsAbs(folder) {
+		return ""
+	}
+	return filepath.Join(folder, base)
 }
 
 // confinementRoot is the root a job's children may use, recorded when crowsnest creates the

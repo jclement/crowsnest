@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A project's lead can start a job in that project's own worktree folder without asking you. Other directories still ask.
+- Leads now do only small changes inline, and hand another project's work to the orchestrator instead of starting jobs there.
+
 ## v0.5.6
 
 ### Fixed
