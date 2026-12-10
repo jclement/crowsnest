@@ -38,6 +38,11 @@ onUnauthorized(() => {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html is missing #root");
+// iOS Safari ignores user-scalable=no for pinch; its gesture events can be cancelled. Only fires on touch devices.
+for (const name of ["gesturestart", "gesturechange", "gestureend"]) {
+  document.addEventListener(name, (event) => event.preventDefault());
+}
+
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

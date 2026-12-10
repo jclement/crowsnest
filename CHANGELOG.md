@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Phones no longer zoom: pinch, double-tap and the jump when a text field is focused are off (desktop browser zoom still works). Checked in code only, not on a real iPhone.
 - On a phone the message box is full width, with the attach, camera, mic and send buttons in a row above it.
 
 ## v0.5.5
