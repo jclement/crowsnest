@@ -64,6 +64,11 @@ several agents testing at once cannot freeze it. Never wrap a dev server or a wa
 Inside your sandbox it cannot take a slot, so it runs the command at once at low priority: run one
 build or suite at a time, and only the tests for what you changed until the end.{{end}}
 
+Run commands bare, with no `> file` redirect (not into `/tmp` either) and no `| tail`: your shell
+tool shortens long output itself and keeps the exit status. No approval rule can match a line that
+redirects to a file, so the human is asked every time; a pipe needs a rule of its own and hides the
+command's exit status. Write files with your edit tool, not `cat > file`.
+
 Rules:
 
 1. Never end a turn without declaring: done, fail, blocked, or waiting on questions. An

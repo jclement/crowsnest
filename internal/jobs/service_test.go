@@ -1063,7 +1063,8 @@ func TestJobQuestionsCarryTheirOptions(t *testing.T) {
 }
 
 // TestProtocolNamesOneInboxAndPages: every job agent, whichever engine and tools it has, is told
-// that questions go through crowsnest only and that long reading is published (DESIGN.md 24.6).
+// that questions go through crowsnest only, that long reading is published (DESIGN.md 24.6), and
+// not to redirect a command's output, which no approval rule can match.
 func TestProtocolNamesOneInboxAndPages(t *testing.T) {
 	for _, tc := range []struct {
 		mcp, codex bool
@@ -1073,7 +1074,7 @@ func TestProtocolNamesOneInboxAndPages(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"Use crowsnest's ask only", tc.publish} {
+		for _, want := range []string{"Use crowsnest's ask only", tc.publish, "Run commands bare, with no `> file` redirect"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("mcp %v, codex %v: the protocol lacks %q", tc.mcp, tc.codex, want)
 			}
