@@ -186,3 +186,35 @@ func TestBrowseUnavailableWithoutTheService(t *testing.T) {
 		t.Fatalf("no browse service: %d, want 503", code)
 	}
 }
+
+// The folder's facts name its archived project, so New project can offer to unarchive it.
+func TestBrowseFactsNameTheArchivedProject(t *testing.T) {
+	f := newBrowseFixture(t, nil)
+	h := newHarness(t, harnessOptions{browse: f.service, projects: f.projects})
+	cookie := h.login()
+	facts := func() FolderFacts {
+		t.Helper()
+		response := h.do(withCookie(request(http.MethodGet, "/api/v1/browse/facts?path=~/Developer/repo", ""), cookie))
+		var out struct {
+			Data FolderFacts `json:"data"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &out); err != nil || response.Code != http.StatusOK {
+			t.Fatalf("facts: %d %v", response.Code, err)
+		}
+		return out.Data
+	}
+	if got := facts(); got.Archived != nil {
+		t.Fatalf("a live project reported archived: %+v", got.Archived)
+	}
+	project, err := f.projects.Get(context.Background(), "repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	archived := true
+	if _, err := f.projects.Update(context.Background(), project.ID, projects.Input{Archived: &archived}); err != nil {
+		t.Fatal(err)
+	}
+	if got := facts(); got.Archived == nil || got.Archived.Slug != "repo" || got.Project != nil {
+		t.Fatalf("facts after archiving: %+v %+v", got.Archived, got.Project)
+	}
+}

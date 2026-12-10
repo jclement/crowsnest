@@ -10,13 +10,14 @@ import { Check, ChevronDown, ChevronRight, FolderOpen, FolderSearch } from "luci
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { factsSummary, folderWarnings, hostNote, isPathInput, type FolderFacts } from "../../lib/browse";
 import { leadStartLabels, newProjectDirChoices, permissionModes, suggestName, type AgentStartFinding, type LeadStart, type Project, type ProjectInput } from "../../lib/projects";
-import { useDirs, useEngines, useFolderFacts, useProjects, useRoles } from "../../lib/queries";
+import { useBrowsePlaces, useDirs, useEngines, useFolderFacts, useProjects, useRoles } from "../../lib/queries";
 import { COARSE_POINTER_QUERY } from "../../lib/media";
 import { engineInfo, withoutSentence } from "../../lib/engines";
 import { DirPicker } from "../browse/DirPicker";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { AgentStartList } from "./AgentStartList";
+import { UnarchiveButton } from "./ArchivedProjects";
 
 export const inputClass =
   "min-h-11 w-full rounded border border-border-strong bg-surface px-2 text-sm text-heading placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent md:min-h-8";
@@ -55,13 +56,15 @@ interface ProjectFormProps {
   startBrowsing?: boolean;
   /** A new project's folder and name to start from (Make a project from a Space). */
   initial?: { dir: string; name: string };
+  /** The folder's archived project was unarchived from the form (a new project only). */
+  onUnarchived?: (slug: string) => void;
 }
 
 function isolateValue(value: boolean | null | undefined): "-1" | "0" | "1" {
   return value === true ? "1" : value === false ? "0" : "-1";
 }
 
-export function ProjectForm({ project, submitLabel, pending, error, onSubmit, onCancel, startBrowsing, initial }: ProjectFormProps) {
+export function ProjectForm({ project, submitLabel, pending, error, onSubmit, onCancel, startBrowsing, initial, onUnarchived }: ProjectFormProps) {
   const ids = useId();
   const creating = !project;
   const [dir, setDir] = useState(project?.dir ?? initial?.dir ?? "");
@@ -84,6 +87,8 @@ export function ProjectForm({ project, submitLabel, pending, error, onSubmit, on
   const [trustChoice, setTrustChoice] = useState<boolean | null>(null);
   const dirs = useDirs();
   const projects = useProjects();
+  const withArchived = useProjects(true);
+  const home = useBrowsePlaces(creating).data?.home;
   const roles = useRoles();
   const engineTable = useEngines().data;
   const codexInfo = engineInfo(engineTable, "codex");
@@ -100,6 +105,7 @@ export function ProjectForm({ project, submitLabel, pending, error, onSubmit, on
     if (!checkTouched) setCheckCommand(facts.check_command ?? "");
     setTrustChoice(null);
   }
+  const archived = creating ? unarchivable(dir, home, facts?.archived?.id, withArchived.data?.projects) : undefined;
   const findings = facts?.agent_start;
   const trustFolder = trustChoice ?? (findings !== undefined && findings.length === 0);
 
@@ -110,7 +116,7 @@ export function ProjectForm({ project, submitLabel, pending, error, onSubmit, on
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!dir.trim() || !name.trim() || pending) return;
+    if (!dir.trim() || !name.trim() || pending || archived) return;
     onSubmit({
       name: name.trim(),
       dir: dir.trim(),
@@ -130,6 +136,18 @@ export function ProjectForm({ project, submitLabel, pending, error, onSubmit, on
   const finePointer = typeof window.matchMedia === "function" && !window.matchMedia(COARSE_POINTER_QUERY).matches;
   return (
     <form onSubmit={submit} aria-label={creating ? "New project" : "Edit project"} className="flex flex-col gap-3 p-4">
+      {archived && (
+        <div ref={reveal} className="shrink-0">
+        <Banner tone="warning" role="alert" className="rounded">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 break-words">
+              This folder is the archived project <strong>{archived.name}</strong>. Unarchive it?
+            </span>
+            <UnarchiveButton slug={archived.slug} name={archived.name} onDone={() => onUnarchived?.(archived.slug)} />
+          </div>
+        </Banner>
+        </div>
+      )}
       <label className={labelClass}>
         Directory (where its jobs run)
         <input
@@ -298,7 +316,7 @@ export function ProjectForm({ project, submitLabel, pending, error, onSubmit, on
         <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary" disabled={!dir.trim() || !name.trim() || pending}>
+        <Button type="submit" variant="primary" disabled={!dir.trim() || !name.trim() || pending || !!archived}>
           {pending ? "Saving…" : submitLabel}
         </Button>
       </div>
@@ -357,6 +375,33 @@ function FolderNote({ facts }: { facts: FolderFacts }) {
       ))}
     </div>
   );
+}
+
+/** Brings the archived folder's offer into view: on a phone the sheet is often scrolled past it. */
+const reveal = (element: HTMLElement | null) => element?.scrollIntoView?.({ block: "nearest" });
+
+/**
+ * The archived project to offer for dir, if unarchiving it can work. The folder's facts (byFacts)
+ * compare resolved folders as the server does, but are refused for a folder the picker may not
+ * browse, so the path as written is compared too. The facts are cached, so only a project the
+ * list still has as archived counts; and none while a live project's folder overlaps it, which
+ * the server would refuse.
+ */
+function unarchivable(dir: string, home: string | undefined, byFacts: number | undefined, projects: Project[] | undefined): Project | undefined {
+  const found = projects?.find((project) => project.archived && project.id === byFacts) ?? archivedAt(dir, home, projects);
+  const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  return found && !projects?.some((project) => !project.archived && overlaps(project.root_dir, found.root_dir)) ? found : undefined;
+}
+
+/** The archived project whose folder is dir as written (~ for home, no trailing slash). */
+function archivedAt(dir: string, home: string | undefined, projects: Project[] | undefined): Project | undefined {
+  const plain = (path: string) => {
+    const full = home && (path === "~" || path.startsWith("~/")) ? home + path.slice(1) : path;
+    return full.trim().replace(/(?<=.)\/+$/, "");
+  };
+  const typed = plain(dir.trim());
+  if (!typed) return undefined;
+  return projects?.find((project) => project.archived && (plain(project.dir) === typed || project.root_dir === typed));
 }
 
 /** value, once it has stopped changing for delay ms. */

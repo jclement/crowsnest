@@ -210,6 +210,7 @@ test("a project opens on its lead's chat; an off lead offers Start lead; old cha
   expect(archived).toBe(200);
   await page.goto("/projects");
   await expect(list.getByRole("link", { name: /^Handbook/ })).toHaveCount(0);
+  await page.getByRole("region", { name: "Archived projects" }).getByRole("button", { name: /^Archived projects/ }).click();
   await expect(page.getByRole("region", { name: "Archived projects" }).getByRole("link", { name: "Handbook" })).toBeVisible();
 });
 
@@ -229,9 +230,11 @@ test("an archived project holding work is not deleted; one holding none is, and 
   await expect(settings.getByText(/Delete is offered once it holds no work: \d+ jobs? (is|are) not finished/)).toBeVisible();
   await expect(settings.getByRole("button", { name: "Delete project" })).toHaveCount(0);
 
-  // A project with nothing in it, on the archived one's folder: archived, it can be deleted.
+  // A project with nothing in it, inside the archived one's folder: archived, it can be deleted.
   const handbook = await api("GET", "/api/v1/projects/handbook");
-  const made = await api("POST", "/api/v1/projects", { name: "Scratch", dir: handbook.body.data.dir });
+  // The folder itself is refused (unarchive instead), so Scratch takes one inside it.
+  expect((await api("POST", "/api/v1/projects", { name: "Scratch", dir: handbook.body.data.dir })).status).toBe(400);
+  const made = await api("POST", "/api/v1/projects", { name: "Scratch", dir: `${handbook.body.data.dir}/.git` });
   expect(made.status).toBe(201);
   expect((await api("PUT", "/api/v1/projects/scratch", { archived: true })).status).toBe(200);
   await page.goto("/projects/scratch?tab=details");
@@ -327,6 +330,19 @@ test("the Orchestrator is pinned above the projects: its page is Home, opening o
   await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
   await page.goto("/home");
   await expect(page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /^terminal/ })).toHaveCount(1);
+});
+
+test("unarchiving from a Space's Make a project opens the project", async ({ page }) => {
+  await page.goto("/projects");
+  await page.evaluate(() =>
+    fetch("/api/v1/projects/handbook", { method: "PUT", headers: { "Content-Type": "application/json", "X-Crowsnest": "1" }, body: JSON.stringify({ archived: true }) }),
+  );
+  await page.getByRole("list", { name: "Other spaces" }).getByRole("link", { name: /^notes/ }).first().click();
+  await page.getByRole("button", { name: "Make a project" }).click();
+  const sheet = page.getByRole("dialog", { name: "Make a project" });
+  await sheet.getByRole("button", { name: "Archived projects (1)" }).click();
+  await sheet.getByRole("button", { name: "Unarchive Handbook" }).click();
+  await expect(page).toHaveURL(/\/projects\/handbook$/);
 });
 
 test("Other spaces: a Space crowsnest did not make has its own page, its tabs, and Make a project filled in from it", async ({ page }) => {
@@ -438,4 +454,27 @@ test("projects are reordered with Arrange, and the order is kept across a reload
   await page.reload();
   await expect(page.getByRole("list", { name: "Projects" }).locator("[data-project]").first()).toBeVisible();
   expect(await names()).toEqual([before[1], before[0], ...before.slice(2)]);
+});
+
+test("an archived project's folder offers Unarchive in New project, which also lists it", async ({ page }, testInfo) => {
+  await page.goto("/projects");
+  const dir = await page.evaluate(async () => {
+    const r = await fetch("/api/v1/projects/handbook", { method: "PUT", headers: { "Content-Type": "application/json", "X-Crowsnest": "1" }, body: JSON.stringify({ archived: true }) });
+    return ((await r.json()) as { data: { dir: string } }).data.dir;
+  });
+  await page.goto("/projects?new=1");
+  const sheet = page.getByRole("dialog", { name: "New project" });
+  const toggle = sheet.getByRole("button", { name: "Archived projects (1)" });
+  await toggle.click();
+  await expect(sheet.getByRole("button", { name: "Unarchive Handbook" })).toBeVisible();
+  await sheet.getByLabel(/^Directory/).fill(dir);
+  await expect(sheet.getByRole("alert")).toContainText("This folder is the archived project Handbook. Unarchive it?");
+  await expect(sheet.getByRole("button", { name: "Create project" })).toBeDisabled();
+  await expect(sheet.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  if (isPhone(testInfo)) await expectNoSidewaysScroll(page);
+  await shot(page, testInfo, "new-project-archived");
+  await sheet.getByRole("alert").getByRole("button", { name: "Unarchive Handbook" }).click();
+  await expect(page.getByText("Handbook unarchived")).toBeVisible();
+  await expect(page).toHaveURL(/\/projects\/handbook$/);
+  await expect(sheet).toHaveCount(0);
 });

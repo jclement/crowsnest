@@ -97,6 +97,8 @@ export interface FolderFacts {
   is_filesystem_root: boolean;
   project: FolderProject | null;
   contains: FolderProject[];
+  /** The archived project whose directory this is. Absent from an older server. */
+  archived?: FolderProject | null;
 }
 
 export interface BrowseOptions {

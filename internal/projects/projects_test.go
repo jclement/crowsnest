@@ -330,3 +330,49 @@ func indexOf(s, sub string) int {
 	}
 	return -1
 }
+
+// A second project on an archived one's folder (links resolved) was made silently, and the first
+// could then never be unarchived.
+func TestCreateRefusesAnArchivedProjectsFolder(t *testing.T) {
+	svc, _, home := newService(t)
+	ctx := context.Background()
+	repo := mkdir(t, filepath.Join(home, "Work", "site"))
+	link := filepath.Join(home, "link")
+	if err := os.Symlink(repo, link); err != nil {
+		t.Fatal(err)
+	}
+	old, err := svc.Create(ctx, Input{Name: ptr("Old site"), Dir: ptr(repo)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(ctx, old.ID, Input{Archived: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{repo, repo + "/", link, "~/Work/site"} {
+		_, err := svc.Create(ctx, Input{Name: ptr("New site"), Dir: ptr(dir)})
+		if err == nil || !contains(err.Error(), `archived project "Old site": unarchive it`) {
+			t.Fatalf("%s: err %v, want the archived project's refusal", dir, err)
+		}
+	}
+	found, ok, err := svc.ArchivedOn(ctx, link)
+	if err != nil || !ok || found.ID != old.ID {
+		t.Fatalf("ArchivedOn: %v %v %v", found, ok, err)
+	}
+	// Nor may a live project be moved there.
+	other, err := svc.Create(ctx, Input{Name: ptr("Other"), Dir: ptr(mkdir(t, filepath.Join(home, "Work", "other")))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(ctx, other.ID, Input{Dir: ptr(link)}); err == nil || !contains(err.Error(), "unarchive it") {
+		t.Fatalf("move onto the archived folder: %v", err)
+	}
+	if _, err := svc.Update(ctx, other.ID, Input{Name: ptr("Renamed"), Dir: ptr(other.Dir)}); err != nil {
+		t.Fatalf("an edit keeping its folder: %v", err)
+	}
+	if _, err := svc.Update(ctx, old.ID, Input{Archived: ptr(false)}); err != nil {
+		t.Fatalf("unarchive: %v", err)
+	}
+	if _, ok, _ := svc.ArchivedOn(ctx, repo); ok {
+		t.Fatal("an unarchived project is still reported archived")
+	}
+}

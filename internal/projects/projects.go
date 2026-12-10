@@ -230,6 +230,24 @@ func (s *Service) WorktreeMatcher(ctx context.Context) func(dir string) (Project
 	}
 }
 
+// ArchivedOn returns the archived project whose directory is dir (links resolved), the one
+// archived last when there are several.
+func (s *Service) ArchivedOn(ctx context.Context, dir string) (Project, bool, error) {
+	projects, err := s.List(ctx, true)
+	if err != nil {
+		return Project{}, false, err
+	}
+	resolved := resolve(dir)
+	var found Project
+	ok := false
+	for _, project := range projects {
+		if project.Archived && project.RootDir == resolved && (!ok || project.ArchivedAt.After(*found.ArchivedAt)) {
+			found, ok = project, true
+		}
+	}
+	return found, ok, nil
+}
+
 func (s *Service) live(ctx context.Context) []Project {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -280,6 +298,9 @@ func (s *Service) Create(ctx context.Context, input Input) (Project, error) {
 	if err := s.apply(ctx, &record, input); err != nil {
 		return Project{}, err
 	}
+	if err := s.refuseArchivedDir(ctx, record); err != nil {
+		return Project{}, err
+	}
 	id, err := s.opts.Store.InsertProject(ctx, record)
 	if errors.Is(err, store.ErrConflict) {
 		return Project{}, invalid("a project named %q already exists, or another live project uses %s", slug, record.Dir)
@@ -290,6 +311,20 @@ func (s *Service) Create(ctx context.Context, input Input) (Project, error) {
 	record.ID = id
 	s.changed(ctx, id, "created")
 	return fromRecord(record), nil
+}
+
+// refuseArchivedDir refuses a live project an archived one's folder. The store's unique root
+// covers live projects only, so it would be taken silently, and the archived project could then
+// never be unarchived.
+func (s *Service) refuseArchivedDir(ctx context.Context, record store.ProjectRecord) error {
+	old, ok, err := s.ArchivedOn(ctx, record.RootDir)
+	if err != nil {
+		return err
+	}
+	if ok && old.ID != record.ID {
+		return invalid("%s is the folder of the archived project %q: unarchive it instead", record.Dir, old.Name)
+	}
+	return nil
 }
 
 // Update applies an edit (and archiving or un-archiving) to a project.
@@ -304,8 +339,15 @@ func (s *Service) Update(ctx context.Context, id int64, input Input) (Project, e
 	if input.Slug != nil && strings.TrimSpace(*input.Slug) != record.Slug {
 		return Project{}, invalid("a project's short name cannot change: it names its lead agent")
 	}
+	oldRoot := record.RootDir
 	if err := s.apply(ctx, &record, input); err != nil {
 		return Project{}, err
+	}
+	// Moving a live project onto an archived one's folder, as creating there (Create).
+	if input.Dir != nil && record.ArchivedAt.IsZero() && record.RootDir != oldRoot {
+		if err := s.refuseArchivedDir(ctx, record); err != nil {
+			return Project{}, err
+		}
 	}
 	record.UpdatedAt = s.opts.Now()
 	if err := s.opts.Store.UpdateProject(ctx, record); errors.Is(err, store.ErrConflict) {
