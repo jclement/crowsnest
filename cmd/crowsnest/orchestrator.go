@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"github.com/jclement/crowsnest/internal/agentid"
 	"github.com/jclement/crowsnest/internal/config"
@@ -119,6 +120,12 @@ func startOrchestrator(ctx context.Context, cfg config.Config, client herdr.Clie
 	})
 	if talk != nil {
 		replies = voice.NewReplyWatcher(talk, manager, orch.Name)
+		replies.Echoes = func(prompt string) []string {
+			if poker := standingReplies.pokes.Load(); poker != nil {
+				return poker.Echoes(prompt)
+			}
+			return nil
+		}
 		standingReplies.talk, standingReplies.source = talk, manager
 	}
 	go manager.Run(ctx)
@@ -135,6 +142,7 @@ type leadReplies struct {
 	talk     *voice.Service
 	source   voice.MessageSource
 	watchers map[string]*voice.ReplyWatcher // by agent name
+	pokes    atomic.Pointer[orch.Poker]     // the orchestrator's poker, set once it exists
 }
 
 // standingReplies is the process's one leadReplies (serve builds one server per process).

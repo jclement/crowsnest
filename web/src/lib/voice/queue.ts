@@ -112,6 +112,16 @@ export function wantsLine(agent: string | undefined | null, prefs: SpeakPrefs): 
   return prefs.master && prefs.agents[agentKey(agent)] === true;
 }
 
+/**
+ * Whether an announcement is spoken here: its agent is wanted, and it is not a repeat. `echoes`
+ * names the agents that report the same news themselves (the orchestrator relaying a project
+ * lead); when all of them are spoken here, their lines are the ones heard.
+ */
+export function wantsAnnouncement(event: { agent?: string; echoes?: readonly string[] }, prefs: SpeakPrefs): boolean {
+  if (!wantsLine(event.agent, prefs)) return false;
+  return !event.echoes?.length || !event.echoes.every((agent) => wantsLine(agent, prefs));
+}
+
 /** The speaker's name for the now-playing strip, from the server's labels when known. */
 export function agentLabel(agent: string | undefined | null, labels?: ReadonlyMap<string, string>): string {
   const known = agent ? labels?.get(agent) : undefined;

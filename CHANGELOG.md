@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Speak mode no longer says a project lead's news twice.** When work the orchestrator handed to
+  a project finished, both the lead and the orchestrator announced it. The orchestrator's line is
+  now skipped where that lead is being spoken; with the lead's Speak switch off you still hear it
+  from the orchestrator.
+
 ## v0.5.4
 
 ### Fixed

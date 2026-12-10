@@ -4957,6 +4957,16 @@ opt-in and I'd tell them apart by their voice."
   names the agent with Skip and Stop, and a line older than about two minutes when its turn comes
   is dropped rather than spoken late. The microphone talks to whichever standing agent Chat
   targets.
+- **Relays are not spoken twice.** The outcome of work the orchestrator handed to a project
+  pokes both the lead and the orchestrator, and each says it in its own words, so no comparison of
+  texts can pair them. A poke whose every reason a lead was told too is remembered by its header
+  (`Poker.Echoes`), and the SAY line answering it carries `echoes: ["lead-<slug>"]`; a browser
+  that speaks all of those leads skips it. A reviewer's or fix job's line, and the settling of a
+  finished job's agent, do not make a poke mixed when they concern a job echoed in it (the
+  agent's settling also in a later poke). A mixed poke, or one answering the human, is spoken.
+  This follows the leads' switches, not what they said: a lead's `SAY: -` leaves that outcome
+  unspoken, a lead whose own poke is held (a draft in its box, a spend or usage hold) says it
+  only when the hold lifts, and nothing is remembered across a restart (the line is spoken).
 - **One page per browser speaks a line** (wip/onespeaker, 2026-11-30). Every open page gets every
   `say` event and shares the speak switches, so two tabs used to speak a line over each other. Now
   each page that wants it claims it (`lib/voice/claims.ts`, the rules; `claimer.ts`, the browser

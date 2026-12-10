@@ -53,6 +53,13 @@ type Reason struct {
 	Source ReasonSource `json:"source"`
 	Text   string       `json:"text"` // one line, without the leading "- "
 	At     time.Time    `json:"at"`
+	// Echo is the standing agent (a project lead) that is told of the same thing and reports it
+	// itself, so a spoken line about it from this agent repeats that one (DESIGN.md 13.5).
+	Echo string `json:"echo,omitempty"`
+	// Job is the job whose outcome this line concerns: a reviewer's or fix job's line, and its
+	// agent's settling, concern the job reviewed or fixed. Such a line adds nothing to be heard
+	// beside an echoed reason about the same job.
+	Job string `json:"job,omitempty"`
 }
 
 // AgentSeen is one other agent as the poker last observed it.
@@ -87,6 +94,8 @@ type PrecheckInput struct {
 	// Owned are panes whose settling is another standing agent's business (a project lead, or a
 	// job agent holding a job of a project whose lead is up): no agent reason is made for them.
 	Owned map[string]bool
+	// PaneJobs maps the pane of a finished job's agent to the job its settling concerns.
+	PaneJobs map[string]string
 }
 
 // PrecheckResult is the reasons due now and the agent states they report, to be marked pushed
@@ -161,7 +170,11 @@ func agentReason(input PrecheckInput, agent AgentSeen) (Reason, string, bool) {
 		name = termtext.Quote(agent.Name) // herdr names can be set from inside a pane
 	}
 	text := fmt.Sprintf("%s (pane %s) %s, for %s", name, agent.PaneID, what, roundHeld(held))
-	return Reason{Key: "agent:" + agent.PaneID + ":" + mark, Source: SourceAgent, Text: text, At: agent.Since}, mark, true
+	reason := Reason{Key: "agent:" + agent.PaneID + ":" + mark, Source: SourceAgent, Text: text, At: agent.Since}
+	if agent.Status == herdr.StatusDone {
+		reason.Job = input.PaneJobs[agent.PaneID] // a dialog is news whatever job it was
+	}
+	return reason, mark, true
 }
 
 // roundHeld says how long in words a phone reader takes in at a glance.
@@ -291,6 +304,37 @@ const maxReasonRunes = 240
 // reason line) and caps its length.
 func oneLine(text string) string {
 	return termtext.Cap(termtext.Clean(text), maxReasonRunes)
+}
+
+// echoesOf is the agents that report everything a poke says: nil unless every reason is
+// covered, because a reply to a mixed poke carries news only this agent has. A reason is covered
+// when a lead was told it too (Echo), or when it only concerns a job whose echoed outcome is in
+// the same poke. earlier (job → lead, from previous pokes) covers an agent's settling that
+// arrives after its job's outcome did.
+func echoesOf(reasons []Reason, earlier map[string]string) []string {
+	here := map[string]string{}
+	for _, reason := range reasons {
+		if reason.Echo != "" && reason.Job != "" {
+			here[reason.Job] = reason.Echo
+		}
+	}
+	var agents []string
+	for _, reason := range reasons {
+		lead := reason.Echo
+		if lead == "" && reason.Job != "" {
+			lead = here[reason.Job]
+			if lead == "" && reason.Source == SourceAgent {
+				lead = earlier[reason.Job]
+			}
+		}
+		if lead == "" {
+			return nil
+		}
+		if !slices.Contains(agents, lead) {
+			agents = append(agents, lead)
+		}
+	}
+	return agents
 }
 
 // keysOf lists reason keys, for removing delivered reasons from the pending set.

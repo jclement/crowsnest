@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -419,6 +420,39 @@ func TestReplyWatcherIgnoresHistoryAndToolEndings(t *testing.T) {
 	case event := <-sub.Events():
 		t.Fatalf("unexpected %+v", event)
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestReplyToAPokeALeadAlsoHeardNamesTheLead(t *testing.T) {
+	fake := voicetest.New(t, "")
+	service, sub := newService(t, fake, nil)
+	conversation := &fakeConversation{source: "transcript"}
+	watcher := voice.NewReplyWatcher(service, conversation, "orchestrator")
+	watcher.Echoes = func(prompt string) []string {
+		if prompt == "the poke" {
+			return []string{"lead-alpha"}
+		}
+		return nil
+	}
+	ctx := context.Background()
+	later := time.Now().Add(time.Second)
+	for i, tc := range []struct {
+		tag, prompt string
+		want        []string
+	}{
+		{transcript.TagPoke, "the poke", []string{"lead-alpha"}},
+		{transcript.TagPoke, "another poke", nil},
+		{"", "the poke", nil}, // the human's own words: the answer is theirs to hear
+	} {
+		watcher.Status(ctx, false, "w1:p1")
+		conversation.set(
+			transcript.Message{ID: fmt.Sprint("u", i), Kind: transcript.KindUser, Tag: tc.tag, Text: tc.prompt, At: later},
+			transcript.Message{ID: fmt.Sprint("t", i), Kind: transcript.KindTool, At: later},
+			transcript.Message{ID: fmt.Sprint("a", i), Kind: transcript.KindAssistant, Text: fmt.Sprintf("SAY: Line %d.", i), At: later})
+		watcher.Status(ctx, true, "w1:p1")
+		if event := nextSay(t, sub); !slices.Equal(event.Echoes, tc.want) {
+			t.Fatalf("case %d: echoes %v, want %v", i, event.Echoes, tc.want)
+		}
 	}
 }
 

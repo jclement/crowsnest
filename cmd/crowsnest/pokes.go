@@ -12,6 +12,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"github.com/jclement/crowsnest/internal/spend"
@@ -63,6 +64,7 @@ func startPoker(ctx context.Context, cfg config.Config, db *store.Store, events 
 		Interval: cfg.PokeInterval, Standing: standingWork(services), Alert: services.alert,
 		ManualOnly: cfg.Demo, Tasks: services.tasks,
 		OwnedElsewhere: services.ownedElsewhere(ctx), Escalations: services.escalations,
+		JobOfPane: services.jobOfPane(ctx),
 	}
 	if services.ctl != nil {
 		options.Paused, options.Held, options.Presence = services.ctl.paused, services.ctl.held, services.ctl.presenceWord
@@ -77,6 +79,7 @@ func startPoker(ctx context.Context, cfg config.Config, db *store.Store, events 
 		options.Backstop = services.jobs
 	}
 	poker := orch.NewPoker(options)
+	standingReplies.pokes.Store(poker) // spoken replies ask it which pokes repeat a lead
 	go feedPoker(ctx, events, poker, services, logger)
 	go poker.Run(ctx)
 	logger.Info("pokes on", "interval", cfg.PokeInterval, "backstop", options.Backstop != nil, "manual_only", cfg.Demo)
@@ -124,6 +127,7 @@ func handlePokeEvent(ctx context.Context, event hub.Event, poker *orch.Poker, se
 			Cause: detail.CauseText, PaneID: detail.PaneID,
 		}
 		info.ForLead, info.ForLeadKey = forLead(detail.Job, time.Now())
+		info.About = cmp.Or(detail.ReviewOf, detail.FixOf)
 		router.job(ctx, info, detail.ProjectID, detail.Origin)
 	case questions.Event:
 		if data.Change != "answered" && data.Change != "expired" && data.Change != "cancelled" {
@@ -146,6 +150,7 @@ func questionInfo(question questions.Question) orch.QuestionInfo {
 // leadView is what routing needs to know of a project's lead.
 type leadView struct {
 	Project string      // the project's name ("" for Unfiled)
+	Agent   string      // the lead's agent name ("lead-<slug>"); "" when it is not running
 	Up      bool        // running and able to take pokes (orch.LeadCanTakePokes)
 	Poker   *orch.Poker // the lead's poker; nil when it is not running
 }
@@ -194,6 +199,9 @@ func (r pokeRouter) job(ctx context.Context, info orch.JobInfo, projectID int64,
 	}
 	if route.Orchestrator && r.orchestrator != nil {
 		info.Prefix, info.HandedOver = route.Prefix, route.HandedOver
+		if route.HandedOver {
+			info.Echo = lead.Agent // the lead reports this outcome too: don't speak it twice
+		}
 		r.orchestrator.JobChanged(ctx, info)
 	}
 }
@@ -232,7 +240,7 @@ func (s pokeServices) leadView(ctx context.Context, projectID int64) leadView {
 	var view leadView
 	if leads := s.leadsNow(); leads != nil {
 		if lead := leads.Get(projectID); lead != nil {
-			view = leadView{Project: lead.Project.Name, Up: orch.LeadCanTakePokes(lead.Agent.Status().State), Poker: lead.Poker}
+			view = leadView{Project: lead.Project.Name, Agent: projects.AgentName(lead.Project.Slug), Up: orch.LeadCanTakePokes(lead.Agent.Status().State), Poker: lead.Poker}
 		}
 	}
 	if view.Project == "" && s.db != nil {
@@ -291,6 +299,21 @@ func (s pokeServices) ownedElsewhere(ctx context.Context) func(paneID string) bo
 	}
 }
 
+// jobOfPane is the job a finished job agent's pane concerns: the pane's newest job, or the one
+// that job reviewed or fixed; "" while it is live.
+func (s pokeServices) jobOfPane(ctx context.Context) func(paneID string) string {
+	return func(paneID string) string {
+		if s.db == nil || paneID == "" {
+			return ""
+		}
+		records, err := s.db.ListJobsByPane(ctx, paneID, nil)
+		if err != nil || len(records) == 0 || !jobs.State(records[0].State).Terminal() {
+			return ""
+		}
+		return jobs.FormatID(cmp.Or(records[0].ReviewOf, records[0].FixOf, records[0].ID))
+	}
+}
+
 // replaySettled feeds the routing every job and question that settled (or job that is stuck)
 // since a dropped subscription began.
 func replaySettled(ctx context.Context, since time.Time, poker *orch.Poker, services pokeServices, logger *slog.Logger) {
@@ -303,7 +326,7 @@ func replaySettled(ctx context.Context, since time.Time, poker *orch.Poker, serv
 		for _, job := range list {
 			settled := job.SettledAt != nil && !job.SettledAt.Before(since)
 			if settled || (job.Stuck && !job.State.Terminal()) {
-				info := orch.JobInfo{ID: job.ID, Title: job.Title, State: string(job.State), Stuck: job.Stuck, Cause: job.CauseText, PaneID: job.PaneID}
+				info := orch.JobInfo{ID: job.ID, Title: job.Title, State: string(job.State), Stuck: job.Stuck, Cause: job.CauseText, PaneID: job.PaneID, About: cmp.Or(job.ReviewOf, job.FixOf)}
 				router.job(ctx, info, job.ProjectID, job.Origin)
 			} else if ask, key := forLead(job, time.Now()); ask != "" {
 				info := orch.JobInfo{ID: job.ID, Title: job.Title, State: string(job.State), PaneID: job.PaneID, ForLead: ask, ForLeadKey: key}

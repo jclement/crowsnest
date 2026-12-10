@@ -18,7 +18,7 @@ import { useSyncExternalStore } from "react";
 import { claimer } from "./claimer";
 import { announcementKey, pageRank, remember } from "./claims";
 import { player } from "./player";
-import { agentKey, wantsLine } from "./queue";
+import { agentKey, wantsAnnouncement } from "./queue";
 
 const STORAGE_KEY = "crowsnest-speak-mode";
 
@@ -135,6 +135,8 @@ export interface SayEvent {
   pane_id?: string;
   /** "orchestrator", "lead-<slug>", or "" for a job agent's `say`. */
   agent?: string;
+  /** Agents that report this same news themselves; not spoken where all of them are. */
+  echoes?: string[];
   /** When the server published it. */
   at?: string;
 }
@@ -152,7 +154,7 @@ let previous: Promise<void> = Promise.resolve();
 export function onSayEvent(data: unknown): Promise<void> {
   if (!data || typeof data !== "object") return Promise.resolve();
   const event = data as SayEvent;
-  if (!wantsLine(event.agent, { master: on, agents })) return Promise.resolve();
+  if (!wantsAnnouncement(event, { master: on, agents })) return Promise.resolve();
   const key = announcementKey(event);
   if (key !== null) {
     const next = remember(taken, key);
@@ -166,7 +168,7 @@ export function onSayEvent(data: unknown): Promise<void> {
     const won = await claim;
     await before;
     // Asked again: speaking may have been switched off while the claim was decided.
-    if (won && wantsLine(event.agent, { master: on, agents })) speak(event, arrived);
+    if (won && wantsAnnouncement(event, { master: on, agents })) speak(event, arrived);
   })();
   return previous;
 }
