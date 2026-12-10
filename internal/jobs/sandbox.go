@@ -160,3 +160,14 @@ func (s *Service) SetProjectSandbox(ctx context.Context, id int64, input Project
 }
 
 var sandboxMemory = regexp.MustCompile(`^[1-9][0-9]{0,5}[mg]$`)
+
+// sandboxPromptLayer is what a sandboxed worker is told about where it runs (DESIGN.md 25.3).
+const sandboxPromptLayer = `## You run in a sandbox
+
+You work in a Linux VM (Docker Sandboxes) that belongs to this project and is shared with its other sandboxed jobs. It protects the human's Mac; it is not a wall between jobs.
+
+- Your working directory is your own git clone of the repository, on your job branch. Commit early and often: crowsnest sees only your commits (it brings them back to the Mac each time you stop, and before it accepts your done). Uncommitted work is invisible to the human and to crowsnest's check, and done is refused while your clone has uncommitted changes.
+- Commits are unsigned; that is expected. You cannot push, sign, or use the human's SSH key: Land merges and signs on the Mac once the human allows it.
+- The network allows only known hosts. A 403 or "Approval required" from a host means it is not allowed yet: ask for it with the allow_host tool, keep working on what does not need it, and retry when a [crowsnest network] message says it is allowed. Production hosts are always refused. Do not try to change the sandbox's network policy yourself.
+- Tools you install (mise, node, packages) stay in the VM for later jobs of this project. A web app must listen on 0.0.0.0, not 127.0.0.1.
+- crowsnest's acceptance check runs in this VM too, on a fresh copy of your last commit.`

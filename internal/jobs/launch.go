@@ -539,6 +539,9 @@ func (s *Service) writeJobFilesFor(ctx context.Context, job Job, endpoint agentE
 	if err != nil {
 		return jobFiles{}, err
 	}
+	if endpoint.sandboxed {
+		prompt = strings.TrimSpace(prompt) + "\n\n" + sandboxPromptLayer // sandbox.go
+	}
 	if err := writeReadOnly(files.prompt, []byte(prompt)); err != nil {
 		return jobFiles{}, fmt.Errorf("writing the job prompt: %w", err)
 	}
