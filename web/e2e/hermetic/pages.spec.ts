@@ -81,6 +81,28 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
+test("Pages is in the navigation, and a job's worktree page shows its changes and pages", async ({ page }, testInfo) => {
+  await phoneSize(page, testInfo);
+  const report = await demoPage(page.request, REPORT);
+  await page.goto("/projects");
+  const nav = isPhone(testInfo) ? page.getByRole("navigation", { name: "Views" }).last() : page.getByRole("banner");
+  await nav.getByRole("link", { name: "Pages" }).click();
+  await expect(page.getByRole("list", { name: "Pages" })).toBeVisible();
+
+  const job = ((await (await page.request.get(`/api/v1/jobs/${report.job_id}`)).json()) as { data: { work_dir: string; dir: string } }).data;
+  const folder = job.work_dir || job.dir;
+  const fleet = ((await (await page.request.get("/api/v1/fleet")).json()) as { data: { workspaces: { id: string; worktree?: { checkout_path: string } }[] } }).data;
+  const space = fleet.workspaces.find((workspace) => workspace.worktree?.checkout_path === folder);
+  expect(space, `a Space on ${folder}`).toBeDefined();
+  await page.goto(`/spaces/${space!.id}`);
+  const card = page.getByRole("region", { name: "This worktree" });
+  await expect(card.getByRole("list", { name: "Pages from this worktree" }).getByRole("link", { name: new RegExp(REPORT) })).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await shot(page, testInfo, "worktree");
+  await card.getByRole("link", { name: "Changes" }).click();
+  await expect(page).toHaveURL(/\/diff\?/);
+});
+
 test("a page shows on its job, in Pages and in the palette; Viewed; a second publish is version 2", async ({ page, app }, testInfo) => {
   await phoneSize(page, testInfo);
   const report = await demoPage(page.request, REPORT);

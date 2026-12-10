@@ -21,6 +21,7 @@ import { SpaceTabBody, SpaceTabStrip, type AgentView, type ChatOverride } from "
 import { NewProjectSheet } from "../projects/ProjectSheets";
 import { OrchestratorChat } from "../chat/OrchestratorChat";
 import { StartAgentSheet } from "./StartAgentSheet";
+import { WorktreeCard } from "./WorktreeCard";
 
 /** Which Space: Home, or one by its herdr id. */
 export type SpaceRef = { home: true } | { id: string };
@@ -121,6 +122,7 @@ function Open({ workspace, home, tab, view, actions }: { workspace: Workspace; h
           )
         )}
       </header>
+      {!home && folder && <WorktreeCard folder={folder} spaceId={workspace.id} />}
       {!home && <StartAgentSheet open={starting} onClose={() => setStarting(false)} dir={spaceFolder(workspace)} where={name} />}
       <section aria-label={`${name}'s tabs`} className="flex min-h-0 flex-1 flex-col gap-2">
         <SpaceTabStrip

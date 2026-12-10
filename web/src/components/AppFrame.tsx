@@ -14,7 +14,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { useEffect, useRef, type ComponentType } from "react";
-import { Bot, FolderKanban, Settings, SquareTerminal, type LucideIcon } from "lucide-react";
+import { BookOpenText, Bot, FolderKanban, Settings, SquareTerminal, type LucideIcon } from "lucide-react";
 import { endpoints, fixturesEnabled } from "../lib/api";
 import { cn } from "../lib/cn";
 import { pageTitle } from "../lib/fleet";
@@ -241,6 +241,7 @@ function Frame() {
           <NewJobButton className="md:hidden" />
           <PaletteButton className="sm:mr-1" />
           {/* On a phone both are in the palette (and Settings in the account menu): the bar has no room. */}
+          <HeaderIcon to="/pages" label="Pages" icon={BookOpenText} />
           <HeaderIcon to="/terminal" label="Terminal" icon={SquareTerminal} />
           <HeaderIcon to="/settings" label="Settings" icon={Settings} />
           <div className="flex items-center">
@@ -321,10 +322,12 @@ function Frame() {
 const bottomItemClass =
   "relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-2xs text-muted data-[status=active]:font-medium data-[status=active]:text-accent";
 
-/** The phone's bottom bar (DESIGN.md 12.13): what needs you, the tree, and the orchestrator. */
-const bottomNav: Array<{ to: "/inbox" | "/projects" | "/home"; label: string; icon: ComponentType<{ className?: string }>; badge?: true }> = [
+/** The phone's bottom bar (DESIGN.md 12.13): what needs you, the tree, what was published, and the
+ * orchestrator. */
+const bottomNav: Array<{ to: "/inbox" | "/projects" | "/pages" | "/home"; label: string; icon: ComponentType<{ className?: string }>; badge?: true }> = [
   { to: "/inbox", label: "Needs you", icon: DiamondIcon, badge: true },
   { to: "/projects", label: "Projects", icon: FolderKanban },
+  { to: "/pages", label: "Pages", icon: BookOpenText },
   { to: "/home", label: "Orchestrator", icon: Bot },
 ];
 
@@ -354,7 +357,7 @@ function NeedsCount({ count }: { count: number }) {
 }
 
 /** A view's icon in the top bar, from md (DESIGN.md 12.13). */
-function HeaderIcon({ to, label, icon: Icon }: { to: "/terminal" | "/settings"; label: string; icon: LucideIcon }) {
+function HeaderIcon({ to, label, icon: Icon }: { to: "/pages" | "/terminal" | "/settings"; label: string; icon: LucideIcon }) {
   return (
     <Link
       to={to}

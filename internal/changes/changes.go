@@ -328,9 +328,7 @@ func (s *Service) resolve(ctx context.Context, ask Ask) (Target, error) {
 	if ask.Base != "" && ask.Base != BaseSession && !landing.ValidRef(ask.Base) {
 		return Target{}, fail("invalid", "%q is not a ref crowsnest will hand to git", ask.Base)
 	}
-	if target.Kind != KindJob {
-		target.BaseRef = ask.Base
-	}
+	target.BaseRef = ask.Base // a job's only matters in a worktree it did not create
 	if target.Gone != "" {
 		return target, fail("gone", "%s", target.Gone)
 	}
@@ -458,6 +456,13 @@ func chooseBase(ctx context.Context, root string, target Target) (string, string
 		if target.BaseCommit != "" && landing.ResolveCommit(ctx, root, target.BaseCommit) != "" {
 			return landing.ResolveCommit(ctx, root, target.BaseCommit), "the commit its worktree started from", nil
 		}
+		// A worktree crowsnest did not make for this job (a pull request's, one of herdr's): what
+		// the human wants is the branch's changes, not only what this job added to them.
+		if landing.IsLinkedWorktree(ctx, root) {
+			if base, label, choices, ok := worktreeBase(ctx, root, target); ok {
+				return base, label, choices
+			}
+		}
 		if !target.Since.IsZero() {
 			if base := landing.CommitAt(ctx, root, target.Since); base != "" {
 				return base, "HEAD when the job started", nil
@@ -501,6 +506,31 @@ func chooseBase(ctx context.Context, root string, target Target) (string, string
 		}
 		return "", target.BaseRef + " (not found)", choices
 	}
+}
+
+// worktreeBase is the base for a job in a linked worktree it did not create: where the branch
+// left the default branch, or (asked for as BaseSession) HEAD when the job started. ok is false
+// when the repository has no default branch to compare with.
+func worktreeBase(ctx context.Context, root string, target Target) (string, string, []BaseChoice, bool) {
+	fallback := landing.DefaultBranch(ctx, root)
+	if fallback == "" {
+		return "", "", nil, false
+	}
+	branch := landing.MergeBase(ctx, root, fallback)
+	if branch == "" {
+		return "", "", nil, false
+	}
+	label := "where it left " + fallback
+	choices := []BaseChoice{{Ref: BaseUpstream, Label: label}}
+	if !target.Since.IsZero() {
+		if base := landing.CommitAt(ctx, root, target.Since); base != "" {
+			choices = append(choices, BaseChoice{Ref: BaseSession, Label: "since the job started"})
+			if target.BaseRef == BaseSession {
+				return base, "HEAD when the job started", choices, true
+			}
+		}
+	}
+	return branch, label, choices, true
 }
 
 // ---- The summary ---------------------------------------------------------------------------

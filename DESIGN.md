@@ -2059,7 +2059,9 @@ changes for each worktree/lead?" Then: "diff viewer probably needs fullscreen mo
 - **Three comparisons, all tree to tree.** committed = base → HEAD; uncommitted = HEAD → the work
   tree; all = base → the work tree; plus **since viewed** (below). The base: a worktree job's
   merge base with `refs/heads/<base_branch>`, else its `base_commit`, else HEAD when it started
-  (`rev-list -1 --first-parent --before`). A main checkout's: its upstream's merge base, else
+  (`rev-list -1 --first-parent --before`). A job in a linked worktree it did not create (a pull
+  request's) compares with `origin/HEAD`'s merge base, with HEAD when it started as the other
+  choice. A main checkout's: its upstream's merge base, else
   `origin/HEAD`'s, else none (uncommitted only); or `session` (HEAD when the lead's conversation
   started: `agent_layers.started_at` of `lead:<slug>`); or a ref the human picks (validated:
   no option, no range, no whitespace).
@@ -4775,10 +4777,14 @@ More) is gone; the tree is the navigation and a page is a herdr Space.
     tells the orchestrator to ask which agent is meant.
   - Nothing changes for agents without a name.
 - **Full width.** Terminal (`/terminal`) and herdr's own TUI (`/agents?session=true`) have no
-  tree. Terminal and Settings are icons in the top bar; Help, Pages, the board and the rest are in
-  ⌘K.
-- **Phone.** The bottom bar is **Needs you** (`/inbox`), **Projects** (the tree itself) and
-  **Orchestrator** (`/home`); a project or worktree page opens in place of the tree with a way back.
+  tree. Pages, Terminal and Settings are icons in the top bar; Help, the board and the rest are
+  in ⌘K.
+- **Phone.** The bottom bar is **Needs you** (`/inbox`), **Projects** (the tree itself),
+  **Pages** (`/pages`) and **Orchestrator** (`/home`); a project or worktree page opens in place of
+  the tree with a way back.
+- **A worktree's page** has **This worktree** above its tabs when a job works in that folder: the
+  jobs, **Changes** (the newest job's diff) and the pages they published. A worktree with no job
+  shows only its tabs.
 
 ## 13. Talk mode
 
@@ -7051,6 +7057,11 @@ use the processor while open. Section 20 has the plain-HTTP and IPv6 limits.
 - **Lists**: `/pages` (newest publish first, by project), and the Pages card on a job and on a
   project (its jobs' pages included). A done job's result ends "Published: …". The palette finds
   pages by title, and `g r` opens the list.
+- **Worktrees outside the project's folder.** A job with no project that works in
+  `<herdr worktrees>/<repository folder>/…` of a project's repository counts as that project's in
+  the page lists and in the project's Changes. It is display only: the job is not moved, so no
+  project rule, check or instruction applies to it. Two projects with the same folder name get
+  neither.
 - **Since you left** has one row per page published in the window and not viewed.
 - **Push**: the kind `page`, **off by default**. A page asks nothing of anyone, and "a job is done"
   already says there is something to look at. It counts as raised by an agent, so it uses the rate

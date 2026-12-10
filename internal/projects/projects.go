@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jclement/crowsnest/internal/herdr"
 	"github.com/jclement/crowsnest/internal/hub"
 	"github.com/jclement/crowsnest/internal/jobs"
 	"github.com/jclement/crowsnest/internal/store"
@@ -111,7 +112,9 @@ type Options struct {
 	// OtherHomes are refused exactly as Home is. Under --demo the folder picker's home is a
 	// throwaway tree (<state>/demo-home), and a project on it claimed every job (R10 O-B2).
 	OtherHomes []string
-	Now        func() time.Time
+	// WorktreesDir is herdr's worktrees folder; "" reads it from herdr's config (ForWorktree).
+	WorktreesDir string
+	Now          func() time.Time
 }
 
 // Service holds the projects. Lookups by directory are served from a cache refreshed on every
@@ -186,6 +189,36 @@ func (s *Service) ForDir(ctx context.Context, dir string) (Project, bool) {
 		}
 	}
 	return Project{}, false
+}
+
+// ForWorktree returns the live project whose repository's herdr worktrees hold dir
+// (<worktrees>/<repo folder>/…), which lie outside the project's own folder. It is for showing a
+// job's diff and pages under its project, never for placing or permitting a job. Two projects
+// whose folders share a name give none, since the folder does not say whose it is. The match is by
+// path, so it still holds once the worktree has been removed.
+func (s *Service) ForWorktree(ctx context.Context, dir string) (Project, bool) {
+	if dir == "" {
+		return Project{}, false
+	}
+	folder := s.opts.WorktreesDir
+	if folder == "" {
+		folder = herdr.WorktreesDir()
+	}
+	folder, resolved := resolve(folder), resolve(dir)
+	var found []Project
+	for _, project := range s.live(ctx) {
+		base := filepath.Base(project.RootDir)
+		if base == "." || base == string(filepath.Separator) {
+			continue
+		}
+		if within(resolved, filepath.Join(folder, base)) {
+			found = append(found, project)
+		}
+	}
+	if len(found) != 1 {
+		return Project{}, false
+	}
+	return found[0], true
 }
 
 func (s *Service) live(ctx context.Context) []Project {

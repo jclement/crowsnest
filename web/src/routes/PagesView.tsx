@@ -30,7 +30,7 @@ export function PagesView({ project = "all" }: { project?: string }) {
             <select
               value={project}
               onChange={(event) => void navigate({ to: "/pages", search: { project: event.target.value === "all" ? undefined : event.target.value } })}
-              className="min-h-11 rounded border border-border-strong bg-surface px-2 text-sm text-body md:min-h-8"
+              className="h-11 rounded border border-border-strong bg-surface px-2 text-sm text-body md:h-8"
             >
               <option value="all">All</option>
               {named.map((item) => (

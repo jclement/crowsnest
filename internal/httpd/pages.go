@@ -27,6 +27,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -119,12 +120,50 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 		}
 		*item.target = id
 	}
+	// A project's pages include those of jobs filed under no project that worked in one of its
+	// herdr worktrees, so the project is chosen here rather than in the query.
+	wanted := filter.ProjectID
+	filter.ProjectID = 0
 	list, err := s.deps.Pages.List(r.Context(), filter)
 	if err != nil {
 		s.writePageError(w, r, err)
 		return
 	}
+	s.fileWorktreePages(r.Context(), list)
+	if wanted != 0 {
+		list = slices.DeleteFunc(list, func(page pages.Page) bool { return page.ProjectID != wanted })
+	}
 	writeList(w, list, ListMeta{Total: len(list)})
+}
+
+// fileWorktreePages gives each page of a job with no project the project whose herdr worktrees
+// the job worked in (a pull request's worktree is outside the project's folder), if any. It
+// changes only what is shown: neither the page nor the job moves.
+func (s *Server) fileWorktreePages(ctx context.Context, list []pages.Page) {
+	if s.deps.Jobs == nil || s.deps.Projects == nil {
+		return
+	}
+	found := map[string]int64{}
+	for i := range list {
+		id := list[i].JobID
+		if list[i].ProjectID != 0 || id == "" {
+			continue
+		}
+		project, known := found[id]
+		if !known {
+			if job, err := s.deps.Jobs.Get(ctx, id); err == nil {
+				dir := job.WorkDir
+				if dir == "" {
+					dir = job.Dir
+				}
+				if owner, ok := s.deps.Projects.ForWorktree(ctx, dir); ok {
+					project = owner.ID
+				}
+			}
+			found[id] = project
+		}
+		list[i].ProjectID = project
+	}
 }
 
 func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {

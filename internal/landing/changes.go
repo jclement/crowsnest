@@ -241,6 +241,17 @@ func DefaultBranch(ctx context.Context, dir string) string {
 	return strings.TrimSpace(out)
 }
 
+// IsLinkedWorktree reports whether dir is a worktree added to a repository (git worktree add),
+// not its main checkout.
+func IsLinkedWorktree(ctx context.Context, dir string) bool {
+	out, err := gitCall{dir: dir, args: []string{"rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"}}.run(ctx)
+	if err != nil {
+		return false
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	return len(lines) == 2 && filepath.Clean(lines[0]) != filepath.Clean(lines[1])
+}
+
 // HeadTree is HEAD's commit in dir, or "" in a repository with no commit yet.
 func HeadTree(ctx context.Context, dir string) string {
 	return ResolveCommit(ctx, dir, "HEAD")

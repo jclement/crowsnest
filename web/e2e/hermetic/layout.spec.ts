@@ -18,6 +18,7 @@ const views = [
   { name: "dialog", path: "/inbox?q=dialog%3Aw6%3Ap1", ready: (page: Page) => page.getByLabel("Dialog from j_5") },
   { name: "home", path: "/home", ready: (page: Page) => page.getByRole("article", { name: "Home" }).getByRole("tab", { name: /^Orchestrator/ }) },
   { name: "agent", path: "/agents?agent=w2%3Ap1", ready: (page: Page) => page.getByRole("tab", { name: "Chat" }) },
+  { name: "pages", path: "/pages", ready: (page: Page) => page.getByRole("list", { name: "Pages" }) },
   { name: "terminal", path: "/agents?session=true", ready: (page: Page) => page.getByRole("status").filter({ hasText: "Connected" }) },
 ] as const;
 
@@ -38,7 +39,7 @@ test.describe("at 375 px", () => {
     });
   }
 
-  for (const view of views.filter((candidate) => ["projects", "jobs", "inbox", "home"].includes(candidate.name))) {
+  for (const view of views.filter((candidate) => ["projects", "jobs", "inbox", "home", "pages"].includes(candidate.name))) {
     test(`${view.name}: the bottom nav never covers the last row`, async ({ page }) => {
       await open(page, view.path, view.ready);
       const nav = page.getByRole("navigation", { name: "Views" }).last();

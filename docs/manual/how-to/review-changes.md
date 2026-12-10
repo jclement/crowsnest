@@ -7,7 +7,10 @@ code?"), before you land a job, or to see a lead's uncommitted edits in a projec
 ## Where to open it
 
 - **A worktree job**: **Changes** in its header.
-- **A job working in a directory** (no worktree of its own): its **Changes** tab.
+- **A job working in a directory** (no worktree of its own): its **Changes** tab. In a worktree
+  crowsnest did not make (a pull request's), it shows the whole branch against the default branch;
+  pick **since the job started** for only what happened during the job.
+- **A worktree's page**: **Changes** under **This worktree**, when a job works there.
 - **A project**: the **Changes** card on its page lists the main checkout and every job checkout
   with changes, each with its line counts and how much of it you have viewed; the lead's controls
   have a **Changes** button, and Chat with a lead has a Changes link in its header.

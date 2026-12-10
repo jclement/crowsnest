@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Pages is in the navigation:** an icon in the top bar, and a button in the phone's bottom bar. Before, the list was only in the command palette.
+- **A pull request's worktree shows under its project.** A job working in a herdr worktree of a project's repository now counts for that project's pages and Changes, though the job itself stays where it was filed.
+- **A worktree crowsnest did not make is compared with the default branch**, so its Changes show the whole branch. "since the job started" is still a choice.
+- **A worktree's page lists its jobs, their changes and the pages they published.**
+- Fixed: the Pages project filter was too small to tap on an iPhone.
 - A project's lead can start a job in that project's own worktree folder without asking you. Other directories still ask.
 - Leads now do only small changes inline, and hand another project's work to the orchestrator instead of starting jobs there.
 
