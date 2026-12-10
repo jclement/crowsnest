@@ -108,6 +108,11 @@ func TestKeytermsDropCredentials(t *testing.T) {
 		"The password for the NAS is Swordfish.":                  {"Swordfish"},
 		"type password Marmalade then ENTER":                      {"Marmalade"},
 		"`API_TOKEN`: `Correcthorse`":                             {"Correcthorse"},
+		"my password is now Summer2025":                           {"Summer2025"},
+		"I changed the password to hunter22":                      {"hunter22"},
+		"the passcode is Summer2025":                              {"Summer2025"},
+		"set PGPASSWORD to Marmalade77":                           {"Marmalade77"},
+		"password is the usual one, Summer2025":                   {"Summer2025"},
 	} {
 		terms := Keyterms(KeytermSources{Messages: []string{text}, Titles: []string{text}})
 		for _, secret := range secrets {

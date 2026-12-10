@@ -110,6 +110,9 @@ var (
 	// "the token is …"), and the word after "password" with nothing between. They go before any
 	// word is picked: losing a hint costs little, sending a password costs a lot.
 	labelledSecrets = []*regexp.Regexp{
+		// A line that mentions a password at all (also inside a name, PGPASSWORD) gives no words: the
+		// value can follow in any phrasing ("is now Summer2025", "to hunter22").
+		regexp.MustCompile(`(?i)[^\n]*(password|passwd|passphrase|passcode|pwd)[^\n]*`),
 		regexp.MustCompile(`(?i)[\p{L}\p{N}_.-]*(password|passwd|passphrase|pwd|pw|secret|token|key|credential|pin)s?[\p{L}\p{N}_-]*["'\x60*]{0,3}(\s+for\s+[^=:\n]{0,30}?)?\s*(=|:|\bis\b|\bwas\b)[\s"'\x60*]*\S+`),
 		regexp.MustCompile(`(?i)\b(password|passwd|passphrase|pwd|pw)\b[ \t"'\x60*]+\S+`),
 	}

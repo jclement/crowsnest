@@ -290,7 +290,7 @@ it; agents run as the same user and could read that file, as they could any file
 The ElevenLabs URL cannot be changed from the app. Without a key every `/voice` route but
 `/voice/key` is a 404. With each recording ElevenLabs is also sent up to 100 hint words, so
 project names and the like are heard right: agent and project names, and the unusual words in the
-latest typed and agent messages and job titles (strings that look like passwords or keys are left out). ElevenLabs charges 20%
+latest typed and agent messages and job titles (strings that look like passwords or keys are left out where they are spotted, which is not guaranteed). ElevenLabs charges 20%
 more for a transcription with hints. How to use it, and speak mode vs the mic: [Talk and
 listen](docs/manual/how-to/voice.md).
 
