@@ -15,6 +15,7 @@ import (
 
 	"github.com/jclement/crowsnest/internal/guard"
 	"github.com/jclement/crowsnest/internal/landing"
+	"github.com/jclement/crowsnest/internal/questions"
 	"github.com/jclement/crowsnest/internal/sandbox"
 	"github.com/jclement/crowsnest/internal/store"
 )
@@ -29,6 +30,8 @@ type fakeSbx struct {
 	fail  map[string]error // first argv word(s) → error
 	// daemon is what `sbx daemon status` says.
 	daemon bool
+	// approvals is what `sbx policy approval ls --json` prints.
+	approvals string
 }
 
 func newFakeSbx(t *testing.T) *fakeSbx {
@@ -69,6 +72,13 @@ func (f *fakeSbx) run(ctx context.Context, args ...string) (sandbox.Result, erro
 				}
 				break
 			}
+		}
+		return sandbox.Result{}, nil
+	case "policy":
+		if len(args) > 2 && args[1] == "approval" && args[2] == "ls" {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return sandbox.Result{Stdout: f.approvals}, nil
 		}
 		return sandbox.Result{}, nil
 	case "rm":
@@ -145,8 +155,9 @@ func (s *fakeSockets) Close(jobID string) {
 // sandboxRig is a landing rig with sandboxes switched on and a sandboxed project.
 type sandboxRig struct {
 	*rig
-	sbx     *fakeSbx
-	sockets *fakeSockets
+	sbx       *fakeSbx
+	sockets   *fakeSockets
+	questions *questions.Service
 	project int64
 	repo    string
 }
@@ -154,6 +165,7 @@ type sandboxRig struct {
 func newSandboxRig(t *testing.T) *sandboxRig {
 	t.Helper()
 	sbx, sockets, projects := newFakeSbx(t), &fakeSockets{}, &fakeProjects{}
+	var asked *questions.Service
 	// A stand-in sbx for the check's own process (it runs under the heavy gate as a real
 	// command): `exec -w DIR NAME sh -c CMD` runs CMD in DIR for a check sandbox, nothing else.
 	// Tests never reach the real sbx.
@@ -178,9 +190,13 @@ func newSandboxRig(t *testing.T) *sandboxRig {
 		o.Projects = projects
 		o.Accept = AcceptOptions{Enabled: true, MaxRounds: 2}
 		o.Launch.Guard = &guard.Rules{ProtectedHosts: []string{"nyc1"}}
+		o.AskHuman = func(ctx context.Context, input questions.AskInput, caller questions.Caller) (questions.Question, error) {
+			return asked.Ask(ctx, input, caller)
+		}
 		o.Sandbox = &SandboxConfig{Run: sbx.run, Names: sandbox.Names{Prefix: "cntest-unit-"}, Sockets: sockets,
 			SbxPath: fakeBin, LinuxBinary: func() string { return binary }, ProtectedHosts: []string{"nyc1", "server-nyc1.barreleye.app"}}
 	})
+	asked = questions.New(questions.Options{Store: r.db})
 	repo := landRepo(t)
 	now := time.Now()
 	project, err := r.db.InsertProject(context.Background(), store.ProjectRecord{Slug: "shop", Name: "Shop", Dir: repo, RootDir: repo, LeadStart: "manual", DefaultIsolate: -1, CreatedAt: now, UpdatedAt: now})
@@ -192,7 +208,7 @@ func newSandboxRig(t *testing.T) *sandboxRig {
 	if err := r.db.SetProjectSandbox(context.Background(), project, store.ProjectSandbox{Enabled: true, Hosts: "registry.npmjs.org\nnyc1\n10.0.0.1", CPUs: 2, Memory: "4g"}); err != nil {
 		t.Fatal(err)
 	}
-	return &sandboxRig{rig: r, sbx: sbx, sockets: sockets, project: project, repo: repo}
+	return &sandboxRig{rig: r, sbx: sbx, sockets: sockets, questions: asked, project: project, repo: repo}
 }
 
 // startSandboxed creates a job in the sandboxed project, playing the agent's SessionStart and
@@ -517,5 +533,76 @@ func TestResumeSandboxesSweepsOnlyWhatThisInstanceOwns(t *testing.T) {
 	}
 	if s.sockets.opened[job.ID] == "" {
 		t.Error("the live job's socket was not reopened")
+	}
+}
+
+func TestSandboxNetworkApprovals(t *testing.T) {
+	s := newSandboxRig(t)
+	ctx := context.Background()
+	job := s.startSandboxed("Fetch things")
+	s.sbx.approvals = `[
+	 {"id":"network:boot","sandbox_name":"cntest-unit-p-1","title":"_http._tcp.gateway.docker.internal:443","options":[{"id":"allow"},{"id":"dismiss"}]},
+	 {"id":"network:prod","sandbox_name":"cntest-unit-p-1","title":"nyc1:22","options":[{"id":"allow"},{"id":"dismiss"}]},
+	 {"id":"network:npm","sandbox_name":"cntest-unit-p-1","title":"registry.npmjs.org:443","options":[{"id":"allow"},{"id":"dismiss"}]},
+	 {"id":"network:new","sandbox_name":"cntest-unit-p-1","title":"example.org:443","options":[{"id":"allow"},{"id":"dismiss"}]},
+	 {"id":"network:theirs","sandbox_name":"claude-t","title":"example.net:443","options":[{"id":"allow"},{"id":"dismiss"}]}]`
+	s.svc.pollSandboxApprovals(ctx)
+	s.svc.pollSandboxApprovals(ctx) // the same blocks again: one card, the protected host answered once
+	responses := map[string][]string{}
+	for _, call := range s.sbx.callsOf("policy") {
+		if len(call) > 5 && call[1] == "approval" && call[2] == "respond" {
+			responses[call[3]] = append(responses[call[3]], call[5])
+		}
+	}
+	if !slices.Equal(responses["network:prod"], []string{"dismiss"}) || responses["network:npm"][0] != "allow" || responses["network:boot"][0] != "dismiss" {
+		t.Fatalf("responses = %v", responses)
+	}
+	if _, ok := responses["network:theirs"]; ok {
+		t.Fatal("another sandbox's approval was answered")
+	}
+	if _, ok := responses["network:new"]; ok {
+		t.Fatal("an unknown host was answered without the human")
+	}
+	open, err := s.questions.List(ctx, "open")
+	if err != nil || len(open) != 1 || !IsSandboxHostQuestion(open[0]) || !strings.Contains(open[0].Title, "example.org:443") {
+		t.Fatalf("cards = %+v %v", open, err)
+	}
+	answered, err := s.questions.Answer(ctx, open[0].ID, questions.AnswerInput{Value: json.RawMessage(`"always"`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.svc.SandboxHostSettled(ctx, answered)
+	responded := false
+	for _, call := range s.sbx.callsOf("policy") {
+		responded = responded || strings.Join(call, " ") == "policy approval respond network:new --option allow"
+	}
+	if !responded {
+		t.Fatalf("the approval was not answered: %v", s.sbx.callsOf("policy"))
+	}
+	settings, _ := s.db.GetProjectSandbox(ctx, s.project)
+	if !slices.Contains(SandboxHostList(settings.Hosts), "example.org") {
+		t.Fatalf("always did not add the host: %q", settings.Hosts)
+	}
+	runs := s.fake.Runs()
+	if last := runs[len(runs)-1].Keys[0]; !strings.Contains(last, "[crowsnest network] example.org is allowed") {
+		t.Fatalf("the agent was not told to retry: %q", last)
+	}
+	// allow_host: protected refused, listed allowed at once, anything else a card.
+	caller := AgentCaller{PaneID: job.PaneID, JobID: job.ID}
+	if _, err := s.svc.AskAllowHost(ctx, caller, "server-nyc1.barreleye.app", "deploy"); err == nil {
+		t.Fatal("a protected host was not refused")
+	}
+	if note, err := s.svc.AskAllowHost(ctx, caller, "registry.npmjs.org", "install"); err != nil || !strings.Contains(note, "allowed now") {
+		t.Fatalf("listed host: %q %v", note, err)
+	}
+	if note, err := s.svc.AskAllowHost(ctx, caller, "pypi.org", "I need **requests**"); err != nil || !strings.Contains(note, "Asked the human") {
+		t.Fatalf("other host: %q %v", note, err)
+	}
+	open, _ = s.questions.List(ctx, "open")
+	if len(open) != 1 || !strings.Contains(open[0].BodyMD, "The agent says") {
+		t.Fatalf("allow_host card = %+v", open)
+	}
+	if _, err := s.svc.AskAllowHost(ctx, AgentCaller{JobID: "j_99"}, "pypi.org", ""); err == nil {
+		t.Fatal("a job that is not sandboxed asked for a host")
 	}
 }

@@ -265,6 +265,17 @@ func tomlString(text string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(text) + `"`
 }
 
+// WithSandboxEnv marks an --mcp-config map made by MCPConfig as a sandboxed agent's: its MCP server
+// then offers the sandbox's own tools (allow_host).
+func WithSandboxEnv(config map[string]any) map[string]any {
+	servers, _ := config["mcpServers"].(map[string]any)
+	server, _ := servers["crowsnest"].(map[string]any)
+	if env, ok := server["env"].(map[string]string); ok {
+		env["CROWSNEST_SANDBOX"] = "1"
+	}
+	return config
+}
+
 // UserPromptSubmitHook is the extra hook a sandboxed job's settings carry: herdr cannot see a
 // turn start in a pane running `sbx exec`, so crowsnest learns it from this hook and reports it
 // (DESIGN.md 25.3). Agents on the host do not get it.

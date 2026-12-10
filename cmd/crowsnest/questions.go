@@ -44,6 +44,9 @@ func startQuestions(ctx context.Context, cfg config.Config, client herdr.Client,
 				go jobService.ApprovalSettled(context.WithoutCancel(ctx), jobID) // R2-H1
 			}
 			scheduling.settled(ctx, question) // an agent schedule's approval (DESIGN.md 7.8)
+			if jobService != nil && jobs.IsSandboxHostQuestion(question) {
+				go jobService.SandboxHostSettled(context.WithoutCancel(ctx), question) // DESIGN.md 25.7
+			}
 			if jobID := question.Context["land_for"]; jobID != "" && jobService != nil {
 				go jobService.LandRequestSettled(context.WithoutCancel(ctx), jobID, question) // DESIGN.md 6.11
 			}

@@ -257,6 +257,7 @@ func NewServer(opts ServerOptions) *Server {
 	mux.HandleFunc("POST /api/v1/pages", server.handlePublish)
 	mux.HandleFunc("GET /api/v1/projects", server.handleProjects)
 	mux.HandleFunc("GET /api/v1/projects/{ref}", server.handleProject)
+	mux.HandleFunc("POST /api/v1/sandbox/allow-host", server.handleAllowHost)
 	server.registerJobRoutes(mux)
 	server.registerApprovalRoutes(mux)
 	server.registerLandingRoutes(mux)

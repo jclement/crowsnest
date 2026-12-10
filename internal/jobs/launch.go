@@ -583,7 +583,11 @@ func (s *Service) writeJobFilesFor(ctx context.Context, job Job, endpoint agentE
 	}
 	if withMCP {
 		files.mcpConfig = filepath.Join(dir, "mcp.json")
-		if err := writeJSON(files.mcpConfig, agentcfg.MCPConfig(endpoint.executable, endpoint.socket, job.ID, token)); err != nil {
+		mcpConfig := agentcfg.MCPConfig(endpoint.executable, endpoint.socket, job.ID, token)
+		if endpoint.sandboxed {
+			mcpConfig = agentcfg.WithSandboxEnv(mcpConfig)
+		}
+		if err := writeJSON(files.mcpConfig, mcpConfig); err != nil {
 			return jobFiles{}, err
 		}
 	}

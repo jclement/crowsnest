@@ -202,6 +202,7 @@ type Service struct {
 	sandboxMu    sync.Mutex
 	sandboxReady map[string]chan struct{}
 	sandboxSyncs map[string]*sync.Mutex
+	sandboxAsked sandboxAsked
 
 	busyMu sync.Mutex
 	busy   map[string]bool // jobs with a launch or restart running in the background
