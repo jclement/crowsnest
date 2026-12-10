@@ -16,6 +16,7 @@ import (
 	"github.com/jclement/crowsnest/internal/agentnames"
 	"io"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -335,8 +336,10 @@ func (s *Service) Voices(ctx context.Context) ([]VoiceInfo, error) {
 
 // ---- Listening -----------------------------------------------------------------------
 
-// Transcribe turns one recording into text, charged to session.
-func (s *Service) Transcribe(ctx context.Context, session string, audio []byte, contentType string) (string, error) {
+// Transcribe turns one recording into text, charged to session. keyterms are hint words
+// (keyterms.go). If ElevenLabs refuses a request that has them, it is sent once more without:
+// dictation must not depend on the hints.
+func (s *Service) Transcribe(ctx context.Context, session string, audio []byte, contentType string, keyterms []string) (string, error) {
 	client := s.client.Load()
 	if client == nil {
 		return "", ErrOff
@@ -344,7 +347,20 @@ func (s *Service) Transcribe(ctx context.Context, session string, audio []byte, 
 	if !s.allow("stt", session, sttPerMinute) {
 		return "", ErrLimited
 	}
-	return client.Transcribe(ctx, audio, contentType)
+	text, err := client.Transcribe(ctx, audio, contentType, keyterms)
+	var refused *APIError
+	if len(keyterms) > 0 && errors.As(err, &refused) && retryWithoutKeyterms(refused.Status) {
+		// The status and a count only: the words come from the human's conversations.
+		s.logger.Warn("transcription with keyterms refused; retrying without", "status", refused.Status, "keyterms", len(keyterms))
+		return client.Transcribe(ctx, audio, contentType, nil)
+	}
+	return text, err
+}
+
+// retryWithoutKeyterms reports whether status is a refusal the hints could have caused: any
+// client error but a bad key and a rate limit, which a second request cannot change.
+func retryWithoutKeyterms(status int) bool {
+	return status >= 400 && status < 500 && status != http.StatusUnauthorized && status != http.StatusTooManyRequests
 }
 
 // ---- Rate limit ----------------------------------------------------------------------
