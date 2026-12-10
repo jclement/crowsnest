@@ -128,6 +128,10 @@ func (s *Service) CreateForAgent(ctx context.Context, input CreateInput, caller 
 	if len(input.Attachments) > 0 {
 		return Job{}, invalid("attachments are the human's uploads; an agent's job cannot carry them. Name the files in the brief instead")
 	}
+	if choice, err := sandboxChoice(input.Sandbox); err != nil || choice == SandboxOff {
+		// DESIGN.md 25.2: only the human runs a job of a sandboxed project outside its sandbox.
+		return Job{}, invalid("only the human can start a job outside the project's sandbox; leave sandbox out")
+	}
 	who, err := s.creatorOf(ctx, caller)
 	if err != nil {
 		return Job{}, err
@@ -163,6 +167,7 @@ func (s *Service) CreateForAgent(ctx context.Context, input CreateInput, caller 
 			return Job{}, invalid("dir %s cannot be resolved: %v", displayPath(requested), err)
 		}
 	}
+	s.applySandbox(ctx, &record, SandboxDefault, who.parent)
 	wider := s.widerThanAllowed(ctx, who, record)
 	if len(wider) > 0 {
 		record.Cause = string(CauseApproval)
@@ -301,6 +306,10 @@ func (s *Service) widerThanAllowed(ctx context.Context, who creator, record stor
 	}
 	if record.Dir != "" && parent.Isolate && !record.Isolate {
 		wider = append(wider, "without a worktree (it works in one)")
+	}
+	if parent.Sandbox && !record.Sandbox {
+		// DESIGN.md 25.2: a sandboxed agent cannot start an unsandboxed one on its own.
+		wider = append(wider, "outside a sandbox (it runs in one)")
 	}
 	return wider
 }
