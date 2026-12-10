@@ -23,6 +23,7 @@ const (
 	MaxKeyterms     = 100
 	maxKeytermRunes = 50
 	maxKeytermWords = 5
+	maxIdentifiers  = 40
 	forbiddenInTerm = `<>{}[]\`
 )
 
@@ -39,16 +40,47 @@ type KeytermSources struct {
 }
 
 // Keyterms picks the hint words for one recording, de-duplicated without regard to case and
-// within ElevenLabs' limits.
+// within ElevenLabs' limits: names first, then capitalised words that look like names, then up to
+// maxIdentifiers identifiers, then words capitalised only where any word would be.
 func Keyterms(sources KeytermSources) []string {
 	list := &termList{seen: map[string]bool{}}
 	for _, name := range sources.Names {
 		list.add(name)
 	}
-	newestFirst := slices.Clone(sources.Messages)
-	slices.Reverse(newestFirst)
-	list.addDistinctive(newestFirst)
-	list.addDistinctive(sources.Titles)
+	words := &wordSet{byWord: map[string]*candidate{}, lowercase: map[string]bool{}}
+	for _, text := range slices.Backward(sources.Messages) {
+		words.read(text, false)
+	}
+	for _, title := range sources.Titles {
+		words.read(title, true)
+	}
+	var proper, identifiers, openers []string
+	for _, c := range words.inOrder {
+		switch {
+		case c.proper():
+			proper = append(proper, c.token)
+		case c.identifier:
+			identifiers = append(identifiers, c.token)
+		case !words.lowercase[strings.ToLower(c.token)] && !c.ordinaryEnding():
+			openers = append(openers, c.token)
+		}
+	}
+	for _, term := range proper {
+		list.add(term)
+	}
+	// File names and symbols fill agents' replies; they must not push the names out.
+	added := 0
+	for _, term := range identifiers {
+		if added == maxIdentifiers {
+			break
+		}
+		before := len(list.terms)
+		list.add(term)
+		added += len(list.terms) - before
+	}
+	for _, term := range openers {
+		list.add(term)
+	}
 	return list.terms
 }
 
@@ -74,49 +106,102 @@ func (l *termList) add(term string) {
 var (
 	codeBlocks = regexp.MustCompile("(?s)```.*?(```|$)")
 	codeSpans  = regexp.MustCompile("`([^`\n]+)`")
+	// labelledSecrets are a value written after what names it ("DB_PASSWORD=…", "login pw: …",
+	// "the token is …"), and the word after "password" with nothing between. They go before any
+	// word is picked: losing a hint costs little, sending a password costs a lot.
+	labelledSecrets = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)[\p{L}\p{N}_.-]*(password|passwd|passphrase|pwd|pw|secret|token|key|credential|pin)s?[\p{L}\p{N}_-]*["'\x60*]{0,3}(\s+for\s+[^=:\n]{0,30}?)?\s*(=|:|\bis\b|\bwas\b)[\s"'\x60*]*\S+`),
+		regexp.MustCompile(`(?i)\b(password|passwd|passphrase|pwd|pw)\b[ \t"'\x60*]+\S+`),
+	}
 	// notSpeech is what nobody says aloud: crowsnest's own headers, URLs, addresses and paths.
 	notSpeech = regexp.MustCompile(`\[crowsnest[^\]\n]*\]|\b[a-z][a-z0-9+.-]*://\S+|\S+@\S+|\S*[/\\]\S*`)
 	word      = regexp.MustCompile(`[\p{L}\p{N}_]+(?:[.'’-][\p{L}\p{N}_]+)*`)
 	// idLike are commit hashes, crowsnest and herdr ids, versions, sizes and plain numbers.
 	idLike = regexp.MustCompile(`(?i)^([0-9a-f]*[0-9][0-9a-f]*|[a-z]{1,2}_?[0-9]+|v?[0-9]+([._-][0-9]+)*[a-z]{0,3})$`)
+	// spokenPart is one part of an identifier as people write them: letters, then at most a
+	// short number ("scribe", "v3", "sha256"). Letters and digits mixed any other way are what
+	// passwords and keys look like.
+	spokenPart = regexp.MustCompile(`^(\p{L}*\p{N}{0,4}|\p{N}+)$`)
 )
 
-// addDistinctive adds the words of texts that are likely to be misheard: identifiers, acronyms,
-// camelCase, words in backticks and capitalised words. A word capitalised only because it opens a
-// sentence is weaker evidence, so those come after all the others.
-func (l *termList) addDistinctive(texts []string) {
-	var strong, weak []string
-	lowercase := map[string]bool{} // words also written in lower case: ordinary words
-	for _, text := range texts {
-		text = codeBlocks.ReplaceAllString(redact.String(text), "\n")
-		for _, span := range codeSpans.FindAllStringSubmatch(text, -1) {
-			if code := span[1]; word.FindString(code) == code && distinctiveShape(code) {
-				strong = append(strong, code)
-			}
-		}
-		text = notSpeech.ReplaceAllString(codeSpans.ReplaceAllString(text, " "), " ")
-		for _, at := range word.FindAllStringIndex(text, -1) {
-			token := strings.TrimSuffix(strings.TrimSuffix(text[at[0]:at[1]], "'s"), "’s")
-			first, size := utf8.DecodeRuneInString(token)
-			switch {
-			case !distinctiveShape(token):
-			case strings.ContainsAny(token, "_.") || hasInnerUpper(token) || strings.IndexFunc(token, unicode.IsDigit) >= 0:
-				strong = append(strong, token)
-			case !unicode.IsUpper(first):
-				lowercase[token] = true
-			case !opensSentence(text[:at[0]]):
-				strong = append(strong, token)
-			case !hasOrdinaryEnding(token[size:]):
-				weak = append(weak, token)
-			}
+// candidate is one distinctive word and what has been seen of it.
+type candidate struct {
+	token string
+	count int
+	// identifier: camelCase, an acronym, dotted, underscored, numbered or in backticks.
+	identifier bool
+	// midSentence: capitalised where only a name would be.
+	midSentence bool
+	inTitle     bool
+}
+
+// proper reports whether the word reads as a name: capitalised in the middle of a sentence, or
+// capitalised and either said more than once or part of a job's title.
+func (c *candidate) proper() bool {
+	first, _ := utf8.DecodeRuneInString(c.token)
+	if !unicode.IsUpper(first) || strings.ContainsAny(c.token, "_.") || strings.IndexFunc(c.token, unicode.IsDigit) >= 0 {
+		return false
+	}
+	if c.midSentence && !hasInnerUpper(c.token) {
+		return true
+	}
+	return (c.inTitle || c.count > 1) && (c.identifier || c.midSentence || !c.ordinaryEnding())
+}
+
+// ordinaryEnding reports a word that looks like a verb or adverb opening a sentence.
+func (c *candidate) ordinaryEnding() bool {
+	_, size := utf8.DecodeRuneInString(c.token)
+	rest := c.token[size:]
+	return strings.HasSuffix(rest, "ing") || strings.HasSuffix(rest, "ed") || strings.HasSuffix(rest, "ly")
+}
+
+// wordSet gathers the distinctive words of the texts, in the order first read.
+type wordSet struct {
+	inOrder   []*candidate
+	byWord    map[string]*candidate // by the word in lower case
+	lowercase map[string]bool       // words also written in lower case: ordinary words
+}
+
+func (w *wordSet) seen(token string, inTitle bool) *candidate {
+	key := strings.ToLower(token)
+	c := w.byWord[key]
+	if c == nil {
+		c = &candidate{token: token}
+		w.byWord[key] = c
+		w.inOrder = append(w.inOrder, c)
+	}
+	c.count++
+	c.inTitle = c.inTitle || inTitle
+	return c
+}
+
+// read takes the words of one text that are likely to be misheard.
+func (w *wordSet) read(text string, isTitle bool) {
+	text = codeBlocks.ReplaceAllString(text, "\n")
+	for _, secret := range labelledSecrets {
+		text = secret.ReplaceAllString(text, " ")
+	}
+	text = redact.String(text)
+	for _, span := range codeSpans.FindAllStringSubmatch(text, -1) {
+		if code := span[1]; word.FindString(code) == code && distinctiveShape(code) {
+			w.seen(code, isTitle).identifier = true
 		}
 	}
-	for _, term := range strong {
-		l.add(term)
-	}
-	for _, term := range weak {
-		if !lowercase[strings.ToLower(term)] {
-			l.add(term)
+	text = notSpeech.ReplaceAllString(codeSpans.ReplaceAllString(text, " "), " ")
+	for _, at := range word.FindAllStringIndex(text, -1) {
+		token := strings.TrimSuffix(strings.TrimSuffix(text[at[0]:at[1]], "'s"), "’s")
+		if !distinctiveShape(token) {
+			continue
+		}
+		first, _ := utf8.DecodeRuneInString(token)
+		switch {
+		case strings.ContainsAny(token, "_.") || hasInnerUpper(token) || strings.IndexFunc(token, unicode.IsDigit) >= 0:
+			w.seen(token, isTitle).identifier = true
+		case !unicode.IsUpper(first):
+			w.lowercase[token] = true
+		default:
+			c := w.seen(token, isTitle)
+			c.midSentence = c.midSentence || !opensSentence(text[:at[0]])
 		}
 	}
 }
@@ -136,8 +221,11 @@ func distinctiveShape(token string) bool {
 		(length < 20 || digits < 3) &&
 		!idLike.MatchString(token) &&
 		!strings.ContainsAny(token, "'’") &&
-		!commonWords[strings.ToLower(token)]
+		!commonWords[strings.ToLower(token)] &&
+		!slices.ContainsFunc(strings.FieldsFunc(token, isJoiner), func(part string) bool { return !spokenPart.MatchString(part) })
 }
+
+func isJoiner(r rune) bool { return r == '_' || r == '.' || r == '-' }
 
 func hasInnerUpper(token string) bool {
 	_, size := utf8.DecodeRuneInString(token)
@@ -153,10 +241,6 @@ func opensSentence(before string) bool {
 	}
 	last, _ := utf8.DecodeLastRuneInString(before)
 	return strings.ContainsRune(".!?:;\n#>|-•—…✓✅❌", last)
-}
-
-func hasOrdinaryEnding(rest string) bool {
-	return strings.HasSuffix(rest, "ing") || strings.HasSuffix(rest, "ed") || strings.HasSuffix(rest, "ly")
 }
 
 // commonWords are English words, and the acronyms of this trade, that speech-to-text gets right
@@ -202,7 +286,7 @@ please plus point points port possible prefer press previous probably problem pr
 project projects prompt proper proposed protected public pull push pushed put puts question questions
 queue quick quickly quite ran rather read reading reads ready real really reason recent record red
 release remain remove removed removes rename repeat replace reply report reported repo request
-require required requires rest result results retry return returns review reviewed right risk room
+require required requires redacted rest result results retry return returns review reviewed right risk room
 root row rule rules run running runs safe said same saturday save saved say says screen search
 second section see seem seems seen select send sends sent separate server service session set sets
 setting settings setup seven several shall share she should show shown shows side sign simple since

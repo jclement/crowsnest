@@ -27,8 +27,8 @@ func TestKeytermsPicksNamesAndDistinctiveWords(t *testing.T) {
 			t.Errorf("%q should not be in %q", unwanted, terms)
 		}
 	}
-	// Names first, then the newest message's words before older ones.
-	if terms[0] != "crowsnest" || slices.Index(terms, "ElevenLabs") > slices.Index(terms, "Barreleye") {
+	// Names first, then, among words of a kind, the newest message's before older ones.
+	if terms[0] != "crowsnest" || slices.Index(terms, "handleSTT") > slices.Index(terms, "scribe_v3") {
 		t.Errorf("order %q", terms)
 	}
 }
@@ -36,7 +36,7 @@ func TestKeytermsPicksNamesAndDistinctiveWords(t *testing.T) {
 func TestKeytermsKeepElevenLabsLimits(t *testing.T) {
 	var message strings.Builder
 	for i := range 300 {
-		fmt.Fprintf(&message, "see itemWord%d and ", i)
+		fmt.Fprintf(&message, "see Item%c%c and ", 'a'+i/26, 'a'+i%26)
 	}
 	terms := Keyterms(KeytermSources{
 		Names:    []string{strings.Repeat("x", 51), "one two three four five six", "Bad [name]", "A<B", "b", strings.Repeat("y", 50)},
@@ -55,6 +55,41 @@ func TestKeytermsKeepElevenLabsLimits(t *testing.T) {
 	}
 }
 
+func TestKeytermsIdentifiersDoNotPushNamesOut(t *testing.T) {
+	var files strings.Builder
+	for i := range 120 {
+		fmt.Fprintf(&files, "client_%02d.go ", i)
+	}
+	for name, sources := range map[string]KeytermSources{
+		"named in a title": {Messages: []string{"Barreleye is the exception.", files.String()}, Titles: []string{"Barreleye login"}},
+		"said twice":       {Messages: []string{"Barreleye is the exception.", "Barreleye again.", files.String()}},
+		"said once":        {Messages: []string{"Barreleye is the exception.", files.String()}},
+	} {
+		terms := Keyterms(sources)
+		if !slices.Contains(terms, "Barreleye") {
+			t.Errorf("%s: Barreleye was pushed out of %q", name, terms)
+		}
+		identifiers := 0
+		for _, term := range terms {
+			if strings.HasPrefix(term, "client_") {
+				identifiers++
+			}
+		}
+		if identifiers != maxIdentifiers {
+			t.Errorf("%s: %d identifiers", name, identifiers)
+		}
+	}
+}
+
+func TestKeytermsKeepIdentifierShapes(t *testing.T) {
+	terms := Keyterms(KeytermSources{Messages: []string{"We use scribe_v3, sha256, OAuth2 and handleSTT."}})
+	for _, want := range []string{"scribe_v3", "sha256", "OAuth2", "handleSTT"} {
+		if !slices.Contains(terms, want) {
+			t.Errorf("%q is missing from %q", want, terms)
+		}
+	}
+}
+
 func TestKeytermsDropCredentials(t *testing.T) {
 	secrets := []string{"sk_live_4eC39HqLyjWZpTdp1234", "ghp_AbCdEfGhIjKlMnOpQrStUvWx1234", "Zx9Qm4Lp2Rt7Vb1Nc8Kd3Hs", "hunter2SecretValue"}
 	terms := Keyterms(KeytermSources{
@@ -64,6 +99,21 @@ func TestKeytermsDropCredentials(t *testing.T) {
 	for _, secret := range secrets {
 		if slices.Contains(terms, secret) {
 			t.Errorf("a credential became a keyterm: %q", terms)
+		}
+	}
+	for text, secrets := range map[string][]string{
+		"DB_PASSWORD=hunter2x and ELEVENLABS_API_KEY=abc123XYZ99": {"hunter2x", "abc123XYZ99"},
+		"the wifi password is Tr0ub4dor, login pw: Xk9mQ2vL":      {"Tr0ub4dor", "Xk9mQ2vL"},
+		"use key a8Kd92Lm4Qp7Zr1Ws5T":                             {"a8Kd92Lm4Qp7Zr1Ws5T"},
+		"The password for the NAS is Swordfish.":                  {"Swordfish"},
+		"type password Marmalade then ENTER":                      {"Marmalade"},
+		"`API_TOKEN`: `Correcthorse`":                             {"Correcthorse"},
+	} {
+		terms := Keyterms(KeytermSources{Messages: []string{text}, Titles: []string{text}})
+		for _, secret := range secrets {
+			if slices.Contains(terms, secret) {
+				t.Errorf("%q: %q became a keyterm: %q", text, secret, terms)
+			}
 		}
 	}
 }

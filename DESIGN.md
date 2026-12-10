@@ -4800,8 +4800,10 @@ the key stays on the server.
   carries hint words as repeated `keyterms` fields (`internal/voice/keyterms.go`; at most 100,
   below the count that bills a 20-second minimum; 20% surcharge): agents' and projects' names, then
   the distinctive words of the last 10 typed and agent messages of the conversation the browser
-  names in `?target=`, then of the newest job titles. No model call; token-shaped strings are
-  dropped; the words are never logged. A refusal is retried once without them. `POST
+  names in `?target=` and of the newest job titles: name-like capitals, then at most 40
+  identifiers, then sentence-opening capitals. Dictated messages, answers and pane screen text are
+  not read. No model call; labelled and token-shaped secrets are dropped; the words are never
+  logged. A refusal is retried once without them. `POST
   /v1/text-to-speech/{voice}/stream?output_format=mp3_44100_64` with JSON `{text,
   model_id, apply_text_normalization: "on", voice_settings: {speed}}` (flash does not spell
   numbers out by default; `voice_settings` only when the speed is not 1); `GET /v2/voices`

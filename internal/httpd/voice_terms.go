@@ -6,6 +6,7 @@ package httpd
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jclement/crowsnest/internal/agentnames"
@@ -22,8 +23,6 @@ const (
 	keytermPage     = 200
 	// keytermJobs is how many of the newest jobs' titles are read.
 	keytermJobs = 20
-	// keytermPaneBytes is how much of a pane's text is read when there is no transcript.
-	keytermPaneBytes = 4 << 10
 )
 
 // voiceKeyterms are the hint words for a recording that goes to target ("" when unknown).
@@ -42,18 +41,18 @@ func (s *Server) voiceKeyterms(ctx context.Context, target string) []string {
 		}
 	}
 	if s.deps.Jobs != nil {
-		if jobs, err := s.deps.Jobs.List(ctx, nil); err == nil {
-			for _, job := range jobs[:min(len(jobs), keytermJobs)] {
-				sources.Titles = append(sources.Titles, job.Title)
-			}
+		if titles, err := s.deps.Jobs.RecentTitles(ctx, keytermJobs); err == nil {
+			sources.Titles = titles
 		}
 	}
 	return voice.Keyterms(sources)
 }
 
 // recentMessages is the text of the latest messages of target's conversation, oldest first: what
-// the human typed and what the agent said. Dictated messages are left out, so a mis-hearing does
-// not become a hint for the next one; so are pokes and slash commands, which are boilerplate.
+// the human typed and what the agent said. Anything tagged is left out: dictated messages and
+// answers (whose note may be dictated), so a mis-hearing does not become a hint for the next one,
+// and pokes and slash commands, which are boilerplate. So is a pane's screen text, the fallback
+// without a transcript: command output there can hold anything.
 func (s *Server) recentMessages(ctx context.Context, target string) []string {
 	if target == "" || s.deps.Conversations == nil {
 		return nil
@@ -63,17 +62,14 @@ func (s *Server) recentMessages(ctx context.Context, target string) []string {
 		return nil
 	}
 	var texts []string
-	for i := len(page.Messages) - 1; i >= 0 && len(texts) < keytermMessages; i-- {
-		switch message := page.Messages[i]; message.Kind {
-		case transcript.KindAssistant:
-			texts = append([]string{message.Text}, texts...)
-		case transcript.KindUser:
-			if message.Tag == "" || message.Tag == transcript.TagAnswer {
-				texts = append([]string{message.Text}, texts...)
-			}
-		case transcript.KindPane:
-			texts = append([]string{message.Text[max(0, len(message.Text)-keytermPaneBytes):]}, texts...)
+	for _, message := range slices.Backward(page.Messages) {
+		if len(texts) == keytermMessages {
+			break
+		}
+		if message.Kind == transcript.KindAssistant || (message.Kind == transcript.KindUser && message.Tag == "") {
+			texts = append(texts, message.Text)
 		}
 	}
+	slices.Reverse(texts)
 	return texts
 }
