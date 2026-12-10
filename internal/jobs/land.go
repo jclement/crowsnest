@@ -70,6 +70,9 @@ type ReviewView struct {
 	// WriteBlocked is why nothing may write in the job's worktree now (a fix job, a Terminal):
 	// its Space is closed, or was reopened and a proof failed. Changes stay readable.
 	WriteBlocked string `json:"write_blocked,omitempty"`
+	// ReviewedCommit is the commit the latest review round looked at ("" when there was none):
+	// the tab says so when the branch has moved past it.
+	ReviewedCommit string `json:"reviewed_commit,omitempty"`
 }
 
 // LandOptions says what the human may do now, with a sentence for each action that is closed.
@@ -117,6 +120,7 @@ func (s *Service) ReviewOf(ctx context.Context, id string) (ReviewView, error) {
 		NotVerified: job.NotVerified, Reviews: []ReviewRound{}}
 	if job.WorktreeBranch != "" && job.TornDownAt == nil && job.WorkDir != "" {
 		record, _ := s.opts.Store.GetJob(ctx, mustParse(job.ID))
+		view.ReviewedCommit = record.ReviewCommit
 		produced, err := landing.Inspect(ctx, job.WorkDir, job.BaseBranch, record.BaseCommit)
 		if err != nil {
 			view.InspectErr = oneLine(err.Error(), 300)

@@ -81,6 +81,13 @@ Land changes nothing and says why when:
   over crowsnest's evidence". **Ask an agent to rebase** starts a job that merges the base in,
   resolves, checks and commits.
 
+**Update from main** (the Review tab, when the branch is behind; leads use `job_manage
+update_from_main`) merges the base into the job's branch with no agent, in the job's own worktree.
+It is refused when the tree has uncommitted files, an agent is mid-turn there, or the job is in
+review. A conflict is aborted and the files named. Nothing is pushed and your main checkout is not
+touched. The merge is a new commit: an earlier passing check goes stale and runs again for a
+finished job, and a review verdict stays about the commit the reviewer saw (the tab says so).
+
 No repository hook runs when crowsnest lands (pre-merge and post-merge hooks included), and its
 own git calls ignore the repository's pager, fsmonitor and external diff settings.
 
@@ -128,8 +135,8 @@ project's main checkout. See [Review changes with the diff viewer](../how-to/rev
 
 ## What can go wrong
 
-- **"Needs rebase"**: someone merged into the base after the branch started. **Ask an agent to
-  rebase**, or merge it yourself in the worktree.
+- **"Needs rebase"**: someone merged into the base after the branch started. **Update from main**
+  on the Review tab merges it in; if that conflicts, **Ask an agent to rebase**.
 - **The worktree has uncommitted work**: open the job's terminal, commit or stash, then land.
 - **The main checkout is dirty or on another branch**: that is your working copy; crowsnest will
   not touch it. Clean it up and land again.

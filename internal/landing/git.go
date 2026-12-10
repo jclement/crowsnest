@@ -38,13 +38,16 @@ const (
 // Refusal is a land action crowsnest would not take, worded for the human: nothing was changed.
 type Refusal struct {
 	Message string
-	Code    string // "" or CodeHeadMoved
+	Code    string // "", CodeHeadMoved or CodeConflict
 }
 
 func (r *Refusal) Error() string { return r.Message }
 
 // CodeHeadMoved marks a refusal because the branch moved past the reviewed commit (R5-S4).
 const CodeHeadMoved = "head_moved"
+
+// CodeConflict marks a merge that was aborted because files conflict (UpdateFromBase).
+const CodeConflict = "conflict"
 
 // IsRefusal reports whether err is a Refusal.
 func IsRefusal(err error) bool {

@@ -36,8 +36,8 @@ A lead:
 - needs your approval for anything wider than its project (another directory, another engine);
 - **unsticks its own project's jobs** before they reach you (`job_manage`): it can cancel a job,
   close one held after its review or check, run a review that could not run again (with another
-  reviewer engine if it likes; a review that objected stays yours to overrule) or run crowsnest's
-  check again. It cannot land anything: closing a job whose work is
+  reviewer engine if it likes; a review that objected stays yours to overrule), run crowsnest's
+  check again, or bring a branch that is behind up to date (`update_from_main`). It cannot land anything: closing a job whose work is
   not merged cancels it and keeps its worktree and branch for you, and nothing it does waves an
   objecting review or a failing check through. Each action is on the job's timeline with the
   lead's name and its reason. The orchestrator can do the same for any job.
