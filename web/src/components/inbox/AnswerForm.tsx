@@ -16,7 +16,7 @@ import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/toast-context";
 import { DictateButton } from "../voice/VoiceButtons";
-import { draftSent, useDraft } from "../../lib/drafts";
+import { startSend, useDraft } from "../../lib/drafts";
 
 interface AnswerFormProps {
   question: Question;
@@ -56,14 +56,17 @@ export function AnswerForm({ question, onAnswered }: AnswerFormProps) {
     const request = { ...buildAnswer(question, keys, note), ...(attachments.ids.length > 0 ? { attachments: attachments.ids } : {}) };
     // mutateAsync rather than mutate's own callbacks: the hook awaits a refetch that replaces this
     // component (see DialogCard), and React Query drops an unmounted caller's callbacks (M9).
+    // The server refuses a second answer, so the mark here only guards the draft's clearing.
+    const settle = startSend(draftKey, note);
     answer.mutateAsync(request).then(
       () => {
-        draftSent(draftKey, note);
+        settle(true);
         attachments.clear();
         toast.show({ tone: "success", title: `Answered ${question.id}`, description: question.title });
         onAnswered?.();
       },
       (failure: unknown) => {
+        settle(false);
         setError(failure instanceof ApiError && failure.status === 409 ? "Someone already answered this, or it expired." : failure instanceof Error ? failure.message : String(failure));
       },
     );

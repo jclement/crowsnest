@@ -26,6 +26,8 @@ export interface SpokenLine {
   at: number;
   /** A playback rate of its own (a preview); otherwise the saved settings' rate. */
   rate?: number;
+  /** A Play pressed during a dictation: it waits however long that takes. */
+  asked?: boolean;
 }
 
 export interface QueueState {
@@ -52,7 +54,7 @@ export interface QueueStep {
 }
 
 function isStale(line: SpokenLine, now: number): boolean {
-  return now - line.at > STALE_MS;
+  return !line.asked && now - line.at > STALE_MS;
 }
 
 /** Takes the first line that is still fresh off `lines`; the stale ones before it are dropped. */
@@ -73,7 +75,12 @@ function takeFresh(lines: SpokenLine[], now: number): { next: SpokenLine | null;
 export function enqueueLine(state: QueueState, line: SpokenLine, now: number): QueueStep {
   if (state.current || state.held) {
     const waiting = [...state.waiting, line];
-    const overflow = waiting.length > MAX_WAITING ? waiting.splice(0, waiting.length - MAX_WAITING) : [];
+    const overflow: SpokenLine[] = [];
+    while (waiting.length > MAX_WAITING) {
+      // The oldest goes, a pressed Play last of all.
+      const oldest = waiting.findIndex((queued) => !queued.asked);
+      overflow.push(...waiting.splice(Math.max(oldest, 0), 1));
+    }
     return { state: { ...state, waiting }, dropped: overflow, started: null };
   }
   const { next, rest, dropped } = takeFresh([...state.waiting, line], now);
@@ -90,7 +97,7 @@ export function advanceQueue(state: QueueState, now: number): QueueStep {
 /** A play button: this line now, in place of whatever is playing; the waiting lines keep their turn. */
 export function playFirst(state: QueueState, line: SpokenLine): QueueStep {
   // Held, even a pressed Play waits (the microphone would hear it): it is next in line.
-  if (state.held) return { state: { ...state, waiting: [line, ...state.waiting] }, dropped: [], started: null };
+  if (state.held) return { state: { ...state, waiting: [{ ...line, asked: true }, ...state.waiting] }, dropped: [], started: null };
   return { state: { current: line, waiting: state.waiting }, dropped: state.current ? [state.current] : [], started: line };
 }
 

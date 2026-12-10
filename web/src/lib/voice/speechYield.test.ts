@@ -1,7 +1,8 @@
 // Spoken replies give way to dictation: the queue's rules, the player, and the recorder that holds it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { speakLocally, stopLocalSpeech } from "./earcons";
 import { player, SpeechPlayer } from "./player";
-import { emptyQueue, enqueueLine, holdQueue, releaseQueue, STALE_MS, type SpokenLine } from "./queue";
+import { emptyQueue, enqueueLine, holdQueue, MAX_WAITING, playFirst, releaseQueue, STALE_MS, type SpokenLine } from "./queue";
 import { PushToTalkController } from "./recorder";
 
 const line = (textId: string, at = 0): SpokenLine => ({ textId, text: textId, agent: "orchestrator", at });
@@ -18,6 +19,14 @@ describe("a held queue", () => {
     step = releaseQueue(step.state, STALE_MS + 1);
     expect(step.dropped.map((l) => l.textId)).toEqual(["old"]);
     expect(step.started?.textId).toBe("new");
+  });
+});
+
+describe("a Play pressed while held", () => {
+  it("waits through a long dictation, and is not pushed out by new lines", () => {
+    let step = playFirst(holdQueue(emptyQueue).state, line("pressed"));
+    for (let i = 0; i < MAX_WAITING + 1; i++) step = enqueueLine(step.state, line(`new${i}`, STALE_MS * 2), STALE_MS * 2);
+    expect(releaseQueue(step.state, STALE_MS * 2).started?.textId).toBe("pressed");
   });
 });
 
@@ -80,5 +89,44 @@ describe("the player and dictation", () => {
     expect(player.getSnapshot().current).toBeNull();
     end(talk);
     expect(player.getSnapshot().current?.textId).toBe("waiting");
+  });
+
+  describe("and the spoken-job readback", () => {
+    const spoken: { onend: (() => void) | null }[] = [];
+    const cancel = vi.fn();
+    beforeEach(() => {
+      spoken.length = 0;
+      cancel.mockClear();
+      vi.stubGlobal("SpeechSynthesisUtterance", class { onend = null; onerror = null; });
+      vi.stubGlobal("speechSynthesis", { cancel, speak: (utterance: { onend: null }) => spoken.push(utterance) });
+    });
+    afterEach(() => {
+      stopLocalSpeech();
+      vi.unstubAllGlobals();
+    });
+
+    it("holds replies until the readback has ended", async () => {
+      const talk = new PushToTalkController(async () => void speakLocally("Create the job?"), 0, () => {});
+      talk.dispatch({ type: "press", at: 0 });
+      talk.dispatch({ type: "micReady", at: 0 });
+      talk.dispatch({ type: "release", at: 5000 });
+      player.enqueue({ textId: "reply", text: "reply" });
+      talk.dispatch({ type: "transcribed", text: "fix it" });
+      talk.dispatch({ type: "reviewDone" });
+      await vi.waitFor(() => expect(talk.state.phase).toBe("idle"));
+      expect(player.getSnapshot().current).toBeNull();
+      spoken[0]?.onend?.();
+      expect(player.getSnapshot().current?.textId).toBe("reply");
+    });
+
+    it("is cut off by a press of any microphone", () => {
+      speakLocally("Create the job?");
+      cancel.mockClear();
+      const talk = new PushToTalkController(async () => {}, 0, () => {});
+      talk.dispatch({ type: "press", at: 0 });
+      expect(cancel).toHaveBeenCalled();
+      talk.dispose();
+      expect(player.held).toBe(false);
+    });
   });
 });

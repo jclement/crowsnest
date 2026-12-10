@@ -5,6 +5,8 @@
 // and plays only after a user gesture has unlocked audio (the browser's rule), which the mic press
 // or the speak-mode switch always is.
 
+import { player } from "./player";
+
 export type Earcon = "heard" | "sent" | "received" | "needs-you" | "error";
 
 /** Each earcon as notes: frequency in Hz and length in seconds, played one after another. */
@@ -32,6 +34,12 @@ const GAIN = 0.06;
 const GAP_SECONDS = 0.03;
 
 let context: AudioContext | null = null;
+
+/** The longest a readback is waited for: a start allowance, and slow speech by the character. */
+export const READBACK_BASE_MS = 5_000;
+export const READBACK_MS_PER_CHAR = 120;
+/** Ends the readback being spoken: lets the replies go. */
+let endReadback: (() => void) | null = null;
 
 /** Plays an earcon; does nothing where audio is unavailable. */
 export function playEarcon(kind: Earcon): void {
@@ -61,16 +69,29 @@ export function playEarcon(kind: Earcon): void {
  * Reads a short sentence aloud with the browser's own speech (never ElevenLabs: this text is
  * crowsnest's readback of what Jeff said, not an agent's line). Returns false where the browser
  * has none. Speaking stops anything it was saying, so a new readback barges in on an old one.
+ * Agents' spoken replies are held until it ends, so the two never talk at once.
  */
 export function speakLocally(text: string): boolean {
   const synth = typeof window === "undefined" ? undefined : window.speechSynthesis;
   if (!synth || typeof SpeechSynthesisUtterance === "undefined") return false;
-  synth.cancel();
-  synth.speak(new SpeechSynthesisUtterance(text));
+  stopLocalSpeech();
+  const utterance = new SpeechSynthesisUtterance(text);
+  const release = player.hold();
+  // Some browsers never report the end (or ignore the utterance outside a tap): don't stay mute.
+  const timer = setTimeout(done, READBACK_BASE_MS + text.length * READBACK_MS_PER_CHAR);
+  function done() {
+    clearTimeout(timer);
+    release();
+    if (endReadback === done) endReadback = null;
+  }
+  endReadback = done;
+  utterance.onend = utterance.onerror = done;
+  synth.speak(utterance);
   return true;
 }
 
 /** Stops the browser's own speech (pressing the mic again is the cheap barge-in). */
 export function stopLocalSpeech(): void {
   if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+  endReadback?.(); // not every browser reports a cancelled utterance
 }

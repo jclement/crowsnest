@@ -5,6 +5,7 @@
 // (player.ts): an agent talking over dictation is confusing, and the microphone would hear it.
 import { useEffect, useRef, useState } from "react";
 import { endpoints } from "../api";
+import { stopLocalSpeech } from "./earcons";
 import { player } from "./player";
 import { MAX_RECORDING_MS, REVIEW_MS, initialPtt, pttEffects, pttReducer, type PttEffect, type PttEvent, type PttSource, type PttState } from "./ptt";
 import { micErrorMessage, recordingType } from "./support";
@@ -128,8 +129,11 @@ export class PushToTalkController {
   }
 
   private yieldSpeech(dictating: boolean) {
-    if (dictating) this.resumeSpeech ??= player.hold();
-    else {
+    if (dictating) {
+      if (this.resumeSpeech) return;
+      this.resumeSpeech = player.hold();
+      stopLocalSpeech(); // a readback must not talk into the recording
+    } else {
       this.resumeSpeech?.();
       this.resumeSpeech = null;
     }

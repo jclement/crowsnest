@@ -7,7 +7,7 @@ import { useCallback, useRef, useSyncExternalStore, type FormEvent } from "react
 import { ApiError } from "../../lib/api";
 import { useOwnerAttachments } from "../../lib/attachment-queries";
 import { shownFromAttachment, type Attachment } from "../../lib/attachments";
-import { draftSent, useDraft } from "../../lib/drafts";
+import { isSending, startSend, useDraft, useInterruptedSend, useSendingDraft } from "../../lib/drafts";
 import type { JobDetail as Detail } from "../../lib/jobs";
 import { useJobMessage } from "../../lib/queries";
 import { AttachmentList } from "../attach/AttachmentList";
@@ -51,6 +51,8 @@ export function JobMessageBox({ job }: { job: Detail }) {
     [job.id, setTextValue],
   );
   const send = useJobMessage(job.id);
+  const sending = useSendingDraft(draftKey);
+  const interrupted = useInterruptedSend(draftKey);
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
@@ -68,16 +70,18 @@ export function JobMessageBox({ job }: { job: Detail }) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!hasContent || hold || send.isPending) return;
+    if (!hasContent || hold || isSending(draftKey)) return;
+    const settle = startSend(draftKey, text);
     // mutateAsync: a reply to a stuck agent clears its banner, and this box with it, before
     // mutate's own callbacks would run.
     void send.mutateAsync({ text, attachments: attachments.ids }).then(
       (result) => {
-        draftSent(draftKey, text);
+        settle(true);
         attachments.clear();
         setLastSent(job.id, { text: text.trim() || "the files", queued: !!result.queued });
       },
       (error: Error) => {
+        settle(false);
         const draft = error instanceof ApiError && error.code === "DRAFT";
         toast.show({ tone: "danger", title: draft ? "Someone is typing in that terminal" : "Not sent", description: error.message });
       },
@@ -101,11 +105,13 @@ export function JobMessageBox({ job }: { job: Detail }) {
           />
         </label>
         <AttachButtons attachments={attachments} />
-        <Button type="submit" icon={Send} disabled={!hasContent || !!hold || send.isPending}>
+        <Button type="submit" icon={Send} disabled={!hasContent || !!hold || sending}>
           Send
         </Button>
       </div>
       {hold && <p className="text-2xs font-medium text-warning">{hold}</p>}
+      {sending && <p className="text-2xs text-muted">Sending…</p>}
+      {interrupted && <p className="text-2xs font-medium text-warning">The page closed while this was being sent. Check the timeline before sending it again.</p>}
       {sent && (
         <p role="status" className="flex min-w-0 items-start gap-1.5 text-xs text-success">
           <Check className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />

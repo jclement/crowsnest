@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DRAFTS_KEY, draftSent, flushDrafts, MAX_AGE_MS, MAX_DRAFT_CHARS, MAX_DRAFTS, readDraft, SAVE_DELAY_MS, useDraft, writeDraft } from "./drafts";
+import { DRAFTS_KEY, flushDrafts, isSending, MAX_AGE_MS, MAX_DRAFT_CHARS, MAX_DRAFTS, readDraft, SAVE_DELAY_MS, startSend, useDraft, writeDraft } from "./drafts";
 
 const saved = () => JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? "{}") as Record<string, { text: string; at: number }>;
 
@@ -42,16 +42,41 @@ describe("the draft store", () => {
     expect(readDraft("job:j_1")).toBe("from before the reload");
   });
 
-  it("removes a sent draft at once, keeping what was typed after it", () => {
-    writeDraft("a", "send this");
-    draftSent("a", "send this");
+  it("removes a delivered draft, keeping only what was added after it", () => {
+    writeDraft("a", "yes");
+    const settle = startSend("a", "yes");
+    expect(isSending("a")).toBe(true);
+    expect(saved().a).toMatchObject({ text: "yes", sending: true });
+    settle(true);
+    expect(isSending("a")).toBe(false);
     expect(localStorage.getItem(DRAFTS_KEY)).toBeNull();
-    writeDraft("a", "send this and more");
-    draftSent("a", "send this");
+
+    writeDraft("a", "yes");
+    const more = startSend("a", "yes");
+    writeDraft("a", "yes and more");
+    more(true);
     expect(readDraft("a")).toBe("and more");
-    writeDraft("a", "something else");
-    draftSent("a", "send this");
-    expect(readDraft("a")).toBe("something else");
+    expect(saved().a).not.toHaveProperty("sending");
+  });
+
+  it("leaves a rewritten draft, and a failed one, as they are", () => {
+    writeDraft("a", "yes");
+    const rewritten = startSend("a", "yes");
+    writeDraft("a", "");
+    writeDraft("a", "yes please");
+    rewritten(true);
+    expect(readDraft("a")).toBe("yes please");
+
+    writeDraft("a", "yes");
+    const longer = startSend("a", "yes");
+    writeDraft("a", "yesterday");
+    longer(true);
+    expect(readDraft("a")).toBe("yesterday");
+
+    const failed = startSend("a", "yesterday");
+    failed(false);
+    expect(readDraft("a")).toBe("yesterday");
+    expect(saved().a).not.toHaveProperty("sending");
   });
 
   it("drops old drafts, the oldest past the limit, and ones too long to store", () => {

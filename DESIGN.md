@@ -4987,7 +4987,12 @@ opt-in and I'd tell them apart by their voice."
   lines wait and play on release, the stale ones dropped as ever (`queue.ts`). A held page still
   ranks as the speaker, so another tab does not take a new line and talk over the dictation. Not
   covered: a line another tab or device is already speaking, and the phone keyboard's own
-  dictation, which a page cannot see.
+  dictation, which a page cannot see. The spoken-job readback (the browser's own speech) holds the
+  player too, and a mic press cuts it off. A Play pressed during a dictation waits for it, however
+  long, and the "needs you" sound is skipped.
+- **A send in flight is marked** (`lib/drafts.ts` `startSend`): the prompt call can wait 30 s for
+  the agent, so a reopened composer or job message box keeps Send off, and after a reload it says
+  the text may already have gone.
 
 **13.6 The orchestrator's chord (wip/globalptt, 2026-11-30).** Jeff: "global ptt key for the
 orchestrator?" Holding Option+Space (Ctrl+Space off a Mac) on any view but Chat records, and

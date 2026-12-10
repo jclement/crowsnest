@@ -112,6 +112,11 @@ export class SpeechPlayer {
     this.update({ current: null, queued: 0, blocked: false });
   }
 
+  /** Whether someone is dictating (or a readback is being spoken): no other sound should start. */
+  get held(): boolean {
+    return this.holds > 0;
+  }
+
   /**
    * Quiet, now, until the returned function is called (the human is dictating). What was being
    * said is dropped; lines that arrive wait. Several holds may overlap: the last release resumes.

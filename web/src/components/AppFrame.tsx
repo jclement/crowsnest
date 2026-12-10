@@ -24,6 +24,7 @@ import { useLiveQueries } from "../lib/live";
 import { currentTitlePart, useAttention, useMe } from "../lib/queries";
 import { playEarcon } from "../lib/voice/earcons";
 import { speakModeOn } from "../lib/voice/speak";
+import { player } from "../lib/voice/player";
 import { useNoStrayFileDrops } from "./attach/useAttachments";
 import { Heartbeat } from "./brand/Heartbeat";
 import { Wordmark } from "./brand/Brand";
@@ -134,11 +135,7 @@ function Frame() {
   const previousNeeds = useRef<number | null>(null);
   useEffect(() => {
     if (!attention.data) return;
-    if (
-      previousNeeds.current !== null &&
-      needsYou > previousNeeds.current &&
-      speakModeOn()
-    )
+    if (previousNeeds.current !== null && needsYou > previousNeeds.current && speakModeOn() && !player.held)
       playEarcon("needs-you");
     previousNeeds.current = needsYou;
   }, [needsYou, attention.data]);

@@ -15,7 +15,7 @@ import { ApiError } from "../../lib/api";
 import { mayAutoFocus } from "../../lib/autoFocus";
 import type { ChatState, DraftDetail, PromptResult } from "../../lib/conversation";
 import { useSendPrompt } from "../../lib/conversation-queries";
-import { draftSent, useDraft } from "../../lib/drafts";
+import { isSending, startSend, useDraft, useInterruptedSend, useSendingDraft } from "../../lib/drafts";
 import { DESKTOP_QUERY, useMediaQuery } from "../../lib/media";
 import { AttachButtons, AttachmentTray, DropOverlay } from "../attach/AttachmentTray";
 import { uploadHold, useAttachments, useFileDrop, usePasteToAttach } from "../attach/useAttachments";
@@ -54,6 +54,9 @@ export function Composer({ target, draftKey = target, agentName, state, onSent, 
   const [draft, setDraft] = useState<DraftDetail | null>(null);
   const [queued, setQueued] = useState(false);
   const send = useSendPrompt(target);
+  // Outside the component: a box reopened during a send must not send the same text again.
+  const sending = useSendingDraft(draftKey);
+  const interrupted = useInterruptedSend(draftKey);
   const toast = useToast();
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -109,12 +112,13 @@ export function Composer({ target, draftKey = target, agentName, state, onSent, 
   const hold = uploadHold(attachments);
   const hasContent = !!text.trim() || attachments.ids.length > 0;
   const submit = (force = false) => {
-    if (!hasContent || hold || send.isPending) return;
+    if (!hasContent || hold || isSending(draftKey)) return;
+    const settle = startSend(draftKey, text);
     // mutateAsync: the reply may come after the box has gone (the reader moved on), and the sent
     // text must still leave the kept draft, or it comes back and is sent twice.
     void send.mutateAsync({ text, force_over_draft: force, ...(attachments.ids.length > 0 ? { attachments: attachments.ids } : {}) }).then(
       (result) => {
-        draftSent(draftKey, text);
+        settle(true);
         attachments.clear();
         setDraft(null);
         setQueued(result.queued);
@@ -122,6 +126,7 @@ export function Composer({ target, draftKey = target, agentName, state, onSent, 
         onSent?.(result);
       },
       (error: Error) => {
+        settle(false);
         if (error instanceof ApiError && error.code === "DRAFT") {
           setDraft((error.detail as DraftDetail | undefined) ?? { input_found: true, present: true, text: "" });
           return;
@@ -158,7 +163,7 @@ export function Composer({ target, draftKey = target, agentName, state, onSent, 
           role="alert"
           action={
             <span className="flex gap-1">
-              <Button compact variant="warning" onClick={() => submit(true)} disabled={send.isPending}>
+              <Button compact variant="warning" onClick={() => submit(true)} disabled={sending}>
                 Send anyway
               </Button>
               <Button compact variant="ghost" onClick={() => setDraft(null)}>
@@ -190,7 +195,7 @@ export function Composer({ target, draftKey = target, agentName, state, onSent, 
         <div className="order-1 flex items-center gap-2 md:order-2 md:items-end">
           <AttachButtons attachments={attachments} disabled={starting} />
           {accessory}
-          <Button type="submit" variant="primary" icon={Send} disabled={!hasContent || !!hold || send.isPending || starting} aria-label="Send" className="ml-auto min-w-11 md:ml-0 md:min-h-9">
+          <Button type="submit" variant="primary" icon={Send} disabled={!hasContent || !!hold || sending || starting} aria-label="Send" className="ml-auto min-w-11 md:ml-0 md:min-h-9">
             <span className="hidden md:inline">Send</span>
           </Button>
         </div>
@@ -198,6 +203,10 @@ export function Composer({ target, draftKey = target, agentName, state, onSent, 
       <p id={hintId} className="min-h-4 text-2xs text-muted">
         {hold ? (
           <span className="font-medium text-warning">{hold}</span>
+        ) : sending ? (
+          "Sending…"
+        ) : interrupted ? (
+          <span className="font-medium text-warning">The page closed while this was being sent. Check the conversation before sending it again.</span>
         ) : queued ? (
           <span className="font-medium text-accent">Queued: Claude reads it when the current turn ends.</span>
         ) : state === "working" ? (
