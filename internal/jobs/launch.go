@@ -518,6 +518,9 @@ func (s *Service) writeJobFiles(ctx context.Context, job Job) (jobFiles, error) 
 type agentEndpoint struct {
 	executable, socket string
 	sandboxed          bool
+	// dir, when set, is where the job's files are written instead of its job directory: for a
+	// sandboxed job, its folder in the project VM's read-only files mount.
+	dir string
 }
 
 // writeJobFilesFor is writeJobFiles with the endpoint given.
@@ -525,6 +528,9 @@ func (s *Service) writeJobFilesFor(ctx context.Context, job Job, endpoint agentE
 	dir, err := s.jobDir(job.ID)
 	if err != nil {
 		return jobFiles{}, err
+	}
+	if endpoint.dir != "" {
+		dir = endpoint.dir
 	}
 	files := jobFiles{prompt: filepath.Join(dir, "prompt.md"), settings: filepath.Join(dir, "settings.json")}
 	// Every start (a restart too) records the layers it was given: this is the start that

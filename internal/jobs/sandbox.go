@@ -38,7 +38,7 @@ func sandboxChoice(choice string) (string, error) {
 
 // sandboxEligible reports whether a job of this shape can run in a sandbox in phase 1.
 func sandboxEligible(r store.JobRecord) bool {
-	return r.Dir != "" && r.Engine == EngineClaude && r.Isolate && r.ReviewOf == 0 && r.FixOf == 0 && r.Role != "reviewer"
+	return r.Dir != "" && r.ProjectID != 0 && r.Engine == EngineClaude && r.Isolate && r.ReviewOf == 0 && r.FixOf == 0 && r.Role != "reviewer"
 }
 
 // projectSandboxed reports whether project id has sandboxed workers switched on.

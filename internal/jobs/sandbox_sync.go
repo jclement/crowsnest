@@ -45,7 +45,7 @@ func (s *Service) syncSandbox(ctx context.Context, id, why string) error {
 	if !r.Sandbox || r.SandboxName == "" || r.WorkDir == "" || r.WorktreeBranch == "" || r.BaseCommit == "" {
 		return nil
 	}
-	paths := s.sandboxPaths(r.SandboxName)
+	paths := s.jobSandboxPaths(r)
 	run := func(argv ...string) (string, error) {
 		callCtx, cancel := context.WithTimeout(ctx, sandboxCreateTimeout)
 		defer cancel()
@@ -143,12 +143,6 @@ func (s *Service) protectedHost(host string) bool {
 	return false
 }
 
-// sandboxTemplate is the prepared template a project's sandboxes start from ("" for the agent's
-// own image). sandbox_template.go fills it in.
-func (s *Service) sandboxTemplate(ctx context.Context, projectID int64, settings sandboxSettings) string {
-	return s.preparedTemplate(ctx, projectID, settings)
-}
-
 // sandboxDoneGate brings a sandboxed job's commits back before its done is weighed, and refuses
 // the done while the worker's clone has uncommitted changes (the host's worktree never has any:
 // only commits come back). The status is read inside the sandbox, never by host git in the clone.
@@ -157,7 +151,7 @@ func (s *Service) sandboxDoneGate(ctx context.Context, r store.JobRecord) error 
 	if r.SandboxName == "" {
 		return nil
 	}
-	paths := s.sandboxPaths(r.SandboxName)
+	paths := s.jobSandboxPaths(r)
 	callCtx, cancel := context.WithTimeout(ctx, sandboxCallTimeout)
 	out, err := s.opts.Sandbox.Run(callCtx, sandbox.ExecArgs(r.SandboxName, paths.clone, false, "git", "status", "--porcelain", "--untracked-files=normal")...)
 	cancel()

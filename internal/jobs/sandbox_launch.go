@@ -1,28 +1,40 @@
 // Starting a sandboxed job's agent (DESIGN.md 25.3).
 //
+// A sandbox here protects the host. It does not wall a project's jobs off from each other: every
+// sandboxed worker of a project, and its checks, run in one long-lived VM, so tools installed once
+// and package caches stay. What protects the host is what the VM is given: its own folders (not
+// the user's home), the main repository's objects read-only, no SSH agent, no Docker, protected
+// hosts denied, crowsnest's guard as its PreToolUse hook, and no host git ever run on files the
+// worker wrote.
+//
 // A sandboxed job gets the same herdr worktree and tab as any isolated job: the worktree, on the
-// job branch, is the host's view of its work (live diff, review, accept, land read it), and the
-// worker never sees it. The worker works in its own `--shared` clone (landing.MakeClone), in a
-// sandbox crowsnest creates for it, and its commits come back by bundle (sandbox_sync.go).
+// job branch, is the host's view of its work (live diff, review, accept and land read it), and the
+// worker never sees it. The worker works in its own `--shared` clone (landing.MakeClone) inside
+// the project's VM, and its commits come back by bundle (sandbox_sync.go).
 //
-// The start, in order:
+// The project's VM is <prefix>p-<project>, and its mounts are fixed when it is made, so they are
+// per-project parents (sandboxPaths):
 //
-//  1. The clone, once per job, from the worktree at the job's base commit.
-//  2. The job's own agent socket, with callers pinned to the job.
-//  3. The sandbox, once per job: `sbx create` with the clone as its workspace, main's objects
-//     read-only, the job's files read-only, its socket, its transcript folder and the Linux
-//     crowsnest mounted; CPU and memory capped; every protected host denied; created with
-//     SSH_AUTH_SOCK, DOCKER_HOST and DOCKER_CONTEXT unset (package sandbox). The project's
-//     pre-approved hosts are allowed for this sandbox only.
-//  4. Any `claude` still running in it is ended (closing a pane leaves one, spike S1).
-//  5. The job's files, written for the VM: hooks and MCP run the Linux crowsnest and dial the
-//     job's socket.
-//  6. `sbx exec -it -w <clone> <sandbox> claude <args>` typed into the pane (with the variables
-//     above unset there too), and the job is ready when its SessionStart hook arrives on its
-//     socket. From then on every hook is reported to herdr (pane.report_agent), and the pane is
-//     marked so text reaches it by pane.send_input (orch/sandboxpanes.go).
+//	<state>/sandboxes/p-<id>/work         read-write, the VM's workspace: each job's clone, the
+//	                                      folder its bundle goes to, its socket; check copies
+//	<state>/sandboxes/p-<id>/files        read-only: each job's prompt, settings, MCP config,
+//	                                      token, guard rules and brief
+//	<state>/sandboxes/p-<id>/transcripts  at ~/.claude/projects inside: transcripts reach the host
+//	the main repository's objects          read-only (the clones read them through alternates)
+//	<state>/sandbox-bin                   read-only: the Linux crowsnest for hooks, MCP and guard
 //
-// A sandbox that cannot be made (sbx missing, signed out, the daemon down) fails the start with a
+// Spike j_269: folders, files and sockets made on the host after the VM is running are seen
+// inside at once (40 new folders and 15 rewrites, no stale read), and crowsnest still checks a
+// job's files are visible before it starts the agent.
+//
+// The start: the clone, the job's own socket, the VM (made once, remade if it is gone or broken),
+// the job's files, a visibility check, any claude left from the job's last start ended (closing a
+// pane leaves one, spike S1; only this job's session is matched), then `sbx exec -it -w <clone>
+// <vm> claude <args>` typed into the pane. The job is ready when its SessionStart hook arrives on
+// its socket; from then on every hook is reported to herdr (pane.report_agent), and the pane is
+// marked so text reaches it by pane.send_input (orch/sandboxpanes.go).
+//
+// A VM that cannot be made (sbx missing, signed out, the daemon down) fails the start with a
 // sentence; a sandboxed job never falls back to running on the host.
 
 package jobs
@@ -37,7 +49,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -59,44 +73,61 @@ const defaultSandboxMemory = "8g"
 
 func defaultSandboxCPUs() int { return max(1, runtime.NumCPU()/3) }
 
-// Timeouts: creating a sandbox can pull an image the first time (20-40 s, pg_24), so it has its
-// own, longer bound; the agent's start inside is bounded like any start.
+// Timeouts: making a VM can pull an image the first time (20-40 s, pg_24), so it has its own,
+// longer bound; the agent's start inside is bounded like any start.
 var (
 	sandboxCreateTimeout = 10 * time.Minute
 	sandboxReadyTimeout  = 2 * time.Minute
 	sandboxCallTimeout   = 30 * time.Second
+	sandboxVisibleWait   = 10 * time.Second
 )
 
-// sandboxPaths are a sandboxed job's host folders, all under <state>/sandboxes/<name>/.
+// guestProjects is where Claude keeps transcripts inside the VM (the agent user's home).
+const guestProjects = "/home/agent/.claude/projects"
+
+// sandboxPaths are a project VM's host folders and, for one job, its own folders in them.
 type sandboxPaths struct {
-	root    string
-	clone   string // the worker's clone: the sandbox's workspace, at the same path inside
-	out     string // where the worker writes its bundle (read-write)
-	sockDir string // holds the job's agent socket (read-write)
-	socket  string
-	// transcripts is the host's Claude project folder for the clone's path, mounted at the same
-	// project folder inside (guestTranscripts): the job's transcripts land where every reader of
-	// transcripts already looks (spend, receipts, spinning, resume), and the sandbox sees only its
-	// own folder, never another session's (spike S6).
-	transcripts, guestTranscripts string
+	root        string // <state>/sandboxes/p-<id>
+	work        string // read-write workspace
+	files       string // read-only parent of the jobs' files
+	transcripts string // mounted at guestProjects
+	checks      string // check copies (inside work)
+	marker      string // names the repository whose objects the VM was given
+
+	clone, out, sockDir, socket string // the job's, inside work
+	jobFiles                    string // the job's files, inside files
+	// hostTranscripts is the host's Claude project folder for the clone's path, a link to the
+	// job's folder under transcripts: every reader of transcripts (spend, receipts, spinning,
+	// resume) finds it where it always looks (spike S6).
+	hostTranscripts, vmTranscripts string
 }
 
-func (s *Service) sandboxPaths(name string) sandboxPaths {
-	root := filepath.Join(s.opts.Launch.StateDir, "sandboxes", name)
-	p := sandboxPaths{root: root, clone: filepath.Join(root, "clone"), out: filepath.Join(root, "out"), sockDir: filepath.Join(root, "sock")}
+func (s *Service) sandboxPaths(projectID, jobNumber int64) sandboxPaths {
+	root := filepath.Join(s.opts.Launch.StateDir, "sandboxes", "p-"+strconv.FormatInt(projectID, 10))
+	p := sandboxPaths{root: root, work: filepath.Join(root, "work"), files: filepath.Join(root, "files"),
+		transcripts: filepath.Join(root, "transcripts"), marker: filepath.Join(root, "repository")}
+	p.checks = filepath.Join(p.work, "checks")
+	if jobNumber == 0 {
+		return p
+	}
+	job := filepath.Join(p.work, "j-"+strconv.FormatInt(jobNumber, 10))
+	p.clone, p.out, p.sockDir = filepath.Join(job, "clone"), filepath.Join(job, "out"), filepath.Join(job, "sock")
 	p.socket = filepath.Join(p.sockDir, "agent.sock")
+	p.jobFiles = filepath.Join(p.files, FormatID(jobNumber))
 	folder := transcript.ProjectDirName(p.clone)
 	configDir := s.opts.Launch.ClaudeConfigDir
 	if configDir == "" {
 		configDir, _ = transcript.ConfigDir(os.Getenv)
 	}
-	p.transcripts = filepath.Join(configDir, "projects", folder)
-	p.guestTranscripts = guestProjects + "/" + folder
+	p.hostTranscripts = filepath.Join(configDir, "projects", folder)
+	p.vmTranscripts = filepath.Join(p.transcripts, folder)
 	return p
 }
 
-// guestProjects is where Claude keeps transcripts inside the sandbox (the agent user's home).
-const guestProjects = "/home/agent/.claude/projects"
+// jobSandboxPaths is sandboxPaths for a job record.
+func (s *Service) jobSandboxPaths(r store.JobRecord) sandboxPaths {
+	return s.sandboxPaths(r.ProjectID, r.ID)
+}
 
 // sandboxSettings are a project's sandbox settings with crowsnest's defaults filled in.
 type sandboxSettings struct {
@@ -108,9 +139,6 @@ type sandboxSettings struct {
 
 func (s *Service) sandboxSettingsFor(ctx context.Context, projectID int64) sandboxSettings {
 	out := sandboxSettings{cpus: defaultSandboxCPUs(), memory: defaultSandboxMemory}
-	if projectID == 0 {
-		return out
-	}
 	project, err := s.opts.Store.GetProjectSandbox(ctx, projectID)
 	if err != nil {
 		return out
@@ -151,43 +179,49 @@ func (s *Service) startInSandbox(ctx context.Context, cl claim, job Job, resume 
 	if job.Engine != EngineClaude {
 		return fmt.Errorf("only Claude workers run in a sandbox (this job is %s)", job.Engine)
 	}
-	if cfg.Prober != nil {
-		if status := cfg.Prober.Probe(ctx); !status.Ready() {
-			fix := ""
-			if status.Fix != "" {
-				fix = " Fix: `" + status.Fix + "`."
-			}
-			return fmt.Errorf("the job's sandbox cannot be made: %s%s It was not started on the host instead", status.Detail, fix)
-		}
+	if err := s.sandboxUsable(ctx); err != nil {
+		return err
 	}
 	record, err := s.opts.Store.GetJob(ctx, mustParse(job.ID))
 	if err != nil {
 		return err
 	}
-	name := cfg.Names.Job(record.ID)
+	if record.ProjectID == 0 {
+		return errors.New("a sandboxed job needs a project (the VM is the project's)")
+	}
+	name := cfg.Names.Project(record.ProjectID)
 	if record.SandboxName != name {
 		if err := s.update(ctx, cl, func(r *store.JobRecord, _ *change) { r.SandboxName = name }); err != nil {
 			return err
 		}
+		record.SandboxName = name
 	}
-	paths := s.sandboxPaths(name)
-	s.progressNote(ctx, job.ID, "Preparing the job's sandbox "+name)
-	if err := s.prepareSandbox(ctx, cl, record, name, paths); err != nil {
+	paths := s.jobSandboxPaths(record)
+	objects, err := s.prepareJobFolders(ctx, record, paths)
+	if err != nil {
+		return err
+	}
+	if err := s.ensureProjectVM(ctx, FormatID(record.ID), record.ProjectID, objects); err != nil {
 		return err
 	}
 	bin, err := s.sandboxBinary()
 	if err != nil {
 		return err
 	}
-	files, err := s.writeJobFilesFor(ctx, job, agentEndpoint{executable: bin, socket: paths.socket, sandboxed: true})
+	job.SandboxName = name
+	files, err := s.writeJobFilesFor(ctx, job, agentEndpoint{executable: bin, socket: paths.socket, sandboxed: true, dir: paths.jobFiles})
 	if err != nil {
+		return err
+	}
+	if err := s.waitVisible(ctx, name, paths.clone, files.settings); err != nil {
 		return err
 	}
 	if err := s.holds(ctx, cl); err != nil {
 		return err
 	}
-	// An agent left running inside (a closed pane, a restart) is ended first (spike S1).
-	s.killSandboxAgent(ctx, name)
+	// A claude left from this job's last start (a closed pane, a restart) is ended first (spike
+	// S1). Only this job's session is matched: the VM holds the project's other jobs too.
+	s.killSandboxAgent(ctx, name, job.SessionID)
 	ready := s.sandboxWaiter(job.ID)
 	defer s.dropSandboxWaiter(job.ID, ready)
 	orch.MarkSandboxPane(s.opts.Herdr, job.PaneID, true)
@@ -213,7 +247,7 @@ func (s *Service) startInSandbox(ctx context.Context, cl claim, job Job, resume 
 			})
 			return nil
 		}
-		return fmt.Errorf("the agent in sandbox %s did not start within %s (no SessionStart hook arrived on its socket); look at its terminal", name, sandboxReadyTimeout)
+		return fmt.Errorf("the agent in the project's VM %s did not start within %s (no SessionStart hook arrived on its socket); look at its terminal", name, sandboxReadyTimeout)
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -224,98 +258,185 @@ func (s *Service) startInSandbox(ctx context.Context, cl claim, job Job, resume 
 	return s.afterAgentStarted(ctx, cl, job, resume)
 }
 
-// prepareSandbox makes what the job's sandbox needs and the sandbox itself, each only once.
-func (s *Service) prepareSandbox(ctx context.Context, cl claim, record store.JobRecord, name string, paths sandboxPaths) error {
+// sandboxUsable is the read-only detection, as a start's refusal.
+func (s *Service) sandboxUsable(ctx context.Context) error {
+	if s.opts.Sandbox.Prober == nil {
+		return nil
+	}
+	status := s.opts.Sandbox.Prober.Probe(ctx)
+	if status.Ready() {
+		return nil
+	}
+	fix := ""
+	if status.Fix != "" {
+		fix = " Fix: `" + status.Fix + "`."
+	}
+	return fmt.Errorf("the job's sandbox cannot be used: %s%s It was not started on the host instead", status.Detail, fix)
+}
+
+// prepareJobFolders makes the job's clone (once), its folders, its socket and the link that
+// files its transcripts where the host looks. It returns the repository's objects directory.
+func (s *Service) prepareJobFolders(ctx context.Context, record store.JobRecord, paths sandboxPaths) (string, error) {
 	cfg := s.opts.Sandbox
-	if err := os.MkdirAll(paths.root, 0o700); err != nil {
-		return fmt.Errorf("making the sandbox folder: %w", err)
+	if record.WorktreeBranch == "" || record.BaseCommit == "" || record.WorkDir == "" {
+		return "", errors.New("a sandboxed job needs a git worktree with a base commit, and this one has none (is the directory a git repository?)")
 	}
-	objects := ""
-	if _, err := os.Stat(paths.clone); errors.Is(err, os.ErrNotExist) {
-		if record.WorktreeBranch == "" || record.BaseCommit == "" || record.WorkDir == "" {
-			return errors.New("a sandboxed job needs a git worktree with a base commit, and this one has none (is the directory a git repository?)")
-		}
-		if objects, err = landing.MakeClone(ctx, record.WorkDir, paths.clone, record.WorktreeBranch, record.BaseCommit); err != nil {
-			return fmt.Errorf("making the job's clone: %w", err)
-		}
-		_ = s.Journal(ctx, FormatID(record.ID), EventLaunch, "Made the sandbox's own clone of the repository at "+shortHash(record.BaseCommit), nil)
-	} else {
-		common, err := landing.CommonDir(ctx, record.WorkDir)
-		if err != nil {
-			return fmt.Errorf("finding the repository's objects: %w", err)
-		}
-		objects = filepath.Join(common, "objects")
+	common, err := landing.CommonDir(ctx, record.WorkDir)
+	if err != nil {
+		return "", fmt.Errorf("finding the repository's objects: %w", err)
 	}
-	for _, dir := range []string{paths.out, paths.sockDir, paths.transcripts} {
+	objects := filepath.Join(common, "objects")
+	for _, dir := range []string{paths.work, paths.files, paths.transcripts, paths.checks} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return fmt.Errorf("making %s: %w", dir, err)
+			return "", fmt.Errorf("making %s: %w", dir, err)
 		}
+	}
+	if _, err := os.Stat(paths.clone); errors.Is(err, os.ErrNotExist) {
+		if _, err := landing.MakeClone(ctx, record.WorkDir, paths.clone, record.WorktreeBranch, record.BaseCommit); err != nil {
+			return "", fmt.Errorf("making the job's clone: %w", err)
+		}
+		_ = s.Journal(ctx, FormatID(record.ID), EventLaunch, "Made the job's own clone of the repository at "+shortHash(record.BaseCommit), nil)
+	}
+	for _, dir := range []string{paths.out, paths.sockDir, paths.jobFiles, paths.vmTranscripts} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return "", fmt.Errorf("making %s: %w", dir, err)
+		}
+	}
+	if err := linkTranscripts(paths.hostTranscripts, paths.vmTranscripts); err != nil {
+		_ = s.Journal(ctx, FormatID(record.ID), EventLaunch, "The job's transcripts will not be found on the host (spend and resume): "+oneLine(err.Error(), 160), nil)
 	}
 	if len(paths.socket) > 103 {
-		return fmt.Errorf("the job's socket path %s is longer than unix sockets allow; use a shorter XDG_STATE_HOME", paths.socket)
+		return "", fmt.Errorf("the job's socket path %s is longer than unix sockets allow; use a shorter XDG_STATE_HOME", paths.socket)
 	}
 	if cfg.Sockets == nil {
-		return errors.New("no per-job agent sockets on this server")
+		return "", errors.New("no per-job agent sockets on this server")
 	}
 	if err := cfg.Sockets.Open(ctx, FormatID(record.ID), paths.socket); err != nil {
-		return fmt.Errorf("opening the job's agent socket: %w", err)
+		return "", fmt.Errorf("opening the job's agent socket: %w", err)
+	}
+	return objects, nil
+}
+
+// linkTranscripts makes link (in the host's Claude projects folder) a symbolic link to target. A
+// link already pointing there is fine; anything else at link is left alone.
+func linkTranscripts(link, target string) error {
+	if current, err := os.Readlink(link); err == nil {
+		if current == target {
+			return nil
+		}
+		return fmt.Errorf("%s already links elsewhere", link)
+	}
+	if _, err := os.Lstat(link); err == nil {
+		return fmt.Errorf("%s already exists", link)
+	}
+	if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
+		return err
+	}
+	return os.Symlink(target, link)
+}
+
+// vmLocks serialise making each project's VM.
+var vmLocks sync.Map
+
+// ensureProjectVM makes project projectID's VM when it is not there, or remakes it when it is
+// there but does not answer. objects is the repository whose objects it mounts; a VM made for
+// another repository is refused (mounts cannot change after creation).
+func (s *Service) ensureProjectVM(ctx context.Context, jobID string, projectID int64, objects string) error {
+	cfg := s.opts.Sandbox
+	name := cfg.Names.Project(projectID)
+	lockValue, _ := vmLocks.LoadOrStore(name, &sync.Mutex{})
+	lock := lockValue.(*sync.Mutex)
+	lock.Lock()
+	defer lock.Unlock()
+	paths := s.sandboxPaths(projectID, 0)
+	if recorded, err := os.ReadFile(paths.marker); err == nil && strings.TrimSpace(string(recorded)) != objects { //nolint:gosec // crowsnest's own state file
+		return fmt.Errorf("the project's VM %s was made for the repository at %s, not this job's (%s); a project's sandboxed jobs share one repository", name, strings.TrimSpace(string(recorded)), objects)
 	}
 	exists, err := s.sandboxExists(ctx, name)
 	if err != nil {
 		return err
 	}
 	if exists {
-		return nil
+		callCtx, cancel := context.WithTimeout(ctx, sandboxCallTimeout)
+		_, err := cfg.Run(callCtx, sandbox.ExecArgs(name, "", false, "true")...)
+		cancel()
+		if err == nil {
+			return nil
+		}
+		_ = s.Journal(ctx, jobID, EventLaunch, "The project's VM "+name+" did not answer ("+oneLine(err.Error(), 160)+"); making it again", nil)
+		s.removeSandbox(ctx, name)
 	}
-	settings := s.sandboxSettingsFor(ctx, record.ProjectID)
+	settings := s.sandboxSettingsFor(ctx, projectID)
 	binDir := filepath.Dir(s.sandboxBinaryPath())
-	jobDir, err := s.jobDir(FormatID(record.ID))
+	if err := os.MkdirAll(binDir, 0o700); err != nil {
+		return err
+	}
+	args, err := sandbox.CreateArgs(sandbox.CreateSpec{Name: name, Agent: "claude", Workspace: paths.work, CPUs: settings.cpus, Memory: settings.memory,
+		Deny: cfg.ProtectedHosts,
+		Mounts: []sandbox.Mount{{Host: objects, ReadOnly: true}, {Host: paths.files, ReadOnly: true}, {Host: binDir, ReadOnly: true},
+			{Host: paths.transcripts, Guest: guestProjects}}})
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(jobDir, 0o700); err != nil {
-		return err
-	}
-	spec := sandbox.CreateSpec{Name: name, Agent: "claude", Workspace: paths.clone, CPUs: settings.cpus, Memory: settings.memory,
-		Deny: cfg.ProtectedHosts, Template: s.sandboxTemplate(ctx, record.ProjectID, settings),
-		Mounts: []sandbox.Mount{
-			{Host: objects, ReadOnly: true}, {Host: jobDir, ReadOnly: true}, {Host: binDir, ReadOnly: true},
-			{Host: paths.out}, {Host: paths.sockDir}, {Host: paths.transcripts, Guest: paths.guestTranscripts},
-		}}
-	args, err := sandbox.CreateArgs(spec)
-	if err != nil {
-		return err
-	}
-	s.progressNote(ctx, FormatID(record.ID), "Creating sandbox "+name+" (the first one pulls an image, which can take a minute)")
+	_ = s.Journal(ctx, jobID, EventLaunch, "Making the project's VM "+name+" (the first one pulls an image, which can take a minute)", nil)
 	createCtx, cancel := context.WithTimeout(ctx, sandboxCreateTimeout)
 	_, err = cfg.Run(createCtx, args...)
 	cancel()
 	if err != nil {
 		// A create that timed out may still have made it: look before saying it failed, so a retry
 		// never makes it twice.
-		if again, lsErr := s.sandboxExists(ctx, name); lsErr == nil && again {
-			err = nil
-		} else {
-			return fmt.Errorf("creating sandbox %s: %w", name, err)
+		if again, lsErr := s.sandboxExists(ctx, name); lsErr != nil || !again {
+			return fmt.Errorf("creating the project's VM %s: %w", name, err)
 		}
 	}
-	_ = s.Journal(ctx, FormatID(record.ID), EventLaunch, fmt.Sprintf("Created sandbox %s (%d CPUs, %s; protected hosts denied; no SSH agent)", name, settings.cpus, settings.memory),
+	if err := os.WriteFile(paths.marker, []byte(objects+"\n"), 0o600); err != nil {
+		return err
+	}
+	_ = s.Journal(ctx, jobID, EventLaunch, fmt.Sprintf("Made the project's VM %s (%d CPUs, %s; protected hosts denied; no SSH agent)", name, settings.cpus, settings.memory),
 		map[string]any{"sandbox": name})
-	for _, host := range settings.hosts {
+	s.allowProjectHosts(ctx, jobID, name, settings.hosts)
+	return nil
+}
+
+// allowProjectHosts gives the VM an allow rule for each of the project's pre-approved hosts,
+// scoped to that VM only.
+func (s *Service) allowProjectHosts(ctx context.Context, jobID, name string, hosts []string) {
+	for _, host := range hosts {
 		if s.protectedHost(host) {
 			continue
 		}
 		callCtx, cancel := context.WithTimeout(ctx, sandboxCallTimeout)
-		if _, err := cfg.Run(callCtx, sandbox.AllowArgs(name, host)...); err != nil {
-			_ = s.Journal(ctx, FormatID(record.ID), EventLaunch, "The project's pre-approved host "+host+" could not be allowed: "+oneLine(err.Error(), 160), nil)
+		if _, err := s.opts.Sandbox.Run(callCtx, sandbox.AllowArgs(name, host)...); err != nil && jobID != "" {
+			_ = s.Journal(ctx, jobID, EventLaunch, "The project's pre-approved host "+host+" could not be allowed: "+oneLine(err.Error(), 160), nil)
 		}
 		cancel()
 	}
-	return nil
+}
+
+// waitVisible checks, from inside the VM, that the job's clone and files are there before its
+// agent is started (host writes are seen at once in the spike, but a start must not rely on it).
+func (s *Service) waitVisible(ctx context.Context, name, clone, settings string) error {
+	deadline := time.Now().Add(sandboxVisibleWait)
+	for {
+		callCtx, cancel := context.WithTimeout(ctx, sandboxCallTimeout)
+		_, err := s.opts.Sandbox.Run(callCtx, sandbox.ExecArgs(name, "", false, "test", "-f", settings, "-a", "-d", filepath.Join(clone, ".git"))...)
+		cancel()
+		if err == nil {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("the job's files are not visible inside the project's VM %s after %s: %w", name, sandboxVisibleWait, err)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 }
 
 // sandboxExists asks sbx whether name exists. It may start sbx's daemon: it runs only when a
-// sandboxed job needs its sandbox.
+// sandboxed job needs its VM.
 func (s *Service) sandboxExists(ctx context.Context, name string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, sandboxCallTimeout)
 	defer cancel()
@@ -335,16 +456,24 @@ func (s *Service) sandboxExists(ctx context.Context, name string) (bool, error) 
 	return false, nil
 }
 
-// killSandboxAgent ends any claude running in sandbox name. Nothing running is not an error.
-func (s *Service) killSandboxAgent(ctx context.Context, name string) {
+// sessionIDShape is what a Claude session id looks like (a UUID): it goes into a pkill pattern.
+var sessionIDShape = regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`)
+
+// killSandboxAgent ends the claude of session sessionID in VM name, and nothing else. Nothing
+// running is not an error.
+func (s *Service) killSandboxAgent(ctx context.Context, name, sessionID string) {
+	if !sessionIDShape.MatchString(sessionID) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(ctx, sandboxCallTimeout)
 	defer cancel()
-	if _, err := s.opts.Sandbox.Run(ctx, sandbox.ExecArgs(name, "", false, "pkill", "-TERM", "-f", "^claude( |$)")...); err == nil {
+	pattern := "^claude .*(--session-id|--resume) " + sessionID
+	if _, err := s.opts.Sandbox.Run(ctx, sandbox.ExecArgs(name, "", false, "pkill", "-TERM", "-f", pattern)...); err == nil {
 		time.Sleep(2 * time.Second) // it went within about 2 s in spike S1
 	}
 }
 
-// sandboxAgentArgs is the claude argv for the sandbox: today's (agentArgs) plus an explicit model,
+// sandboxAgentArgs is the claude argv for the VM: today's (agentArgs) plus an explicit model,
 // since Claude inside a sandbox defaults to another model than the host's (spike S3).
 func (s *Service) sandboxAgentArgs(job Job, files jobFiles, resume bool) []string {
 	args := s.agentArgs(job, files, resume)
@@ -381,11 +510,7 @@ func hostClaudeModel(configDir string) string {
 // sandboxLaunchLine is the shell line typed into the pane. No `exec`: when claude exits the pane
 // is back at its shell, so a restart can type the next start into the same pane.
 func (s *Service) sandboxLaunchLine(name, workdir string, claudeArgs []string) string {
-	sbx := s.opts.Sandbox.SbxPath
-	if sbx == "" {
-		sbx = sandbox.Binary
-	}
-	words := append(sandbox.UnsetPrefix(), sbx)
+	words := append(sandbox.UnsetPrefix(), s.sbxPath())
 	words = append(words, sandbox.ExecArgs(name, workdir, true, "claude")...)
 	words = append(words, claudeArgs...)
 	quoted := make([]string, len(words))
@@ -393,6 +518,13 @@ func (s *Service) sandboxLaunchLine(name, workdir string, claudeArgs []string) s
 		quoted[i] = shellQuote(word)
 	}
 	return strings.Join(quoted, " ")
+}
+
+func (s *Service) sbxPath() string {
+	if s.opts.Sandbox.SbxPath != "" {
+		return s.opts.Sandbox.SbxPath
+	}
+	return sandbox.Binary
 }
 
 // shellQuote quotes a word for a POSIX shell, leaving plain words as they are.
@@ -450,7 +582,7 @@ func (s *Service) sandboxBinary() (string, error) {
 	}
 	defer func() { _ = in.Close() }()
 	tmp := target + ".tmp"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755) //nolint:gosec // an executable the sandbox runs
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755) //nolint:gosec // an executable the VM runs
 	if err != nil {
 		return "", err
 	}
@@ -525,21 +657,21 @@ func (s *Service) sandboxHookSeen(ctx context.Context, id, event string, input H
 		}
 		s.sandboxMu.Unlock()
 	}
-	state := sandboxStates[event]
-	if event == HookNotification && strings.Contains(strings.ToLower(input.NotificationType), "permission") {
-		state = "blocked"
-	}
 	if event == HookSessionEnd {
 		callCtx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
 		_ = s.opts.Herdr.PaneReleaseAgent(callCtx, r.PaneID, sandboxSource, "claude")
 		cancel()
 		return
 	}
+	state := sandboxStates[event]
+	if event == HookNotification && strings.Contains(strings.ToLower(input.NotificationType), "permission") {
+		state = "blocked"
+	}
 	if state != "" {
 		s.reportSandboxAgent(ctx, r.PaneID, r.ClaudeSessionID, state)
 	}
 	if event == HookStop {
-		s.goBackground(ctx, id, func(ctx context.Context) { s.syncSandbox(ctx, id, "stop") })
+		s.goBackground(ctx, id, func(ctx context.Context) { _ = s.syncSandbox(ctx, id, "stop") })
 	}
 }
 
@@ -555,9 +687,4 @@ func (s *Service) reportSandboxAgent(ctx context.Context, paneID, sessionID, sta
 	if err := s.opts.Herdr.PaneReportAgent(ctx, report); err != nil {
 		s.opts.Logger.Warn("reporting a sandboxed agent's state to herdr", "pane", paneID, "state", state, "err", err)
 	}
-}
-
-// progressNote puts a crowsnest line on the job's timeline while it starts.
-func (s *Service) progressNote(ctx context.Context, id, text string) {
-	_ = s.Journal(ctx, id, EventLaunch, text, nil)
 }

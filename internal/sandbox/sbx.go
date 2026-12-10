@@ -14,6 +14,9 @@
 //   - A probe never starts anything: `sbx ls` starts a stopped daemon and `sbx exec` a stopped
 //     VM, so detection asks `sbx version` and `sbx daemon status` only (Probe).
 //   - Names crowsnest makes carry its prefix, and only those names are ever removed (Owns).
+//
+// A sandbox protects the host; it does not wall a project's jobs or checks off from each other
+// (DESIGN.md 25.1).
 package sandbox
 
 import (
@@ -175,35 +178,17 @@ func CleanPrefix(prefix string) string {
 	return slug + "-"
 }
 
-// Names makes and recognises the names of one instance's sandboxes.
+// Names makes and recognises the names of one instance's sandboxes: one VM per project, shared
+// by the project's sandboxed workers and its checks (DESIGN.md 25.1).
 type Names struct{ Prefix string }
 
-// Job is the name of job number n's sandbox: <prefix>j-<n>.
-func (n Names) Job(number int64) string { return n.Prefix + "j-" + strconv.FormatInt(number, 10) }
+// Project is the name of project id's VM: <prefix>p-<id>.
+func (n Names) Project(id int64) string { return n.Prefix + "p-" + strconv.FormatInt(id, 10) }
 
-// Check is the name of check k of job number n: <prefix>j-<n>-chk-<k>.
-func (n Names) Check(number, check int64) string {
-	return n.Job(number) + "-chk-" + strconv.FormatInt(check, 10)
-}
+var ownedName = regexp.MustCompile(`^p-([0-9]+)$`)
 
-// Template is the name of the sandbox a project's template is prepared in.
-func (n Names) Template(projectID int64) string {
-	return n.Prefix + "tpl-p" + strconv.FormatInt(projectID, 10)
-}
-
-// TemplateTag is the image tag of project projectID's prepared template for a prepare script
-// whose hash starts with hash.
-func (n Names) TemplateTag(projectID int64, hash string) string {
-	if len(hash) > 12 {
-		hash = hash[:12]
-	}
-	return n.Prefix + "tpl-p" + strconv.FormatInt(projectID, 10) + ":" + hash
-}
-
-var ownedName = regexp.MustCompile(`^j-([0-9]+)(-chk-[0-9]+)?$|^tpl-p[0-9]+$`)
-
-// Owns reports whether name is one this instance made, and the job number it belongs to (0 for
-// a template's). Nothing else is ever removed by crowsnest (DESIGN.md 25.8).
+// Owns reports whether name is one this instance made, and the project it belongs to. Nothing
+// else is ever removed by crowsnest (DESIGN.md 25.8).
 func (n Names) Owns(name string) (int64, bool) {
 	if n.Prefix == "" || !strings.HasPrefix(name, n.Prefix) {
 		return 0, false
@@ -212,11 +197,8 @@ func (n Names) Owns(name string) (int64, bool) {
 	if m == nil {
 		return 0, false
 	}
-	if m[1] == "" {
-		return 0, true
-	}
-	number, err := strconv.ParseInt(m[1], 10, 64)
-	return number, err == nil
+	id, err := strconv.ParseInt(m[1], 10, 64)
+	return id, err == nil && id > 0
 }
 
 // ---- Argv ----------------------------------------------------------------------------------
@@ -258,8 +240,6 @@ type CreateSpec struct {
 	// Deny are hosts given a sandbox-scoped deny rule at creation: an explicit deny is a plain
 	// 403 and never becomes an approval (pg_24 §5).
 	Deny []string
-	// Template is a prepared template image to start from ("" for the agent's own image).
-	Template string
 }
 
 var memoryPattern = regexp.MustCompile(`^[1-9][0-9]{0,5}[mg]$`)
@@ -288,9 +268,6 @@ func CreateArgs(spec CreateSpec) ([]string, error) {
 		if host = strings.TrimSpace(host); host != "" {
 			args = append(args, "--deny-network", host)
 		}
-	}
-	if spec.Template != "" {
-		args = append(args, "--template", spec.Template, "--pull", "never")
 	}
 	args = append(args, spec.Agent, spec.Workspace)
 	for _, mount := range spec.Mounts {
@@ -335,12 +312,6 @@ func RespondArgs(id, option string) []string {
 // ListArgs lists sandboxes. It starts a stopped daemon: call it only once DaemonStatus says the
 // daemon runs, or when a sandboxed job needs it.
 func ListArgs() []string { return []string{"ls", "--json"} }
-
-// TemplateSaveArgs saves sandbox name as template tag.
-func TemplateSaveArgs(name, tag string) []string { return []string{"template", "save", name, tag} }
-
-// TemplateListArgs lists template images.
-func TemplateListArgs() []string { return []string{"template", "ls", "--json"} }
 
 // ---- Parsing -------------------------------------------------------------------------------
 

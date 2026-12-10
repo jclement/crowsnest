@@ -234,6 +234,11 @@ func (f *Fake) PaneRun(_ context.Context, paneID, command string) error {
 		return err
 	}
 	f.runs = append(f.runs, Keys{PaneID: paneID, Keys: []string{command}})
+	if p.agent != nil && strings.TrimSpace(command) == "/exit" {
+		// A reported agent (a sandboxed one, typed into by pane) exits as agent.prompt's would.
+		f.mu.Unlock()
+		return f.ExitAgent(paneID)
+	}
 	p.recent += p.screen
 	p.screen = "❯ " + command + "\n" + shellPrompt(p.info.Cwd)
 	f.bumpLocked(p)

@@ -19,27 +19,18 @@ func TestEnvStripsAgentAndDockerVariables(t *testing.T) {
 
 func TestNames(t *testing.T) {
 	n := Names{Prefix: DefaultPrefix("crowsnest")}
-	if got := n.Job(269); got != "cn-crowsnest-j-269" {
-		t.Fatalf("Job = %q", got)
+	if got := n.Project(3); got != "cn-crowsnest-p-3" || !ValidName(got) {
+		t.Fatalf("Project = %q", got)
 	}
-	if !ValidName(n.Check(269, 3)) {
-		t.Fatalf("check name %q is not valid", n.Check(269, 3))
+	if id, ok := n.Owns("cn-crowsnest-p-3"); !ok || id != 3 {
+		t.Fatalf("Owns = %d %v", id, ok)
 	}
-	for name, want := range map[string]int64{"cn-crowsnest-j-269": 269, "cn-crowsnest-j-7-chk-2": 7, "cn-crowsnest-tpl-p3": 0} {
-		got, ok := n.Owns(name)
-		if !ok || got != want {
-			t.Errorf("Owns(%q) = %d %v, want %d true", name, got, ok, want)
-		}
-	}
-	for _, name := range []string{"claude-t", "cntest-j-1", "cn-crowsnest-j-x", "cn-crowsnest-j-1-evil", "cn-other-j-1", "cn-crowsnest-"} {
+	for _, name := range []string{"claude-t", "cntest-p-1", "cn-crowsnest-p-x", "cn-crowsnest-p-1-evil", "cn-other-p-1", "cn-crowsnest-", "cn-crowsnest-p-0", "cn-crowsnest-j-1"} {
 		if _, ok := n.Owns(name); ok {
 			t.Errorf("Owns(%q) = true; crowsnest must never claim a name it did not make", name)
 		}
 	}
-	if (Names{}).Job(1) != "j-1" {
-		t.Fatal("empty prefix")
-	}
-	if _, ok := (Names{}).Owns("j-1"); ok {
+	if _, ok := (Names{}).Owns("p-1"); ok {
 		t.Fatal("an empty prefix owns nothing")
 	}
 	if DefaultPrefix("") != "cn-" || CleanPrefix("CNTest_e2e") != "cntest-e2e-" || CleanPrefix("!!!") != "" {
@@ -61,11 +52,6 @@ func TestCreateArgs(t *testing.T) {
 		"claude", "/state/sb/clone", "/repo/.git/objects:ro", "/state/sb/sock", "/state/sb/transcripts:/home/agent/.claude/projects"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("CreateArgs =\n%q\nwant\n%q", got, want)
-	}
-	spec.Template = "cntest-tpl-p1:abc"
-	got, _ = CreateArgs(spec)
-	if !strings.Contains(strings.Join(got, " "), "--template cntest-tpl-p1:abc --pull never claude") {
-		t.Fatalf("template not passed: %q", got)
 	}
 	bad := []CreateSpec{
 		{Name: "bad_name", Agent: "claude", Workspace: "/w", CPUs: 1, Memory: "1g"},

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jclement/crowsnest/internal/guard"
+	"github.com/jclement/crowsnest/internal/landing"
 	"github.com/jclement/crowsnest/internal/sandbox"
 	"github.com/jclement/crowsnest/internal/store"
 )
@@ -25,6 +27,8 @@ type fakeSbx struct {
 	calls [][]string
 	have  map[string]bool
 	fail  map[string]error // first argv word(s) → error
+	// daemon is what `sbx daemon status` says.
+	daemon bool
 }
 
 func newFakeSbx(t *testing.T) *fakeSbx {
@@ -39,6 +43,11 @@ func (f *fakeSbx) run(ctx context.Context, args ...string) (sandbox.Result, erro
 		return sandbox.Result{Exit: 1}, err
 	}
 	switch args[0] {
+	case "daemon":
+		if f.daemon {
+			return sandbox.Result{Stdout: `{"status":"running"}`}, nil
+		}
+		return sandbox.Result{Stdout: `{"status":"stopped"}`}, nil
 	case "ls":
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -78,7 +87,11 @@ func (f *fakeSbx) run(ctx context.Context, args ...string) (sandbox.Result, erro
 			}
 		}
 		argv := rest[1:] // after the sandbox name
-		if len(argv) > 0 && argv[0] == "sh" && strings.Contains(rest[0], "-chk-") {
+		if len(argv) > 0 && (argv[0] == "true" || argv[0] == "test") {
+			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // test stand-in for the VM
+			return sandbox.Result{}, cmd.Run()
+		}
+		if len(argv) > 0 && argv[0] == "sh" && strings.Contains(workdir, "/work/checks/") {
 			// A check sandbox's workspace is crowsnest's throwaway copy: the check may run there.
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // test stand-in for the VM
 			cmd.Dir = workdir
@@ -145,7 +158,7 @@ func newSandboxRig(t *testing.T) *sandboxRig {
 	// command): `exec -w DIR NAME sh -c CMD` runs CMD in DIR for a check sandbox, nothing else.
 	// Tests never reach the real sbx.
 	fakeBin := filepath.Join(t.TempDir(), "sbx")
-	script := "#!/bin/sh\n[ \"$1\" = exec ] && [ \"$2\" = -w ] || exit 125\ncase \"$4\" in *-chk-*) ;; *) exit 125;; esac\ncd \"$3\" && shift 4 && exec \"$@\"\n"
+	script := "#!/bin/sh\n[ \"$1\" = exec ] && [ \"$2\" = -w ] || exit 125\ncase \"$3\" in */work/checks/*) ;; *) exit 125;; esac\ncd \"$3\" && shift 4 && exec \"$@\"\n"
 	if err := os.WriteFile(fakeBin, []byte(script), 0o755); err != nil { //nolint:gosec // test fixture
 		t.Fatal(err)
 	}
@@ -164,6 +177,7 @@ func newSandboxRig(t *testing.T) *sandboxRig {
 		o.Launch.ClaudeConfigDir = t.TempDir()
 		o.Projects = projects
 		o.Accept = AcceptOptions{Enabled: true, MaxRounds: 2}
+		o.Launch.Guard = &guard.Rules{ProtectedHosts: []string{"nyc1"}}
 		o.Sandbox = &SandboxConfig{Run: sbx.run, Names: sandbox.Names{Prefix: "cntest-unit-"}, Sockets: sockets,
 			SbxPath: fakeBin, LinuxBinary: func() string { return binary }, ProtectedHosts: []string{"nyc1", "server-nyc1.barreleye.app"}}
 	})
@@ -217,10 +231,10 @@ func (s *sandboxRig) startSandboxed(brief string) Detail {
 func TestSandboxedJobStartsInItsSandbox(t *testing.T) {
 	s := newSandboxRig(t)
 	job := s.startSandboxed("Add a widget")
-	if !job.Sandbox || job.SandboxName != "cntest-unit-j-1" || job.State != StateRunning {
+	if !job.Sandbox || job.SandboxName != "cntest-unit-p-1" || job.State != StateRunning {
 		t.Fatalf("job = sandbox %v %q state %s (%s: %s)", job.Sandbox, job.SandboxName, job.State, job.Cause, job.CauseDetail)
 	}
-	paths := s.svc.sandboxPaths(job.SandboxName)
+	paths := s.svc.sandboxPaths(s.project, mustParse(job.ID))
 	// The clone: on the job branch at the base, its own .git, the main objects through alternates.
 	if out, err := exec.Command("git", "-C", paths.clone, "symbolic-ref", "--short", "HEAD").Output(); err != nil || strings.TrimSpace(string(out)) != job.WorktreeBranch { //nolint:gosec // test
 		t.Fatalf("clone branch %q %v", out, err)
@@ -230,15 +244,15 @@ func TestSandboxedJobStartsInItsSandbox(t *testing.T) {
 		t.Fatalf("creates = %v", creates)
 	}
 	create := strings.Join(creates[0], " ")
-	for _, want := range []string{"--name cntest-unit-j-1", "--cpus 2", "--memory 4g", "--deny-network nyc1", "--deny-network server-nyc1.barreleye.app",
-		"claude " + paths.clone, ".git/objects:ro", paths.sockDir, ":" + paths.guestTranscripts, filepath.Dir(s.svc.sandboxBinaryPath()) + ":ro"} {
+	for _, want := range []string{"--name cntest-unit-p-1", "--cpus 2", "--memory 4g", "--deny-network nyc1", "--deny-network server-nyc1.barreleye.app",
+		"claude " + paths.work, ".git/objects:ro", paths.files + ":ro", paths.transcripts + ":/home/agent/.claude/projects", filepath.Dir(s.svc.sandboxBinaryPath()) + ":ro"} {
 		if !strings.Contains(create, want) {
 			t.Errorf("create %q lacks %q", create, want)
 		}
 	}
 	// Pre-approved hosts: allowed for this sandbox only; a protected host and an IP never.
 	allows := s.sbx.callsOf("policy")
-	if len(allows) != 1 || !slices.Equal(allows[0], sandbox.AllowArgs("cntest-unit-j-1", "registry.npmjs.org")) {
+	if len(allows) != 1 || !slices.Equal(allows[0], sandbox.AllowArgs("cntest-unit-p-1", "registry.npmjs.org")) {
 		t.Fatalf("allows = %v", allows)
 	}
 	if s.sockets.opened["j_1"] != paths.socket {
@@ -250,7 +264,7 @@ func TestSandboxedJobStartsInItsSandbox(t *testing.T) {
 		t.Fatalf("runs = %+v", runs)
 	}
 	line := runs[0].Keys[0]
-	for _, want := range []string{"env -u SSH_AUTH_SOCK -u DOCKER_HOST -u DOCKER_CONTEXT", "sbx exec -it -w " + paths.clone + " cntest-unit-j-1 claude",
+	for _, want := range []string{"env -u SSH_AUTH_SOCK -u DOCKER_HOST -u DOCKER_CONTEXT", "sbx exec -it -w " + paths.clone + " cntest-unit-p-1 claude",
 		"--session-id", "--permission-mode auto", "--settings", "--mcp-config"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("launch line %q lacks %q", line, want)
@@ -260,13 +274,14 @@ func TestSandboxedJobStartsInItsSandbox(t *testing.T) {
 		t.Error("the launch line must not exec: the shell has to come back for a restart")
 	}
 	// The brief went through the pane, not agent.prompt.
-	if len(s.fake.Prompts()) != 0 || !strings.Contains(runs[1].Keys[0], "brief") {
+	if len(s.fake.Prompts()) != 0 || !strings.Contains(runs[1].Keys[0], paths.jobFiles+"/brief.md") {
 		t.Fatalf("brief: prompts %+v runs %+v", s.fake.Prompts(), runs)
 	}
 	// Hooks and MCP run the Linux crowsnest and dial the job's own socket; UserPromptSubmit too.
-	jobDir, _ := s.svc.jobDir("j_1")
+	// The job's files are in its folder of the VM's read-only files mount, and name paths there.
+	jobDir := paths.jobFiles
 	settings, _ := os.ReadFile(filepath.Join(jobDir, "settings.json")) //nolint:gosec // test
-	for _, want := range []string{s.svc.sandboxBinaryPath(), paths.socket, "UserPromptSubmit", "user-prompt-submit"} {
+	for _, want := range []string{s.svc.sandboxBinaryPath(), paths.socket, "UserPromptSubmit", "user-prompt-submit", jobDir + "/guard.json"} {
 		if !strings.Contains(string(settings), want) {
 			t.Errorf("settings.json lacks %q", want)
 		}
@@ -277,6 +292,13 @@ func TestSandboxedJobStartsInItsSandbox(t *testing.T) {
 	mcp, _ := os.ReadFile(filepath.Join(jobDir, "mcp.json")) //nolint:gosec // test
 	if !strings.Contains(string(mcp), paths.socket) || strings.Contains(string(mcp), "/opt/crowsnest/bin/crowsnest") {
 		t.Errorf("mcp.json = %s", mcp)
+	}
+	if !strings.Contains(line, "--settings "+jobDir+"/settings.json") {
+		t.Errorf("the launch line does not name the settings in the files mount: %s", line)
+	}
+	// The transcripts land in the project's folder, linked from where the host looks.
+	if target, err := os.Readlink(paths.hostTranscripts); err != nil || target != paths.vmTranscripts {
+		t.Errorf("transcript link = %q %v", target, err)
 	}
 	// herdr was told: an idle claude, named for the job.
 	reports := s.fake.Reports()
@@ -292,7 +314,7 @@ func TestSandboxedJobCommitsComeBackOnDone(t *testing.T) {
 	s := newSandboxRig(t)
 	ctx := context.Background()
 	job := s.startSandboxed("Add a widget")
-	paths := s.svc.sandboxPaths(job.SandboxName)
+	paths := s.svc.sandboxPaths(s.project, mustParse(job.ID))
 	// The worker edits without committing: done is refused, read from inside.
 	writeIn(t, paths.clone, "widget.go", "package widget\n")
 	if _, err := s.svc.Done(ctx, job.ID, done); err == nil || !strings.Contains(err.Error(), "uncommitted") {
@@ -320,7 +342,7 @@ func TestSandboxedJobRefusesToStartWithoutSandboxes(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := s.get(job.ID)
-	if got.State != StateNeedsYou || got.Cause != CauseLaunch || !strings.Contains(got.CauseDetail, "creating sandbox") {
+	if got.State != StateNeedsYou || got.Cause != CauseLaunch || !strings.Contains(got.CauseDetail, "creating the project's VM") {
 		t.Fatalf("job = %s %s %q", got.State, got.Cause, got.CauseDetail)
 	}
 	for _, start := range s.fake.Starts() {
@@ -349,14 +371,14 @@ func TestSandboxHostRules(t *testing.T) {
 	}
 }
 
-func TestSandboxedCheckRunsInAFreshCheckSandbox(t *testing.T) {
+func TestSandboxedCheckRunsInTheProjectVMOnACopy(t *testing.T) {
 	s := newSandboxRig(t)
 	ctx := context.Background()
 	if err := s.db.SetProjectAccept(ctx, s.project, store.ProjectAccept{CheckCommand: "test -f prepared.txt && test -f widget.go", CheckPrepare: "touch prepared.txt"}); err != nil {
 		t.Fatal(err)
 	}
 	job := s.startSandboxed("Add a widget")
-	paths := s.svc.sandboxPaths(job.SandboxName)
+	paths := s.svc.sandboxPaths(s.project, mustParse(job.ID))
 	writeIn(t, paths.clone, "widget.go", "package widget\n")
 	gitIn(t, paths.clone, "add", ".")
 	gitIn(t, paths.clone, "commit", "-qm", "widget")
@@ -367,25 +389,21 @@ func TestSandboxedCheckRunsInAFreshCheckSandbox(t *testing.T) {
 	if d.AcceptState != AcceptAccepted || d.Evidence == nil || d.Evidence.Mode != CheckModeSandbox {
 		t.Fatalf("accept = %s %q evidence %+v", d.AcceptState, d.AcceptDetail, d.Evidence)
 	}
-	var check string
-	for _, call := range s.sbx.callsOf("create") {
-		if name := argValue(call, "--name"); strings.Contains(name, "-chk-") {
-			check = name
-			joined := strings.Join(call, " ")
-			if !strings.Contains(joined, "--deny-network nyc1") || strings.Contains(joined, paths.clone) || strings.Contains(joined, ".git/objects") {
-				t.Errorf("check sandbox create = %q: it must deny protected hosts and mount only the copy", joined)
-			}
-		}
+	// One VM for the project: the check made none of its own, and its copy was seen inside
+	// (names and hashes) before the check ran, then removed.
+	if creates := s.sbx.callsOf("create"); len(creates) != 1 {
+		t.Fatalf("creates = %v", creates)
 	}
-	if check == "" || !strings.HasPrefix(check, "cntest-unit-j-1-chk-") {
-		t.Fatalf("no check sandbox was created: %v", s.sbx.callsOf("create"))
+	seen := false
+	for _, call := range s.sbx.callsOf("exec") {
+		joined := strings.Join(call, " ")
+		seen = seen || (strings.Contains(joined, "/work/checks/") && strings.Contains(joined, "sha256sum") && strings.Contains(joined, "cntest-unit-p-1"))
 	}
-	removed := false
-	for _, call := range s.sbx.callsOf("rm") {
-		removed = removed || call[len(call)-1] == check
+	if !seen {
+		t.Fatal("the copy was not verified inside the VM")
 	}
-	if !removed {
-		t.Fatal("the check sandbox was not removed")
+	if left, _ := os.ReadDir(paths.checks); len(left) != 0 {
+		t.Fatalf("the check copy was left: %v", left)
 	}
 	// A failing check is a failed check, not a pass.
 	s2 := newSandboxRig(t)
@@ -393,12 +411,111 @@ func TestSandboxedCheckRunsInAFreshCheckSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	job2 := s2.startSandboxed("Break it")
-	clone2 := s2.svc.sandboxPaths(job2.SandboxName).clone
+	clone2 := s2.svc.sandboxPaths(s2.project, mustParse(job2.ID)).clone
 	writeIn(t, clone2, "x.go", "package x\n")
 	gitIn(t, clone2, "add", ".")
 	gitIn(t, clone2, "commit", "-qm", "x")
 	_, _ = s2.svc.Done(ctx, job2.ID, done)
 	if d := s2.get(job2.ID); d.AcceptState == AcceptAccepted || d.Evidence == nil || d.Evidence.ExitCode != 2 {
 		t.Fatalf("a failing check: %s %+v", d.AcceptState, d.Evidence)
+	}
+}
+
+func TestLandingASandboxedJobMergesAndRemovesOnlyItsFolders(t *testing.T) {
+	s := newSandboxRig(t)
+	ctx := context.Background()
+	s.svc.SetLanding(ReviewDefaultOff, landing.ModeFF) // the server says ff; a sandboxed job still gets a merge commit
+	job := s.startSandboxed("Add a widget")
+	paths := s.svc.sandboxPaths(s.project, mustParse(job.ID))
+	writeIn(t, paths.clone, "widget.go", "package widget\n")
+	gitIn(t, paths.clone, "add", ".")
+	gitIn(t, paths.clone, "commit", "-qm", "widget")
+	if _, err := s.svc.Done(ctx, job.ID, done); err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.svc.LandWith(ctx, job.ID, LandMerge, "you", LandFlags{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Job.LandState != LandedMerged || !result.TornDown {
+		t.Fatalf("land = %+v", result)
+	}
+	if parents := strings.Fields(gitIn(t, s.repo, "rev-list", "--parents", "-n", "1", "HEAD")); len(parents) != 3 {
+		t.Fatalf("the land was not a merge commit: %v", parents)
+	}
+	// The project's VM stays for its other jobs; the job's own folders go.
+	if len(s.sbx.callsOf("rm")) != 0 || !s.sbx.have[job.SandboxName] {
+		t.Fatalf("the project's VM was removed by a job's teardown: %v", s.sbx.callsOf("rm"))
+	}
+	for _, dir := range []string{filepath.Dir(paths.clone), paths.jobFiles} {
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Fatalf("%s is still there: %v", dir, err)
+		}
+	}
+	if _, ok := s.sockets.opened[job.ID]; ok {
+		t.Fatal("the job's socket is still open")
+	}
+	// With the switch off and no live job left, the VM goes.
+	s.sbx.daemon = true
+	_ = s.db.SetProjectSandbox(ctx, s.project, store.ProjectSandbox{Enabled: false})
+	s.svc.ProjectSandboxChanged(ctx, s.project)
+	if s.sbx.have[job.SandboxName] {
+		t.Fatal("the VM stayed after the switch went off")
+	}
+}
+
+func TestKillingASandboxedAgentMatchesOnlyItsSession(t *testing.T) {
+	s := newSandboxRig(t)
+	s.svc.killSandboxAgent(context.Background(), "cntest-unit-p-1", "11111111-2222-3333-4444-555555555555")
+	s.svc.killSandboxAgent(context.Background(), "cntest-unit-p-1", "x; rm -rf /")
+	calls := s.sbx.callsOf("exec")
+	if len(calls) != 1 || calls[0][len(calls[0])-1] != "^claude .*(--session-id|--resume) 11111111-2222-3333-4444-555555555555" {
+		t.Fatalf("kills = %v", calls)
+	}
+}
+
+func TestResumeSandboxesSweepsOnlyWhatThisInstanceOwns(t *testing.T) {
+	s := newSandboxRig(t)
+	ctx := context.Background()
+	job := s.startSandboxed("Keep me")
+	// Left behind: the VM of a project switched off with no live job, the user's own, another
+	// instance's; a dead job's folders and a check copy.
+	other := s.svc.sandboxPaths(77, 98)
+	for _, name := range []string{"cntest-unit-p-77", "claude-t", "cn-other-p-1"} {
+		s.sbx.have[name] = true
+	}
+	for _, dir := range []string{other.clone, other.jobFiles, filepath.Join(other.checks, "j_9-3-abc")} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	foreign := filepath.Join(s.svc.opts.Launch.StateDir, "sandboxes", "not-ours")
+	if err := os.MkdirAll(foreign, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Without a running daemon nothing is listed or removed (a status question never starts it).
+	if removed := s.svc.ResumeSandboxes(ctx); len(removed) != 0 {
+		t.Fatalf("removed with the daemon down: %v", removed)
+	}
+	s.sbx.daemon = true
+	removed := s.svc.ResumeSandboxes(ctx)
+	for _, want := range []string{"cntest-unit-p-77", "p-77/work/j-98", "p-77/files/j_98", "p-77/work/checks/j_9-3-abc"} {
+		if !slices.Contains(removed, want) {
+			t.Errorf("not removed: %s (removed %v)", want, removed)
+		}
+	}
+	for _, kept := range []string{job.SandboxName, "claude-t", "cn-other-p-1"} {
+		if !s.sbx.have[kept] {
+			t.Errorf("%s was removed", kept)
+		}
+	}
+	if _, err := os.Stat(foreign); err != nil {
+		t.Error("a folder crowsnest did not name was removed")
+	}
+	if _, err := os.Stat(s.svc.sandboxPaths(s.project, mustParse(job.ID)).clone); err != nil {
+		t.Error("the live job's clone was removed")
+	}
+	if s.sockets.opened[job.ID] == "" {
+		t.Error("the live job's socket was not reopened")
 	}
 }

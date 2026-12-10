@@ -130,9 +130,26 @@ func (i *Isolated) Remove(ctx context.Context) {
 // parent is a real directory (not a link) directly inside root once links in both are resolved,
 // holding crowsnest's marker as a regular file. Anything else is ErrNotACheckCopy and is left.
 func RemoveIsolatedDir(ctx context.Context, root, parent string) error {
+	return removeIsolated(ctx, root, parent, "")
+}
+
+// RemoveIsolatedDirIn is RemoveIsolatedDir for a copy in a folder something else can write (a
+// sandbox's, DESIGN.md 25.5): git is asked in repo, the repository the caller knows the copy was
+// made from, never the one the copy's marker names.
+func RemoveIsolatedDirIn(ctx context.Context, repo, root, parent string) error {
+	if repo == "" {
+		return fmt.Errorf("%w: no repository given for %s", ErrNotACheckCopy, parent)
+	}
+	return removeIsolated(ctx, root, parent, repo)
+}
+
+func removeIsolated(ctx context.Context, root, parent, knownRepo string) error {
 	target, repo, err := checkCopy(root, parent)
 	if err != nil {
 		return err
+	}
+	if knownRepo != "" {
+		repo = knownRepo
 	}
 	copyDir := ""
 	if name := filepath.Base(repo); repo != "" && name != "." && name != ".." && name != string(filepath.Separator) {

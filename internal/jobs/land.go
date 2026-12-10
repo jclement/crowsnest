@@ -176,7 +176,7 @@ func (s *Service) landOptions(job Job, produced *landing.Produced) LandOptions {
 		pushedUpstream = produced.Upstream
 	}
 	opts := LandOptions{Pushed: pushedUpstream, State: job.LandState, Detail: job.LandDetail, TornDown: job.TornDownAt != nil, Base: job.BaseBranch, Head: head,
-		Branch: job.WorktreeBranch, MergeMode: firstNonEmptyDir(s.landing().MergeMode, landing.ModeMerge),
+		Branch: job.WorktreeBranch, MergeMode: s.mergeModeFor(job),
 		Protected: slices.Contains(s.landing().Protected, job.BaseBranch), Request: job.LandRequest,
 		Allowed: map[string]bool{}, Why: map[string]string{}, Confirm: map[string]string{}}
 	for _, action := range []string{LandMerge, LandPR, LandDiscard} {
@@ -190,6 +190,16 @@ func (s *Service) landOptions(job Job, produced *landing.Produced) LandOptions {
 		opts.Confirm[action] = confirmText(job, action, opts.MergeMode, head)
 	}
 	return opts
+}
+
+// mergeModeFor is how Land merges job: the server's mode, except that a sandboxed job's branch is
+// always merged with a merge commit (DESIGN.md 25.6): its worker commits unsigned, and the merge
+// commit, made on the host with the user's git and its signing, is what carries the signature.
+func (s *Service) mergeModeFor(job Job) string {
+	if job.Sandbox {
+		return landing.ModeMerge
+	}
+	return firstNonEmptyDir(s.landing().MergeMode, landing.ModeMerge)
 }
 
 // pushedWhy is why a branch that is already pushed is not merged here.
@@ -486,7 +496,7 @@ func (s *Service) landRemote(ctx context.Context, job Job, action, head string) 
 	}
 	if action == LandMerge {
 		result, err := landing.Merge(ctx, landing.MergeInput{MainDir: mainDir, WorkDir: job.WorkDir, Branch: job.WorktreeBranch, Base: job.BaseBranch,
-			Mode: s.landing().MergeMode, Message: fmt.Sprintf("Merge job %s: %s", job.ID, job.Title), Protected: s.landing().Protected, Commit: head})
+			Mode: s.mergeModeFor(job), Message: fmt.Sprintf("Merge job %s: %s", job.ID, job.Title), Protected: s.landing().Protected, Commit: head})
 		if err != nil {
 			return "", err
 		}
@@ -602,6 +612,9 @@ func (s *Service) teardown(ctx context.Context, job Job, deleteMerged, deleteUnm
 		} else {
 			_ = s.Journal(ctx, job.ID, EventLand, "Teardown: stopped "+job.AgentName, nil)
 		}
+	}
+	if job.Sandbox {
+		s.teardownSandbox(ctx, job) // sandbox_teardown.go (DESIGN.md 25.8)
 	}
 	// The workspace id comes from the job's record, and a restored backup's records are someone
 	// else's (R10 new-H1): the record's Space, when open, must be on the job's own worktree; a
