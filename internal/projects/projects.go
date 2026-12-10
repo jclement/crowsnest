@@ -188,6 +188,24 @@ func (s *Service) ForDir(ctx context.Context, dir string) (Project, bool) {
 	return Project{}, false
 }
 
+// ArchivedOn returns the archived project whose directory is dir (links resolved), the one
+// archived last when there are several.
+func (s *Service) ArchivedOn(ctx context.Context, dir string) (Project, bool, error) {
+	projects, err := s.List(ctx, true)
+	if err != nil {
+		return Project{}, false, err
+	}
+	resolved := resolve(dir)
+	var found Project
+	ok := false
+	for _, project := range projects {
+		if project.Archived && project.RootDir == resolved && (!ok || project.ArchivedAt.After(*found.ArchivedAt)) {
+			found, ok = project, true
+		}
+	}
+	return found, ok, nil
+}
+
 func (s *Service) live(ctx context.Context) []Project {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -237,6 +255,13 @@ func (s *Service) Create(ctx context.Context, input Input) (Project, error) {
 	record.Slug = slug
 	if err := s.apply(ctx, &record, input); err != nil {
 		return Project{}, err
+	}
+	// The store's unique root covers live projects only, so a second project on an archived
+	// one's folder would be taken silently, and the first could then never be unarchived.
+	if old, ok, err := s.ArchivedOn(ctx, record.RootDir); err != nil {
+		return Project{}, err
+	} else if ok {
+		return Project{}, invalid("%s is the folder of the archived project %q: unarchive it instead", record.Dir, old.Name)
 	}
 	id, err := s.opts.Store.InsertProject(ctx, record)
 	if errors.Is(err, store.ErrConflict) {

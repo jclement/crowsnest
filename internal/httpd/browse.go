@@ -59,6 +59,9 @@ type FolderFacts struct {
 	Project *FolderProject `json:"project"`
 	// Contains are live projects inside this folder: a project here would overlap them.
 	Contains []FolderProject `json:"contains"`
+	// Archived is the archived project whose directory is this folder, nil for none: a new
+	// project here is refused, and the form offers to unarchive it.
+	Archived *FolderProject `json:"archived"`
 }
 
 // FolderProject names a project in FolderFacts.
@@ -83,6 +86,9 @@ func (s *Server) handleBrowseFacts(w http.ResponseWriter, r *http.Request) {
 	out := FolderFacts{Facts: facts, Contains: []FolderProject{}}
 	if s.deps.Projects != nil {
 		out.Project, out.Contains = s.projectsAround(r.Context(), facts.Resolved)
+		if old, ok, err := s.deps.Projects.ArchivedOn(r.Context(), facts.Resolved); err == nil && ok {
+			out.Archived = folderProject(old, true)
+		}
 	}
 	writeData(w, http.StatusOK, out)
 }

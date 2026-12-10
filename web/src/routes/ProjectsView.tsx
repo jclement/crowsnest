@@ -2,17 +2,16 @@
 // (/home) or another Space (/spaces/<id>, SpaceView). The tree beside every view is the list on a
 // wide screen; on a phone /projects is the tree itself, and a page opens in its place with a way
 // back. "New project" (the tree's +, ?new=1) opens a sheet with the directory picker. Archived
-// projects are listed under the empty page.
+// projects are folded under the empty page, each with Unarchive.
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, FolderKanban } from "lucide-react";
 import { useState } from "react";
-import { ProjectRightClick } from "../components/projects/ProjectActions";
+import { ArchivedProjects } from "../components/projects/ArchivedProjects";
 import { ProjectDetail } from "../components/projects/ProjectDetail";
 import { NewProjectSheet } from "../components/projects/ProjectSheets";
 import { ShellTree } from "../components/shell/ShellTree";
 import { EmptyState } from "../components/ui/EmptyState";
 import { DESKTOP_QUERY, useMediaQuery } from "../lib/media";
-import { useProjects } from "../lib/queries";
 import { SpaceView, type SpaceRef } from "../components/space/SpaceView";
 import type { AgentView } from "../components/space/SpaceTabs";
 
@@ -36,6 +35,7 @@ export function ProjectsView({ slug, space, create, tab, view }: { slug?: string
       browse={create === "browse"}
       onClose={closeNew}
       onCreated={(project) => void navigate({ to: "/projects/$slug", params: { slug: project.slug } })}
+      onUnarchived={(slug) => void navigate({ to: "/projects/$slug", params: { slug } })}
     />
   );
 
@@ -66,38 +66,15 @@ export function ProjectsView({ slug, space, create, tab, view }: { slug?: string
           <EmptyState icon={FolderKanban} title="Pick a project">
             The tree at the left has your projects and their worktrees. A project&apos;s page has its herdr tabs, its lead&apos;s chat, its jobs and its instructions.
           </EmptyState>
-          <ArchivedProjects />
+          <ArchivedProjects className="px-4 py-2" />
         </div>
       ) : (
         <>
           <ShellTree />
-          <ArchivedProjects />
+          <ArchivedProjects className="px-4 py-2" />
         </>
       )}
       {sheet}
     </>
-  );
-}
-
-/** Archived projects, out of the tree: a link to each, where it can be brought back or deleted. */
-function ArchivedProjects() {
-  const projects = useProjects(true);
-  const archived = (projects.data?.projects ?? []).filter((project) => project.archived);
-  if (archived.length === 0) return null;
-  return (
-    <section aria-label="Archived projects" className="px-4 py-2 text-xs text-muted">
-      <h2 className="pb-1 text-2xs font-semibold uppercase tracking-wide">Archived</h2>
-      <ul className="flex flex-wrap gap-x-3 gap-y-1">
-        {archived.map((project) => (
-          <li key={project.id}>
-            <ProjectRightClick project={project}>
-              <Link to="/projects/$slug" params={{ slug: project.slug }} className="inline-flex min-h-11 items-center hover:text-heading hover:underline md:min-h-0">
-                {project.name}
-              </Link>
-            </ProjectRightClick>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

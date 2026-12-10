@@ -13,19 +13,22 @@ import { tildePath } from "../../lib/browse";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/toast-context";
+import { ArchivedProjects } from "./ArchivedProjects";
 import { ProjectForm, type ProjectExtras } from "./ProjectForm";
 
 interface NewProjectSheetProps {
   open: boolean;
   onClose: () => void;
   onCreated?: (project: ProjectView) => void;
+  /** An archived project was brought back from the sheet, which then closes. */
+  onUnarchived?: (slug: string) => void;
   /** Open the folder picker as the sheet opens. */
   browse?: boolean;
   /** Make a project from a herdr Space (DESIGN.md 12.12): its folder and name to start from, and the Space the project takes over. */
   space?: { workspaceId: string; dir: string; name: string };
 }
 
-export function NewProjectSheet({ open, onClose, onCreated, browse, space }: NewProjectSheetProps) {
+export function NewProjectSheet({ open, onClose, onCreated, onUnarchived, browse, space }: NewProjectSheetProps) {
   const create = useCreateProject();
   // The folder as the picker showed it: ~ for home (R10: three lines of temporary path in a toast).
   const home = useBrowsePlaces(open).data?.home;
@@ -66,6 +69,10 @@ export function NewProjectSheet({ open, onClose, onCreated, browse, space }: New
     create.reset();
     onClose();
   };
+  const unarchived = (slug: string) => {
+    close();
+    onUnarchived?.(slug);
+  };
   return (
     <Sheet open={open} onClose={close} title={space ? "Make a project" : "New project"} size="md">
       {open && (
@@ -77,8 +84,10 @@ export function NewProjectSheet({ open, onClose, onCreated, browse, space }: New
           onCancel={close}
           startBrowsing={browse}
           initial={space ? { dir: space.dir, name: space.name } : undefined}
+          onUnarchived={unarchived}
         />
       )}
+      {open && <ArchivedProjects onUnarchived={unarchived} className="border-t border-border px-4 py-2" />}
     </Sheet>
   );
 }
