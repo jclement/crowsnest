@@ -41,7 +41,7 @@ export function VoiceComposer(props: ComposerProps) {
     },
     [target, onSent],
   );
-  const ptt = usePushToTalk(send);
+  const ptt = usePushToTalk(send, { target });
   const enabled = canTalkTo(state);
   const support = micSupport();
   // Without a microphone a press explains why instead of starting.

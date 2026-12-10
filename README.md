@@ -288,7 +288,10 @@ the browser can only ask to hear texts the server holds (by id). A key set in Se
 `<data-dir>/<session>.elevenlabs-key` (mode 0600), not in the database, so backups do not include
 it; agents run as the same user and could read that file, as they could any file of crowsnest's.
 The ElevenLabs URL cannot be changed from the app. Without a key every `/voice` route but
-`/voice/key` is a 404. How to use it, and speak mode vs the mic: [Talk and
+`/voice/key` is a 404. With each recording ElevenLabs is also sent up to 100 hint words, so
+project names and the like are heard right: agent and project names, and the unusual words in the
+recent conversation and job titles (token-shaped strings are left out). ElevenLabs charges 20%
+more for a transcription with hints. How to use it, and speak mode vs the mic: [Talk and
 listen](docs/manual/how-to/voice.md).
 
 ## Doctor, System and Settings
@@ -1244,7 +1247,7 @@ Routes under `/api/v1`. Responses are `{"data": …}` (lists add `"meta"`), erro
 | `POST /instructions/role/{name}/file-seen` | session | `{hash}`: mark a role file's text read, which clears its "changed, review" badge → the layer. `409` when the file changed since |
 | `POST /instructions/{scope}/{key}/apply-restored` | session | `{hash}`: let a layer a restore brought back reach agents (R7-S4) → the layer. `409` when its text changed since |
 | `GET /agents-instructions/{subject}` | session | `j_<n>`, `orchestrator` or `lead:<slug>`: the layers it was started with, `changed` since, and the instruction files Claude loaded (paths only) |
-| `POST /voice/stt` | session | Talk mode. The body is one recording as MediaRecorder made it (`audio/webm`, `audio/mp4`, `audio/ogg`, …; up to five minutes: at most 8.2 MB, and it must arrive within 2 minutes) → `{text}`. 12 a minute per session (`429` with `Retry-After`); ElevenLabs failures are `502`/`503`/`422` with code `VOICE_UPSTREAM` and never its own error text |
+| `POST /voice/stt` | session | Talk mode. `?target=<agent>` names the conversation the words are for. ElevenLabs is also sent hint words (`keyterms`): agent and project names, and unusual words from that agent's recent messages and from job titles. The body is one recording as MediaRecorder made it (`audio/webm`, `audio/mp4`, `audio/ogg`, …; up to five minutes: at most 8.2 MB, and it must arrive within 2 minutes) → `{text}`. 12 a minute per session (`429` with `Retry-After`); ElevenLabs failures are `502`/`503`/`422` with code `VOICE_UPSTREAM` and never its own error text |
 | `GET /voice/tts?text_id=` | session | The speech of a server-held text (a `say`, a SAY line, a read-aloud), streamed (`audio/mpeg`). `404` for an unknown or expired id (texts live an hour). 30 a minute per session; a replay comes from a cache |
 | `POST /voice/read` | session | `{question_id}` → `{text_id}`: the question's title and options, to play through `/voice/tts` |
 | `POST /voice/reply` | session | `{target, message_id}` → `{text_id, text}`: that reply's SAY line, read from the transcript on the server, to play through `/voice/tts` (Chat's play button). `404` when it has none |

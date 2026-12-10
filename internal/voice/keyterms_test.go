@@ -1,0 +1,69 @@
+package voice
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestKeytermsPicksNamesAndDistinctiveWords(t *testing.T) {
+	terms := Keyterms(KeytermSources{
+		Names: []string{"crowsnest", "Meat Prompt", "meat-prompt", "Crowsnest"},
+		Messages: []string{
+			"Please look at the Barreleye login. It uses `herdr` and scribe_v3.",
+			"The ElevenLabs call in handleSTT is fine. Tests pass, and `go` is installed.\n```\nSecretThing := 1\n```\nSee https://example.com/PathWord and ~/Developer/OtherWord.",
+			"[crowsnest voice: transcribed speech, may contain mis-hearings]\nAutotun is down. Updated the docs.",
+		},
+		Titles: []string{"Fix the Quire sync for j_214 at a1489aa2"},
+	})
+	for _, want := range []string{"crowsnest", "Meat Prompt", "meat-prompt", "Barreleye", "herdr", "scribe_v3", "ElevenLabs", "handleSTT", "Autotun", "Quire"} {
+		if !slices.Contains(terms, want) {
+			t.Errorf("%q is missing from %q", want, terms)
+		}
+	}
+	for _, unwanted := range []string{"Crowsnest", "Please", "Tests", "The", "Updated", "docs", "login", "go", "SecretThing", "PathWord", "OtherWord", "j_214", "a1489aa2", "Fix"} {
+		if slices.Contains(terms, unwanted) {
+			t.Errorf("%q should not be in %q", unwanted, terms)
+		}
+	}
+	// Names first, then the newest message's words before older ones.
+	if terms[0] != "crowsnest" || slices.Index(terms, "ElevenLabs") > slices.Index(terms, "Barreleye") {
+		t.Errorf("order %q", terms)
+	}
+}
+
+func TestKeytermsKeepElevenLabsLimits(t *testing.T) {
+	var message strings.Builder
+	for i := range 300 {
+		fmt.Fprintf(&message, "see itemWord%d and ", i)
+	}
+	terms := Keyterms(KeytermSources{
+		Names:    []string{strings.Repeat("x", 51), "one two three four five six", "Bad [name]", "A<B", "b", strings.Repeat("y", 50)},
+		Messages: []string{message.String()},
+	})
+	if len(terms) != MaxKeyterms {
+		t.Fatalf("%d terms", len(terms))
+	}
+	for _, term := range terms {
+		if len(term) > maxKeytermRunes || len(strings.Fields(term)) > maxKeytermWords || strings.ContainsAny(term, forbiddenInTerm) || len(term) < 2 {
+			t.Errorf("term %q breaks the limits", term)
+		}
+	}
+	if terms[0] != strings.Repeat("y", 50) {
+		t.Errorf("first term %q", terms[0])
+	}
+}
+
+func TestKeytermsDropCredentials(t *testing.T) {
+	secrets := []string{"sk_live_4eC39HqLyjWZpTdp1234", "ghp_AbCdEfGhIjKlMnOpQrStUvWx1234", "Zx9Qm4Lp2Rt7Vb1Nc8Kd3Hs", "hunter2SecretValue"}
+	terms := Keyterms(KeytermSources{
+		Names:    []string{secrets[0]},
+		Messages: []string{fmt.Sprintf("Use %s or `%s`, then %s. password=%s", secrets[0], secrets[1], secrets[2], secrets[3])},
+	})
+	for _, secret := range secrets {
+		if slices.Contains(terms, secret) {
+			t.Errorf("a credential became a keyterm: %q", terms)
+		}
+	}
+}
