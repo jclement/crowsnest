@@ -68,6 +68,22 @@ screen. A terminal never gets this chord (there, Ctrl+Space would be a shell's o
 The browser must have focus on crowsnest: a web page cannot hear keys while you are in another app,
 or a chord that another app or the system (a launcher, an input-source switch) takes first.
 
+### Hint words: what else goes to ElevenLabs
+
+So that names are heard right ("Barreleye", not "barrel eye"), each recording goes to ElevenLabs
+with up to 100 **hint words**:
+
+- agents' names and projects' names;
+- unusual words (capitalised words, identifiers) from the last 10 messages of the conversation you
+  are talking to: what you typed and what the agent said. Dictated messages, answers and the
+  terminal's screen are not read;
+- unusual words from the newest job titles.
+
+Anything that looks like a password, key or token is left out, but that is a guess from its shape:
+a secret written as an ordinary word can get through. ElevenLabs charges 20% more for a
+transcription that carries hints (its pricing page puts it at $0.05 an hour on $0.20). If it
+refuses them, the recording is sent again without.
+
 ## Listening: speak mode
 
 Every reply from a standing agent starts with `SAY: <one sentence>`; Chat shows that sentence as

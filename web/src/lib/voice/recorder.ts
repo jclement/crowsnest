@@ -81,6 +81,8 @@ export class PushToTalkController {
   private limitTimer: number | undefined;
   /** Set while spoken replies are held for this dictation. */
   private resumeSpeech: (() => void) | null = null;
+  /** The agent the words are for (endpoints.transcribe). */
+  private target: string | undefined;
 
   constructor(
     private send: (text: string) => Promise<void>,
@@ -91,6 +93,10 @@ export class PushToTalkController {
   /** Replaces the send callback (the hook's latest closure). */
   setSend(send: (text: string) => Promise<void>) {
     this.send = send;
+  }
+
+  setTarget(target: string | undefined) {
+    this.target = target;
   }
 
   dispatch = (event: PttEvent) => {
@@ -180,7 +186,7 @@ export class PushToTalkController {
     if (!current) return;
     void current
       .stop()
-      .then((audio) => endpoints.transcribe(audio))
+      .then((audio) => endpoints.transcribe(audio, this.target))
       .then(
         (result) => this.dispatch({ type: "transcribed", text: typeof result?.text === "string" ? result.text : "" }),
         (error: unknown) => this.dispatch({ type: "uploadFailed", message: errorText(error, "Could not transcribe that.") }),
@@ -212,10 +218,12 @@ export interface PushToTalk {
  * Push-to-talk for a component. With `review: false` (dictation into a field) the text is handed
  * over at once instead of after the 1.5 s review.
  */
-export function usePushToTalk(send: (text: string) => Promise<void>, options: { review?: boolean } = {}): PushToTalk {
+export function usePushToTalk(send: (text: string) => Promise<void>, options: { review?: boolean; target?: string } = {}): PushToTalk {
   const reviewMs = options.review === false ? 0 : REVIEW_MS;
   const [state, setState] = useState<PttState>(initialPtt);
   const [controller] = useState(() => new PushToTalkController(send, reviewMs, setState));
+  const { target } = options;
+  useEffect(() => controller.setTarget(target), [controller, target]);
   const latestSend = useRef(send);
   useEffect(() => {
     latestSend.current = send;

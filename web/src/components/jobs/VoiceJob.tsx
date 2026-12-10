@@ -51,7 +51,7 @@ export function VoiceJob({ projects, chosen }: VoiceJobProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [projects, chosen],
   );
-  const ptt = usePushToTalk(onText, { review: false });
+  const ptt = usePushToTalk(onText, { review: false, target: chosen ? `lead-${chosen}` : "orchestrator" });
   const { state, dismiss } = ptt;
   const errorMessage = state.phase === "error" ? state.message : null;
   useEffect(() => {

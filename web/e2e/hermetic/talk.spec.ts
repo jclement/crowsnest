@@ -102,7 +102,7 @@ async function holdToTalk(page: Page, ms: number) {
 function countUploads(page: Page): () => number {
   let uploads = 0;
   page.on("request", (request) => {
-    if (request.url().endsWith("/api/v1/voice/stt")) uploads++;
+    if (new URL(request.url()).pathname.endsWith("/api/v1/voice/stt")) uploads++;
   });
   return () => uploads;
 }
@@ -157,7 +157,7 @@ test("mic → transcribed → sent; with speak mode on the SAY reply is fetched 
 
   // The mic is in the composer without any switch, with the Space hint beside it.
   await expect(page.getByTestId("space-hint")).toContainText("Hold Space to talk");
-  const upload = page.waitForResponse((response) => response.url().endsWith("/api/v1/voice/stt"));
+  const upload = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/api/v1/voice/stt"));
   await holdToTalk(page, 1200);
   const stt = await upload;
   expect(stt.status()).toBe(200);
@@ -579,7 +579,7 @@ test.describe("the orchestrator's chord", () => {
     // Holds the transcription until the view has changed, so the order is certain.
     let answer: () => void = () => {};
     const held = new Promise<void>((resolve) => (answer = resolve));
-    await page.route("**/api/v1/voice/stt", async (route) => {
+    await page.route("**/api/v1/voice/stt*", async (route) => {
       await held;
       await route.continue();
     });

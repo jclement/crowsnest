@@ -95,7 +95,7 @@ export function AnswerForm({ question, onAnswered }: AnswerFormProps) {
             {manual ? "Your answer" : "Note (optional; it outranks the choice)"}
           </label>
           <span className="flex items-center gap-1.5">
-            {voice && <DictateButton onText={(spoken) => setNote((current) => (current.trim() ? `${current.trimEnd()} ${spoken}` : spoken))} />}
+            {voice && <DictateButton target={question.source_pane} onText={(spoken) => setNote((current) => (current.trim() ? `${current.trimEnd()} ${spoken}` : spoken))} />}
             <AttachButtons attachments={attachments} />
           </span>
         </div>
