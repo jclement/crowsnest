@@ -38,7 +38,7 @@ class FakeRecorder {
 const trackStop = vi.fn();
 let getUserMedia: ReturnType<typeof vi.fn>;
 let now = 0;
-let requests: { path: string; body: unknown; contentType: string | null }[] = [];
+let requests: { path: string; query: string; body: unknown; contentType: string | null }[] = [];
 let play: ReturnType<typeof vi.fn>;
 
 function stubFetch(transcript = "deploy the docs") {
@@ -46,10 +46,10 @@ function stubFetch(transcript = "deploy the docs") {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
-      const path = url.replace(/^\/api\/v1/, "");
+      const [path = "", query = ""] = url.replace(/^\/api\/v1/, "").split("?");
       const headers = new Headers(init?.headers);
       const body = init?.body instanceof Blob ? `blob:${init.body.type}` : init?.body ? JSON.parse(String(init.body)) : undefined;
-      requests.push({ path, body, contentType: headers.get("Content-Type") });
+      requests.push({ path, query, body, contentType: headers.get("Content-Type") });
       const answer = (data: unknown) => new Response(JSON.stringify({ data }), { status: 200, headers: { "Content-Type": "application/json" } });
       if (path === "/voice/stt") return answer({ text: transcript });
       if (path.endsWith("/prompt")) return answer({ pane_id: "w1:p1", status: "working", queued: false, started: true });
@@ -118,6 +118,8 @@ describe("VoiceComposer: the microphone", () => {
     await holdMic(1500);
     expect(await screen.findByTestId("voice-transcript")).toHaveTextContent("deploy the docs");
     expect(requests.find((request) => request.path === "/voice/stt")?.contentType).toBe("audio/webm;codecs=opus");
+    // The recording names its conversation, so the server can hint its words.
+    expect(requests.find((request) => request.path === "/voice/stt")?.query).toBe("target=orchestrator");
     expect(trackStop).toHaveBeenCalled(); // the microphone is released after each recording
     expect(requests.some((request) => request.path.endsWith("/prompt"))).toBe(false); // not before the review
     fireEvent.click(screen.getByRole("button", { name: "Send now" }));

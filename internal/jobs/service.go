@@ -305,6 +305,12 @@ func (s *Service) Get(ctx context.Context, id string) (Detail, error) {
 	return detail, nil
 }
 
+// RecentTitles returns the newest jobs' titles and nothing else: dictation reads them on every
+// recording, where List's questions, budgets and spend would be wasted work.
+func (s *Service) RecentTitles(ctx context.Context, limit int) ([]string, error) {
+	return s.opts.Store.ListJobTitles(ctx, limit)
+}
+
 // List returns jobs, newest first; states filters (empty: all).
 func (s *Service) List(ctx context.Context, states []State) ([]Job, error) {
 	names := make([]string, 0, len(states))

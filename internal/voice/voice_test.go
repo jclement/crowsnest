@@ -36,7 +36,7 @@ func TestTranscribeSendsKeyModelAndFileType(t *testing.T) {
 	fake := voicetest.New(t, "hello there")
 	client := newClient(t, fake, voicetest.Key)
 	for _, contentType := range []string{"audio/webm;codecs=opus", "audio/mp4"} {
-		text, err := client.Transcribe(context.Background(), []byte("audio-bytes"), contentType)
+		text, err := client.Transcribe(context.Background(), []byte("audio-bytes"), contentType, nil)
 		if err != nil || text != "hello there" {
 			t.Fatalf("%s: %q %v", contentType, text, err)
 		}
@@ -121,7 +121,7 @@ func TestErrorsCarryStatusOnlyNeverTheKeyOrBody(t *testing.T) {
 		fake := voicetest.New(t, "x")
 		fake.FailWith(c.status)
 		client := newClient(t, fake, voicetest.Key)
-		_, sttErr := client.Transcribe(context.Background(), []byte("a"), "audio/webm")
+		_, sttErr := client.Transcribe(context.Background(), []byte("a"), "audio/webm", nil)
 		_, ttsErr := client.Speak(context.Background(), "a", voice.SpeakOptions{})
 		_, voicesErr := client.Voices(context.Background())
 		for _, err := range []error{sttErr, ttsErr, voicesErr} {
@@ -137,7 +137,7 @@ func TestErrorsCarryStatusOnlyNeverTheKeyOrBody(t *testing.T) {
 
 func TestWrongKeyIsUnauthorized(t *testing.T) {
 	fake := voicetest.New(t, "x")
-	_, err := newClient(t, fake, "sk_wrong").Transcribe(context.Background(), []byte("a"), "audio/webm")
+	_, err := newClient(t, fake, "sk_wrong").Transcribe(context.Background(), []byte("a"), "audio/webm", nil)
 	if !errors.Is(err, voice.ErrUnauthorized) {
 		t.Fatalf("got %v", err)
 	}
@@ -145,7 +145,7 @@ func TestWrongKeyIsUnauthorized(t *testing.T) {
 
 func TestUnreachableServer(t *testing.T) {
 	client, _ := voice.NewClient(voice.ClientOptions{BaseURL: "http://127.0.0.1:1", APIKey: voicetest.Key, VoiceID: "v"})
-	_, err := client.Transcribe(context.Background(), []byte("a"), "audio/webm")
+	_, err := client.Transcribe(context.Background(), []byte("a"), "audio/webm", nil)
 	if !errors.Is(err, voice.ErrUnreachable) || strings.Contains(err.Error(), "127.0.0.1") {
 		t.Fatalf("got %v", err)
 	}
@@ -176,7 +176,7 @@ func TestKeyNeverFollowsARedirect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.Transcribe(context.Background(), []byte("audio"), "audio/webm"); err == nil {
+	if _, err := client.Transcribe(context.Background(), []byte("audio"), "audio/webm", nil); err == nil {
 		t.Fatal("a redirect was taken as success")
 	}
 	select {
@@ -328,18 +328,18 @@ func TestTranscribeIsRateLimitedPerSession(t *testing.T) {
 	service, _ := newService(t, fake, func() time.Time { return now })
 	var limited int
 	for range 20 {
-		if _, err := service.Transcribe(context.Background(), "s1", []byte("a"), "audio/webm"); errors.Is(err, voice.ErrLimited) {
+		if _, err := service.Transcribe(context.Background(), "s1", []byte("a"), "audio/webm", nil); errors.Is(err, voice.ErrLimited) {
 			limited++
 		}
 	}
 	if limited == 0 || limited == 20 {
 		t.Fatalf("limited %d of 20", limited)
 	}
-	if _, err := service.Transcribe(context.Background(), "s2", []byte("a"), "audio/webm"); err != nil {
+	if _, err := service.Transcribe(context.Background(), "s2", []byte("a"), "audio/webm", nil); err != nil {
 		t.Fatalf("another session was limited too: %v", err)
 	}
 	now = now.Add(time.Minute + time.Second)
-	if _, err := service.Transcribe(context.Background(), "s1", []byte("a"), "audio/webm"); err != nil {
+	if _, err := service.Transcribe(context.Background(), "s1", []byte("a"), "audio/webm", nil); err != nil {
 		t.Fatalf("still limited after the window: %v", err)
 	}
 }

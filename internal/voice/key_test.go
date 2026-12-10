@@ -41,7 +41,7 @@ func TestServiceWithoutAKeyIsOff(t *testing.T) {
 	if service.Enabled() {
 		t.Fatal("on without a key")
 	}
-	if _, err := service.Transcribe(context.Background(), "s", []byte("a"), "audio/webm"); !errors.Is(err, voice.ErrOff) {
+	if _, err := service.Transcribe(context.Background(), "s", []byte("a"), "audio/webm", nil); !errors.Is(err, voice.ErrOff) {
 		t.Fatalf("transcribe while off: %v", err)
 	}
 	if _, err := service.Voices(context.Background()); !errors.Is(err, voice.ErrOff) {
@@ -82,7 +82,7 @@ func TestSetKeyTestsKeepsAndUsesItWithoutARestart(t *testing.T) {
 	if got, err := voice.ReadKeyFile(file); err != nil || got != voicetest.Key {
 		t.Fatalf("read back: %v", err) // the key itself is not printed
 	}
-	text, err := service.Transcribe(context.Background(), "s", []byte("a"), "audio/webm")
+	text, err := service.Transcribe(context.Background(), "s", []byte("a"), "audio/webm", nil)
 	if err != nil || text != "ship it" {
 		t.Fatalf("transcribe with the new key: %q %v", text, err)
 	}

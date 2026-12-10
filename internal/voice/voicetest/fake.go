@@ -29,7 +29,9 @@ type Request struct {
 	ContentType string // of the request, or of the uploaded file for STT
 	ModelID     string
 	FileBytes   int
-	Body        string // TTS JSON body
+	Body        string // TTS JSON body, or STT's whole multipart body
+	// Keyterms are the STT request's `keyterms` fields, in order.
+	Keyterms []string
 }
 
 // Server is the fake. Set Status to make every call fail with it (it answers with an error body
@@ -39,6 +41,7 @@ type Server struct {
 	mu         sync.Mutex
 	requests   []Request
 	status     int
+	keytermsNo int // status for an STT request that has keyterms
 	transcript string
 }
 
@@ -56,6 +59,13 @@ func (f *Server) FailWith(status int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.status = status
+}
+
+// RefuseKeyterms makes later transcriptions that carry keyterms answer status (0 takes them).
+func (f *Server) RefuseKeyterms(status int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.keytermsNo = status
 }
 
 // Requests returns what the fake received so far.
@@ -77,6 +87,9 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.requests = append(f.requests, record)
 	status, transcript := f.status, f.transcript
+	if status == 0 && len(record.Keyterms) > 0 {
+		status = f.keytermsNo
+	}
 	f.mu.Unlock()
 
 	switch {
@@ -98,13 +111,15 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// readForm pulls model_id and the file out of a multipart STT upload.
+// readForm pulls model_id, the keyterms and the file out of a multipart STT upload.
 func (f *Server) readForm(r *http.Request, record *Request) {
 	_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil {
 		return
 	}
-	reader := multipart.NewReader(r.Body, params["boundary"])
+	body, _ := io.ReadAll(r.Body)
+	record.Body = string(body)
+	reader := multipart.NewReader(strings.NewReader(record.Body), params["boundary"])
 	for {
 		part, err := reader.NextPart()
 		if err != nil {
@@ -114,6 +129,8 @@ func (f *Server) readForm(r *http.Request, record *Request) {
 		switch part.FormName() {
 		case "model_id":
 			record.ModelID = string(data)
+		case "keyterms":
+			record.Keyterms = append(record.Keyterms, string(data))
 		case "file":
 			record.ContentType, record.FileBytes = part.Header.Get("Content-Type"), len(data)
 		}

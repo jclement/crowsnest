@@ -61,7 +61,7 @@ export function OrchestratorTalkStrip({ enabled, openChat }: { enabled: boolean;
     },
     [toast, queryClient, openChat],
   );
-  const ptt = usePushToTalk(send);
+  const ptt = usePushToTalk(send, { target: ORCHESTRATOR });
   // Without a microphone, or an orchestrator to hear it, a press explains why instead of starting.
   const guarded: PushToTalk = {
     ...ptt,
