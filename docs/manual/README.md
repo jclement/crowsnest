@@ -28,6 +28,7 @@ first session.
 - [Schedules and pokes](concepts/schedules-and-pokes.md)
 - [Presence: here, maybe, away](concepts/presence.md)
 - [Spend: an estimate, not a bill](concepts/spend.md)
+- [Sandboxed workers (experimental)](concepts/sandboxes.md)
 
 ## How to
 

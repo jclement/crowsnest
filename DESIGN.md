@@ -7126,3 +7126,188 @@ their next idle moment; there is no special case. A job agent gets the new text 
 
 `--demo`'s running diff job has published a report that uses everything in 24.2, and an interactive
 mock-up.
+
+## 25. Sandboxed workers, phase 1 (`job/269`, experimental)
+
+A project can run its Claude workers in Docker Sandboxes (`sbx`), off by default. The design and
+its research are pages pg_20 to pg_24 and the j_257 design. The spikes are j_261's (S1 to S6),
+plus j_269's own on files and sockets made after a VM starts. Jeff changed three things during the
+build, and they shape everything below:
+
+- **One VM per project**, shared by its sandboxed workers and crowsnest's checks of their work.
+  It is not one VM per job.
+- **The sandbox protects the host.** It does not isolate a project's jobs or checks from each other.
+- **No prepared images.** Tools installed in the VM, by the project's prepare script or the first
+  agent, stay because the VM stays.
+
+### 25.1 The shape
+
+| Piece | Where | What |
+|---|---|---|
+| detection | `internal/sandbox/probe.go` | `sbx version`, `sbx daemon status --json`, and `sbx diagnose --json` at most once a day (doctor: only with `--deep`). It never runs `sbx ls` or `exec`, which start things. The version range tested is 0.56.x. |
+| argv, names, env | `internal/sandbox/sbx.go` | Every sbx call runs without `SSH_AUTH_SOCK`, `DOCKER_HOST`, `DOCKER_CONTEXT` or `CROWSNEST_*`. Names are `<prefix>p-<project>`; the prefix is `cn-<session>-` (tests use `cntest-…`). `Names.Owns` is the only test of "ours" anywhere. |
+| clone and bundle | `internal/landing/sandbox.go` | `MakeClone` makes a `--shared` clone (unsigned, origin dead). `SyncBundle` refuses any ref but the job's after `list-heads`, then verifies, fetches into a staging ref and resets the job's host worktree. `VerifyCopy` asks git in the repository, never in the copy. |
+| per-job socket | `internal/agentapi/jobsocket.go` | The same routes, with the caller pinned to the job: any other token, or none, gets 403. Inside a project VM this is **not** a boundary between jobs. Its point is that only the job's own socket is mounted, never crowsnest's main socket or herdr's. |
+| typing into the pane | `internal/orch/sandboxpanes.go` | herdr's agent verbs refuse a pane under `sbx exec` (S1), so `orch.Prompt`, `EndAgent` and the Esc interrupt use `pane.send_input` / `pane.send_keys` for a marked pane. Text with a line break is bracketed-pasted. |
+| herdr's view | `herdr.PaneReportAgent` | Every hook of a sandboxed job is reported (idle, working, blocked). Sandboxed settings add a UserPromptSubmit hook, so a turn's start is seen. The agent is named `job-N` after the first report. |
+| the rest | `internal/jobs/sandbox*.go` | Eligibility, launch, sync, check, network, teardown and sweep. |
+
+The branch points in existing code are small, and each is commented:
+
+- `startInPane` → `startInSandbox`;
+- `writeJobFiles` takes an endpoint (executable, socket, files folder);
+- `writeBrief` also writes the brief into the VM's files folder;
+- `runCheck` syncs first and calls `execSandboxCheck`;
+- `planAccept` calls `sandboxDoneGate`;
+- `HandleHook` calls `sandboxHookSeen`;
+- `teardown` calls `teardownSandbox`;
+- `Create` / `CreateForAgent` call `applySandbox`;
+- `widerThanAllowed` adds "outside a sandbox";
+- `mergeModeFor` makes a sandboxed land a merge commit;
+- `updateRefused`, `AskRebase` and `AskChanges` refuse a sandboxed job (its branch is made in the
+  VM, so a commit made on the host would be lost at the next sync).
+
+With no sbx on the machine, or under `--demo`, `jobs.Options.Sandbox` is nil and none of this
+runs. With sbx installed and no project switched on:
+
+- nothing is ever sandboxed;
+- `HandleHook` does one extra store read per hook;
+- startup asks sbx nothing unless `<state>/sandboxes` exists;
+- the network watcher asks only while a sandboxed job is live;
+- the doctor's Sandboxes row asks `sbx version` and `sbx daemon status`.
+
+### 25.2 Who is sandboxed
+
+A job is sandboxed when all of these hold. It is fixed at creation, like the engine (`jobs.sandbox`,
+migration 0029):
+
+- the server has sbx;
+- its project's switch is on, or its parent is sandboxed;
+- it is Claude, has a directory and a project, and isolates;
+- it is not a reviewer and not a fix job.
+
+Only the human chooses "off" for one job (`CreateInput.Sandbox`). An agent's `sandbox: "off"` is
+refused outright, and a sandboxed parent's unsandboxed child waits for the human
+(`widerThanAllowed`). The project's settings are the switch, pre-approved hosts, CPU and memory
+caps (default a third of the cores and 8g) and a prepare script (`projects.sandbox*`). They are
+edited on the project's Sandbox card (`GET/PUT /api/v1/projects/{id}/sandbox`), which carries the
+detection.
+
+### 25.3 The VM and the start
+
+The project VM's mounts are fixed when it is made, so they are per-project parents:
+
+```text
+<state>/sandboxes/p-<id>/work          rw, the workspace: j-<n>/{clone,out,sock}, checks/<copy>
+<state>/sandboxes/p-<id>/files         ro: j_<n>/{prompt.md,settings.json,mcp.json,agent-token,guard.json,brief.md}
+<state>/sandboxes/p-<id>/transcripts   at /home/agent/.claude/projects
+<repository>/.git/objects              ro (the clones' alternates)
+<state>/sandbox-bin                    ro: the Linux crowsnest (hooks, MCP, guard)
+```
+
+**Spike (j_269).** Inside a running VM, new folders, rewritten files and new unix sockets made on
+the host were seen at once: 40 folders, 15 rewrites, no stale read. So a job joins a running VM
+with no remount. The start still checks the job's files are visible inside first, and a check
+still verifies its copy inside.
+
+**The start**, in order:
+
+1. The clone, made once from the host worktree at the job's base commit.
+2. The job's socket.
+3. The VM, made once and remade if `sbx exec … true` fails. The project's hosts are allowed for
+   it alone, and its prepare script runs once.
+4. The job's files, written straight into its files folder. Hooks and MCP name the Linux binary
+   and the job's socket; the MCP env has `CROWSNEST_SANDBOX=1`, which offers `allow_host`.
+5. A visibility check.
+6. `pkill` of this job's own session only. It matches `--session-id|--resume <id>`, never another
+   job's claude.
+7. The typed line `env -u SSH_AUTH_SOCK -u DOCKER_HOST -u DOCKER_CONTEXT -u CROWSNEST_TOKEN sbx
+   exec -it -w <clone> <vm> claude <today's argv> --model <host's>`. There is no `exec`, so the
+   shell comes back for a restart.
+8. Ready when SessionStart arrives on the job's socket (2 minutes).
+
+The transcript folder is linked from the host's `~/.claude/projects/<clone path>`. Spend,
+receipts, spinning and resume therefore find it unchanged (S6). The agent's prompt gets a short
+"You run in a sandbox" section: commit early, no push, `allow_host`, bind 0.0.0.0, and installed
+tools stay.
+
+### 25.4 Commits come back
+
+On every Stop hook, before done is weighed, and before a check, crowsnest runs `git rev-parse` and
+`git bundle create ^<base> refs/heads/<branch>` inside the VM, into the job's `out/` folder. Then
+`landing.SyncBundle` takes it on the host. A rewritten branch is taken (the branch is the
+worker's) and the timeline says so. Done is refused while `git status --porcelain`, read inside the
+VM, shows changes. The host never runs git in the clone. The live diff therefore shows commits only.
+
+### 25.5 The check
+
+The check runs in the project's VM, never on the host:
+
+- crowsnest makes an isolated copy of the pinned commit under `work/checks/` with host git and
+  verifies it on the host;
+- it checks that the VM sees exactly those files (names and sha256, retried for up to 10 s);
+- it runs the project's prepare command and then the check through `sbx exec` under the heavy gate;
+- it verifies the copy again with `VerifyCopy`, and removes it with git asked in the job's repository
+  (`RemoveIsolatedDirIn`). The copy's marker is in a folder the VM can write, so it is never trusted.
+
+The evidence's mode is `sandbox`. The VM is shared, so one job's tests can leave things that a later
+check sees, as on the host.
+
+**What was dropped** for Jeff's narrower goal: the per-job VM, and the fresh per-check sandbox of the
+original design (§6, D6a). They existed to wall jobs and checks off from each other.
+
+### 25.6 Land
+
+A sandboxed job always lands with a merge commit, made by the user's git on the host, so it is
+signed as their commits are (D2a). The worker's commits stay unsigned. Teardown ends the job's own
+claude, closes its socket and removes its `work/j-<n>` and `files/j_<n>`. If the worker committed
+after the commits that were checked, the timeline says so. The VM stays.
+
+### 25.7 Network
+
+While a sandboxed job is live, crowsnest polls `sbx policy approval ls --json` every 5 s. For its
+own VMs:
+
+- boot noise is dismissed;
+- a protected host is dismissed with no card. It is also denied outright at creation, which gives a
+  plain 403 (pg_24), and the guard runs inside;
+- a pre-approved host is allowed;
+- anything else is a gate card (`questions.ContextGate = sandbox_host`) with **Allow in this
+  project's sandbox**, **Always allow** (not offered for IPs or private names) and **Dismiss**.
+
+crowsnest answers sbx on the human's word (agents cannot: auto mode refuses it) and types
+`[crowsnest network] … retry` to the job. A qualified allow, one with a note, is not taken as an
+allow. `allow_host` (MCP, sandbox only) does the same before a block, with the agent's reason quoted.
+
+### 25.8 Teardown and the sweep
+
+The VM goes when the project's switch is turned off and no live sandboxed job of it is left
+(`ProjectSandboxChanged`), or at startup on the same rule. At startup crowsnest also:
+
+- reopens every live sandboxed job's socket and marks its pane again;
+- removes job folders no live job owns, and every check copy.
+
+The sweep runs only when sbx's daemon already runs. It touches only names `Names.Owns` accepts and
+folders it made: never `claude-t`, and never another instance's VMs. Transcripts are kept.
+
+### 25.9 Not in phase 1, and not proven
+
+**Not in phase 1:**
+
+- published ports and phone links;
+- proxied secrets and the other broker verbs;
+- sandboxed reviewers, leads, Codex and agy;
+- bedev and Linux hosts;
+- `bypassPermissions` (D3b);
+- rebase, fix and update jobs on a sandboxed branch;
+- attachments (they stay in the host inbox);
+- a caps change on a running VM (caps apply when the VM is made);
+- Linux binaries in the release (`mise run build:linux` or `CROWSNEST_SANDBOX_BINARY`).
+
+**Not proven:**
+
+- stability past a day (sbx issues #163 and #935);
+- interactive `--resume` after a restart, in the TUI;
+- the herdr sidebar under heavy hook traffic;
+- two jobs at once in one VM, end to end. The unit tests cover the folders and the session-matched
+  kill.

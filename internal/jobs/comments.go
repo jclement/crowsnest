@@ -184,6 +184,9 @@ func (s *Service) AskChanges(ctx context.Context, id, comments string, count int
 	if job.WorktreeBranch == "" || job.WorkDir == "" || job.TornDownAt != nil {
 		return Job{}, invalid("job %s has no worktree for a fix job", job.ID)
 	}
+	if job.Sandbox {
+		return Job{}, invalid("job %s is sandboxed: a fix job on the Mac would be undone by its next commit (%s)", job.ID, sandboxBranchOpsNote)
+	}
 	numeric, _ := ParseID(job.ID)
 	off := false
 	brief := fmt.Sprintf(commentsFixBrief+"%s.\n\n"+

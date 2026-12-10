@@ -171,3 +171,8 @@ You work in a Linux VM (Docker Sandboxes) that belongs to this project and is sh
 - The network allows only known hosts. A 403 or "Approval required" from a host means it is not allowed yet: ask for it with the allow_host tool, keep working on what does not need it, and retry when a [crowsnest network] message says it is allowed. Production hosts are always refused. Do not try to change the sandbox's network policy yourself.
 - Tools you install (mise, node, packages) stay in the VM for later jobs of this project. A web app must listen on 0.0.0.0, not 127.0.0.1.
 - crowsnest's acceptance check runs in this VM too, on a fresh copy of your last commit.`
+
+// sandboxBranchOpsNote says what to do instead of a host-side change to a sandboxed job's branch:
+// its branch is made in its sandbox clone and brought back by bundle, which takes the worker's
+// branch as it is (DESIGN.md 25.4), so a commit made on the Mac would be lost at its next sync.
+const sandboxBranchOpsNote = "not in this first slice of sandboxed workers: send the agent a message saying what to change, or land it as it is"

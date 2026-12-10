@@ -42,6 +42,8 @@ func updateRefused(r store.JobRecord) string {
 	switch {
 	case r.ReviewOf != 0 || r.FixOf != 0:
 		return fmt.Sprintf("job %s works in another job's worktree; update that job", id)
+	case r.Sandbox:
+		return fmt.Sprintf("job %s is sandboxed: its branch is made in its sandbox, so a merge on the Mac would be undone by its next commit (%s)", id, sandboxBranchOpsNote)
 	case r.WorktreeBranch == "" || r.WorkDir == "":
 		return fmt.Sprintf("job %s did not run in a worktree of its own, so it has no branch to update", id)
 	case !r.TornDownAt.IsZero():
