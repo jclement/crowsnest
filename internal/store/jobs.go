@@ -362,6 +362,24 @@ func (s *Store) ListJobs(ctx context.Context, states []string, limit int) ([]Job
 	return s.queryJobs(ctx, query, args...)
 }
 
+// ListJobTitles returns the titles of the newest jobs, at most limit.
+func (s *Store) ListJobTitles(ctx context.Context, limit int) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT title FROM jobs ORDER BY id DESC LIMIT ?", limit)
+	if err != nil {
+		return nil, fmt.Errorf("listing job titles: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var titles []string
+	for rows.Next() {
+		var title string
+		if err := rows.Scan(&title); err != nil {
+			return nil, fmt.Errorf("reading a job title: %w", err)
+		}
+		titles = append(titles, title)
+	}
+	return titles, rows.Err()
+}
+
 // ListJobsPage returns jobs in states with an id above afterID, oldest first, at most limit.
 // The supervisor pages through every live job with it: the board's newest-first page is not a
 // work set (R2-C16).

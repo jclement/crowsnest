@@ -7,6 +7,7 @@
 - **A worktree crowsnest did not make is compared with the default branch**, so its Changes show the whole branch. "since the job started" is still a choice.
 - **A worktree's page lists its jobs, their changes and the pages they published.**
 - Fixed: the Pages project filter was too small to tap on an iPhone.
+- Dictation now tells ElevenLabs which words to expect (agent and project names, and the unusual words in what you typed and the agent said recently, and in job titles), so "Barreleye" is less likely to be heard as "barrel eye". Those words are sent to ElevenLabs with the recording, and ElevenLabs charges 20% more for transcriptions that carry them. Tested against a fake ElevenLabs only, not the real one.
 - A project's lead can start a job in that project's own worktree folder without asking you. Other directories still ask.
 - Leads now do only small changes inline, and hand another project's work to the orchestrator instead of starting jobs there.
 
