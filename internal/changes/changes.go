@@ -1127,7 +1127,7 @@ func (s *Service) ProgressAll(ctx context.Context) (map[string]Progress, error) 
 	}
 	pairs := []pair{}
 	for _, e := range s.entries {
-		if last := e.lastOf(); e.target.Kind == KindJob && last.reading != nil {
+		if last := e.lastOf(); e.target.Kind == KindJob && e.target.BaseRef == BaseUpstream && last.reading != nil {
 			pairs = append(pairs, pair{e.target, last.reading})
 		}
 	}

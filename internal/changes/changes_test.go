@@ -487,3 +487,25 @@ func TestConcurrentReadsAreRaceFree(t *testing.T) {
 		t.Fatalf("progress after the reads: %+v %v", progress, err)
 	}
 }
+
+// A job read against two bases keeps two readings; its card progress counts only the whole branch,
+// so it does not flip between them with the map's order.
+func TestProgressAllIgnoresTheSessionBase(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if _, err := f.svc.Summary(ctx, job1, ScopeAll, false); err != nil {
+		t.Fatal(err)
+	}
+	want, _ := f.svc.ProgressAll(ctx)
+	f.later()
+	session := Ask{Kind: KindJob, Ref: "j_1", Base: BaseSession}
+	if _, err := f.svc.Summary(ctx, session, ScopeAll, false); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 40; i++ {
+		got, err := f.svc.ProgressAll(ctx)
+		if err != nil || got["j_1"].Total != want["j_1"].Total || want["j_1"].Total == 0 {
+			t.Fatalf("progress flipped after a session-base read: %+v, want %+v (%v)", got["j_1"], want["j_1"], err)
+		}
+	}
+}
