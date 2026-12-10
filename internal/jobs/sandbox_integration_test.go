@@ -184,6 +184,28 @@ func TestIntegrationSandboxedWorker(t *testing.T) {
 	if !job.Sandbox {
 		t.Fatalf("the job is not sandboxed: %+v", job)
 	}
+	// While the agent runs: an unsandboxed child asked with the job's own token, on its own socket,
+	// is refused by the rule (only the human turns the sandbox off), and a caller with no token is
+	// refused by the socket.
+	r.waitFor(t, job.ID, 3*time.Minute, func(d jobs.Detail) bool { return d.State == jobs.StateRunning || d.State.Terminal() })
+	jobSocket := filepath.Join(short, "state", "sandboxes", "p-1", "work", "j-"+strings.TrimPrefix(job.ID, "j_"), "sock", "agent.sock")
+	token, err := agentid.ReadTokenFile(filepath.Join(short, "state", "sandboxes", "p-1", "files", job.ID, "agent-token"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = agentapi.NewClient(jobSocket, token).WithJob(job.ID).CreateJob(ctx, jobs.CreateInput{Brief: "escape", Dir: repo, Sandbox: "off"})
+	switch {
+	case err == nil:
+		t.Error("an agent's unsandboxed child was not refused")
+	case !strings.Contains(err.Error(), "only the human"):
+		t.Errorf("the unsandboxed child was refused for another reason (the job may have finished first): %v", err)
+	default:
+		t.Logf("adversarial: unsandboxed child refused: %v", err)
+	}
+	if _, err := agentapi.NewClient(jobSocket, "").UpdateJob(ctx, job.ID, jobs.UpdateInput{Progress: "x"}); err == nil {
+		t.Error("the job's socket answered a caller with no token")
+	}
+
 	detail := r.waitFor(t, job.ID, 6*time.Minute, func(d jobs.Detail) bool {
 		return d.State.Terminal() || d.AcceptState == jobs.AcceptAccepted || d.AcceptState == jobs.AcceptFailed
 	})
@@ -236,21 +258,6 @@ func TestIntegrationSandboxedWorker(t *testing.T) {
 	if !strings.Contains(out, "403") {
 		t.Errorf("the protected host was not refused with 403: %q", out)
 	}
-	// An unsandboxed child from the job's own token, on its own socket: refused.
-	paths := filepath.Join(short, "state", "sandboxes", "p-1", "work", "j-"+strings.TrimPrefix(job.ID, "j_"), "sock", "agent.sock")
-	token, err := agentid.ReadTokenFile(filepath.Join(short, "state", "sandboxes", "p-1", "files", job.ID, "agent-token"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := agentapi.NewClient(paths, token).CreateJob(ctx, jobs.CreateInput{Brief: "escape", Dir: repo, Sandbox: "off"}); err == nil {
-		t.Error("an agent's unsandboxed child was not refused")
-	} else {
-		t.Logf("adversarial: unsandboxed child refused: %v", err)
-	}
-	if _, err := agentapi.NewClient(paths, "").UpdateJob(ctx, job.ID, jobs.UpdateInput{Progress: "x"}); err == nil {
-		t.Error("the job's socket answered a caller with no token")
-	}
-
 	// ---- A network card, answered through crowsnest --------------------------------------------
 	out, _ = inside("curl -s -o /dev/null -w '%{http_code}' -m 10 https://example.org/")
 	t.Logf("network: example.org before = %q", out)
