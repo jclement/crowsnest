@@ -13,6 +13,7 @@ import { IconButton } from "../ui/Button";
 export function ProjectArrange({ projects }: { projects: { id: number; name: string }[] }) {
   const reorder = useReorderProjects();
   const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const list = useRef<HTMLOListElement>(null);
   const pressed = useRef<{ id: number; step: -1 | 1 } | null>(null);
   const [announced, setAnnounced] = useState("");
   const ids = projects.map((project) => project.id);
@@ -22,10 +23,12 @@ export function ProjectArrange({ projects }: { projects: { id: number; name: str
   const [over, setOver] = useState<number | null>(null);
 
   // Moving a row drops its button's focus (and an end disables it): put focus back on the button
-  // pressed, or the row's other one, so a keyboard user can keep going.
+  // pressed, or the row's other one, so a keyboard user can keep going. Only focus that was lost:
+  // a later change (a rollback, another device) must not pull it from wherever the user is now.
   useLayoutEffect(() => {
     const last = pressed.current;
-    if (!last) return;
+    const focused = document.activeElement;
+    if (!last || (focused && focused !== document.body && !list.current?.contains(focused))) return;
     const same = buttons.current.get(`${last.id}:${last.step}`);
     const target = same && !same.disabled ? same : buttons.current.get(`${last.id}:${-last.step}`);
     target?.focus();
@@ -70,7 +73,7 @@ export function ProjectArrange({ projects }: { projects: { id: number; name: str
 
   return (
     <>
-      <ol aria-label="Arrange projects" className="flex flex-col">
+      <ol ref={list} aria-label="Arrange projects" className="flex flex-col">
         {projects.map((project, index) => (
           <li
             key={project.id}

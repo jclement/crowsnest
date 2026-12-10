@@ -87,12 +87,6 @@ Open a project from **Projects** or a row on **Now**. The page is the project's 
   lead is off, the page says so and offers **Start lead**. The **Chat** button on a project's row
   in Projects, and old links to a lead's chat, open this page.
 
-## Reorder projects
-
-Press **Arrange** beside **Projects** in the tree (on a phone, the Projects tab), move a project
-with its up and down arrows (with a mouse you can also drag its row), then press **Done**. Each move is saved. The order is the same in
-every list of projects, and in what agents see from `project_list`; a new project goes to the end.
-
 **Settings** holds what the page used to list, top to bottom:
 
 - **Edit** and **Archive** (archived projects take no jobs; their lead stops; **Show archived** on
@@ -116,6 +110,13 @@ type `chat website` (or `website chat`) and press Enter on **Chat with Website's
 shows whether the lead is running. `chat` alone puts the orchestrator's **Chat** first; add a
 project's name to reach its lead. These rows appear only when you type; once used, one is under
 **Recent** in the empty palette.
+
+## Reorder projects
+
+Press **Arrange** beside **Projects** in the tree (on a phone, the Projects tab), move a project
+with its up and down arrows (with a mouse you can also drag its row), then press **Done**.
+Each move is saved. The order is the same in every list of projects, and in what agents see from
+`project_list`; a new project goes to the end.
 
 ## Tune the lead
 

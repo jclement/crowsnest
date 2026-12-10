@@ -90,6 +90,67 @@ describe("ProjectArrange", () => {
     await waitFor(() => expect(names()).toEqual([second!.name, third!.name, first!.name]));
   });
 
+  it("goes back to the server's order when queued saves fail, even with the server gone", async () => {
+    let fail = () => {};
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    let gone = false;
+    const list = makeProjectList();
+    const before = list.projects.map((project) => project.name);
+    const calls = stubApi(async (call) => {
+      if (call.method === "GET" && !gone) return { body: { data: list } };
+      await held;
+      gone = true;
+      return { status: 503, body: { error: { code: "UNAVAILABLE", message: "Unreachable." } } };
+    });
+    renderWithClient(<Harness />);
+    const down = await screen.findByRole("button", { name: `Move ${before[0]} down` });
+    await userEvent.click(down);
+    await waitFor(() => expect(names()).toEqual([before[1], before[0], before[2]]));
+    await userEvent.click(screen.getByRole("button", { name: `Move ${before[0]} down` }));
+    await waitFor(() => expect(names()).toEqual([before[1], before[2], before[0]]));
+    fail();
+    await waitFor(() => expect(calls.filter((call) => call.method === "POST")).toHaveLength(2));
+    await waitFor(() => expect(names()).toEqual(before));
+    expect(await screen.findAllByText("The new order was not saved")).toHaveLength(1);
+  });
+
+  it("keeps the first save's order when only the second fails", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let saves = 0;
+    const { list } = server(async () => {
+      await held;
+      return ++saves === 1 ? { body: { data: {} } } : { status: 500, body: { error: { code: "INTERNAL_ERROR", message: "No." } } };
+    });
+    const before = list.projects.map((project) => project.name);
+    renderWithClient(<Harness />);
+    await userEvent.click(await screen.findByRole("button", { name: `Move ${before[0]} down` }));
+    await waitFor(() => expect(names()).toEqual([before[1], before[0], before[2]]));
+    await userEvent.click(screen.getByRole("button", { name: `Move ${before[0]} down` }));
+    release();
+    expect(await screen.findByText("The new order was not saved")).toBeInTheDocument();
+    await waitFor(() => expect(names()).toEqual([before[1], before[0], before[2]]));
+  });
+
+  it("does not pull focus back to an arrow once the user has moved on", async () => {
+    const { list } = server(async () => ({ body: { data: {} } }));
+    const before = list.projects.map((project) => project.name);
+    const { queryClient } = renderWithClient(
+      <>
+        <button type="button">Elsewhere</button>
+        <Harness />
+      </>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: `Move ${before[0]} down` }));
+    await waitFor(() => expect(names()).toEqual([before[1], before[0], before[2]]));
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    elsewhere.focus();
+    list.projects = [...list.projects].reverse(); // another device
+    await queryClient.invalidateQueries();
+    await waitFor(() => expect(names()).toEqual([before[2], before[0], before[1]]));
+    expect(elsewhere).toHaveFocus();
+  });
+
   it("takes a row dragged with a mouse, and offers no drag without one", async () => {
     const { list, calls } = server(async () => ({ body: { data: {} } }));
     const before = list.projects.map((project) => project.name);

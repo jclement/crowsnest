@@ -1,7 +1,7 @@
 // TanStack Query hooks: the one place components get server data from. Each hook names its key
 // from queryKeys so the event stream (lib/live.ts) can invalidate exactly what changed.
 import type { SpendGroup } from "./spend";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { endpoints, queryKeys } from "./api";
 import { pageTitle } from "./fleet";
@@ -370,31 +370,43 @@ export function useProject(ref: string | undefined) {
   return useQuery({ queryKey: queryKeys.project(ref ?? ""), queryFn: () => endpoints.project(ref ?? ""), enabled: !!ref });
 }
 
+/** The live projects' order as the server last had it, while a reorder is saving. */
+const confirmedOrder = new WeakMap<QueryClient, number[]>();
+
 /**
  * Saves the human's order of the live projects (every id, in order). Every cached project list
- * shows it at once; a failed save puts the old order back and says so. Saves go one at a time,
- * and the lists are read again after the last.
+ * shows it at once. Saves go one at a time and each sends the whole order, so only the last one's
+ * failure matters: it puts back the order the server last confirmed and says so. The lists are
+ * read again after it.
  */
 export function useReorderProjects() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const mutationKey = ["project-order"];
   const lists = { queryKey: [...queryKeys.projects, "list"] };
+  const show = (ids: number[]) => queryClient.setQueriesData<ProjectList>(lists, (list) => list && { ...list, projects: applyOrder(list.projects, ids) });
+  const last = () => queryClient.isMutating({ mutationKey }) === 1;
   return useMutation({
     mutationKey,
     scope: { id: "project-order" },
     mutationFn: (ids: number[]) => endpoints.reorderProjects(ids),
     onMutate: async (ids) => {
+      // With no save pending, what is cached is what the server has (read before any await).
+      const live = queryClient.getQueryData<ProjectList>(queryKeys.projectList(false));
+      if (last() && live) confirmedOrder.set(queryClient, live.projects.map((project) => project.id));
       await queryClient.cancelQueries(lists);
-      const before = queryClient.getQueriesData<ProjectList>(lists);
-      queryClient.setQueriesData<ProjectList>(lists, (list) => list && { ...list, projects: applyOrder(list.projects, ids) });
-      return { before };
+      show(ids);
     },
-    onError: (error, _ids, context) => {
-      for (const [key, data] of context?.before ?? []) queryClient.setQueryData(key, data);
+    onSuccess: (_data, ids) => {
+      confirmedOrder.set(queryClient, ids);
+    },
+    onError: (error) => {
+      if (!last()) return;
+      const confirmed = confirmedOrder.get(queryClient);
+      if (confirmed) show(confirmed);
       toast.show({ tone: "danger", title: "The new order was not saved", description: error.message });
     },
-    onSettled: () => (queryClient.isMutating({ mutationKey }) === 1 ? queryClient.invalidateQueries({ queryKey: queryKeys.projects }) : undefined),
+    onSettled: () => (last() ? queryClient.invalidateQueries({ queryKey: queryKeys.projects }) : undefined),
   });
 }
 

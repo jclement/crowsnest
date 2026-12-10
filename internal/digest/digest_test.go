@@ -83,6 +83,34 @@ func TestFactsAndPlainDigest(t *testing.T) {
 	}
 }
 
+// The digest lists projects in the human's order, not by id.
+func TestFactsKeepTheProjectOrder(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	var ids []int64
+	for _, slug := range []string{"one", "two"} {
+		id, err := r.db.InsertProject(ctx, store.ProjectRecord{Slug: slug, Name: slug, Dir: "/" + slug, RootDir: "/" + slug})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+		r.job(t, "Next in "+slug, "queued", time.Time{}, id, false)
+	}
+	r.svc.opts.Projects = func(context.Context) map[int64][2]string {
+		return map[int64][2]string{ids[0]: {"One", ""}, ids[1]: {"Two", ""}}
+	}
+	if err := r.db.ReorderProjects(ctx, []int64{ids[1], ids[0]}); err != nil {
+		t.Fatal(err)
+	}
+	facts, err := r.svc.Facts(ctx, r.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(facts.Projects) != 2 || facts.Projects[0].Name != "Two" || facts.Projects[1].Name != "One" {
+		t.Fatalf("projects %+v", facts.Projects)
+	}
+}
+
 func TestOrchestratorWritesItOrCrowsnestFallsBack(t *testing.T) {
 	var asked string
 	r := newRig(t, func(_ context.Context, _ string, file string) error { asked = file; return nil })
