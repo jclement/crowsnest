@@ -602,7 +602,8 @@ func (s *Service) sbxPath() string {
 func shellQuote(word string) string {
 	safe := word != ""
 	for _, r := range word {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./=:@%+,", r)) {
+		plain := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./=:@%+,", r)
+		if !plain {
 			safe = false
 			break
 		}

@@ -43,8 +43,11 @@ func MakeClone(ctx context.Context, repoDir, clone, branch, commit string) (stri
 		return "", fmt.Errorf("not a branch name crowsnest uses: %q", branch)
 	}
 	repo, err := Root(ctx, repoDir)
-	if err != nil || repo == "" {
-		return "", fmt.Errorf("finding the repository of %s: %v", repoDir, err)
+	if err != nil {
+		return "", fmt.Errorf("finding the repository of %s: %w", repoDir, err)
+	}
+	if repo == "" {
+		return "", fmt.Errorf("%s is not in a git repository", repoDir)
 	}
 	common, err := CommonDir(ctx, repo)
 	if err != nil {

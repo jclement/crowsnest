@@ -53,8 +53,11 @@ func (s *Service) syncSandbox(ctx context.Context, id, why string) error {
 		return strings.TrimSpace(out.Stdout), err
 	}
 	head, err := run("git", "rev-parse", "--verify", "--quiet", "refs/heads/"+r.WorktreeBranch+"^{commit}")
-	if err != nil || !commitID.MatchString(head) {
-		return fmt.Errorf("reading the worker's branch %s in its sandbox: %v", r.WorktreeBranch, err)
+	if err != nil {
+		return fmt.Errorf("reading the worker's branch %s in its sandbox: %w", r.WorktreeBranch, err)
+	}
+	if !commitID.MatchString(head) {
+		return fmt.Errorf("reading the worker's branch %s in its sandbox: %q is not a commit", r.WorktreeBranch, oneLine(head, 80))
 	}
 	current, err := landing.Head(ctx, r.WorkDir)
 	if err != nil {

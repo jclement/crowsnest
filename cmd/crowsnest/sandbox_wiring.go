@@ -87,7 +87,7 @@ func newSandboxWiring(cfg config.Config, rules *guard.Rules) *sandboxWiring {
 // linuxBinary finds the Linux crowsnest for hooks inside a VM ("" when there is none).
 func linuxBinary() string {
 	if path := os.Getenv(envSandboxBinary); path != "" {
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() { //nolint:gosec // the user's own setting, a path read only to check it exists
 			return path
 		}
 		return ""
