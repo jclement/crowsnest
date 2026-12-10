@@ -230,6 +230,19 @@ type ReadOptions struct {
 	ANSI   bool
 }
 
+// AgentReport is pane.report_agent's arguments: the agent a pane runs, as its reporter (Source)
+// says, and its state (idle, working, blocked or unknown). Seq orders reports; herdr ignores one
+// older than the last it took.
+type AgentReport struct {
+	PaneID         string `json:"pane_id"`
+	Source         string `json:"source"`
+	Agent          string `json:"agent"`
+	State          string `json:"state"`
+	Message        string `json:"message,omitempty"`
+	Seq            int64  `json:"seq,omitempty"`
+	AgentSessionID string `json:"agent_session_id,omitempty"`
+}
+
 // AgentStartParams are agent.start's arguments. PaneID must be a pane at a bare shell prompt.
 type AgentStartParams struct {
 	Name      string   `json:"name"`

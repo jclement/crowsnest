@@ -275,6 +275,22 @@ func (l *Lazy) PaneSendKeys(ctx context.Context, paneID string, keys []string) e
 	return c.PaneSendKeys(ctx, paneID, keys)
 }
 
+func (l *Lazy) PaneReportAgent(ctx context.Context, report AgentReport) error {
+	client, err := l.get()
+	if err != nil {
+		return err
+	}
+	return client.PaneReportAgent(ctx, report)
+}
+
+func (l *Lazy) PaneReleaseAgent(ctx context.Context, paneID, source, agent string) error {
+	client, err := l.get()
+	if err != nil {
+		return err
+	}
+	return client.PaneReleaseAgent(ctx, paneID, source, agent)
+}
+
 func (l *Lazy) AgentStart(ctx context.Context, params AgentStartParams) (Agent, error) {
 	c, err := l.get()
 	if err != nil {

@@ -50,6 +50,11 @@ type Client interface {
 	// PaneSendKeys sends key presses ("esc", "ctrl+c", "1", "Enter"); herdr validates every key
 	// before writing any.
 	PaneSendKeys(ctx context.Context, paneID string, keys []string) error
+	// PaneReportAgent tells herdr what agent runs in a pane and its state, for a pane herdr cannot
+	// detect by itself (a sandboxed agent under `sbx exec`, DESIGN.md 25.3). PaneReleaseAgent
+	// gives that authority back.
+	PaneReportAgent(ctx context.Context, report AgentReport) error
+	PaneReleaseAgent(ctx context.Context, paneID, source, agent string) error
 
 	// AgentStart starts an agent in a pane at a bare shell prompt. ErrAgentNotReady means it
 	// stopped at a start-up dialog; the name stays usable for reads and keys.

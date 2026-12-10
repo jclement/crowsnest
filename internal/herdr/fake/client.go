@@ -547,3 +547,55 @@ func (s *stream) end(err error) {
 }
 
 var _ herdr.Client = (*Fake)(nil)
+
+// PaneReportAgent implements herdr.Client: the pane gets an agent of report.Agent's kind (keeping
+// any name it had) in report.State, as herdr does for a reporter's pane.
+func (f *Fake) PaneReportAgent(_ context.Context, report herdr.AgentReport) error {
+	if err := f.takeFailure("pane.report_agent"); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	p, err := f.paneLocked(report.PaneID)
+	if err != nil {
+		f.mu.Unlock()
+		return err
+	}
+	f.reports = append(f.reports, report)
+	status := herdr.AgentStatus(report.State)
+	if p.agent == nil {
+		f.attachAgentLocked(p, "", report.Agent, status, report.AgentSessionID)
+		p.processes = []herdr.Process{{PID: 4000 + len(f.panes), Name: "sbx", Argv: []string{"sbx", "exec", "-it"}, Cwd: p.info.Cwd}}
+	} else {
+		f.setStatusLocked(p, status)
+		if report.AgentSessionID != "" {
+			p.agent.AgentSession = &herdr.AgentSession{Agent: report.Agent, Kind: "id", Source: report.Source, Value: report.AgentSessionID}
+		}
+	}
+	p.agent.InteractiveReady = status != herdr.StatusBlocked
+	f.mu.Unlock()
+	f.emit(herdr.Event{Kind: "pane_agent_detected", PaneID: report.PaneID, WorkspaceID: p.info.WorkspaceID})
+	return nil
+}
+
+// PaneReleaseAgent implements herdr.Client: the pane's reported agent goes.
+func (f *Fake) PaneReleaseAgent(_ context.Context, paneID, _, _ string) error {
+	if err := f.takeFailure("pane.release_agent"); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, err := f.paneLocked(paneID)
+	if err != nil {
+		return err
+	}
+	p.agent, p.info.Agent = nil, ""
+	p.processes = []herdr.Process{{PID: 3000, Name: "zsh", Argv: []string{"-zsh"}, Cwd: p.info.Cwd}}
+	return nil
+}
+
+// Reports returns every pane.report_agent so far.
+func (f *Fake) Reports() []herdr.AgentReport {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]herdr.AgentReport(nil), f.reports...)
+}
