@@ -1,9 +1,11 @@
 // What crowsnest knows about a Space's worktree: the jobs that work in that folder, each with its
-// diff, and the pages they published. It takes no room when no job does (a worktree herdr made on
-// its own has nothing to show beyond its tabs).
+// diff, and the pages they published. Only a linked worktree has one (a main checkout's list would
+// be its whole history), it takes no room when no job works there, and a long one scrolls inside
+// itself so the tabs below keep their room.
 import { Link } from "@tanstack/react-router";
 import { FileDiff, FolderGit2 } from "lucide-react";
 import type { Job } from "../../lib/jobs";
+import type { Workspace } from "../../lib/types";
 import { usePages } from "../../lib/pages-queries";
 import { useJobs } from "../../lib/queries";
 import { PageRows } from "../pages/PageList";
@@ -16,8 +18,11 @@ export function jobsInFolder(jobs: Job[], folder: string): Job[] {
     .sort((a, b) => Number(b.id.slice(2)) - Number(a.id.slice(2)));
 }
 
-export function WorktreeCard({ folder, spaceId }: { folder: string; spaceId: string }) {
-  const jobs = jobsInFolder(useJobs().data ?? [], folder);
+export function WorktreeCard({ workspace }: { workspace: Workspace }) {
+  const folder = workspace.worktree?.is_linked_worktree ? workspace.worktree.checkout_path : "";
+  const spaceId = workspace.id;
+  const all = useJobs().data ?? [];
+  const jobs = folder ? jobsInFolder(all, folder) : [];
   const pages = usePages({}, jobs.length > 0);
   if (jobs.length === 0) return null;
   const mine = new Set(jobs.map((job) => job.id));
@@ -28,7 +33,8 @@ export function WorktreeCard({ folder, spaceId }: { folder: string; spaceId: str
     <Card
       title="This worktree"
       aria-label="This worktree"
-      bodyClassName="p-0"
+      className="shrink-0"
+      bodyClassName="max-h-56 overflow-y-auto p-0"
       actions={
         changed && (
           <Link to="/diff" search={{ job: changed.id, from: `/spaces/${spaceId}` }} className="ml-auto inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-accent hover:underline md:min-h-8">

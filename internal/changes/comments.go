@@ -18,6 +18,7 @@ package changes
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -126,24 +127,40 @@ func (s *Service) Comments(ctx context.Context, ask Ask) (CommentList, error) {
 	if err != nil {
 		return CommentList{}, err
 	}
-	return listComments(target, r, rows), nil
+	files := r.scopes[ScopeAll]
+	// A note may have been written against the other base on offer ("since the job started"), so
+	// it holds if its side does in either comparison.
+	if len(r.baseChoices) > 1 && len(rows) > 0 {
+		other := target
+		other.BaseRef = BaseSession
+		if target.BaseRef == BaseSession {
+			other.BaseRef = BaseUpstream
+		}
+		o, err := s.read(ctx, other, false, true)
+		if err != nil {
+			return CommentList{}, err
+		}
+		files = append(slices.Clone(files), o.scopes[ScopeAll]...)
+	}
+	return listComments(target, files, rows), nil
 }
 
-// listComments decorates rows with their status against reading r.
-func listComments(target Target, r *reading, rows []store.DiffComment) CommentList {
+// listComments decorates rows with their status against files (a path may be listed once for each
+// comparison on offer).
+func listComments(target Target, files []landing.DiffFile, rows []store.DiffComment) CommentList {
 	list := CommentList{Subject: target.Subject, Kind: target.Kind, Label: target.Label, JobID: target.JobID, JobState: target.JobState, Comments: []Comment{}}
-	current := map[string]landing.DiffFile{}
-	for _, file := range r.scopes[ScopeAll] {
-		current[file.Path] = file
+	current := map[string][]landing.DiffFile{}
+	for _, file := range files {
+		current[file.Path] = append(current[file.Path], file)
 	}
 	for _, row := range rows {
 		if !row.DismissedAt.IsZero() {
 			continue
 		}
 		comment := toComment(row)
-		file, ok := current[row.Path]
+		holds := slices.ContainsFunc(current[row.Path], func(file landing.DiffFile) bool { return anchorHolds(row, file) })
 		switch {
-		case !ok || !anchorHolds(row, file):
+		case !holds:
 			comment.Status = StatusOutdated
 			list.Outdated++
 		case comment.Waiting:

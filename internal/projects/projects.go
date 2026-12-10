@@ -197,28 +197,37 @@ func (s *Service) ForDir(ctx context.Context, dir string) (Project, bool) {
 // whose folders share a name give none, since the folder does not say whose it is. The match is by
 // path, so it still holds once the worktree has been removed.
 func (s *Service) ForWorktree(ctx context.Context, dir string) (Project, bool) {
-	if dir == "" {
-		return Project{}, false
-	}
+	return s.WorktreeMatcher(ctx)(dir)
+}
+
+// WorktreeMatcher is ForWorktree for many folders: herdr's config is read once.
+func (s *Service) WorktreeMatcher(ctx context.Context) func(dir string) (Project, bool) {
 	folder := s.opts.WorktreesDir
 	if folder == "" {
 		folder = herdr.WorktreesDir()
 	}
-	folder, resolved := resolve(folder), resolve(dir)
-	var found []Project
-	for _, project := range s.live(ctx) {
-		base := filepath.Base(project.RootDir)
-		if base == "." || base == string(filepath.Separator) {
-			continue
+	folder = resolve(folder)
+	live := s.live(ctx)
+	return func(dir string) (Project, bool) {
+		if dir == "" {
+			return Project{}, false
 		}
-		if within(resolved, filepath.Join(folder, base)) {
-			found = append(found, project)
+		resolved := resolve(dir)
+		var found []Project
+		for _, project := range live {
+			base := filepath.Base(project.RootDir)
+			if base == "." || base == string(filepath.Separator) {
+				continue
+			}
+			if within(resolved, filepath.Join(folder, base)) {
+				found = append(found, project)
+			}
 		}
+		if len(found) != 1 {
+			return Project{}, false
+		}
+		return found[0], true
 	}
-	if len(found) != 1 {
-		return Project{}, false
-	}
-	return found[0], true
 }
 
 func (s *Service) live(ctx context.Context) []Project {

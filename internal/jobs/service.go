@@ -305,6 +305,22 @@ func (s *Service) Get(ctx context.Context, id string) (Detail, error) {
 	return detail, nil
 }
 
+// Folder is where job id works: its work folder, else the directory it was given.
+func (s *Service) Folder(ctx context.Context, id string) (string, error) {
+	numeric, err := ParseID(id)
+	if err != nil {
+		return "", ErrNotFound
+	}
+	record, err := s.opts.Store.GetJob(ctx, numeric)
+	if err != nil {
+		return "", err
+	}
+	if record.WorkDir != "" {
+		return record.WorkDir, nil
+	}
+	return record.Dir, nil
+}
+
 // List returns jobs, newest first; states filters (empty: all).
 func (s *Service) List(ctx context.Context, states []State) ([]Job, error) {
 	names := make([]string, 0, len(states))

@@ -408,3 +408,39 @@ func TestPagesOfAWorktreeJobAreItsProjects(t *testing.T) {
 		t.Errorf("another project's list holds it: %s", body)
 	}
 }
+
+// A project's list is chosen before it is cut to size: newer pages of other projects do not push
+// its own out.
+func TestProjectPagesSurviveTheListLimit(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.OpenMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	root := t.TempDir()
+	now := time.Now()
+	service, err := pages.New(pages.Options{Store: db, Dir: filepath.Join(t.TempDir(), "pages"), Now: func() time.Time { now = now.Add(time.Second); return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "p.md")
+	if err := os.WriteFile(file, []byte("# p"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := range maxPagesList + 1 {
+		project := int64(2)
+		if i == 0 {
+			project = 1 // the oldest, and the only one of its project
+		}
+		by := pages.Publisher{Owner: pages.Owner{ProjectID: project}, Agent: "a", Roots: []string{root}}
+		if _, err := service.Publish(ctx, pages.Input{Path: file, Name: fmt.Sprintf("p%d", i)}, by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := newHarness(t, harnessOptions{pages: service})
+	response := h.do(withCookie(request(http.MethodGet, "/api/v1/pages?project=1", ""), h.login()))
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"pg_1"`) {
+		t.Fatalf("%d %.300s", response.Code, response.Body)
+	}
+}

@@ -34,3 +34,36 @@ func TestJobInAnExistingWorktree(t *testing.T) {
 		t.Fatal("the uncommitted file is part of both views")
 	}
 }
+
+// A note written "since the job started" is saved against that comparison, and is not called
+// outdated by the branch's own view.
+func TestCommentSinceTheJobStarted(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	git(t, f.main, "update-ref", "refs/remotes/origin/main", "HEAD")
+	git(t, f.main, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	write(t, f.wt, "app.go", "package app\n\nfunc A() { println(2) }\n") // the job edits what the branch changed
+	f.res.job = Target{Subject: "j_1", Kind: KindJob, JobID: "j_1", Label: "j_1", Root: f.wt, Since: time.Now().Add(time.Hour)}
+
+	ask := Ask{Kind: KindJob, Ref: "j_1", Base: BaseSession}
+	since, err := f.svc.Summary(ctx, ask, ScopeAll, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, ok := fileOf(since, "app.go")
+	if !ok {
+		t.Fatalf("files: %v", since.Files)
+	}
+	for _, side := range []string{SideOld, SideNew} {
+		if _, err := f.svc.AddComment(ctx, ask, CommentAsk{Path: "app.go", Scope: ScopeAll, Side: side, LineStart: 3, LineEnd: 3, Body: "why", Hash: file.Hash}); err != nil {
+			t.Fatalf("%s side: %v", side, err)
+		}
+	}
+	list, err := f.svc.Comments(ctx, job1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list.Outdated != 0 || list.Drafts != 2 {
+		t.Fatalf("outdated %d, drafts %d", list.Outdated, list.Drafts)
+	}
+}

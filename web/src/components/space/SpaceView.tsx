@@ -122,7 +122,7 @@ function Open({ workspace, home, tab, view, actions }: { workspace: Workspace; h
           )
         )}
       </header>
-      {!home && folder && <WorktreeCard folder={folder} spaceId={workspace.id} />}
+      {!home && <WorktreeCard workspace={workspace} />}
       {!home && <StartAgentSheet open={starting} onClose={() => setStarting(false)} dir={spaceFolder(workspace)} where={name} />}
       <section aria-label={`${name}'s tabs`} className="flex min-h-0 flex-1 flex-col gap-2">
         <SpaceTabStrip

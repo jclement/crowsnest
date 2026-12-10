@@ -123,7 +123,9 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 	// A project's pages include those of jobs filed under no project that worked in one of its
 	// herdr worktrees, so the project is chosen here rather than in the query.
 	wanted := filter.ProjectID
-	filter.ProjectID = 0
+	if wanted != 0 {
+		filter.ProjectID, filter.Limit = 0, 0 // cut after choosing, or older pages drop out
+	}
 	list, err := s.deps.Pages.List(r.Context(), filter)
 	if err != nil {
 		s.writePageError(w, r, err)
@@ -132,6 +134,7 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 	s.fileWorktreePages(r.Context(), list)
 	if wanted != 0 {
 		list = slices.DeleteFunc(list, func(page pages.Page) bool { return page.ProjectID != wanted })
+		list = list[:min(len(list), maxPagesList)]
 	}
 	writeList(w, list, ListMeta{Total: len(list)})
 }
@@ -143,6 +146,7 @@ func (s *Server) fileWorktreePages(ctx context.Context, list []pages.Page) {
 	if s.deps.Jobs == nil || s.deps.Projects == nil {
 		return
 	}
+	match := s.deps.Projects.WorktreeMatcher(ctx)
 	found := map[string]int64{}
 	for i := range list {
 		id := list[i].JobID
@@ -151,12 +155,8 @@ func (s *Server) fileWorktreePages(ctx context.Context, list []pages.Page) {
 		}
 		project, known := found[id]
 		if !known {
-			if job, err := s.deps.Jobs.Get(ctx, id); err == nil {
-				dir := job.WorkDir
-				if dir == "" {
-					dir = job.Dir
-				}
-				if owner, ok := s.deps.Projects.ForWorktree(ctx, dir); ok {
+			if dir, err := s.deps.Jobs.Folder(ctx, id); err == nil {
+				if owner, ok := match(dir); ok {
 					project = owner.ID
 				}
 			}
