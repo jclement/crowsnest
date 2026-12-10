@@ -12,7 +12,9 @@ export const commentKeys = {
 
 export const commentsApi = {
   list: (who: DiffWho) => api<CommentList>(whoPath(who) + "/comments"),
-  add: (who: DiffWho, comment: NewComment) => api<DiffComment>(whoPath(who) + "/comments", { method: "POST", body: comment }),
+  /** base: the comparison the note was written on, so the server checks it against that one. */
+  add: (who: DiffWho, comment: NewComment, base = "") =>
+    api<DiffComment>(whoPath(who) + "/comments" + (base ? `?base=${encodeURIComponent(base)}` : ""), { method: "POST", body: comment }),
   edit: (who: DiffWho, id: number, body: string) => api<CommentList>(`${whoPath(who)}/comments/${id}`, { method: "PATCH", body: { body } }),
   remove: (who: DiffWho, id: number) => api<CommentList>(`${whoPath(who)}/comments/${id}`, { method: "DELETE" }),
   dismiss: (who: DiffWho, id: number) => api<CommentList>(`${whoPath(who)}/comments/${id}/dismiss`, { method: "POST" }),
@@ -34,13 +36,13 @@ export function useComments(who: DiffWho, enabled = true) {
 }
 
 /** Add, edit, delete, dismiss and re-send notes, and send them all; each refreshes the list. */
-export function useCommentActions(who: DiffWho) {
+export function useCommentActions(who: DiffWho, base = "") {
   const queryClient = useQueryClient();
   const key = commentKeys.list(who);
   const write = (list: CommentList) => queryClient.setQueryData(key, list);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: key });
   return {
-    add: useMutation({ mutationFn: (comment: NewComment) => commentsApi.add(who, comment), onSettled: refresh }),
+    add: useMutation({ mutationFn: (comment: NewComment) => commentsApi.add(who, comment, base), onSettled: refresh }),
     edit: useMutation({ mutationFn: ({ id, body }: { id: number; body: string }) => commentsApi.edit(who, id, body), onSuccess: write }),
     remove: useMutation({ mutationFn: (id: number) => commentsApi.remove(who, id), onSuccess: write }),
     dismiss: useMutation({ mutationFn: (id: number) => commentsApi.dismiss(who, id), onSuccess: write }),

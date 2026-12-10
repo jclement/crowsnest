@@ -6,6 +6,7 @@ package httpd
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,7 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jclement/crowsnest/internal/jobs"
 	"github.com/jclement/crowsnest/internal/pages"
+	"github.com/jclement/crowsnest/internal/projects"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -345,5 +348,99 @@ func TestPageTokensStayOutOfTheLog(t *testing.T) {
 	token, _, _ := strings.Cut(strings.TrimPrefix(address, pageContentPrefix), "/")
 	if logs := h.logs.String(); strings.Contains(logs, token) || strings.Contains(logs, "bare-token-value") || !strings.Contains(logs, "mock.html") {
 		t.Errorf("the log holds a page's token, or not the request:\n%s", logs)
+	}
+}
+
+// A pull request's job works in a herdr worktree of a project's repository, outside the
+// project's folder, so it is filed under no project; its pages are still listed as that project's.
+func TestPagesOfAWorktreeJobAreItsProjects(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.OpenMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	home := t.TempDir()
+	worktrees := filepath.Join(home, "worktrees")
+	checkout := filepath.Join(worktrees, "be", "feature-1")
+	repo := filepath.Join(home, "be")
+	for _, dir := range []string{checkout, repo} {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	projectService := projects.New(projects.Options{Store: db, Home: home, WorktreesDir: worktrees, Roles: func(string) bool { return true }})
+	name := "Barreleye"
+	project, err := projectService.Create(ctx, projects.Input{Name: &name, Dir: &repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobID, err := db.InsertJob(ctx, store.JobRecord{Title: "PR 1", BriefMD: "b", Role: "builder", Engine: "claude", State: "done", Dir: checkout, WorkDir: checkout, CreatedAt: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pageService, err := pages.New(pages.Options{Store: db, Dir: filepath.Join(home, "pages")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(checkout, "explainer.md"), []byte("# PR 1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pageService.Publish(ctx, pages.Input{Path: filepath.Join(checkout, "explainer.md")}, pages.Publisher{Owner: pages.Owner{JobID: jobID}, Agent: "job-1", Roots: []string{checkout}}); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, harnessOptions{pages: pageService, projects: projectService, jobs: jobs.New(jobs.Options{Store: db})})
+	cookie := h.login()
+	list := func(query string) string {
+		response := h.do(withCookie(request(http.MethodGet, "/api/v1/pages"+query, ""), cookie))
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", query, response.Code, response.Body)
+		}
+		return response.Body.String()
+	}
+	want := fmt.Sprintf(`"project_id":%d`, project.ID)
+	for _, query := range []string{"", fmt.Sprintf("?project=%d", project.ID)} {
+		if body := list(query); !strings.Contains(body, `"pg_1"`) || !strings.Contains(body, want) {
+			t.Errorf("%q: %s", query, body)
+		}
+	}
+	if body := list(fmt.Sprintf("?project=%d", project.ID+1)); strings.Contains(body, `"pg_1"`) {
+		t.Errorf("another project's list holds it: %s", body)
+	}
+}
+
+// A project's list is chosen before it is cut to size: newer pages of other projects do not push
+// its own out.
+func TestProjectPagesSurviveTheListLimit(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.OpenMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	root := t.TempDir()
+	now := time.Now()
+	service, err := pages.New(pages.Options{Store: db, Dir: filepath.Join(t.TempDir(), "pages"), Now: func() time.Time { now = now.Add(time.Second); return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "p.md")
+	if err := os.WriteFile(file, []byte("# p"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := range maxPagesList + 1 {
+		project := int64(2)
+		if i == 0 {
+			project = 1 // the oldest, and the only one of its project
+		}
+		by := pages.Publisher{Owner: pages.Owner{ProjectID: project}, Agent: "a", Roots: []string{root}}
+		if _, err := service.Publish(ctx, pages.Input{Path: file, Name: fmt.Sprintf("p%d", i)}, by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := newHarness(t, harnessOptions{pages: service})
+	response := h.do(withCookie(request(http.MethodGet, "/api/v1/pages?project=1", ""), h.login()))
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"pg_1"`) {
+		t.Fatalf("%d %.300s", response.Code, response.Body)
 	}
 }

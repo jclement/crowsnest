@@ -111,13 +111,43 @@ func (r changesResolver) ProjectJobs(ctx context.Context, ref string) ([]changes
 		return nil, err
 	}
 	out := []changes.Target{}
+	seen := map[string]bool{} // checkouts listed already: several jobs may share one worktree
 	for _, job := range list {
-		if job.ProjectID != project.ID || job.ReviewOf != "" || job.WorktreeBranch == "" {
+		if job.ProjectID == project.ID && job.ReviewOf == "" && job.WorktreeBranch != "" {
+			target := r.jobTarget(ctx, job)
+			seen[target.Root] = true
+			out = append(out, target)
+		}
+	}
+	for _, job := range list { // newest first, so a checkout is shown as its latest job
+		if job.ReviewOf != "" || !r.sharesProjectWorktree(ctx, job, project.ID) {
 			continue
 		}
-		out = append(out, r.jobTarget(ctx, job))
+		target := r.jobTarget(ctx, job)
+		if target.Root == "" || seen[target.Root] {
+			continue
+		}
+		if _, err := os.Stat(target.Root); err != nil {
+			continue // the worktree has been removed
+		}
+		seen[target.Root] = true
+		out = append(out, target)
 	}
 	return out, nil
+}
+
+// sharesProjectWorktree reports whether job works in a herdr worktree of the project's repository
+// that it did not create (a pull request's, say), whether or not the job was filed there.
+func (r changesResolver) sharesProjectWorktree(ctx context.Context, job jobs.Job, projectID int64) bool {
+	if job.WorktreeBranch != "" || (job.ProjectID != 0 && job.ProjectID != projectID) {
+		return false
+	}
+	dir := job.WorkDir
+	if dir == "" {
+		dir = job.Dir
+	}
+	owner, ok := r.projects.ForWorktree(ctx, dir)
+	return ok && owner.ID == projectID
 }
 
 func (r changesResolver) Retired(ctx context.Context, subject string) bool {

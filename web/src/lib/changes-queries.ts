@@ -38,7 +38,7 @@ function query(params: Record<string, string | undefined>): string {
 
 export const changesApi = {
   summary: (who: DiffWho, scope: ChangeScope, base: string, refresh = false) =>
-    api<DiffSummary>(whoPath(who) + query({ scope, base: who.kind === "job" ? undefined : base, refresh: refresh ? "1" : undefined })),
+    api<DiffSummary>(whoPath(who) + query({ scope, base: base || undefined, refresh: refresh ? "1" : undefined })),
   file: (who: DiffWho, path: string, scope: ChangeScope, options: FileOptions, base: string, hash?: string) =>
     api<FileView>(
       whoPath(who) +
@@ -50,13 +50,13 @@ export const changesApi = {
           context: options.context ? String(options.context) : undefined,
           ws: options.ignoreWhitespace ? "ignore" : undefined,
           since: options.since ? "1" : undefined,
-          base: who.kind === "job" ? undefined : base,
+          base: base || undefined,
         }),
     ),
   mark: (who: DiffWho, scope: ChangeScope, files: { path: string; hash: string }[], all = false, base = "") =>
-    api<DiffSummary>(whoPath(who) + "/viewed" + query({ base: who.kind === "job" ? undefined : base }), { method: "PUT", body: { scope, files, all } }),
+    api<DiffSummary>(whoPath(who) + "/viewed" + query({ base: base || undefined }), { method: "PUT", body: { scope, files, all } }),
   unmark: (who: DiffWho, scope: ChangeScope, paths: string[], base = "") =>
-    api<DiffSummary>(whoPath(who) + "/viewed" + query({ base: who.kind === "job" ? undefined : base }), { method: "DELETE", body: { scope, paths } }),
+    api<DiffSummary>(whoPath(who) + "/viewed" + query({ base: base || undefined }), { method: "DELETE", body: { scope, paths } }),
   project: (ref: string) => api<ProjectChangeRow[]>(`/changes/projects/${encodeURIComponent(ref)}/jobs`),
   progress: () => api<Record<string, DiffProgress>>("/changes/progress"),
   demoTouch: (id: string) => api<{ touched: boolean }>(`/changes/jobs/${encodeURIComponent(id)}/demo-touch`, { method: "POST" }),

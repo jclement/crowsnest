@@ -132,7 +132,7 @@ func TestOutdatedFollowsTheCommentedSide(t *testing.T) {
 		rows[i].Version = 1
 	}
 	status := func(files ...landing.DiffFile) map[int64]string {
-		list := listComments(target, &reading{scopes: map[string][]landing.DiffFile{ScopeAll: files}}, rows)
+		list := listComments(target, files, rows)
 		out := map[int64]string{}
 		for _, comment := range list.Comments {
 			out[comment.ID] = comment.Status

@@ -29,7 +29,9 @@ func (s *Server) registerChangesRoutes(mux *http.ServeMux) {
 		path string
 		ask  func(*http.Request) changes.Ask
 	}{
-		{"/api/v1/changes/jobs/{id}", func(r *http.Request) changes.Ask { return changes.Ask{Kind: changes.KindJob, Ref: r.PathValue("id")} }},
+		{"/api/v1/changes/jobs/{id}", func(r *http.Request) changes.Ask {
+			return changes.Ask{Kind: changes.KindJob, Ref: r.PathValue("id"), Base: r.URL.Query().Get("base")}
+		}},
 		{"/api/v1/changes/projects/{ref}", func(r *http.Request) changes.Ask {
 			return changes.Ask{Kind: changes.KindProject, Ref: r.PathValue("ref"), Base: r.URL.Query().Get("base")}
 		}},

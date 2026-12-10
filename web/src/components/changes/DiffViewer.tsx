@@ -112,7 +112,7 @@ export function DiffViewer({ who, fullscreen, initialScope, initialFile, initial
   const [editor, setEditor] = useState<Editing | null>(null);
   const [commentsSheet, setCommentsSheet] = useState(false);
   const commentList = useComments(who).data;
-  const commentActions = useCommentActions(who);
+  const commentActions = useCommentActions(who, base);
   const wide = useMediaQuery("(min-width: 1024px)");
   const phone = !useMediaQuery("(min-width: 768px)");
   const scroller = useRef<HTMLDivElement>(null);

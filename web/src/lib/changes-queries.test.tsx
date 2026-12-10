@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubApi } from "../test/render";
 import { changesKeys, useDiffFile } from "./changes-queries";
+import { commentsApi } from "./comments-queries";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -39,5 +40,15 @@ describe("useDiffFile", () => {
     const first = changesKeys.file(who, "a.ts", "h", "all", { ...options, since: true, baseline: "2026-11-27T10:00:00Z" });
     const later = changesKeys.file(who, "a.ts", "h", "all", { ...options, since: true, baseline: "2026-11-27T11:00:00Z" });
     expect(first).not.toEqual(later);
+  });
+});
+
+describe("a note on another comparison", () => {
+  it("is saved against the base it was written on", async () => {
+    const calls = stubApi(() => ({ status: 201, body: { data: {} } }));
+    const note = { path: "a.go", scope: "all", side: "new", line_start: 1, line_end: 1, body: "x", hash: "h" } as const;
+    await commentsApi.add({ kind: "job", id: "j_1" }, note, "session");
+    await commentsApi.add({ kind: "job", id: "j_1" }, note);
+    expect(calls.map((call) => call.path)).toEqual(["/changes/jobs/j_1/comments?base=session", "/changes/jobs/j_1/comments"]);
   });
 });

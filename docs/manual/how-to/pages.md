@@ -12,9 +12,12 @@ and the orchestrator can publish too; their pages belong to the project, or to n
 
 ## Where to find them
 
-- **Pages**: every page, newest first, with a **Project** filter ([Open Pages](app:/pages)).
+- **Pages**: every page, newest first, with a **Project** filter ([Open Pages](app:/pages)). It is
+  in the top bar, and in the bottom bar on a phone.
+- **A worktree's page**: **This worktree** lists the pages of the jobs that work there.
 - **A job**: its **Pages** card, and "Published: …" under its result when it is done.
-- **A project**: the **Pages** card on its page, with its jobs' pages too.
+- **A project**: the **Pages** card on its page, with its jobs' pages too, and those of jobs that
+  work in one of its repository's herdr worktrees (a pull request's, say).
 - **Now**: **Since you left** lists pages published since you were last here that you have not
   marked viewed.
 - **The palette**: type a page's title, or `pages`.
