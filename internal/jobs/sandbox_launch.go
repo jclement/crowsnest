@@ -69,11 +69,11 @@ var (
 
 // sandboxPaths are a sandboxed job's host folders, all under <state>/sandboxes/<name>/.
 type sandboxPaths struct {
-	root      string
-	clone     string // the worker's clone: the sandbox's workspace, at the same path inside
-	out       string // where the worker writes its bundle (read-write)
-	sockDir   string // holds the job's agent socket (read-write)
-	socket    string
+	root    string
+	clone   string // the worker's clone: the sandbox's workspace, at the same path inside
+	out     string // where the worker writes its bundle (read-write)
+	sockDir string // holds the job's agent socket (read-write)
+	socket  string
 	// transcripts is the host's Claude project folder for the clone's path, mounted at the same
 	// project folder inside (guestTranscripts): the job's transcripts land where every reader of
 	// transcripts already looks (spend, receipts, spinning, resume), and the sandbox sees only its
@@ -542,7 +542,6 @@ func (s *Service) sandboxHookSeen(ctx context.Context, id, event string, input H
 		s.goBackground(ctx, id, func(ctx context.Context) { s.syncSandbox(ctx, id, "stop") })
 	}
 }
-
 
 // reportSandboxAgent tells herdr the sandboxed agent in paneID is in state. Reports are ordered by
 // time, so a late one cannot overwrite a newer state.

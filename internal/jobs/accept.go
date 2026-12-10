@@ -45,9 +45,9 @@ import (
 
 	"github.com/jclement/crowsnest/internal/guard"
 	"github.com/jclement/crowsnest/internal/landing"
-	"github.com/jclement/crowsnest/internal/sandbox"
 	"github.com/jclement/crowsnest/internal/lifeline"
 	"github.com/jclement/crowsnest/internal/orch"
+	"github.com/jclement/crowsnest/internal/sandbox"
 	"github.com/jclement/crowsnest/internal/store"
 )
 

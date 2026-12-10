@@ -27,7 +27,9 @@ type fakeSbx struct {
 	fail  map[string]error // first argv word(s) → error
 }
 
-func newFakeSbx(t *testing.T) *fakeSbx { return &fakeSbx{t: t, have: map[string]bool{}, fail: map[string]error{}} }
+func newFakeSbx(t *testing.T) *fakeSbx {
+	return &fakeSbx{t: t, have: map[string]bool{}, fail: map[string]error{}}
+}
 
 func (f *fakeSbx) run(ctx context.Context, args ...string) (sandbox.Result, error) {
 	f.mu.Lock()
@@ -333,7 +335,9 @@ func TestSandboxHostRules(t *testing.T) {
 			t.Errorf("SandboxHostPattern(%q) = %v", host, got)
 		}
 	}
-	r := newRig(t, func(o *Options) { o.Sandbox = &SandboxConfig{ProtectedHosts: []string{"nyc1", "server-nyc1.barreleye.app"}} })
+	r := newRig(t, func(o *Options) {
+		o.Sandbox = &SandboxConfig{ProtectedHosts: []string{"nyc1", "server-nyc1.barreleye.app"}}
+	})
 	for host, want := range map[string]bool{"nyc1": true, "NYC1.": true, "server-nyc1.barreleye.app": true, "x.server-nyc1.barreleye.app": true,
 		"nyc1.barreleye.app": true, "barreleye.app": false, "registry.npmjs.org": false} {
 		if got := r.svc.protectedHost(host); got != want {
