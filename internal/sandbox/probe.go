@@ -24,12 +24,12 @@ var (
 type State string
 
 const (
-	StateMissing     State = "missing"      // no sbx on PATH
-	StateUnsupported State = "unsupported"  // wrong platform or untested version
-	StateDaemonDown  State = "daemon_down"  // sbx answers, its daemon does not run
-	StateSignedOut   State = "signed_out"   // sbx diagnose says not authenticated
-	StateNoPolicy    State = "no_policy"    // the global network policy was never initialised
-	StateNoBinary    State = "no_binary"    // no Linux crowsnest for hooks inside the VM
+	StateMissing     State = "missing"     // no sbx on PATH
+	StateUnsupported State = "unsupported" // wrong platform or untested version
+	StateDaemonDown  State = "daemon_down" // sbx answers, its daemon does not run
+	StateSignedOut   State = "signed_out"  // sbx diagnose says not authenticated
+	StateNoPolicy    State = "no_policy"   // the global network policy was never initialised
+	StateNoBinary    State = "no_binary"   // no Linux crowsnest for hooks inside the VM
 	StateReady       State = "ready"
 )
 
