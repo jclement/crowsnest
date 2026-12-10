@@ -128,5 +128,24 @@ describe("the player and dictation", () => {
       talk.dispose();
       expect(player.held).toBe(false);
     });
+
+    it("keeps a line that waited behind a readback when a press cuts the readback off", () => {
+      speakLocally("Create the job?");
+      player.enqueue({ textId: "waiting", text: "waiting" });
+      const talk = new PushToTalkController(async () => {}, 0, () => {});
+      talk.dispatch({ type: "press", at: 0 });
+      expect(player.getSnapshot().current).toBeNull();
+      talk.dispose();
+      expect(player.getSnapshot().current?.textId).toBe("waiting");
+    });
+
+    it("keeps a waiting line when a new readback replaces an old one", () => {
+      speakLocally("first");
+      player.enqueue({ textId: "waiting", text: "waiting" });
+      speakLocally("second");
+      expect(player.getSnapshot().current).toBeNull();
+      spoken[1]?.onend?.();
+      expect(player.getSnapshot().current?.textId).toBe("waiting");
+    });
   });
 });

@@ -74,9 +74,9 @@ export function playEarcon(kind: Earcon): void {
 export function speakLocally(text: string): boolean {
   const synth = typeof window === "undefined" ? undefined : window.speechSynthesis;
   if (!synth || typeof SpeechSynthesisUtterance === "undefined") return false;
+  const release = player.hold(); // take the new hold before dropping the old one: a waiting line must not slip in between
   stopLocalSpeech();
   const utterance = new SpeechSynthesisUtterance(text);
-  const release = player.hold();
   // Some browsers never report the end (or ignore the utterance outside a tap): don't stay mute.
   const timer = setTimeout(done, READBACK_BASE_MS + text.length * READBACK_MS_PER_CHAR);
   function done() {
