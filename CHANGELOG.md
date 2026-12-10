@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- On a phone the message box is full width, with the attach, camera, mic and send buttons in a row above it.
+
 ## v0.5.5
 
 ### Fixed

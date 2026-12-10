@@ -168,7 +168,7 @@ export function Composer({ target, agentName, state, onSent, onOpenTerminal, acc
           </span>
         </Banner>
       )}
-      <div className="flex items-end gap-2">
+      <div className="flex flex-col gap-2 md:flex-row md:items-end">
         <textarea
           ref={inputRef}
           value={text}
@@ -180,13 +180,16 @@ export function Composer({ target, agentName, state, onSent, onOpenTerminal, acc
           aria-label={`Message to ${agentName}`}
           aria-describedby={hintId}
           placeholder={starting ? "Starting…" : `Message ${agentName}…`}
-          className="min-h-11 min-w-0 flex-1 resize-none rounded border border-border-strong bg-surface px-3 py-2.5 text-sm text-heading placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:opacity-60 md:min-h-9 md:py-2"
+          className="min-h-11 min-w-0 flex-1 resize-none order-2 rounded border border-border-strong bg-surface px-3 py-2.5 md:order-1 text-sm text-heading placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:opacity-60 md:min-h-9 md:py-2"
         />
-        <AttachButtons attachments={attachments} disabled={starting} />
-        {accessory}
-        <Button type="submit" variant="primary" icon={Send} disabled={!hasContent || !!hold || send.isPending || starting} aria-label="Send" className="min-w-11 md:min-h-9">
-          <span className="hidden md:inline">Send</span>
-        </Button>
+        {/* On a phone the buttons sit in a row above a full-width box; from md up they share the box's row. */}
+        <div className="order-1 flex items-center gap-2 md:order-2 md:items-end">
+          <AttachButtons attachments={attachments} disabled={starting} />
+          {accessory}
+          <Button type="submit" variant="primary" icon={Send} disabled={!hasContent || !!hold || send.isPending || starting} aria-label="Send" className="ml-auto min-w-11 md:ml-0 md:min-h-9">
+            <span className="hidden md:inline">Send</span>
+          </Button>
+        </div>
       </div>
       <p id={hintId} className="min-h-4 text-2xs text-muted">
         {hold ? (
