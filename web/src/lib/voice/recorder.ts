@@ -1,8 +1,11 @@
 // Recording: a thin wrapper over getUserMedia and MediaRecorder, and the usePushToTalk hook that
 // drives it from the state machine in ptt.ts. The microphone is opened for each recording and
 // released straight after, so the browser's "recording" indicator is only on while it records.
+// From the press until what was said is sent, cancelled or failed, spoken replies are held
+// (player.ts): an agent talking over dictation is confusing, and the microphone would hear it.
 import { useEffect, useRef, useState } from "react";
 import { endpoints } from "../api";
+import { player } from "./player";
 import { MAX_RECORDING_MS, REVIEW_MS, initialPtt, pttEffects, pttReducer, type PttEffect, type PttEvent, type PttSource, type PttState } from "./ptt";
 import { micErrorMessage, recordingType } from "./support";
 
@@ -75,6 +78,8 @@ export class PushToTalkController {
   private recording: Recording | null = null;
   private reviewTimer: number | undefined;
   private limitTimer: number | undefined;
+  /** Set while spoken replies are held for this dictation. */
+  private resumeSpeech: (() => void) | null = null;
 
   constructor(
     private send: (text: string) => Promise<void>,
@@ -92,6 +97,8 @@ export class PushToTalkController {
     const next = pttReducer(prev, event);
     if (next === prev) return;
     this.state = next;
+    // Before the microphone opens (the effects below), so it never records a reply.
+    this.yieldSpeech(next.phase !== "idle" && next.phase !== "error");
     this.onChange(next);
     for (const effect of pttEffects(prev, next)) this.run(effect, next);
   };
@@ -117,6 +124,15 @@ export class PushToTalkController {
     window.clearTimeout(this.reviewTimer);
     this.closeMic()?.discard();
     this.state = initialPtt;
+    this.yieldSpeech(false);
+  }
+
+  private yieldSpeech(dictating: boolean) {
+    if (dictating) this.resumeSpeech ??= player.hold();
+    else {
+      this.resumeSpeech?.();
+      this.resumeSpeech = null;
+    }
   }
 
   private run(effect: PttEffect, next: PttState) {

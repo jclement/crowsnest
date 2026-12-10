@@ -9,9 +9,12 @@
 // it plays a moment of generated silence through the element and resumes the AudioContext the
 // chime uses. If a later play is still refused, the player says so ("blocked") and the next tap
 // on its Play button unlocks it again.
+//
+// While the human dictates (recorder.ts takes a hold) nothing is spoken; see queue.ts for what
+// becomes of the lines.
 import { useSyncExternalStore } from "react";
 import { speechUrl } from "../api";
-import { advanceQueue, clearQueue, emptyQueue, enqueueLine, playFirst, type QueueState, type QueueStep, type SpokenLine } from "./queue";
+import { advanceQueue, clearQueue, emptyQueue, enqueueLine, holdQueue, playFirst, releaseQueue, type QueueState, type QueueStep, type SpokenLine } from "./queue";
 
 export interface SpeechItem {
   textId: string;
@@ -47,6 +50,8 @@ export class SpeechPlayer {
   private silentUrl: string | null = null;
   /** Something has played here, so the browser lets this page play again. */
   private hasPlayed = false;
+  /** How many recordings are asking for quiet. */
+  private holds = 0;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -60,7 +65,8 @@ export class SpeechPlayer {
     const { current, blocked } = this.snapshot;
     // Typed as always there, but not in older browsers: those go by what has played.
     const activation = navigator.userActivation as UserActivation | undefined;
-    return { speaking: current !== null && !blocked, ready: !blocked && (this.hasPlayed || activation?.hasBeenActive === true) };
+    // Held, this page still ranks as the speaker, so another tab does not talk over the dictation.
+    return { speaking: this.holds > 0 || (current !== null && !blocked), ready: !blocked && (this.hasPlayed || activation?.hasBeenActive === true) };
   }
 
   /** Call inside a user gesture: lets later plays start without one. */
@@ -89,7 +95,7 @@ export class SpeechPlayer {
 
   /** Plays item now, in place of what is playing (a play button, Read aloud, Preview). */
   playNow(item: SpeechItem): void {
-    this.audio?.pause();
+    if (this.holds === 0) this.audio?.pause();
     this.apply(playFirst(this.queue, this.line(item)));
   }
 
@@ -102,18 +108,35 @@ export class SpeechPlayer {
   /** Stops what is playing and clears the queue. */
   stop(): void {
     this.queue = clearQueue(this.queue).state;
-    if (this.audio) {
-      this.audio.pause();
-      this.audio.removeAttribute("src");
-      this.audio.load();
-    }
+    this.silenceNow();
     this.update({ current: null, queued: 0, blocked: false });
+  }
+
+  /**
+   * Quiet, now, until the returned function is called (the human is dictating). What was being
+   * said is dropped; lines that arrive wait. Several holds may overlap: the last release resumes.
+   */
+  hold(): () => void {
+    if (this.holds++ === 0) {
+      const wasCurrent = this.queue.current !== null;
+      this.apply(holdQueue(this.queue));
+      if (wasCurrent) {
+        this.silenceNow();
+        this.update({ blocked: false });
+      }
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (--this.holds === 0) this.apply(releaseQueue(this.queue, this.now()));
+    };
   }
 
   /** Two soft notes: a reply arrived with no SAY line. */
   chime(): void {
     const context = this.context;
-    if (!context || context.state !== "running") return;
+    if (this.holds > 0 || !context || context.state !== "running") return;
     const now = context.currentTime;
     [660, 880].forEach((frequency, i) => {
       const oscillator = context.createOscillator();
@@ -126,6 +149,13 @@ export class SpeechPlayer {
       oscillator.start(now + i * 0.12);
       oscillator.stop(now + i * 0.12 + 0.3);
     });
+  }
+
+  private silenceNow(): void {
+    if (!this.audio) return;
+    this.audio.pause();
+    this.audio.removeAttribute("src");
+    this.audio.load();
   }
 
   private line(item: SpeechItem): SpokenLine {

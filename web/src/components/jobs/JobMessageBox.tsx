@@ -3,10 +3,11 @@
 // with them) into the job's agent; the files card lists what went to the agent and what it
 // attached to its result.
 import { Check, Send } from "lucide-react";
-import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useRef, useSyncExternalStore, type FormEvent } from "react";
 import { ApiError } from "../../lib/api";
 import { useOwnerAttachments } from "../../lib/attachment-queries";
 import { shownFromAttachment, type Attachment } from "../../lib/attachments";
+import { draftSent, useDraft } from "../../lib/drafts";
 import type { JobDetail as Detail } from "../../lib/jobs";
 import { useJobMessage } from "../../lib/queries";
 import { AttachmentList } from "../attach/AttachmentList";
@@ -39,14 +40,15 @@ function subscribeSent(listener: () => void) {
 }
 
 export function JobMessageBox({ job }: { job: Detail }) {
-  const [text, setTextValue] = useState("");
+  const draftKey = `job:${job.id}`;
+  const [text, setTextValue] = useDraft(draftKey);
   const sent = useSyncExternalStore(subscribeSent, () => lastSent.get(job.id) ?? null);
   const setText = useCallback(
     (value: string | ((current: string) => string)) => {
       setTextValue(value);
       setLastSent(job.id, null);
     },
-    [job.id],
+    [job.id, setTextValue],
   );
   const send = useJobMessage(job.id);
   const toast = useToast();
@@ -71,7 +73,7 @@ export function JobMessageBox({ job }: { job: Detail }) {
     // mutate's own callbacks would run.
     void send.mutateAsync({ text, attachments: attachments.ids }).then(
       (result) => {
-        setTextValue("");
+        draftSent(draftKey, text);
         attachments.clear();
         setLastSent(job.id, { text: text.trim() || "the files", queued: !!result.queued });
       },

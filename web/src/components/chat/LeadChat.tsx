@@ -91,6 +91,7 @@ export function LeadChat({ slug, project, pending, switcher, voice, showThinking
         <ConversationView
           key={paneId}
           target={paneId}
+          draftKey={agent}
           agentName={name}
           state={state}
           variant="page"

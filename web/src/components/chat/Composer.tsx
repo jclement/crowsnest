@@ -8,12 +8,14 @@
 // Opening or switching a chat puts the cursor in the box (once per target, when it can take text),
 // unless mayAutoFocus says the person is busy elsewhere or on a touch screen; Escape in an empty
 // box gives the cursor back to the page.
+// Unsent text is kept per conversation (lib/drafts.ts), so leaving and coming back finds it.
 import { Send, SquareTerminal } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
 import { ApiError } from "../../lib/api";
 import { mayAutoFocus } from "../../lib/autoFocus";
 import type { ChatState, DraftDetail, PromptResult } from "../../lib/conversation";
 import { useSendPrompt } from "../../lib/conversation-queries";
+import { draftSent, useDraft } from "../../lib/drafts";
 import { DESKTOP_QUERY, useMediaQuery } from "../../lib/media";
 import { AttachButtons, AttachmentTray, DropOverlay } from "../attach/AttachmentTray";
 import { uploadHold, useAttachments, useFileDrop, usePasteToAttach } from "../attach/useAttachments";
@@ -27,6 +29,9 @@ const MAX_INPUT_PX = 200;
 export interface ComposerProps {
   /** The API target: a pane id, or "orchestrator". */
   target: string;
+  /** The conversation the unsent text is kept under, where the target does not outlive it (a
+   * lead's pane id changes when it restarts); the target otherwise. */
+  draftKey?: string;
   agentName: string;
   state: ChatState;
   /** Called after a successful send (the conversation scrolls to the bottom). */
@@ -44,8 +49,8 @@ export interface ComposerProps {
   dropHandleRef?: MutableRefObject<((files: File[]) => void) | null>;
 }
 
-export function Composer({ target, agentName, state, onSent, onOpenTerminal, accessory, extraHint, dropHandleRef }: ComposerProps) {
-  const [text, setText] = useState("");
+export function Composer({ target, draftKey = target, agentName, state, onSent, onOpenTerminal, accessory, extraHint, dropHandleRef }: ComposerProps) {
+  const [text, setText] = useDraft(draftKey);
   const [draft, setDraft] = useState<DraftDetail | null>(null);
   const [queued, setQueued] = useState(false);
   const send = useSendPrompt(target);
@@ -60,7 +65,7 @@ export function Composer({ target, agentName, state, onSent, onOpenTerminal, acc
     const start = input?.selectionStart ?? Number.MAX_SAFE_INTEGER;
     const end = input?.selectionEnd ?? start;
     setText((current) => current.slice(0, start) + pasted + current.slice(end));
-  }, []);
+  }, [setText]);
   const onPaste = usePasteToAttach(attachments, insertText);
   const dropping = useFileDrop(formRef, attachments.add, attachments.enabled && !dropHandleRef);
   useEffect(() => {
@@ -95,7 +100,7 @@ export function Composer({ target, agentName, state, onSent, onOpenTerminal, acc
     if (!input) return;
     input.style.height = "auto";
     input.style.height = `${Math.min(input.scrollHeight, MAX_INPUT_PX)}px`;
-  }, [text]);
+  }, [text, canType]);
 
   if (state === "blocked" || state === "needs_terminal" || state === "off" || state === "failed") {
     return <ComposerNotice state={state} agentName={agentName} onOpenTerminal={onOpenTerminal} />;
@@ -105,24 +110,23 @@ export function Composer({ target, agentName, state, onSent, onOpenTerminal, acc
   const hasContent = !!text.trim() || attachments.ids.length > 0;
   const submit = (force = false) => {
     if (!hasContent || hold || send.isPending) return;
-    send.mutate(
-      { text, force_over_draft: force, ...(attachments.ids.length > 0 ? { attachments: attachments.ids } : {}) },
-      {
-        onSuccess: (result) => {
-          setText("");
-          attachments.clear();
-          setDraft(null);
-          setQueued(result.queued);
-          if (!result.started && result.note) toast.show({ tone: "warning", title: "Sent, but not picked up yet", description: result.note });
-          onSent?.(result);
-        },
-        onError: (error) => {
-          if (error instanceof ApiError && error.code === "DRAFT") {
-            setDraft((error.detail as DraftDetail | undefined) ?? { input_found: true, present: true, text: "" });
-            return;
-          }
-          toast.show({ tone: "danger", title: "Not sent", description: error.message });
-        },
+    // mutateAsync: the reply may come after the box has gone (the reader moved on), and the sent
+    // text must still leave the kept draft, or it comes back and is sent twice.
+    void send.mutateAsync({ text, force_over_draft: force, ...(attachments.ids.length > 0 ? { attachments: attachments.ids } : {}) }).then(
+      (result) => {
+        draftSent(draftKey, text);
+        attachments.clear();
+        setDraft(null);
+        setQueued(result.queued);
+        if (!result.started && result.note) toast.show({ tone: "warning", title: "Sent, but not picked up yet", description: result.note });
+        onSent?.(result);
+      },
+      (error: Error) => {
+        if (error instanceof ApiError && error.code === "DRAFT") {
+          setDraft((error.detail as DraftDetail | undefined) ?? { input_found: true, present: true, text: "" });
+          return;
+        }
+        toast.show({ tone: "danger", title: "Not sent", description: error.message });
       },
     );
   };

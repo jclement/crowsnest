@@ -21,6 +21,8 @@ import { useStickToBottom } from "./useStickToBottom";
 export interface ConversationViewProps {
   /** The API target: a pane id, or "orchestrator". */
   target: string;
+  /** The conversation the composer keeps unsent text under; the target when omitted. */
+  draftKey?: string;
   agentName: string;
   state: ChatState;
   /** "page" fills the view (Chat); "embedded" is a bounded box (the Fleet panel). */
@@ -45,6 +47,7 @@ export interface ConversationViewProps {
 
 export function ConversationView({
   target,
+  draftKey = target,
   agentName,
   state,
   variant,
@@ -104,8 +107,9 @@ export function ConversationView({
             </Button>
           </div>
         )}
-        <div className={cn("mx-auto flex min-w-0 flex-col gap-2", page && "max-w-3xl")}>
-          {(renderComposer ?? ((props: ComposerProps) => <Composer {...props} />))({ target, agentName, state, onSent: scrollToBottom, onOpenTerminal, dropHandleRef })}
+        {/* Keyed: another conversation's composer starts clean (its files, its warnings). */}
+        <div key={draftKey} className={cn("mx-auto flex min-w-0 flex-col gap-2", page && "max-w-3xl")}>
+          {(renderComposer ?? ((props: ComposerProps) => <Composer {...props} />))({ target, draftKey, agentName, state, onSent: scrollToBottom, onOpenTerminal, dropHandleRef })}
         </div>
       </div>
     </div>

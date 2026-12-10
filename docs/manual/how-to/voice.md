@@ -53,6 +53,11 @@ You can use either without the other: dictate with speak mode off, or listen wit
    last 30 seconds).
 3. Let go. The transcript shows for a moment with **Cancel**, then is sent, marked as voice.
 
+While you dictate, spoken replies stop and wait until what you said is sent or cancelled. A line
+that was cut off is not repeated (its caption is in Chat); ones that arrived meanwhile play
+afterwards, unless they are more than two minutes old. This covers crowsnest's own mic buttons and
+keys, not your phone keyboard's dictation.
+
 The first press asks for microphone permission. Giving a job by voice from Now is described in
 [Give a job](give-a-job.md#by-voice).
 
