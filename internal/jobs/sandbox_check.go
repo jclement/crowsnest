@@ -6,28 +6,26 @@
 // things behind (a cache, a running process) that a later check sees, as on the host today. The
 // sandbox protects the host; it does not isolate checks from each other.
 //
-// In order: crowsnest makes its isolated copy of the commit in a new folder under the VM's work
-// mount (host git on host files, landing.IsolatedCheckout), verifies it on the host, then checks
-// inside the VM that the VM sees exactly those files (names and sha256, retried for a few
-// seconds: spike S5 once saw a stale listing). The project's prepare command and the check run
-// through `sbx exec`, under the host's heavy gate. Afterwards the copy is verified again on the
-// host by reading files and asking git in the repository, never in the copy (landing.VerifyCopy),
-// and it is removed with git asked in the same repository, never the one its marker names (the VM
-// can write the marker).
+// In order: crowsnest makes its isolated copy of the commit in its own host-only checks folder
+// (host git on host files, landing.IsolatedCheckout) and verifies it there; copies its files,
+// without .git, into a new folder under the VM's work mount through the project's os.Root (no
+// link the VM planted is followed, and no git ever runs in a folder the VM can write); checks
+// inside the VM that the VM sees exactly those files (sandbox.Manifest computed by the Linux
+// crowsnest, retried for a few seconds: spike S5 once saw a stale listing); runs the project's
+// prepare command and the check through `sbx exec`, under the host's heavy gate; verifies the copy
+// again on the host, reading its files through the root and asking git in the repository
+// (landing.VerifyCopy); then ends any process still running in the copy and removes it through the
+// root.
 
 package jobs
 
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"io"
-	"io/fs"
-	"os"
+	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -50,46 +48,89 @@ func (s *Service) execSandboxCheck(ctx context.Context, id string, checkID int64
 	if err := s.sandboxUsable(ctx); err != nil {
 		return fail(err.Error())
 	}
-	repo, err := landing.Root(ctx, dir)
-	if err != nil || repo == "" {
-		return fail("the job's worktree could not be read, so nothing was checked")
-	}
 	common, err := landing.CommonDir(ctx, dir)
 	if err != nil {
 		return fail("the repository's objects could not be found, so nothing was checked: " + err.Error())
 	}
-	paths := s.sandboxPaths(projectID, 0)
-	if err := os.MkdirAll(paths.checks, 0o700); err != nil {
-		return fail("the check copy could not be given a folder: " + err.Error())
+	// The check never remakes the VM: other jobs' agents may be in it (ensureProjectVM).
+	if err := s.ensureProjectVM(ctx, id, projectID, filepath.Join(common, "objects"), false); err != nil {
+		return fail("the project's VM is not usable, so nothing was checked: " + oneLine(err.Error(), 300))
 	}
-	if err := s.ensureProjectVM(ctx, id, projectID, filepath.Join(common, "objects")); err != nil {
-		return fail("the project's VM could not be made, so nothing was checked: " + oneLine(err.Error(), 300))
-	}
-	raw := make([]byte, 6)
-	_, _ = rand.Read(raw)
-	parent := filepath.Join(paths.checks, fmt.Sprintf("%s-%d-%s", id, checkID, hex.EncodeToString(raw)))
-	copied, err := landing.IsolatedCheckout(ctx, dir, commit, paths.checks, parent)
+	bin, err := s.sandboxBinary()
 	if err != nil {
+		return fail(err.Error())
+	}
+	// 1. The copy, made and verified with host git in crowsnest's own checks folder (host-only).
+	workspace, err := s.newCheckWorkspace(ctx, id, checkID)
+	if err != nil {
+		return fail("the check copy could not be given a directory, so nothing was checked: " + err.Error())
+	}
+	staged, err := landing.IsolatedCheckout(ctx, dir, commit, s.checksDir(), workspace)
+	if err != nil {
+		s.clearCheckWorkspace(ctx, checkID)
 		return fail("the copy of the commit could not be made, so nothing was checked: " + err.Error())
 	}
-	defer func() { _ = landing.RemoveIsolatedDirIn(context.WithoutCancel(ctx), repo, paths.checks, parent) }()
-	tree, why := verifiedTree(ctx, copied.Dir, commit, "after the checkout")
+	removeStaged := func() {
+		staged.Remove(ctx)
+		s.clearCheckWorkspace(ctx, checkID)
+	}
+	tree, why := verifiedTree(ctx, staged.Dir, commit, "after the checkout")
 	if why != "" {
+		removeStaged()
 		return fail(why)
 	}
-	name := cfg.Names.Project(projectID)
-	if why := s.waitCopyVisible(ctx, name, copied.Dir); why != "" {
+	want, err := sandbox.Manifest(staged.Dir)
+	if err != nil {
+		removeStaged()
+		return fail("the copy could not be read: " + err.Error())
+	}
+	// 2. Copied into the VM's folder through the project's root, without its .git: no link the VM
+	// planted is followed, and no git runs in a folder the VM can write.
+	root, err := s.projectRoot(projectID)
+	if err != nil {
+		removeStaged()
+		return fail(err.Error())
+	}
+	defer func() { _ = root.Close() }()
+	paths := s.sandboxPaths(projectID, 0)
+	rel := paths.rel()
+	raw := make([]byte, 6)
+	_, _ = rand.Read(raw)
+	name := fmt.Sprintf("%s-%d-%s", id, checkID, hex.EncodeToString(raw))
+	inVM := path.Join(rel.checks, name)
+	copyDir := filepath.Join(paths.checks, name)
+	if err := root.MkdirAll(rel.checks, 0o700); err != nil {
+		removeStaged()
+		return fail("the VM's checks folder could not be made: " + err.Error())
+	}
+	err = copyIntoRoot(staged.Dir, root, inVM)
+	removeStaged() // the host-only copy has done its work
+	vm := cfg.Names.Project(projectID)
+	defer func() {
+		s.killCheckProcesses(context.WithoutCancel(ctx), vm, copyDir)
+		_ = root.RemoveAll(inVM)
+	}()
+	if err != nil {
+		return fail("the copy could not be put in the project's VM folder: " + err.Error())
+	}
+	copyRoot, err := root.OpenRoot(inVM)
+	if err != nil {
+		return fail("the copy in the VM's folder could not be opened: " + err.Error())
+	}
+	defer func() { _ = copyRoot.Close() }()
+	// 3. The VM sees exactly what was written (spike S5 once saw a stale listing).
+	if why := s.waitCopyVisible(ctx, vm, bin, copyDir, want); why != "" {
 		return fail(why)
 	}
-	_ = s.Journal(ctx, id, EventAccept, "Checking "+shortHash(commit)+" in the project's VM ("+name+"), on a fresh copy of the commit", nil)
+	_ = s.Journal(ctx, id, EventAccept, "Checking "+shortHash(commit)+" in the project's VM ("+vm+"), on a fresh copy of the commit", nil)
 	verify := func(when string) string {
-		if _, err := landing.VerifyCopy(ctx, dir, copied.Dir, commit); err != nil {
+		if _, err := landing.VerifyCopy(ctx, dir, copyRoot, commit); err != nil {
 			return fmt.Sprintf("the copy is not exactly %s %s: %s", shortHash(commit), when, oneLine(err.Error(), 300))
 		}
 		return ""
 	}
 	if prepare != "" {
-		prepared := s.execCheckArgv(ctx, copied.Dir, s.sandboxCheckArgv(name, copied.Dir, prepare))
+		prepared := s.execCheckArgv(ctx, copyDir, s.sandboxCheckArgv(vm, copyDir, prepare))
 		if prepared.status != CheckPassed {
 			prepared.status = CheckError
 			prepared.note = strings.TrimSpace(fmt.Sprintf("the prepare command `%s` did not succeed in the project's VM (exit %d), so the check was not run. %s", oneLine(prepare, 120), prepared.exit, prepared.note))
@@ -100,7 +141,7 @@ func (s *Service) execSandboxCheck(ctx context.Context, id string, checkID int64
 			return prepared
 		}
 	}
-	result := s.execCheckArgv(ctx, copied.Dir, s.sandboxCheckArgv(name, copied.Dir, command))
+	result := s.execCheckArgv(ctx, copyDir, s.sandboxCheckArgv(vm, copyDir, command))
 	result.tree = tree
 	if why := verify("after the check"); why != "" && result.status != CheckError {
 		result.status, result.note = CheckError, why+"; this run is not evidence for the commit"
@@ -111,25 +152,16 @@ func (s *Service) execSandboxCheck(ctx context.Context, id string, checkID int64
 // copyVisibleWait bounds how long the VM may take to see a new copy exactly.
 var copyVisibleWait = 10 * time.Second
 
-// waitCopyVisible checks that the VM sees exactly the files of the copy at dir (names and sha256
-// of every regular file but the copy's .git), as the host wrote them. "" when it does.
-func (s *Service) waitCopyVisible(ctx context.Context, name, dir string) string {
-	want, err := fileManifest(dir)
-	if err != nil {
-		return "the copy could not be read on the host: " + err.Error()
-	}
-	script := `find . -type f ! -path ./.git -print0 | xargs -0 -r sha256sum`
+// waitCopyVisible checks that the VM sees the copy at dir exactly as the host wrote it: its
+// manifest (sandbox.Manifest, computed inside by the Linux crowsnest) equals want. "" when it does.
+func (s *Service) waitCopyVisible(ctx context.Context, vm, bin, dir, want string) string {
 	deadline := time.Now().Add(copyVisibleWait)
-	got := ""
 	for {
 		callCtx, cancel := context.WithTimeout(ctx, sandboxCallTimeout)
-		out, err := s.opts.Sandbox.Run(callCtx, sandbox.ExecArgs(name, dir, false, "sh", "-c", script)...)
+		out, err := s.opts.Sandbox.Run(callCtx, sandbox.ExecArgs(vm, "", false, bin, "sandbox-manifest", dir)...)
 		cancel()
-		if err == nil {
-			got = normaliseManifest(out.Stdout)
-			if got == want {
-				return ""
-			}
+		if err == nil && strings.TrimSpace(out.Stdout) == want {
+			return ""
 		}
 		if time.Now().After(deadline) {
 			return fmt.Sprintf("the project's VM does not see the copy of the commit exactly as the host wrote it (after %s), so nothing was checked", copyVisibleWait)
@@ -142,50 +174,14 @@ func (s *Service) waitCopyVisible(ctx context.Context, name, dir string) string 
 	}
 }
 
-// fileManifest is "sha256  path" for every regular file under dir but its top-level .git, sorted:
-// what `sha256sum` prints inside the VM for the same files.
-func fileManifest(dir string) (string, error) {
-	var lines []string
-	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(dir, path)
-		if rel == ".git" {
-			if entry.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !entry.Type().IsRegular() {
-			return nil
-		}
-		f, err := os.Open(path) //nolint:gosec // crowsnest's own copy of the commit
-		if err != nil {
-			return err
-		}
-		h := sha256.New()
-		_, err = io.Copy(h, f)
-		_ = f.Close()
-		if err != nil {
-			return err
-		}
-		lines = append(lines, hex.EncodeToString(h.Sum(nil))+"  ./"+filepath.ToSlash(rel))
-		return nil
-	})
-	slices.Sort(lines)
-	return strings.Join(lines, "\n"), err
-}
-
-func normaliseManifest(out string) string {
-	var lines []string
-	for _, line := range strings.Split(out, "\n") {
-		if line = strings.TrimRight(line, "\r"); strings.TrimSpace(line) != "" {
-			lines = append(lines, line)
-		}
-	}
-	slices.Sort(lines)
-	return strings.Join(lines, "\n")
+// killCheckProcesses ends every process in the VM whose working directory is in the check's copy:
+// a check that timed out or was cancelled leaves its processes running inside (only the host's
+// `sbx exec` is killed, spike S1), as can a check that started something in the background.
+func (s *Service) killCheckProcesses(ctx context.Context, vm, copyDir string) {
+	ctx, cancel := context.WithTimeout(ctx, sandboxCallTimeout)
+	defer cancel()
+	script := `for p in /proc/[0-9]*; do d=$(readlink "$p/cwd" 2>/dev/null) || continue; case "$d" in "$1"|"$1"/*) kill -9 "${p#/proc/}" 2>/dev/null;; esac; done; true`
+	_, _ = s.opts.Sandbox.Run(ctx, sandbox.ExecArgs(vm, "", false, "sh", "-c", script, "sh", copyDir)...)
 }
 
 // sandboxCheckArgv is `sbx exec -w dir name sh -c command`.

@@ -234,6 +234,10 @@ func (s *Service) SandboxHostSettled(ctx context.Context, question questions.Que
 		cancel()
 		allowed = err == nil
 	}
+	if !allowed && !SandboxHostPattern(host) {
+		_ = s.Journal(ctx, jobID, EventMessage, "Could not allow "+host+": sbx no longer offers the approval, and it is not a host name crowsnest gives a rule for", nil)
+		return
+	}
 	if !allowed {
 		callCtx, cancel := context.WithTimeout(ctx, sandboxCallTimeout)
 		_, err := s.opts.Sandbox.Run(callCtx, sandbox.AllowArgs(vm, host)...)
@@ -251,6 +255,22 @@ func (s *Service) SandboxHostSettled(ctx context.Context, question questions.Que
 	}
 	_ = s.Journal(ctx, jobID, EventMessage, "You allowed "+host+" in the project's sandbox ("+question.ID+")", nil)
 	s.tellSandboxAgent(ctx, jobID, fmt.Sprintf("[crowsnest network] %s is allowed in this sandbox now (%s); retry what failed.", host, question.ID))
+}
+
+// cleanAskedHost turns what an agent typed into a host name: a scheme, a path and a port are taken
+// off, in that order. SandboxHostPattern decides whether what is left is one.
+func cleanAskedHost(text string) string {
+	host := strings.ToLower(strings.TrimSpace(text))
+	if _, rest, ok := strings.Cut(host, "://"); ok {
+		host = rest
+	}
+	if h, _, ok := strings.Cut(host, "/"); ok {
+		host = h
+	}
+	if h, _, ok := strings.Cut(host, ":"); ok {
+		host = h
+	}
+	return strings.TrimSuffix(host, ".")
 }
 
 // ParseProjectContext reads a project id from a question's context.
@@ -296,13 +316,9 @@ func (s *Service) AskAllowHost(ctx context.Context, caller AgentCaller, host, re
 	if !liveSandbox(r) || State(r.State).Terminal() {
 		return "", invalid("your job does not run in a sandbox; there is nothing to allow")
 	}
-	host = strings.ToLower(strings.TrimSpace(host))
-	if h, _, ok := strings.Cut(host, ":"); ok {
-		host = h
-	}
-	host = strings.TrimPrefix(strings.TrimPrefix(host, "https://"), "http://")
-	if host == "" || len(host) > 253 || strings.ContainsAny(host, " /\n\t") {
-		return "", invalid("give a host name, such as registry.npmjs.org")
+	host = cleanAskedHost(host)
+	if !SandboxHostPattern(host) {
+		return "", invalid("give one plain host name, such as registry.npmjs.org (no wildcard, IP address, list or option); crowsnest offers only real host names")
 	}
 	if s.protectedHost(host) {
 		return "", invalid("%s is a protected host: it is never allowed from a sandbox, and no card is raised", host)

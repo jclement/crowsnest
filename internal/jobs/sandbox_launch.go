@@ -48,6 +48,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -123,6 +124,24 @@ func (s *Service) sandboxPaths(projectID, jobNumber int64) sandboxPaths {
 	p.hostTranscripts = filepath.Join(configDir, "projects", folder)
 	p.vmTranscripts = filepath.Join(p.transcripts, folder)
 	return p
+}
+
+// sandboxRel are a job's folders relative to its project's sandbox folder (for os.Root).
+type sandboxRel struct{ job, clone, out, sock, files, checks, transcripts string }
+
+func (p sandboxPaths) rel() sandboxRel {
+	relTo := func(abs string) string {
+		if abs == "" {
+			return ""
+		}
+		r, err := filepath.Rel(p.root, abs)
+		if err != nil {
+			return ""
+		}
+		return filepath.ToSlash(r)
+	}
+	return sandboxRel{job: relTo(filepath.Dir(p.clone)), clone: relTo(p.clone), out: relTo(p.out), sock: relTo(p.sockDir),
+		files: relTo(p.jobFiles), checks: relTo(p.checks), transcripts: relTo(p.vmTranscripts)}
 }
 
 // jobSandboxPaths is sandboxPaths for a job record.
@@ -202,7 +221,7 @@ func (s *Service) startInSandbox(ctx context.Context, cl claim, job Job, resume 
 	if err != nil {
 		return err
 	}
-	if err := s.ensureProjectVM(ctx, FormatID(record.ID), record.ProjectID, objects); err != nil {
+	if err := s.ensureProjectVM(ctx, FormatID(record.ID), record.ProjectID, objects, true); err != nil {
 		return err
 	}
 	bin, err := s.sandboxBinary()
@@ -346,19 +365,39 @@ func (s *Service) prepareJobFolders(ctx context.Context, record store.JobRecord,
 		return "", fmt.Errorf("finding the repository's objects: %w", err)
 	}
 	objects := filepath.Join(common, "objects")
-	for _, dir := range []string{paths.work, paths.files, paths.transcripts, paths.checks} {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return "", fmt.Errorf("making %s: %w", dir, err)
+	// Through the project's root only: the VM can replace anything under work/ with a link.
+	root, err := s.projectRoot(record.ProjectID)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = root.Close() }()
+	rel := paths.rel()
+	for _, dir := range []string{"work", "files", "transcripts", stagingDir, rel.checks} {
+		if err := root.MkdirAll(dir, 0o700); err != nil {
+			return "", fmt.Errorf("making %s in the project's sandbox folder: %w", dir, err)
 		}
 	}
-	if _, err := os.Stat(paths.clone); errors.Is(err, os.ErrNotExist) {
-		if _, err := landing.MakeClone(ctx, record.WorkDir, paths.clone, record.WorktreeBranch, record.BaseCommit); err != nil {
+	if _, err := root.Lstat(rel.clone); errors.Is(err, os.ErrNotExist) {
+		// Built in host-only staging, where the VM cannot reach the clone while host git writes
+		// it, then moved in.
+		staged := path.Join(stagingDir, filepath.Base(filepath.Dir(paths.clone))+"-clone")
+		_ = root.RemoveAll(staged)
+		if _, err := landing.MakeClone(ctx, record.WorkDir, filepath.Join(paths.root, staged), record.WorktreeBranch, record.BaseCommit); err != nil {
+			_ = root.RemoveAll(staged)
 			return "", fmt.Errorf("making the job's clone: %w", err)
+		}
+		if err := root.MkdirAll(rel.job, 0o700); err != nil {
+			_ = root.RemoveAll(staged)
+			return "", err
+		}
+		if err := root.Rename(staged, rel.clone); err != nil {
+			_ = root.RemoveAll(staged)
+			return "", fmt.Errorf("moving the job's clone into the project's VM folder: %w", err)
 		}
 		_ = s.Journal(ctx, FormatID(record.ID), EventLaunch, "Made the job's own clone of the repository at "+shortHash(record.BaseCommit), nil)
 	}
-	for _, dir := range []string{paths.out, paths.sockDir, paths.jobFiles, paths.vmTranscripts} {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
+	for _, dir := range []string{rel.out, rel.sock, rel.files, rel.transcripts} {
+		if err := root.MkdirAll(dir, 0o700); err != nil {
 			return "", fmt.Errorf("making %s: %w", dir, err)
 		}
 	}
@@ -398,10 +437,13 @@ func linkTranscripts(link, target string) error {
 // vmLocks serialise making each project's VM.
 var vmLocks sync.Map
 
-// ensureProjectVM makes project projectID's VM when it is not there, or remakes it when it is
-// there but does not answer. objects is the repository whose objects it mounts; a VM made for
-// another repository is refused (mounts cannot change after creation).
-func (s *Service) ensureProjectVM(ctx context.Context, jobID string, projectID int64, objects string) error {
+// ensureProjectVM makes project projectID's VM when it is not there. A VM that is there but does
+// not answer (it may be starting: the answer is waited for, and asked again) is remade only when
+// mayRemake and no other live sandboxed job of the project uses it: removing it would end their
+// agents and lose what they installed. Otherwise the caller fails with a sentence. objects is the
+// repository whose objects it mounts; a VM made for another repository is refused (mounts cannot
+// change after creation).
+func (s *Service) ensureProjectVM(ctx context.Context, jobID string, projectID int64, objects string, mayRemake bool) error {
 	cfg := s.opts.Sandbox
 	name := cfg.Names.Project(projectID)
 	lockValue, _ := vmLocks.LoadOrStore(name, &sync.Mutex{})
@@ -417,13 +459,24 @@ func (s *Service) ensureProjectVM(ctx context.Context, jobID string, projectID i
 		return err
 	}
 	if exists {
-		callCtx, cancel := context.WithTimeout(ctx, sandboxCallTimeout)
-		_, err := cfg.Run(callCtx, sandbox.ExecArgs(name, "", false, "true")...)
-		cancel()
-		if err == nil {
-			return nil
+		var answerErr error
+		for attempt := 0; attempt < vmAnswerTries; attempt++ {
+			callCtx, cancel := context.WithTimeout(ctx, vmAnswerTimeout)
+			_, answerErr = cfg.Run(callCtx, sandbox.ExecArgs(name, "", false, "true")...)
+			cancel()
+			if answerErr == nil {
+				return nil
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 		}
-		_ = s.Journal(ctx, jobID, EventLaunch, "The project's VM "+name+" did not answer ("+oneLine(err.Error(), 160)+"); making it again", nil)
+		others := s.otherLiveSandboxJobs(ctx, projectID, jobID)
+		if !mayRemake || others > 0 {
+			return fmt.Errorf("the project's VM %s does not answer (%s), and crowsnest does not remake it while %d other sandboxed job(s) of the project use it; look at it with `sbx ls`, or remove it with `sbx rm %s` once they are done",
+				name, oneLine(answerErr.Error(), 160), others, name)
+		}
+		_ = s.Journal(ctx, jobID, EventLaunch, "The project's VM "+name+" did not answer ("+oneLine(answerErr.Error(), 160)+") and no other job uses it; making it again", nil)
 		s.removeSandbox(ctx, name)
 	}
 	settings := s.sandboxSettingsFor(ctx, projectID)
@@ -467,6 +520,28 @@ func (s *Service) ensureProjectVM(ctx context.Context, jobID string, projectID i
 		}
 	}
 	return nil
+}
+
+// How long, and how often, a VM that is there is given to answer: a stopped one starts on the
+// first exec (about a second, pg_24), a busy one can be slow.
+var (
+	vmAnswerTimeout = 90 * time.Second
+	vmAnswerTries   = 2
+)
+
+// otherLiveSandboxJobs counts the live sandboxed jobs of project projectID other than jobID.
+func (s *Service) otherLiveSandboxJobs(ctx context.Context, projectID int64, jobID string) int {
+	live, err := s.liveSandboxJobs(ctx)
+	if err != nil {
+		return 1 // when unsure, someone may be using it
+	}
+	n := 0
+	for _, r := range live[projectID] {
+		if FormatID(r.ID) != jobID {
+			n++
+		}
+	}
+	return n
 }
 
 // allowProjectHosts gives the VM an allow rule for each of the project's pre-approved hosts,

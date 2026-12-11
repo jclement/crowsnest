@@ -169,6 +169,13 @@ func (s *Service) CreateForAgent(ctx context.Context, input CreateInput, caller 
 	}
 	s.applySandbox(ctx, &record, SandboxDefault, who.parent)
 	wider := s.widerThanAllowed(ctx, who, record)
+	parentSandboxed := who.parent != nil && who.parent.Sandbox // that case is widerThanAllowed's own
+	if !record.Sandbox && record.Dir != "" && !parentSandboxed && s.projectSandboxed(ctx, record.ProjectID) {
+		// DESIGN.md 25.2: whoever asks (a lead, the orchestrator, a job agent), a job of a sandboxed
+		// project that would run on the Mac (no worktree, another engine, a reviewer) is the human's
+		// to allow, as "off" is.
+		wider = append(wider, "on the Mac, outside the project's sandbox (the project runs its workers in one)")
+	}
 	if len(wider) > 0 {
 		record.Cause = string(CauseApproval)
 		record.CauseDetail = "Asked the human to allow it: " + strings.Join(wider, "; ")

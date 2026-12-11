@@ -248,7 +248,7 @@ func VerifyCheckout(ctx context.Context, dir, commit string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("listing %s's tree: %w", shortID(commit), err)
 	}
-	differ, err := compareTree(ctx, dir, listing, newHash)
+	differ, err := compareTree(ctx, pathAccess{dir: dir}, listing, newHash)
 	if err != nil {
 		return "", err
 	}
@@ -275,7 +275,7 @@ func objectHasher(ctx context.Context, dir string) (func() hash.Hash, error) {
 
 // compareTree checks each entry of an ls-tree -z listing against dir, returning the differences
 // (at most maxNamedPaths, then a count).
-func compareTree(ctx context.Context, dir, listing string, newHash func() hash.Hash) ([]string, error) {
+func compareTree(ctx context.Context, files fileAccess, listing string, newHash func() hash.Hash) ([]string, error) {
 	var differ []string
 	more := 0
 	note := func(text string) {
@@ -301,7 +301,7 @@ func compareTree(ctx context.Context, dir, listing string, newHash func() hash.H
 		if kind == "commit" {
 			continue // a submodule: not materialised in a copy (documented)
 		}
-		if why := compareEntry(filepath.Join(dir, filepath.FromSlash(path)), mode, want, newHash); why != "" {
+		if why := compareEntry(files, filepath.FromSlash(path), mode, want, newHash); why != "" {
 			note(path + " " + why)
 		}
 	}
@@ -312,8 +312,8 @@ func compareTree(ctx context.Context, dir, listing string, newHash func() hash.H
 }
 
 // compareEntry says how the file at path differs from a tree entry ("" when it does not).
-func compareEntry(path, mode, want string, newHash func() hash.Hash) string {
-	info, err := os.Lstat(path)
+func compareEntry(files fileAccess, path, mode, want string, newHash func() hash.Hash) string {
+	info, err := files.Lstat(path)
 	if err != nil {
 		return "is missing"
 	}
@@ -321,7 +321,7 @@ func compareEntry(path, mode, want string, newHash func() hash.Hash) string {
 		if info.Mode()&os.ModeSymlink == 0 {
 			return "is not the symbolic link the commit has"
 		}
-		target, err := os.Readlink(path)
+		target, err := files.Readlink(path)
 		if err != nil || blobID(newHash, []byte(target)) != want {
 			return "points somewhere else"
 		}
@@ -333,7 +333,7 @@ func compareEntry(path, mode, want string, newHash func() hash.Hash) string {
 	if executable := info.Mode()&0o111 != 0; executable != (mode == "100755") {
 		return "has another executable bit"
 	}
-	got, err := fileBlobID(path, info.Size(), newHash)
+	got, err := fileBlobID(files, path, info.Size(), newHash)
 	if err != nil {
 		return "could not be read: " + err.Error()
 	}
@@ -352,8 +352,8 @@ func blobID(newHash func() hash.Hash, body []byte) string {
 }
 
 // fileBlobID is git's id of a blob holding the file at path (size bytes), read raw.
-func fileBlobID(path string, size int64, newHash func() hash.Hash) (string, error) {
-	file, err := os.Open(path) //nolint:gosec // a path inside crowsnest's own copy
+func fileBlobID(files fileAccess, path string, size int64, newHash func() hash.Hash) (string, error) {
+	file, err := files.Open(path)
 	if err != nil {
 		return "", err
 	}
@@ -368,6 +368,28 @@ func fileBlobID(path string, size int64, newHash func() hash.Hash) (string, erro
 		return "", fmt.Errorf("changed while it was read")
 	}
 	return fmt.Sprintf("%x", h.Sum(nil)), nil
+}
+
+// fileAccess reads a copy's files by path relative to it: pathAccess for a folder crowsnest owns,
+// an *os.Root for one something else can write (a sandbox's, where a planted link must not lead
+// a read out of the copy).
+type fileAccess interface {
+	Lstat(name string) (os.FileInfo, error)
+	Readlink(name string) (string, error)
+	Open(name string) (*os.File, error)
+}
+
+// pathAccess is fileAccess over a plain folder.
+type pathAccess struct{ dir string }
+
+func (p pathAccess) Lstat(name string) (os.FileInfo, error) {
+	return os.Lstat(filepath.Join(p.dir, name))
+}
+func (p pathAccess) Readlink(name string) (string, error) {
+	return os.Readlink(filepath.Join(p.dir, name))
+}
+func (p pathAccess) Open(name string) (*os.File, error) {
+	return os.Open(filepath.Join(p.dir, name)) //nolint:gosec // a path inside crowsnest's own copy
 }
 
 // TreeFingerprint is a content fingerprint of dir's checkout now: its tracked files as they are

@@ -7294,6 +7294,11 @@ folders it made: never `claude-t`, and never another instance's VMs. Transcripts
 
 **Not in phase 1:**
 
+- `publish` and attachments from a sandbox: crowsnest does not read files in the VM, and the agent
+  is told so;
+- the review gate's reviewer is not sandboxed: it may run the job's tests in the host worktree,
+  which runs the worker's code on the Mac (the manual says so beside "never on your Mac");
+- removing a pre-approved host does not revoke it in a running VM;
 - published ports and phone links;
 - proxied secrets and the other broker verbs;
 - sandboxed reviewers, leads, Codex and agy;

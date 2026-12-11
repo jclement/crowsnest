@@ -24,7 +24,7 @@ import { forgetSubmitKey, lastProject, rememberProject, submitKey } from "../../
 import { onJobDraft, takeJobDraft } from "../../lib/jobDraft";
 import { emptyDraft, useKeptDraft } from "../../lib/keptDraft";
 import { LATE_REQUEST_MS } from "../../lib/pending";
-import { findProject, useDirs, useProjects, useRoles } from "../../lib/queries";
+import { findProject, useDirs, useProjectSandbox, useProjects, useRoles } from "../../lib/queries";
 import type { CreateJobRequest, Job } from "../../lib/jobs";
 import { leadRunning, type ProjectView } from "../../lib/projects";
 import { AttachButtons, AttachmentTray, DropOverlay } from "../attach/AttachmentTray";
@@ -391,6 +391,10 @@ interface OptionsProps {
 function Options({ ids, dir, setDir, role, setRole, doneWhen, setDoneWhen, engine, setEngine, project, sandbox, setSandbox }: OptionsProps) {
   const dirs = useDirs();
   const roles = useRoles();
+  // The choice exists only where there is a sandbox to leave: the project switched on, on a server
+  // that can run it (DESIGN.md 25.2). Elsewhere the form is as it always was.
+  const projectSandbox = useProjectSandbox(project?.id ?? 0);
+  const sandboxed = !!projectSandbox.data?.enabled && !!projectSandbox.data?.available;
   const [browsing, setBrowsing] = useState(false);
   const labelClass = "flex flex-col gap-1 text-2xs font-medium text-muted";
   return (
@@ -437,7 +441,7 @@ function Options({ ids, dir, setDir, role, setRole, doneWhen, setDoneWhen, engin
           <option value="agy">Antigravity (agy)</option>
         </select>
       </label>
-      {project && (
+      {project && sandboxed && (
         <label className={labelClass}>
           Sandbox
           <select aria-label="Sandbox" value={sandbox} onChange={(event) => setSandbox(event.target.value === "off" ? "off" : "")} className={inputClass}>

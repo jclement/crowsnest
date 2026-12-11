@@ -3,6 +3,7 @@ package landing
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -138,12 +139,29 @@ func TestVerifyCopyAsksTheRepositoryNotTheCopy(t *testing.T) {
 	write(t, copyDir, "server.go", "package main\n")
 	// A .git the check planted is never consulted.
 	write(t, copyDir, ".git", "gitdir: /nonexistent/evil\n")
-	if _, err := VerifyCopy(ctx, r.main, copyDir, commit); err != nil {
+	root, err := os.OpenRoot(copyDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	if _, err := VerifyCopy(ctx, r.main, root, commit); err != nil {
 		t.Fatalf("an exact copy failed: %v", err)
 	}
 	write(t, copyDir, "server.go", "package main // changed by the check\n")
-	if _, err := VerifyCopy(ctx, r.main, copyDir, commit); !errors.Is(err, ErrNotTheCommit) {
+	if _, err := VerifyCopy(ctx, r.main, root, commit); !errors.Is(err, ErrNotTheCommit) {
 		t.Fatalf("a changed copy: %v", err)
+	}
+	// A folder the check replaced with a link out of the copy is not followed.
+	outside := t.TempDir()
+	write(t, outside, "server.go", "package main\n")
+	write(t, copyDir, "server.go", "package main\n")
+	_ = os.Remove(filepath.Join(copyDir, "README.md"))
+	if err := os.Symlink(filepath.Join(outside, "README.md"), filepath.Join(copyDir, "README.md")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, outside, "README.md", "hello\n")
+	if _, err := VerifyCopy(ctx, r.main, root, commit); !errors.Is(err, ErrNotTheCommit) {
+		t.Fatalf("a link out of the copy was followed: %v", err)
 	}
 }
 
@@ -159,5 +177,27 @@ func TestCheckBundleHeads(t *testing.T) {
 	}
 	if _, err := ParseBundleHeads("zzz refs/heads/x\n"); err == nil {
 		t.Fatal("bad line accepted")
+	}
+}
+
+// Review j_270: the sync resets the host worktree, so it never does it over edits made there.
+func TestSandboxSyncRefusesADirtyHostWorktree(t *testing.T) {
+	r := newRepo(t)
+	ctx := context.Background()
+	base := run(t, r.main, "git", "rev-parse", "HEAD")
+	clone := filepath.Join(t.TempDir(), "clone")
+	if _, err := MakeClone(ctx, r.main, clone, r.branch, base); err != nil {
+		t.Fatal(err)
+	}
+	write(t, clone, "x.go", "package main\n")
+	run(t, clone, "git", "add", ".")
+	run(t, clone, "git", "commit", "-qm", "work")
+	write(t, r.worktree, "README.md", "edited by hand on the Mac\n")
+	_, err := SyncBundle(ctx, r.worktree, workerBundle(t, clone, base, t.TempDir(), r.branch), r.branch)
+	if err == nil || !IsRefusal(err) || !strings.Contains(err.Error(), "uncommitted") {
+		t.Fatalf("err = %v", err)
+	}
+	if body := run(t, r.worktree, "cat", "README.md"); body != "edited by hand on the Mac" {
+		t.Fatalf("the hand edit was lost: %q", body)
 	}
 }

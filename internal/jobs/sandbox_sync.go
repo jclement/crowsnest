@@ -13,7 +13,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -70,14 +72,28 @@ func (s *Service) syncSandbox(ctx context.Context, id, why string) error {
 		_ = s.Journal(ctx, id, EventAccept, "The worker's branch is back at the base commit; the host's copy keeps its last commits (nothing to bring back)", nil)
 		return nil
 	}
-	bundle := filepath.Join(paths.out, "sync.bundle")
-	if err := os.Remove(bundle); err != nil && !errors.Is(err, os.ErrNotExist) {
+	root, err := s.projectRoot(r.ProjectID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	rel := paths.rel()
+	inVM := path.Join(rel.out, "sync.bundle")
+	if err := root.Remove(inVM); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("clearing the last bundle: %w", err)
 	}
+	bundle := filepath.Join(paths.out, "sync.bundle")
 	if _, err := run("git", "bundle", "create", "--quiet", bundle, "^"+r.BaseCommit, "refs/heads/"+r.WorktreeBranch); err != nil {
 		return fmt.Errorf("bundling the worker's commits in its sandbox: %w", err)
 	}
-	synced, err := landing.SyncBundle(ctx, r.WorkDir, bundle, r.WorktreeBranch)
+	// The bundle is read once, through the root, into a host-only file: the VM cannot swap it
+	// between the checks and the fetch, nor point it elsewhere with a link.
+	staged := filepath.Join(paths.root, stagingDir, fmt.Sprintf("j-%d.bundle", r.ID))
+	if err := stageBundle(root, inVM, staged); err != nil {
+		return fmt.Errorf("reading the worker's bundle: %w", err)
+	}
+	defer func() { _ = os.Remove(staged) }()
+	synced, err := landing.SyncBundle(ctx, r.WorkDir, staged, r.WorktreeBranch)
 	if err != nil {
 		summary := "Could not bring the worker's commits back from its sandbox: " + oneLine(err.Error(), 200)
 		if errors.Is(err, landing.ErrForeignRef) {
@@ -95,6 +111,40 @@ func (s *Service) syncSandbox(ctx context.Context, id, why string) error {
 		_ = s.Journal(ctx, id, EventAccept, summary, map[string]any{"head": synced.Head, "forced": synced.Forced})
 	}
 	return nil
+}
+
+// maxBundleBytes bounds the bundle crowsnest reads from a VM.
+const maxBundleBytes = 2 << 30
+
+// stageBundle copies the regular file name (in root) to the host-only path staged.
+func stageBundle(root *os.Root, name, staged string) error {
+	in, err := root.Open(name)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	info, err := in.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file", name)
+	}
+	if err := os.MkdirAll(filepath.Dir(staged), 0o700); err != nil {
+		return err
+	}
+	out, err := os.OpenFile(staged, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) //nolint:gosec // crowsnest's own staging folder
+	if err != nil {
+		return err
+	}
+	n, err := io.Copy(out, io.LimitReader(in, maxBundleBytes+1))
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil && n > maxBundleBytes {
+		err = fmt.Errorf("the bundle is larger than %d bytes", int64(maxBundleBytes))
+	}
+	return err
 }
 
 var commitID = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
@@ -153,6 +203,9 @@ func (s *Service) sandboxDoneGate(ctx context.Context, r store.JobRecord) error 
 	id := FormatID(r.ID)
 	if r.SandboxName == "" {
 		return nil
+	}
+	if s.opts.Sandbox == nil {
+		return invalid("this job runs in a sandbox, and sandboxes are not available on this server now (sbx is not installed, or not on crowsnest's PATH), so crowsnest cannot read your clone to accept this done")
 	}
 	paths := s.jobSandboxPaths(r)
 	callCtx, cancel := context.WithTimeout(ctx, sandboxCallTimeout)

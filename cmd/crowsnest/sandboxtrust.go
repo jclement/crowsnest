@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/jclement/crowsnest/internal/agenttrust"
+	"github.com/jclement/crowsnest/internal/sandbox"
 )
 
 // newSandboxTrustChildCommand records Claude's trust for a folder in the Claude config of the
@@ -34,6 +35,26 @@ func newSandboxTrustChildCommand() *cobra.Command {
 				}
 				_, _ = fmt.Fprintln(cmd.OutOrStdout(), result.Status)
 			}
+			return nil
+		},
+	}
+}
+
+// newSandboxManifestChildCommand prints sandbox.Manifest of a folder. crowsnest runs it inside a
+// project's VM, with the Linux binary, on a check copy it wrote, and compares it with its own
+// (DESIGN.md 25.5).
+func newSandboxManifestChildCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:    "sandbox-manifest <dir>",
+		Short:  "Print the digest of a check copy (crowsnest runs this inside a sandbox)",
+		Hidden: true,
+		Args:   cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			digest, err := sandbox.Manifest(args[0])
+			if err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintln(cmd.OutOrStdout(), digest)
 			return nil
 		},
 	}

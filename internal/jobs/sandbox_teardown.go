@@ -58,6 +58,8 @@ func (s *Service) teardownSandbox(ctx context.Context, job Job) {
 	} else {
 		_ = s.Journal(ctx, job.ID, EventLand, "Teardown: removed the job's clone and files from the project's VM "+record.SandboxName, nil)
 	}
+	// The project's switch may have gone off while this job was live: its VM goes with its last job.
+	s.ProjectSandboxChanged(ctx, record.ProjectID)
 }
 
 // workerHead is the worker's branch head, read inside the VM.
@@ -71,31 +73,22 @@ func (s *Service) workerHead(ctx context.Context, name, clone, branch string) (s
 	return strings.TrimSpace(out.Stdout), err
 }
 
-// removeJobFolders removes job number n's work and files folders of project projectID.
+// removeJobFolders removes job number n's work and files folders of project projectID, through
+// the project's root (sandbox_fs.go): a link the VM planted under work/ leads nowhere.
 func (s *Service) removeJobFolders(projectID, n int64) error {
-	paths := s.sandboxPaths(projectID, n)
+	root, err := s.projectRoot(projectID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	rel := s.sandboxPaths(projectID, n).rel()
 	var first error
-	for _, dir := range []string{filepath.Dir(paths.clone), paths.jobFiles} {
-		if err := removeOwnDir(dir, filepath.Dir(dir)); err != nil && first == nil {
+	for _, dir := range []string{rel.job, rel.files} {
+		if err := root.RemoveAll(dir); err != nil && first == nil {
 			first = err
 		}
 	}
 	return first
-}
-
-// removeOwnDir removes dir only when it is a real directory directly inside parent.
-func removeOwnDir(dir, parent string) error {
-	info, err := os.Lstat(dir)
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() || filepath.Dir(filepath.Clean(dir)) != filepath.Clean(parent) {
-		return nil
-	}
-	return os.RemoveAll(dir)
 }
 
 // liveSandbox reports whether job record r still owns its folders: not torn down, and either not
@@ -150,7 +143,10 @@ func (s *Service) ProjectSandboxChanged(ctx context.Context, id int64) {
 		return // the VM goes once its last live job is landed or discarded (the sweep)
 	}
 	s.removeSandbox(ctx, name)
-	_ = os.RemoveAll(s.sandboxPaths(id, 0).checks)
+	if root, err := s.projectRoot(id); err == nil {
+		_ = root.RemoveAll(s.sandboxPaths(id, 0).rel().checks)
+		_ = root.Close()
+	}
 }
 
 // ResumeSandboxes runs once at start-up: it reopens the agent socket of every live sandboxed job
@@ -213,46 +209,53 @@ func (s *Service) ResumeSandboxes(ctx context.Context) []string {
 	return removed
 }
 
-// sweepFolders removes, under every project VM's folders, job folders no live job owns and every
-// check copy (no check runs at start-up).
+// sweepFolders removes, under every project VM's folders, job folders no live job owns, every
+// check copy (no check runs at start-up) and the staging folder, listing and removing through each
+// project's root (sandbox_fs.go).
 func (s *Service) sweepFolders(liveJobs map[string]bool) []string {
 	var removed []string
-	root := filepath.Join(s.opts.Launch.StateDir, "sandboxes")
-	projects, _ := os.ReadDir(root)
+	projects, _ := os.ReadDir(filepath.Join(s.opts.Launch.StateDir, "sandboxes"))
 	for _, project := range projects {
 		id, err := strconv.ParseInt(strings.TrimPrefix(project.Name(), "p-"), 10, 64)
-		if !project.IsDir() || !strings.HasPrefix(project.Name(), "p-") || err != nil {
+		if !project.IsDir() || !strings.HasPrefix(project.Name(), "p-") || err != nil || id <= 0 {
 			continue
 		}
-		paths := s.sandboxPaths(id, 0)
-		work, _ := os.ReadDir(paths.work)
-		for _, entry := range work {
+		root, err := s.projectRoot(id)
+		if err != nil {
+			continue
+		}
+		list := func(dir string) []os.DirEntry {
+			f, err := root.Open(dir)
+			if err != nil {
+				return nil
+			}
+			defer func() { _ = f.Close() }()
+			entries, _ := f.ReadDir(-1)
+			return entries
+		}
+		remove := func(dir string) {
+			if root.RemoveAll(dir) == nil {
+				removed = append(removed, project.Name()+"/"+dir)
+			}
+		}
+		for _, entry := range list("work") {
 			n, err := strconv.ParseInt(strings.TrimPrefix(entry.Name(), "j-"), 10, 64)
-			if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "j-") || err != nil || liveJobs[FormatID(n)] {
-				continue
-			}
-			if removeOwnDir(filepath.Join(paths.work, entry.Name()), paths.work) == nil {
-				removed = append(removed, project.Name()+"/work/"+entry.Name())
+			if strings.HasPrefix(entry.Name(), "j-") && err == nil && !liveJobs[FormatID(n)] {
+				remove("work/" + entry.Name())
 			}
 		}
-		files, _ := os.ReadDir(paths.files)
-		for _, entry := range files {
-			if !entry.IsDir() || liveJobs[entry.Name()] {
-				continue
-			}
-			if _, err := ParseID(entry.Name()); err != nil {
-				continue
-			}
-			if removeOwnDir(filepath.Join(paths.files, entry.Name()), paths.files) == nil {
-				removed = append(removed, project.Name()+"/files/"+entry.Name())
+		for _, entry := range list("files") {
+			if _, err := ParseID(entry.Name()); err == nil && !liveJobs[entry.Name()] {
+				remove("files/" + entry.Name())
 			}
 		}
-		checks, _ := os.ReadDir(paths.checks)
-		for _, entry := range checks {
-			if entry.IsDir() && removeOwnDir(filepath.Join(paths.checks, entry.Name()), paths.checks) == nil {
-				removed = append(removed, project.Name()+"/work/checks/"+entry.Name())
-			}
+		for _, entry := range list("work/checks") {
+			remove("work/checks/" + entry.Name())
 		}
+		if _, err := root.Lstat(stagingDir); err == nil {
+			remove(stagingDir)
+		}
+		_ = root.Close()
 	}
 	return removed
 }

@@ -83,7 +83,14 @@ tool. Its reason is shown in a box labelled as its own words.
 - Codex, Antigravity, reviewers and leads are not sandboxed. iOS projects cannot be (the VM is
   Linux).
 - Files you attach to a brief or an answer stay in the inbox on your Mac, and a sandboxed agent
-  cannot see them.
+  cannot see them. The other way round, a sandboxed agent cannot `publish` a page or attach files
+  to its questions or results: crowsnest does not read files from the VM. The agent is told to
+  put such things in its result or commit them.
+- **Reviewers run on your Mac.** The review gate's reviewer is not sandboxed, and it may run the
+  job's tests in the job's worktree on your Mac, which runs the worker's code there. Turn the
+  review gate off for a sandboxed project if that matters to you.
+- Removing a host from the project's list stops it being allowed in the next VM, not in the
+  running one (sbx keeps the rule until the VM goes).
 - No published ports or phone links to a dev server in the VM, no proxied secrets, no Linux hosts
   (bedev).
 - "Ask an agent to rebase", fix jobs from review comments and "Update from base" are refused for a

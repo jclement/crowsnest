@@ -32,6 +32,8 @@ type fakeSbx struct {
 	daemon bool
 	// approvals is what `sbx policy approval ls --json` prints.
 	approvals string
+	// failTrue makes `sbx exec <vm> true` fail (a VM that does not answer).
+	failTrue bool
 }
 
 func newFakeSbx(t *testing.T) *fakeSbx {
@@ -97,6 +99,17 @@ func (f *fakeSbx) run(ctx context.Context, args ...string) (sandbox.Result, erro
 			}
 		}
 		argv := rest[1:] // after the sandbox name
+		if len(argv) == 3 && strings.HasSuffix(argv[0], "/crowsnest") && argv[1] == "sandbox-manifest" {
+			// The Linux crowsnest's manifest inside the VM: the same code, here on the host.
+			digest, err := sandbox.Manifest(argv[2])
+			return sandbox.Result{Stdout: digest + "\n"}, err
+		}
+		f.mu.Lock()
+		failTrue := f.failTrue
+		f.mu.Unlock()
+		if len(argv) > 0 && argv[0] == "true" && failTrue {
+			return sandbox.Result{Exit: 1}, errors.New("the VM does not answer")
+		}
 		if len(argv) > 0 && (argv[0] == "true" || argv[0] == "test") {
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // test stand-in for the VM
 			return sandbox.Result{}, cmd.Run()
@@ -413,7 +426,7 @@ func TestSandboxedCheckRunsInTheProjectVMOnACopy(t *testing.T) {
 	seen := false
 	for _, call := range s.sbx.callsOf("exec") {
 		joined := strings.Join(call, " ")
-		seen = seen || (strings.Contains(joined, "/work/checks/") && strings.Contains(joined, "sha256sum") && strings.Contains(joined, "cntest-unit-p-1"))
+		seen = seen || (strings.Contains(joined, "/work/checks/") && strings.Contains(joined, "sandbox-manifest") && strings.Contains(joined, "cntest-unit-p-1"))
 	}
 	if !seen {
 		t.Fatal("the copy was not verified inside the VM")
@@ -604,5 +617,162 @@ func TestSandboxNetworkApprovals(t *testing.T) {
 	}
 	if _, err := s.svc.AskAllowHost(ctx, AgentCaller{JobID: "j_99"}, "pypi.org", ""); err == nil {
 		t.Fatal("a job that is not sandboxed asked for a host")
+	}
+}
+
+// Review j_270, finding 1: a link the VM plants under work/ never leads a removal out of it.
+func TestSandboxSweepAndTeardownNeverFollowAPlantedLink(t *testing.T) {
+	s := newSandboxRig(t)
+	ctx := context.Background()
+	job := s.startSandboxed("Plant links")
+	paths := s.svc.sandboxPaths(s.project, mustParse(job.ID))
+	home := t.TempDir() // stands in for the user's home folder
+	for _, name := range []string{"Documents", "Keep"} {
+		if err := os.MkdirAll(filepath.Join(home, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writeIn(t, filepath.Join(home, name), "precious.txt", "do not delete\n")
+	}
+	// The VM replaces work/checks with a link to the home folder.
+	if err := os.RemoveAll(paths.checks); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(home, paths.checks); err != nil {
+		t.Fatal(err)
+	}
+	// And a dead job's folder with another.
+	if err := os.Symlink(home, filepath.Join(paths.work, "j-77")); err != nil {
+		t.Fatal(err)
+	}
+	s.sbx.daemon = true
+	removed := s.svc.ResumeSandboxes(ctx)
+	t.Logf("removed %v", removed)
+	for _, name := range []string{"Documents", "Keep"} {
+		if _, err := os.Stat(filepath.Join(home, name, "precious.txt")); err != nil {
+			t.Fatalf("the sweep followed a planted link and removed %s: %v", name, err)
+		}
+	}
+	// The job's own folder replaced with a link before its teardown.
+	if err := os.RemoveAll(filepath.Dir(paths.clone)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(home, filepath.Dir(paths.clone)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.svc.removeJobFolders(s.project, mustParse(job.ID)); err != nil {
+		t.Logf("removeJobFolders: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "Keep", "precious.txt")); err != nil {
+		t.Fatalf("a job's teardown followed a planted link: %v", err)
+	}
+}
+
+// Review j_270, finding 3: done on a sandboxed job with sbx gone is a refusal, not a panic.
+func TestSandboxedDoneWithoutSandboxesIsRefused(t *testing.T) {
+	r := newRig(t, nil)
+	err := r.svc.sandboxDoneGate(context.Background(), store.JobRecord{ID: 4, Sandbox: true, SandboxName: "cn-x-p-1", ProjectID: 1})
+	if err == nil || !strings.Contains(err.Error(), "not available") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// Review j_270, finding 4: a VM that does not answer is not removed while another job uses it.
+func TestAVMThatDoesNotAnswerIsKeptWhileAnotherJobUsesIt(t *testing.T) {
+	s := newSandboxRig(t)
+	ctx := context.Background()
+	old := vmAnswerTimeout
+	vmAnswerTimeout = time.Second
+	t.Cleanup(func() { vmAnswerTimeout = old })
+	first := s.startSandboxed("First")
+	objects := filepath.Join(gitIn(t, s.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "objects")
+	s.sbx.failTrue = true
+	err := s.svc.ensureProjectVM(ctx, "j_99", s.project, objects, true)
+	if err == nil || !strings.Contains(err.Error(), "does not remake it") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(s.sbx.callsOf("rm")) != 0 || !s.sbx.have[first.SandboxName] {
+		t.Fatal("the shared VM was removed")
+	}
+	// A check never remakes it, even alone.
+	if err := s.svc.ensureProjectVM(ctx, first.ID, s.project, objects, false); err == nil || len(s.sbx.callsOf("rm")) != 0 {
+		t.Fatalf("a check remade the VM: %v", err)
+	}
+}
+
+// Review j_270, finding 8: the VM goes with the project's last sandboxed job when the switch went
+// off meanwhile.
+func TestTheVMGoesWithTheLastJobOnceTheSwitchIsOff(t *testing.T) {
+	s := newSandboxRig(t)
+	ctx := context.Background()
+	job := s.startSandboxed("Last one")
+	s.sbx.daemon = true
+	if _, err := s.svc.SetProjectSandbox(ctx, s.project, ProjectSandbox{Enabled: false}); err != nil {
+		t.Fatal(err)
+	}
+	if !s.sbx.have[job.SandboxName] {
+		t.Fatal("the VM went while a job still used it")
+	}
+	paths := s.svc.sandboxPaths(s.project, mustParse(job.ID))
+	writeIn(t, paths.clone, "w.go", "package w\n")
+	gitIn(t, paths.clone, "add", ".")
+	gitIn(t, paths.clone, "commit", "-qm", "w")
+	if _, err := s.svc.Done(ctx, job.ID, done); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.svc.LandWith(ctx, job.ID, LandDiscard, "you", LandFlags{}); err != nil {
+		t.Fatal(err)
+	}
+	if s.sbx.have[job.SandboxName] {
+		t.Fatal("the VM stayed after its last job was discarded with the switch off")
+	}
+}
+
+// Review j_270, finding 5: an agent cannot get a job of a sandboxed project run on the Mac
+// without the human, whoever the agent is.
+func TestAnAgentsJobOfASandboxedProjectThatWouldRunOnTheMacIsHeld(t *testing.T) {
+	d := newDelegateRig(t, DelegationLimits{})
+	d.svc.opts.Sandbox = &SandboxConfig{}
+	project := sandboxProject(t, d.rig, true)
+	// The human ran this job on the Mac ("off"); its agent now delegates within its directory.
+	parent, caller := d.parent(CreateInput{Sandbox: SandboxOff})
+	d.edit(parent.ID, func(r *store.JobRecord) { r.ProjectID = project })
+	for name, input := range map[string]CreateInput{
+		"no worktree": {Brief: "Quick fix", Dir: parent.WorkDir, Isolate: new(bool)},
+		"a reviewer":  {Brief: "Review it", Dir: parent.WorkDir, Role: "reviewer"},
+	} {
+		child, err := d.svc.CreateForAgent(context.Background(), input, caller)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got := d.get(child.ID)
+		if got.Sandbox || got.Cause != CauseApproval {
+			t.Errorf("%s: sandbox %v cause %s; it should wait for the human", name, got.Sandbox, got.Cause)
+			continue
+		}
+		question, err := d.questions.Get(context.Background(), got.CauseDetail)
+		if err != nil || !strings.Contains(question.BodyMD, "outside the project's sandbox") {
+			t.Errorf("%s: the question does not say why: %v %q", name, err, question.BodyMD)
+		}
+	}
+}
+
+// Review j_270, finding 7: allow_host takes only one plain host name.
+func TestAllowHostParsing(t *testing.T) {
+	for in, want := range map[string]string{"https://registry.npmjs.org": "registry.npmjs.org", "registry.npmjs.org:443": "registry.npmjs.org",
+		"http://example.org/path?q": "example.org", " Pypi.Org. ": "pypi.org"} {
+		if got := cleanAskedHost(in); got != want {
+			t.Errorf("cleanAskedHost(%q) = %q", in, got)
+		}
+	}
+	s := newSandboxRig(t)
+	job := s.startSandboxed("Ask")
+	caller := AgentCaller{PaneID: job.PaneID, JobID: job.ID}
+	if note, err := s.svc.AskAllowHost(context.Background(), caller, "https://registry.npmjs.org", ""); err != nil || !strings.Contains(note, "allowed now") {
+		t.Fatalf("a scheme broke the host: %q %v", note, err)
+	}
+	for _, bad := range []string{"**", "*.com", "--sandbox=claude-t", "a.com,evil.example", "10.0.0.1", "localhost", "https"} {
+		if _, err := s.svc.AskAllowHost(context.Background(), caller, bad, ""); err == nil {
+			t.Errorf("AskAllowHost(%q) raised a card", bad)
+		}
 	}
 }

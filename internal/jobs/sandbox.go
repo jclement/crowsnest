@@ -173,7 +173,8 @@ You work in a Linux VM (Docker Sandboxes) that belongs to this project and is sh
 - Commits are unsigned; that is expected. You cannot push, sign, or use the human's SSH key: Land merges and signs on the Mac once the human allows it.
 - The network allows only known hosts. A 403 or "Approval required" from a host means it is not allowed yet: ask for it with the allow_host tool, keep working on what does not need it, and retry when a [crowsnest network] message says it is allowed. Production hosts are always refused. Do not try to change the sandbox's network policy yourself.
 - Tools you install (mise, node, packages) stay in the VM for later jobs of this project. A web app must listen on 0.0.0.0, not 127.0.0.1.
-- crowsnest's acceptance check runs in this VM too, on a fresh copy of your last commit.`
+- crowsnest's acceptance check runs in this VM too, on a fresh copy of your last commit.
+- Not available from a sandbox yet: publish, and files attached to ask, say or done (crowsnest cannot read files in the VM). Put what you would publish in your done result, or commit it to your branch. Files the human attaches to the brief or an answer are not visible to you either; ask for the content as text if you need it.`
 
 // sandboxBranchOpsNote says what to do instead of a host-side change to a sandboxed job's branch:
 // its branch is made in its sandbox clone and brought back by bundle, which takes the worker's

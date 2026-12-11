@@ -332,8 +332,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	// left the pause switch on, so nothing is dispatched meanwhile; the stock-taking can wait for
 	// herdr, so it runs in the background and the app comes up.
 	go reconcileRestore(ctx, db, fleetCache, journalLog, logger)
+	refs.sandbox.start(ctx, jobService) // sandboxed workers: resume and sweep before the supervisor, then network cards (DESIGN.md 25)
 	startJobs(ctx, jobService, client, projectOf, cfg.StateDir, logger)
-	refs.sandbox.start(ctx, jobService) // sandboxed workers: resume, sweep, network cards (DESIGN.md 25)
 	if cfg.Demo && projectOf != nil {
 		if id, dir := projectOf(demostory.Dir(demostory.Website)); dir != "" {
 			if err := jobs.SeedDemoDiffs(ctx, jobService, dir, id); err != nil {

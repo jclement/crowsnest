@@ -146,6 +146,12 @@ func SyncBundle(ctx context.Context, worktree, bundle, branch string) (Synced, e
 	if current != branch {
 		return Synced{}, refuse("the job's worktree is on %q, not %s; its commits were not brought in", current, branch)
 	}
+	// The worktree is moved with reset --hard: never over edits someone made there by hand.
+	if dirty, err := git(ctx, worktree, "status", "--porcelain", "--untracked-files=no"); err != nil {
+		return Synced{}, fmt.Errorf("reading the job's worktree: %w", err)
+	} else if strings.TrimSpace(dirty) != "" {
+		return Synced{}, refuse("the job's worktree on the Mac has uncommitted changes (%s); the worker's commits were not brought in over them. Commit or remove them there", firstLine(dirty))
+	}
 	listing, err := git(ctx, worktree, "bundle", "list-heads", bundle)
 	if err != nil {
 		return Synced{}, fmt.Errorf("reading the bundle's refs: %w", err)
@@ -189,10 +195,9 @@ func SyncBundle(ctx context.Context, worktree, bundle, branch string) (Synced, e
 }
 
 // VerifyCopy checks that copyDir holds exactly commit's tracked tree, as VerifyCheckout does, but
-// asks git in repo, never in the copy: a sandboxed check could have replaced the copy's .git file
-// with one pointing at a configuration of its own (DESIGN.md 25.5). Only files are read in the
-// copy.
-func VerifyCopy(ctx context.Context, repo, copyDir, commit string) (string, error) {
+// asks git in repo, never in the copy, and reads the copy's files through an os.Root, so a link a
+// sandboxed check planted cannot lead a read out of it (DESIGN.md 25.5).
+func VerifyCopy(ctx context.Context, repo string, copyRoot *os.Root, commit string) (string, error) {
 	if !isObjectID(commit) {
 		return "", fmt.Errorf("not a commit id: %q", commit)
 	}
@@ -208,7 +213,7 @@ func VerifyCopy(ctx context.Context, repo, copyDir, commit string) (string, erro
 	if err != nil {
 		return "", fmt.Errorf("listing %s's tree: %w", shortID(commit), err)
 	}
-	differ, err := compareTree(ctx, copyDir, listing, newHash)
+	differ, err := compareTree(ctx, copyRoot, listing, newHash)
 	if err != nil {
 		return "", err
 	}

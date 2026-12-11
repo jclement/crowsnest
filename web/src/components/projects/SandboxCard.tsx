@@ -100,7 +100,10 @@ function SandboxForm({ projectId, data, loading }: { projectId: number; data?: P
           Save
         </Button>
       </div>
-      <p className="text-muted">Caps apply when the VM is made; a new host applies at once.</p>
+      <p className="text-muted">
+        Caps apply when the VM is made. A new host applies at once; a removed one stays allowed in the running VM until it goes. The review gate's
+        reviewer still runs on your Mac and may run the job's tests there.
+      </p>
     </form>
   );
 }

@@ -115,6 +115,10 @@ func ExecRunner(path string) Runner {
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		err := cmd.Run()
 		result := Result{Stdout: stdout.String(), Stderr: stderr.String()}
+		if err == nil && stdout.over {
+			// Never a silent cut: a caller comparing or parsing the output must know it is partial.
+			return result, &CommandError{Args: args, Result: result, Err: fmt.Errorf("its output was larger than the %d bytes crowsnest reads", maxOutput)}
+		}
 		if err == nil {
 			return result, nil
 		}
@@ -131,15 +135,19 @@ func ExecRunner(path string) Runner {
 type limitedBuffer struct {
 	bytes.Buffer
 	limit int
+	over  bool // something was dropped
 }
 
 func (b *limitedBuffer) Write(p []byte) (int, error) {
-	if room := b.limit - b.Len(); room > 0 {
-		if len(p) > room {
-			b.Buffer.Write(p[:room])
-		} else {
-			b.Buffer.Write(p)
-		}
+	room := b.limit - b.Len()
+	switch {
+	case room <= 0:
+		b.over = b.over || len(p) > 0
+	case len(p) > room:
+		b.Buffer.Write(p[:room])
+		b.over = true
+	default:
+		b.Buffer.Write(p)
 	}
 	return len(p), nil
 }

@@ -26,7 +26,7 @@ import (
 // Environment variables for sandboxes.
 const (
 	// envSandboxBinary names the Linux crowsnest to mount (default: crowsnest-linux-<arch> beside
-	// the running binary, or in ./bin of a source checkout).
+	// the running binary; `mise run build:linux` puts it beside ./bin/crowsnest).
 	envSandboxBinary = "CROWSNEST_SANDBOX_BINARY"
 	// envSandboxPrefix overrides the prefix of this instance's sandbox names (tests use cntest-).
 	envSandboxPrefix = "CROWSNEST_SANDBOX_PREFIX"
@@ -124,16 +124,15 @@ func (w *sandboxWiring) serveSockets(ctx context.Context, server *agentapi.Serve
 	w.sockets.inner.Store(agentapi.NewJobSockets(ctx, server))
 }
 
-// start resumes the live sandboxed jobs (sockets, panes), sweeps what no live job owns, and
+// start resumes the live sandboxed jobs (sockets, panes) and sweeps what no live job owns, before
+// the supervisor runs (so no check it resumes is swept, and no pane is typed into unmarked), then
 // watches network approvals.
 func (w *sandboxWiring) start(ctx context.Context, service *jobs.Service) {
 	if w == nil {
 		return
 	}
-	go func() {
-		service.ResumeSandboxes(ctx)
-		service.RunSandboxNetwork(ctx)
-	}()
+	service.ResumeSandboxes(ctx)
+	go service.RunSandboxNetwork(ctx)
 }
 
 // status is the System page's detection ("" state when sbx is not installed).
