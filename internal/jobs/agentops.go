@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/jclement/crowsnest/internal/herdr"
+	"github.com/jclement/crowsnest/internal/orch"
 )
 
 const (
@@ -169,6 +170,9 @@ const (
 // failed lookup is unknown, never death (R2-C07), so an outage spends no restart budget and
 // replaces no credentials of an agent that is still running.
 func (s *Service) observeAgent(ctx context.Context, paneID string) (herdr.Agent, liveness) {
+	if orch.IsSandboxPane(s.opts.Herdr, paneID) {
+		return s.observeSandboxAgent(ctx, paneID) // sandbox_launch.go
+	}
 	agent, err := s.agentGet(ctx, paneID)
 	switch {
 	case herdr.IsNotFound(err):

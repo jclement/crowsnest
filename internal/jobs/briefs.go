@@ -77,6 +77,17 @@ func (s *Service) writeBrief(ctx context.Context, job Job) (string, error) {
 	if err := writeReadOnly(path, []byte(b.String())); err != nil {
 		return "", fmt.Errorf("writing the brief of %s: %w", job.ID, err)
 	}
+	if job.Sandbox && job.ProjectID != 0 {
+		// A sandboxed agent sees only its folder in the project VM's files mount (DESIGN.md 25.3).
+		inVM := filepath.Join(s.sandboxPaths(job.ProjectID, mustParse(job.ID)).jobFiles, briefFile)
+		if err := os.MkdirAll(filepath.Dir(inVM), 0o700); err != nil {
+			return "", err
+		}
+		if err := writeReadOnly(inVM, []byte(b.String())); err != nil {
+			return "", fmt.Errorf("writing the brief of %s for its sandbox: %w", job.ID, err)
+		}
+		return inVM, nil
+	}
 	return path, nil
 }
 

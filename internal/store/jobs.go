@@ -147,6 +147,10 @@ type JobRecord struct {
 	// FeedbackJSON is the queue of messages waiting to be typed to the agent (migration 0023,
 	// R9-C4): immutable batches, owned by internal/jobs (feedback.go).
 	FeedbackJSON string
+	// Sandbox is true for a job whose agent runs in a Docker sandbox, fixed at creation like its
+	// engine; SandboxName is the sandbox crowsnest made for it (migration 0029, DESIGN.md 25).
+	Sandbox     bool
+	SandboxName string
 }
 
 // JobEventRecord is one row of job_events.
@@ -209,6 +213,7 @@ func jobColumns(r *JobRecord) []column {
 		textCol("changes_state", &r.ChangesState), textCol("branch_op", &r.BranchOp), textCol("branch_op_owner", &r.BranchOpOwner),
 		timeCol("branch_op_at", &r.BranchOpAt), textCol("feedback_json", &r.FeedbackJSON),
 		textCol("land_refused", &r.LandRefused),
+		boolCol("sandbox", &r.Sandbox), textCol("sandbox_name", &r.SandboxName),
 	}
 	return cols
 }

@@ -24,7 +24,7 @@ import { forgetSubmitKey, lastProject, rememberProject, submitKey } from "../../
 import { onJobDraft, takeJobDraft } from "../../lib/jobDraft";
 import { emptyDraft, useKeptDraft } from "../../lib/keptDraft";
 import { LATE_REQUEST_MS } from "../../lib/pending";
-import { findProject, useDirs, useProjects, useRoles } from "../../lib/queries";
+import { findProject, useDirs, useProjectSandbox, useProjects, useRoles } from "../../lib/queries";
 import type { CreateJobRequest, Job } from "../../lib/jobs";
 import { leadRunning, type ProjectView } from "../../lib/projects";
 import { AttachButtons, AttachmentTray, DropOverlay } from "../attach/AttachmentTray";
@@ -91,6 +91,8 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
   const [dir, setDir] = useState(project?.dir ?? "");
   const [role, setRole] = useState(project?.default_role ?? "");
   const [engine, setEngine] = useState(project?.default_engine || "claude");
+  // "" is the project's sandbox setting; "off" runs this one job on the Mac (DESIGN.md 25.2).
+  const [sandbox, setSandbox] = useState<"" | "off">("");
   const [destination, setDestination] = useState<Destination>("lead");
   // A different project prefills its own directory and defaults (the brief typed so far stays).
   const projectId = project?.id;
@@ -100,6 +102,7 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
     setDir(project?.dir ?? "");
     setRole(project?.default_role ?? "");
     setEngine(project?.default_engine || "claude");
+    setSandbox("");
     setDestination("lead");
   }
   const queryClient = useQueryClient();
@@ -162,7 +165,10 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
       ? { brief, dir: dir.trim() || undefined, role: role || undefined, done_when: doneWhen.trim() || undefined, engine, ...files }
       : destination === "lead"
         ? { brief, project_id: project.id, to: "lead" as const, done_when: doneWhen.trim() || undefined, ...files }
-        : { brief, project_id: project.id, to: "job" as const, dir: dir.trim() || undefined, role: role || undefined, done_when: doneWhen.trim() || undefined, engine, ...files };
+        : {
+            brief, project_id: project.id, to: "job" as const, dir: dir.trim() || undefined, role: role || undefined, done_when: doneWhen.trim() || undefined, engine,
+            ...(sandbox ? { sandbox } : {}), ...files,
+          };
     const fingerprint = JSON.stringify(request);
     const slug = project?.slug ?? "";
     setSendState({ kind: "sending", late: false });
@@ -261,7 +267,7 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
           {project && destination === "lead" ? (
             <LeadOptions ids={ids} doneWhen={doneWhen} setDoneWhen={setDoneWhen} />
           ) : (
-            <Options ids={ids} dir={dir} setDir={setDir} role={role} setRole={setRole} doneWhen={doneWhen} setDoneWhen={setDoneWhen} engine={engine} setEngine={setEngine} project={project} />
+            <Options ids={ids} dir={dir} setDir={setDir} role={role} setRole={setRole} doneWhen={doneWhen} setDoneWhen={setDoneWhen} engine={engine} setEngine={setEngine} project={project} sandbox={sandbox} setSandbox={setSandbox} />
           )}
           <div className="flex">{submitGroup}</div>
         </>
@@ -378,11 +384,17 @@ interface OptionsProps {
   engine: string;
   setEngine: (value: string) => void;
   project?: ProjectView;
+  sandbox: "" | "off";
+  setSandbox: (value: "" | "off") => void;
 }
 
-function Options({ ids, dir, setDir, role, setRole, doneWhen, setDoneWhen, engine, setEngine, project }: OptionsProps) {
+function Options({ ids, dir, setDir, role, setRole, doneWhen, setDoneWhen, engine, setEngine, project, sandbox, setSandbox }: OptionsProps) {
   const dirs = useDirs();
   const roles = useRoles();
+  // The choice exists only where there is a sandbox to leave: the project switched on, on a server
+  // that can run it (DESIGN.md 25.2). Elsewhere the form is as it always was.
+  const projectSandbox = useProjectSandbox(project?.id ?? 0);
+  const sandboxed = !!projectSandbox.data?.enabled && !!projectSandbox.data?.available;
   const [browsing, setBrowsing] = useState(false);
   const labelClass = "flex flex-col gap-1 text-2xs font-medium text-muted";
   return (
@@ -429,6 +441,15 @@ function Options({ ids, dir, setDir, role, setRole, doneWhen, setDoneWhen, engin
           <option value="agy">Antigravity (agy)</option>
         </select>
       </label>
+      {project && sandboxed && (
+        <label className={labelClass}>
+          Sandbox
+          <select aria-label="Sandbox" value={sandbox} onChange={(event) => setSandbox(event.target.value === "off" ? "off" : "")} className={inputClass}>
+            <option value="">The project's setting</option>
+            <option value="off">Off for this job (runs on your Mac)</option>
+          </select>
+        </label>
+      )}
       <EngineNote engine={engine} className="sm:col-span-2" />
     </div>
   );

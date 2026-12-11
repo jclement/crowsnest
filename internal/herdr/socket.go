@@ -349,6 +349,21 @@ func (c *SocketClient) PaneSendKeys(ctx context.Context, paneID string, keys []s
 	return c.call(ctx, "pane.send_keys", params, nil, 0)
 }
 
+// PaneReportAgent implements Client (pane.report_agent).
+func (c *SocketClient) PaneReportAgent(ctx context.Context, report AgentReport) error {
+	return c.call(ctx, "pane.report_agent", report, nil, 0)
+}
+
+// PaneReleaseAgent implements Client (pane.release_agent).
+func (c *SocketClient) PaneReleaseAgent(ctx context.Context, paneID, source, agent string) error {
+	params := struct {
+		PaneID string `json:"pane_id"`
+		Source string `json:"source"`
+		Agent  string `json:"agent"`
+	}{PaneID: paneID, Source: source, Agent: agent}
+	return c.call(ctx, "pane.release_agent", params, nil, 0)
+}
+
 type agentResult struct {
 	Agent Agent `json:"agent"`
 }

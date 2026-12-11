@@ -235,6 +235,10 @@ type Job struct {
 	RetryCount     int        `json:"retry_count"`
 	OpenQuestions  int        `json:"open_questions"`
 	Isolate        bool       `json:"isolate"`
+	// Sandbox is true for a job whose agent runs in a Docker sandbox (DESIGN.md 25), and
+	// SandboxName the sandbox crowsnest made for it.
+	Sandbox     bool   `json:"sandbox,omitempty"`
+	SandboxName string `json:"sandbox_name,omitempty"`
 	// Origin is who created it: "" the human, "agent" a job agent, "orchestrator" (R2-H1).
 	Origin string `json:"origin"`
 	// Spend is what the job's agent has used so far (7.11); nil when the server measures nothing.

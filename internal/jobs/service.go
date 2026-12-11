@@ -153,6 +153,9 @@ type Options struct {
 	// OnReceived is told when an answer is seen taken in by its asker (6.19), so the Inbox can
 	// update. Nil: nothing is published.
 	OnReceived func(questionID int64)
+	// Sandbox runs sandboxed workers (DESIGN.md 25); nil: no job is ever sandboxed, whatever a
+	// project's switch says, and every job starts as it always has.
+	Sandbox *SandboxConfig
 }
 
 // InstructionLayers is what the launcher needs of internal/instructions, as an interface so that
@@ -194,6 +197,12 @@ type Service struct {
 	mu          sync.Mutex
 	// instance names this process in the lifecycle claims it writes (lifecycle.go).
 	instance string
+	// sandboxMu guards the sandboxed jobs' start waiters and sync locks (sandbox_launch.go,
+	// sandbox_sync.go).
+	sandboxMu    sync.Mutex
+	sandboxReady map[string]chan struct{}
+	sandboxSyncs map[string]*sync.Mutex
+	sandboxAsked sandboxAsked
 
 	busyMu sync.Mutex
 	busy   map[string]bool // jobs with a launch or restart running in the background
@@ -646,6 +655,7 @@ func (s *Service) toJob(r store.JobRecord, open int) Job {
 		RetryAt: timePtr(r.RetryAt), RetryCount: r.RetryCount, OpenQuestions: open,
 		Verified: decodeList(r.VerifiedJSON), NotVerified: decodeList(r.NotVerifiedJSON),
 		Isolate: r.Isolate, isolate: r.Isolate, briefSent: r.BriefSent, Origin: r.Origin, ProjectID: r.ProjectID,
+		Sandbox: r.Sandbox, SandboxName: r.SandboxName,
 	}
 	if job.Cause == CauseQuestions && open > 0 {
 		// The count is said from the open questions now, not as it was when the job stopped on them

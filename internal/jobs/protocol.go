@@ -42,6 +42,9 @@ type CreateInput struct {
 	// Reviewer asks for the review gate (DESIGN.md 6.7): "" the server's default, "off",
 	// "claude" or "codex".
 	Reviewer string `json:"reviewer,omitempty"`
+	// Sandbox is "" (the project's setting) or "off" (this job only, the human's choice; an
+	// agent asking for it is refused). DESIGN.md 25.2.
+	Sandbox string `json:"sandbox,omitempty"`
 
 	reviewOf    int64 // set by the review gate for a reviewer job
 	reviewRound int   // and the round it reviews (R5-C05: the reconciler finds a round's reviewer by it)
@@ -71,6 +74,17 @@ func (s *Service) Create(ctx context.Context, input CreateInput, parentID string
 		return Job{}, err
 	}
 	record.ProjectID = projectID
+	choice, err := sandboxChoice(input.Sandbox)
+	if err != nil {
+		return Job{}, err
+	}
+	var parent *store.JobRecord
+	if record.ParentID != 0 {
+		if r, err := s.opts.Store.GetJob(ctx, record.ParentID); err == nil {
+			parent = &r
+		}
+	}
+	s.applySandbox(ctx, &record, choice, parent)
 	if err := s.checkAttachments(ctx, input.Attachments); err != nil {
 		return Job{}, err
 	}
@@ -133,6 +147,9 @@ func (s *Service) insertLocked(ctx context.Context, record *store.JobRecord) err
 	record.ID = id
 	var c change
 	detail := map[string]any{"role": record.Role, "dir": record.Dir, "engine": record.Engine, "origin": record.Origin}
+	if record.Sandbox {
+		detail["sandbox"] = true
+	}
 	if record.ParentID > 0 {
 		detail["parent"] = FormatID(record.ParentID)
 	}

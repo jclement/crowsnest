@@ -3,7 +3,7 @@
 // progress line (one line of fixed height), "active 2m ago", open questions, nudges when there
 // were any, the estimated spend, and the agent. A stuck job says why in words, and a job waiting on a retry counts down
 // to it. The job's detail keeps the full facts.
-import { FolderKanban, MessageCircleQuestion, RotateCcw, Zap } from "lucide-react";
+import { Box, FolderKanban, MessageCircleQuestion, RotateCcw, Zap } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { relativeTime } from "../../lib/format";
 import { budgetChip } from "../../lib/accept";
@@ -97,6 +97,12 @@ export function JobCard({ job, selected, onSelect, projectName, progress, chosen
                 ? `finished ${relativeTime(job.settled_at)}`
                 : `active ${relativeTime(active)}`}
           </span>
+          {job.sandbox && (
+            <Chip title={`Runs in the project's sandbox${job.sandbox_name ? ` (${job.sandbox_name})` : ""}: it cannot touch your Mac`}>
+              <Box className="h-3 w-3" aria-hidden />
+              sandboxed
+            </Chip>
+          )}
           {job.open_questions > 0 && (
             <Chip tone="danger" title="Open questions">
               <MessageCircleQuestion className="h-3 w-3" aria-hidden />

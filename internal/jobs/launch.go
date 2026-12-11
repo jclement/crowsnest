@@ -187,6 +187,9 @@ func (s *Service) startInPane(ctx context.Context, cl claim, job Job, resume boo
 	if err := s.holds(ctx, cl); err != nil {
 		return err
 	}
+	if job.Sandbox {
+		return s.startInSandbox(ctx, cl, job, resume) // sandbox_launch.go (DESIGN.md 25.3)
+	}
 	// R9-S5 (and DESIGN 20.2 for agy): the folder's own Codex or agy config would run unreviewed;
 	// only one the human has seen.
 	if err := s.codexConfigGate(ctx, job); err != nil {
@@ -217,6 +220,12 @@ func (s *Service) startInPane(ctx context.Context, cl claim, job Job, resume boo
 	if session := sessionOf(agent); session != "" && job.Engine == EngineClaude && !resume {
 		job.SessionID = session
 	}
+	return s.afterAgentStarted(ctx, cl, job, resume)
+}
+
+// afterAgentStarted is the end of a start, once the agent is up in its pane: on a resume of an
+// agent that had its brief, the restart note; otherwise the brief.
+func (s *Service) afterAgentStarted(ctx context.Context, cl claim, job Job, resume bool) error {
 	if resume && job.briefSent {
 		var sendErr error
 		// R7-C04: a held job's agent is back in its pane, but it is not told to carry on.
@@ -500,9 +509,28 @@ type jobFiles struct {
 // writeJobFiles writes <state>/jobs/<id>/{prompt.md,settings.json,mcp.json,agent-token}, all
 // written fresh and read-only (0400, R3-L4). The token is minted for this start, bound to the job and its pane.
 func (s *Service) writeJobFiles(ctx context.Context, job Job) (jobFiles, error) {
+	return s.writeJobFilesFor(ctx, job, agentEndpoint{executable: s.opts.Launch.Executable, socket: s.opts.Launch.AgentSocket})
+}
+
+// agentEndpoint is the crowsnest an agent's hooks and MCP server run and the socket they dial:
+// the host's for an agent on the host; for a sandboxed one the Linux binary mounted into its VM
+// and its job's own socket, with UserPromptSubmit reported too (DESIGN.md 25.3).
+type agentEndpoint struct {
+	executable, socket string
+	sandboxed          bool
+	// dir, when set, is where the job's files are written instead of its job directory: for a
+	// sandboxed job, its folder in the project VM's read-only files mount.
+	dir string
+}
+
+// writeJobFilesFor is writeJobFiles with the endpoint given.
+func (s *Service) writeJobFilesFor(ctx context.Context, job Job, endpoint agentEndpoint) (jobFiles, error) {
 	dir, err := s.jobDir(job.ID)
 	if err != nil {
 		return jobFiles{}, err
+	}
+	if endpoint.dir != "" {
+		dir = endpoint.dir
 	}
 	files := jobFiles{prompt: filepath.Join(dir, "prompt.md"), settings: filepath.Join(dir, "settings.json")}
 	// Every start (a restart too) records the layers it was given: this is the start that
@@ -511,10 +539,13 @@ func (s *Service) writeJobFiles(ctx context.Context, job Job) (jobFiles, error) 
 	if err != nil {
 		return jobFiles{}, err
 	}
+	if endpoint.sandboxed {
+		prompt = strings.TrimSpace(prompt) + "\n\n" + sandboxPromptLayer // sandbox.go
+	}
 	if err := writeReadOnly(files.prompt, []byte(prompt)); err != nil {
 		return jobFiles{}, fmt.Errorf("writing the job prompt: %w", err)
 	}
-	withMCP := s.opts.Launch.Executable != "" && s.opts.Launch.AgentSocket != ""
+	withMCP := endpoint.executable != "" && endpoint.socket != ""
 	token, tokenFile := "", ""
 	if withMCP && s.opts.Launch.Identity != nil {
 		var err error
@@ -535,8 +566,11 @@ func (s *Service) writeJobFiles(ctx context.Context, job Job) (jobFiles, error) 
 		}
 	}
 	// The job's attachment inbox is readable without a prompt (DESIGN.md 8.6).
-	settings := agentcfg.AllowRead(agentcfg.ClaudeSettings(s.opts.Launch.Executable, s.opts.Launch.AgentSocket, job.ID, tokenFile, guardRules, withMCP),
+	settings := agentcfg.AllowRead(agentcfg.ClaudeSettings(endpoint.executable, endpoint.socket, job.ID, tokenFile, guardRules, withMCP),
 		attach.Layout{StateDir: s.opts.Launch.StateDir}.JobDir(job.ID))
+	if endpoint.sandboxed {
+		settings = agentcfg.WithUserPromptSubmit(settings, endpoint.executable, endpoint.socket, job.ID, tokenFile)
+	}
 	if err := writeJSON(files.settings, settings); err != nil {
 		return jobFiles{}, err
 	}
@@ -545,14 +579,18 @@ func (s *Service) writeJobFiles(ctx context.Context, job Job) (jobFiles, error) 
 		// Codex has no settings file crowsnest can pass; its hooks and its MCP server run this
 		// script (DESIGN 20.1). Without a token neither could say whose it is, so there are none.
 		files.codexScript = filepath.Join(dir, "codex-crowsnest")
-		script := agentcfg.CodexScript(s.opts.Launch.Executable, s.opts.Launch.AgentSocket, job.ID, tokenFile)
+		script := agentcfg.CodexScript(endpoint.executable, endpoint.socket, job.ID, tokenFile)
 		if err := writeExecutable(files.codexScript, []byte(script)); err != nil {
 			return jobFiles{}, fmt.Errorf("writing the job's Codex script: %w", err)
 		}
 	}
 	if withMCP {
 		files.mcpConfig = filepath.Join(dir, "mcp.json")
-		if err := writeJSON(files.mcpConfig, agentcfg.MCPConfig(s.opts.Launch.Executable, s.opts.Launch.AgentSocket, job.ID, token)); err != nil {
+		mcpConfig := agentcfg.MCPConfig(endpoint.executable, endpoint.socket, job.ID, token)
+		if endpoint.sandboxed {
+			mcpConfig = agentcfg.WithSandboxEnv(mcpConfig)
+		}
+		if err := writeJSON(files.mcpConfig, mcpConfig); err != nil {
 			return jobFiles{}, err
 		}
 	}

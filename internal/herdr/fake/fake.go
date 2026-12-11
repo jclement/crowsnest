@@ -79,6 +79,7 @@ type Fake struct {
 	prompts []Prompt
 	keys    []Keys
 	runs    []Keys // PaneRun commands, recorded as a single "key" each
+	reports []herdr.AgentReport
 
 	streams  map[*stream]struct{}
 	failures map[string][]error // method → errors to return on the next calls

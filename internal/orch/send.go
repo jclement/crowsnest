@@ -137,7 +137,12 @@ func Prompt(ctx context.Context, client herdr.Client, target string, request Pro
 	sendCtx, cancel := context.WithTimeout(ctx, promptWaitMS*time.Millisecond+5*time.Second)
 	defer cancel()
 	wait := &herdr.PromptWait{Until: []herdr.AgentStatus{herdr.StatusWorking, herdr.StatusBlocked}, TimeoutMS: promptWaitMS}
-	after, err := client.AgentPrompt(sendCtx, agent.PaneID, request.Text, wait)
+	var after herdr.Agent
+	if IsSandboxPane(client, agent.PaneID) {
+		after, err = typeIntoSandboxPane(sendCtx, client, agent, request.Text) // sandboxpanes.go
+	} else {
+		after, err = client.AgentPrompt(sendCtx, agent.PaneID, request.Text, wait)
+	}
 	result, err := promptOutcome(ctx, client, agent, after, err)
 	if err == nil && !result.Started && !result.Uncertain {
 		// Still under the pane's lock: nobody else types while crowsnest looks at the box.

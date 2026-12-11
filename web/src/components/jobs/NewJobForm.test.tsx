@@ -6,8 +6,9 @@ import { renderWithClient, stubApi } from "../../test/render";
 import { offerJobDraft } from "../../lib/jobDraft";
 import { NewJobForm } from "./NewJobForm";
 
-function stubForm() {
+function stubForm(sandbox?: { enabled: boolean; available: boolean }) {
   return stubApi((call) => {
+    if (sandbox && call.path.endsWith("/sandbox")) return { body: { data: { hosts: "", cpus: 0, memory: "", prepare: "", default_cpus: 4, default_memory: "8g", ...sandbox } } };
     if (call.path === "/jobs" && call.method === "POST") {
       const body = call.body as { brief: string };
       if (!body.brief.trim()) return { status: 400, body: { error: { code: "VALIDATION_ERROR", message: "brief is required" } } };
@@ -195,6 +196,28 @@ describe("NewJobForm in a project", () => {
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
       brief: "Fix the flaky test", project_id: 1, to: "job", dir: "/src/crowsnest", role: "builder", engine: "claude",
     });
+  });
+
+  it("as a job, can run this one job outside the project's sandbox", async () => {
+    const { makeProject } = await import("../../lib/projectFixtures");
+    const calls = stubForm({ enabled: true, available: true });
+    renderWithClient(<NewJobForm project={makeProject()} />);
+    await userEvent.click(screen.getByRole("radio", { name: "As a job" }));
+    await userEvent.click(screen.getByRole("button", { name: /To crowsnest · builder/ }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Sandbox" }), "off");
+    await userEvent.type(screen.getByLabelText("What needs doing?"), "Fix the flaky test");
+    await userEvent.click(screen.getByRole("button", { name: "Give job" }));
+    await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
+    expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({ to: "job", sandbox: "off" });
+  });
+
+  it("shows no sandbox choice for a project that is not sandboxed", async () => {
+    const { makeProject } = await import("../../lib/projectFixtures");
+    stubForm({ enabled: false, available: true });
+    renderWithClient(<NewJobForm project={makeProject()} />);
+    await userEvent.click(screen.getByRole("radio", { name: "As a job" }));
+    await userEvent.click(screen.getByRole("button", { name: /To crowsnest · builder/ }));
+    expect(screen.queryByRole("combobox", { name: "Sandbox" })).not.toBeInTheDocument();
   });
 
   it("says when the lead is off and will not start by itself", async () => {

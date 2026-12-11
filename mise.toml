@@ -78,6 +78,16 @@ go build -trimpath -ldflags="$LDFLAGS" -o bin/crowsnest ./cmd/crowsnest
 echo "built bin/crowsnest $VERSION ($COMMIT)"
 """
 
+[tasks."build:linux"]
+description = "The Linux crowsnest sandboxed workers run their hooks, MCP server and guard with (DESIGN.md 25): bin/crowsnest-linux-arm64, which crowsnest finds beside its own binary (or set CROWSNEST_SANDBOX_BINARY). No web app is embedded: it never serves"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p bin
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/crowsnest-linux-arm64 ./cmd/crowsnest
+echo "built bin/crowsnest-linux-arm64"
+"""
+
 [tasks."fonts:terminal"]
 description = "Regenerate the terminal's fallback webfonts (web/src/fonts/terminal: Nerd Font symbols, DejaVu Sans Mono, Noto Sans Math and Symbols 2, chunked by unicode-range) from pinned sources. Downloads the Nerd Fonts release; the output is committed"
 run = "uv run --script web/scripts/terminal-fonts.py"
@@ -111,6 +121,10 @@ run = "CROWSNEST_E2E_CODEX=1 CGO_ENABLED=1 go test -count=1 -tags integration -r
 [tasks."test:agy"]
 description = "Real-Antigravity test (opt-in, spends agy quota; CROWSNEST_AGY_MODEL, default agy's own): agy job agents launched by the real launcher in a throwaway crowsnest-test-* herdr session, with crowsnest's hooks in a folder added to their workspace (--add-dir): a job that declares done through the crowsnest job commands, approved by its hook, ends done with its SessionStart hook seen and its conversation learned; an undeclared stop is answered continue by the Stop hook at once; Restart resumes the same conversation; a protected host is refused by the guard; a write outside the workspace makes agy draw its own permission prompt, the job becomes needs_you, the widening option is refused through the API and allow once is pressed through it, and the job ends done; a repository's own .agents/ hook does not run in a job until the human allows it, and does once allowed. Skips when agy is missing or its last run says it is not signed in (asking a signed-out agy anything opens Google's sign-in)"
 run = "CROWSNEST_E2E_AGY=1 CGO_ENABLED=1 go test -count=1 -tags integration -run IntegrationAgy -v -timeout 30m ./internal/jobs/..."
+
+[tasks."test:sandbox"]
+description = "Real sandbox test (opt-in; makes a Docker Sandboxes VM named cntest-*, and spends a few cents of haiku): a sandboxed Claude worker started by the real launcher in a throwaway crowsnest-test-* herdr session, inside a real sbx VM on a throwaway repository: create, edit, commit, accept (the check in the project's VM), the adversarial checks from inside (no ~/.ssh, no SSH agent, no main socket, read-only objects and job files, a stand-in protected host refused with 403, an unsandboxed child refused), a network card answered through crowsnest, land (a merge commit), and the VM removed when the switch goes off. Needs sbx signed in, herdr and go"
+run = "CROWSNEST_E2E_SANDBOX=1 go test -tags integration -count=1 -timeout 20m -run TestIntegrationSandboxedWorker -v ./internal/jobs/"
 
 [tasks."test:clone"]
 description = "Prove a clean clone builds: clone HEAD into a temporary directory, then mise run setup and mise run build there (nothing from this checkout's node_modules, bin or web/dist). Slow: a full npm ci"

@@ -10,6 +10,7 @@ import { systemEndpoints, systemKeys } from "./system";
 import type { CreateJobRequest } from "./jobs";
 import type { BrowseOptions } from "./browse";
 import type { BudgetInput, ProjectAccept } from "./accept";
+import type { ProjectSandboxInput } from "./sandbox";
 import type { JournalKind } from "./journal";
 import type { ScheduleInput, ScheduleView } from "./schedule";
 import { applyOrder } from "./projectOrder";
@@ -688,6 +689,18 @@ export function useSetProjectAccept(id: number) {
     mutationFn: (value: Pick<ProjectAccept, "check_command" | "budget_usd" | "budget_minutes" | "check_isolated" | "check_prepare">) =>
       endpoints.setProjectAccept(id, value),
     onSuccess: (view) => queryClient.setQueryData(queryKeys.projectAccept(id), view),
+  });
+}
+
+export function useProjectSandbox(id: number) {
+  return useQuery({ queryKey: queryKeys.projectSandbox(id), queryFn: () => endpoints.projectSandbox(id), enabled: id > 0 });
+}
+
+export function useSetProjectSandbox(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (value: ProjectSandboxInput) => endpoints.setProjectSandbox(id, value),
+    onSuccess: (view) => queryClient.setQueryData(queryKeys.projectSandbox(id), view),
   });
 }
 

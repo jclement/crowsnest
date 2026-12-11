@@ -33,6 +33,12 @@ that direction: agents reach only what is mounted into it).
 So: give agents what you would give a capable colleague with your laptop, and no more. Do not put
 production credentials where agents can read them.
 
+**Sandboxed workers** (experimental, per project) are the exception. Such a worker runs in a
+Docker Sandboxes VM with no SSH agent, no Docker, none of your home folder, and only its own
+job's crowsnest socket, so it cannot read another project's files, use your keys or reach
+production. The VM is shared by the project's sandboxed jobs and its checks, so they are not walled
+off from each other. See [Sandboxed workers](concepts/sandboxes.md).
+
 ## Protected branches and hosts
 
 You can name **protected branches** (`--protected-branch`, Settings → Guard) and **protected

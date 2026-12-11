@@ -72,6 +72,9 @@ export interface Job {
   retry_count: number;
   open_questions: number;
   isolate: boolean;
+  /** The agent runs in its project's Docker sandbox (DESIGN.md 25). */
+  sandbox?: boolean;
+  sandbox_name?: string;
   /** Who created it: "" the human, "agent" a job agent, "orchestrator" (R2-H1). Optional in fixtures. */
   origin?: string;
   /** What the job's agent has used (7.11); absent on a server that measures nothing. */
@@ -209,6 +212,8 @@ export interface CreateJobRequest {
   to?: "lead" | "job";
   /** false: no worktree of its own (+ Agent in a Space works in that Space's folder). */
   isolate?: boolean;
+  /** "off": this job runs on the Mac even in a sandboxed project (the human's choice only). */
+  sandbox?: "off";
 }
 
 export interface RoleInfo {

@@ -170,7 +170,12 @@ export function AcceptedMeans({ evidence }: { evidence?: Evidence | null }) {
         Accepted means the project's own check passed on this commit, in a clean tree. The branch can change that check, so it is not independent
         evidence: the reviewer and you are the independent part.
       </p>
-      {evidence?.mode === "isolated" ? (
+      {evidence?.mode === "sandbox" ? (
+        <p className="mt-1">
+          It ran in the project's sandbox, never on your Mac, in a fresh copy of exactly this commit that crowsnest checked the sandbox saw unchanged. The
+          sandbox is shared with the project's other jobs, so something an earlier job left there can still affect a check.
+        </p>
+      ) : evidence?.mode === "isolated" ? (
         <p className="mt-1">
           It ran in an isolated copy of exactly this commit, with only what the project's prepare command installed: nothing the agent changed or left
           in its worktree reached it.

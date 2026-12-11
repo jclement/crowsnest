@@ -61,7 +61,13 @@ func EndAgent(ctx context.Context, e Ending) error {
 	defer unlock()
 	if e.safeToType(ctx) {
 		callCtx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
-		if _, err := e.Client.AgentPrompt(callCtx, e.PaneID, "/exit", nil); err != nil && !herdr.IsNotFound(err) {
+		var err error
+		if IsSandboxPane(e.Client, e.PaneID) {
+			err = e.Client.PaneRun(callCtx, e.PaneID, "/exit") // herdr's agent verbs refuse it (sandboxpanes.go)
+		} else {
+			_, err = e.Client.AgentPrompt(callCtx, e.PaneID, "/exit", nil)
+		}
+		if err != nil && !herdr.IsNotFound(err) {
 			e.Logger.Warn("typing /exit", "pane", e.PaneID, "err", err)
 		}
 		cancel()
@@ -93,7 +99,7 @@ func (e Ending) safeToType(ctx context.Context) bool {
 	}
 	if e.Blocked || screen.dialog.Present {
 		keyCtx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
-		_ = e.Client.AgentSendKeys(keyCtx, e.PaneID, []string{"esc"})
+		_ = AgentKeys(keyCtx, e.Client, e.PaneID, []string{"esc"})
 		cancel()
 		time.Sleep(escSettle)
 		if screen, err = readScreen(ctx, e.Client, e.PaneID); err != nil {

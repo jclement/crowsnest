@@ -331,7 +331,7 @@ func (s *Service) interrupt(ctx context.Context, paneID string) {
 	}
 	callCtx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
 	defer cancel()
-	_ = s.opts.Herdr.AgentSendKeys(callCtx, paneID, []string{"esc"})
+	_ = orch.AgentKeys(callCtx, s.opts.Herdr, paneID, []string{"esc"}) // pane keys for a sandboxed agent
 }
 
 // ---- Typing outcomes -----------------------------------------------------------------------

@@ -8,12 +8,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/jclement/crowsnest/internal/config"
+	"github.com/jclement/crowsnest/internal/sandbox"
 	"github.com/jclement/crowsnest/internal/service"
 	"github.com/jclement/crowsnest/internal/store"
 	"github.com/jclement/crowsnest/internal/update"
@@ -36,6 +38,35 @@ func (r *runner) optionalChecks(ctx context.Context) {
 	}
 	r.add(notify)
 	r.updateCheck(ctx)
+	r.sandboxCheck(ctx)
+}
+
+// sandboxCheck is the Sandboxes row (DESIGN.md 25.2): whether sandboxed workers can be used here.
+// It asks only `sbx version` and `sbx daemon status` (and `sbx diagnose`, which goes to the
+// network, with --deep): nothing that starts sbx's daemon or a VM. Sandboxes are optional, so a
+// machine without them is information, not a warning.
+func (r *runner) sandboxCheck(ctx context.Context) {
+	check := Check{ID: "optional.sandbox", Group: GroupOptional, Title: "Sandboxes (sbx, experimental)"}
+	run := func(ctx context.Context, args ...string) (sandbox.Result, error) {
+		out, err := r.env.Run(ctx, commandTimeout, sandbox.Binary, args...)
+		if err != nil {
+			return sandbox.Result{Stdout: out, Exit: 1}, err
+		}
+		return sandbox.Result{Stdout: out}, nil
+	}
+	prober := &sandbox.Prober{Run: run, LookPath: r.env.LookPath, GOOS: r.env.GOOS, GOARCH: runtime.GOARCH, NoDiagnose: !r.in.Deep}
+	status := prober.Probe(ctx)
+	check.Detail, check.Fix = status.Detail, status.Fix
+	switch status.State {
+	case sandbox.StateReady:
+		check.Status = StatusOK
+	default:
+		check.Status = StatusInfo
+		if status.Fix != "" && status.State != sandbox.StateMissing {
+			check.Command = status.Fix
+		}
+	}
+	r.add(check)
 }
 
 func (r *runner) voiceCheck(ctx context.Context) {

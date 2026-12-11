@@ -56,6 +56,8 @@ type jobRefs struct {
 	approvals *approvals.Service
 	// ctl are the pause, throttle and presence (landing_wiring.go).
 	ctl *controls
+	// sandbox runs sandboxed workers (DESIGN.md 25); nil without sbx.
+	sandbox *sandboxWiring
 }
 
 // newJobService builds the jobs service. refs is filled in by serve once the orchestrator and
@@ -103,6 +105,7 @@ func newJobService(cfg config.Config, client herdr.Client, db *store.Store, even
 		SpendToday: spendDayLimits(meter), OnViolation: violationJournal(journalLog), OnReceived: questionsReceived,
 		Projects: projectSource,
 		Layout:   refs.layout,
+		Sandbox:  refs.sandbox.jobsConfig(),
 		Store:    db, Hub: events, Logger: logger, Herdr: client, Roles: roles, Notify: alert, DefaultModel: cfg.JobModel,
 		Attachments: files, Spend: meter, Instructions: jobInstructions(refs.instructions),
 		Launch: jobs.LaunchOptions{

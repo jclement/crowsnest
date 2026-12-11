@@ -17,6 +17,7 @@ import type { AttentionSnapshot, NowResponse, SinceResponse } from "./attention"
 import type { CreateJobRequest, DirEntry, Job, JobDetail, RoleInfo } from "./jobs";
 import type { BrowseOptions, BrowsePlaces, FolderFacts, Listing } from "./browse";
 import type { BudgetInput, FleetLimit, ProjectAccept, WaitsView } from "./accept";
+import type { ProjectSandbox, ProjectSandboxInput } from "./sandbox";
 import type {
   Digest,
   DigestSettings,
@@ -327,6 +328,8 @@ export const endpoints = {
   projectAccept: (id: number) => api<ProjectAccept>(`/projects/${id}/accept`),
   setProjectAccept: (id: number, value: Pick<ProjectAccept, "check_command" | "budget_usd" | "budget_minutes" | "check_isolated" | "check_prepare">) =>
     api<ProjectAccept>(`/projects/${id}/accept`, { method: "PUT", body: value }),
+  projectSandbox: (id: number) => api<ProjectSandbox>(`/projects/${id}/sandbox`),
+  setProjectSandbox: (id: number, value: ProjectSandboxInput) => api<ProjectSandbox>(`/projects/${id}/sandbox`, { method: "PUT", body: value }),
   reconcileAnswer: (id: string) => api<Question>(`/questions/${encodeURIComponent(id)}/reconcile`, { method: "POST" }),
   retypeAnswer: (id: string) => api<Question>(`/questions/${encodeURIComponent(id)}/retype`, { method: "POST", body: { confirm: true } }),
   sweep: () => api<SweepItem[]>("/sweep"),
@@ -616,6 +619,7 @@ export const queryKeys = {
   limits: ["limits"] as const,
   waits: ["system", "waits"] as const,
   projectAccept: (id: number) => ["projects", "accept", id] as const,
+  projectSandbox: (id: number) => ["projects", "sandbox", id] as const,
   presence: ["presence"] as const,
   digests: ["digests"] as const,
   digestSettings: ["digests", "settings"] as const,
