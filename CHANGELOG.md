@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## v0.5.8
 
+- **Sandboxed workers (experimental, off by default, macOS):** a project can switch on running its Claude workers and its acceptance checks inside one Docker `sbx` VM, so an agent cannot install things on your Mac. Reviewers and leads still run on the Mac. It also needs a Linux crowsnest that this release does not ship: build it with `mise run build:linux` and point `CROWSNEST_SANDBOX_BINARY` at it. See [Sandboxes](docs/manual/concepts/sandboxes.md).
+- Job agents are told to run commands bare, not redirected to a log file, which avoids permission prompts.
 - **Update a job's branch from main without an agent:** the Review tab has **Update from main** when the branch is behind, and leads and the orchestrator have `job_manage update_from_main`. It merges in the job's own worktree, aborts on a conflict and names the files, and never pushes. A check that passed before the merge no longer counts and runs again; a review verdict stays about the commit the reviewer saw, and the tab says so.
 
 ## v0.5.7
