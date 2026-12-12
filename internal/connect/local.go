@@ -1,0 +1,312 @@
+package connect
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/jclement/crowsnest/internal/link"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
+)
+
+const SocketEnv = "CROWSNEST_CONNECT_SOCKET"
+
+// Shell is for panes whose parent predates Connect. All paths are shell quoted.
+func Shell(state string) string {
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
+	d := Dir(state)
+	return "export CROWSNEST_CONNECT_SOCKET=" + quote(filepath.Join(d, "control.sock")) + " CROWSNEST_CONNECT_BIN=" + quote(filepath.Join(d, "bin")) + " SSH_AUTH_SOCK=" + quote(filepath.Join(d, "agent.sock")) + " PATH=" + quote(filepath.Join(d, "bin")) + ":\"$PATH\""
+}
+
+func Dir(state string) string { return filepath.Join(state, "connect") }
+func PaneEnv(state string, base map[string]string) map[string]string {
+	if base == nil {
+		base = map[string]string{}
+	}
+	d := Dir(state)
+	if _, err := os.Stat(filepath.Join(d, "control.sock")); err != nil {
+		return base
+	}
+	base[SocketEnv] = filepath.Join(d, "control.sock")
+	base["CROWSNEST_CONNECT_BIN"] = filepath.Join(d, "bin")
+	// Preserve existing host agents unless the owner opts into laptop SSH.
+	if os.Getenv("SSH_AUTH_SOCK") == "" || os.Getenv("CROWSNEST_CONNECT_SSH") == "1" {
+		base["SSH_AUTH_SOCK"] = filepath.Join(d, "agent.sock")
+	}
+	return base
+}
+func Path(state string) string {
+	path := os.Getenv("PATH")
+	if bin := PaneEnv(state, nil)["CROWSNEST_CONNECT_BIN"]; bin != "" {
+		path = bin + ":" + path
+	}
+	return path
+}
+func TerminalEnv(state string) map[string]string {
+	env := PaneEnv(state, nil)
+	if len(env) == 0 {
+		return nil
+	}
+	env["PATH"] = Path(state)
+	return env
+}
+func Environ(state string) []string {
+	env := PaneEnv(state, nil)
+	env["PATH"] = Path(state)
+	out := []string{}
+	for _, item := range os.Environ() {
+		name, _, _ := strings.Cut(item, "=")
+		if _, ok := env[name]; !ok {
+			out = append(out, item)
+		}
+	}
+	for name, value := range env {
+		out = append(out, name+"="+value)
+	}
+	return out
+}
+func (b *Broker) Start(parent context.Context, state, exe string) (func(), error) {
+	ctx, cancel := context.WithCancel(parent)
+	d := Dir(state)
+	b.shell = Shell(state)
+	bin := filepath.Join(d, "bin")
+	if err := os.MkdirAll(bin, 0700); err != nil {
+		cancel()
+		return nil, err
+	}
+	for _, tool := range []string{"op", "open", "xdg-open"} {
+		path := filepath.Join(bin, tool)
+		old, err := os.Readlink(path)
+		if err == nil && old == exe {
+			continue
+		}
+		if err == nil {
+			_ = os.Remove(path)
+		}
+		if err := os.Symlink(exe, path); err != nil {
+			cancel()
+			return nil, err
+		}
+	}
+	var listeners []net.Listener
+	closeAll := func() {
+		cancel()
+		for _, l := range listeners {
+			_ = l.Close()
+		}
+		b.Disconnect()
+	}
+	for _, name := range []string{"control.sock", "agent.sock"} {
+		path := filepath.Join(d, name)
+		if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSocket != 0 {
+			old, err := net.DialTimeout("unix", path, time.Second)
+			if err == nil {
+				_ = old.Close()
+				closeAll()
+				return nil, errors.New("connect already running in this state directory")
+			}
+			_ = os.Remove(path)
+		}
+		l, err := net.Listen("unix", path)
+		if err != nil {
+			closeAll()
+			return nil, err
+		}
+		listeners = append(listeners, l)
+		go func() {
+			for {
+				conn, err := l.Accept()
+				if err != nil {
+					return
+				}
+				go b.serveLocal(ctx, conn, name == "agent.sock")
+			}
+		}()
+	}
+	return closeAll, nil
+}
+
+func (b *Broker) serveLocal(parent context.Context, conn net.Conn, isSSH bool) {
+	defer func() { _ = conn.Close() }()
+	stop := context.AfterFunc(parent, func() { _ = conn.Close() })
+	defer stop()
+	if isSSH {
+		_ = agent.ServeAgent(&loginAgent{b, parent}, conn)
+		return
+	}
+	ctx, cancel := context.WithTimeout(parent, 100*time.Second)
+	defer cancel()
+	_ = conn.SetDeadline(time.Now().Add(100 * time.Second))
+	var req link.Message
+	if json.NewDecoder(io.LimitReader(conn, 8192)).Decode(&req) != nil {
+		return
+	}
+	if req.Kind != "open" && req.Kind != "op" {
+		return
+	}
+	if req.Kind == "open" {
+		req.Text = b.rewrite(req.Text)
+	}
+	reply, err := b.Call(ctx, link.Message{Kind: req.Kind, Text: req.Text})
+	if errors.Is(err, ErrFallback) || (req.Kind == "open" && errors.Is(err, ErrOffline)) {
+		reply.Kind = "host"
+	} else if err != nil {
+		reply.Error = err.Error()
+	}
+	_ = json.NewEncoder(conn).Encode(reply)
+}
+func (b *Broker) rewrite(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Port() == "" || (u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback()) {
+		return raw
+	}
+	for _, p := range b.Status().Ports {
+		if fmt.Sprint(p.Port) == u.Port() && p.Local > 0 {
+			u.Host = link.Addr(p.Local)
+			return u.String()
+		}
+	}
+	return raw
+}
+
+// Shim returns -1 when invoked under the normal Crowsnest executable name.
+func Shim(argv []string) int {
+	tool := filepath.Base(argv[0])
+	if tool != "op" && tool != "open" && tool != "xdg-open" {
+		return -1
+	}
+	req := link.Message{Kind: "open"}
+	if tool == "op" {
+		req.Kind = "op"
+	}
+	if len(argv) > 1 {
+		req.Text = argv[len(argv)-1]
+	}
+	if tool == "op" && (len(argv) != 3 || argv[1] != "read") {
+		req.Text = ""
+	}
+	if tool != "op" && (len(argv) != 2 || (!strings.HasPrefix(req.Text, "http://") && !strings.HasPrefix(req.Text, "https://"))) {
+		return runHost(tool, argv[1:])
+	}
+	conn, err := net.DialTimeout("unix", os.Getenv(SocketEnv), time.Second) //nolint:gosec // local Unix socket only
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Crowsnest Connect unavailable")
+		return 1
+	}
+	defer func() { _ = conn.Close() }()
+	var reply link.Message
+	if json.NewEncoder(conn).Encode(req) != nil || json.NewDecoder(conn).Decode(&reply) != nil {
+		fmt.Fprintln(os.Stderr, "Computer disconnected")
+		return 1
+	}
+	if reply.Kind == "host" {
+		return runHost(tool, argv[1:])
+	}
+	if reply.Error != "" {
+		fmt.Fprintln(os.Stderr, reply.Error)
+		return 1
+	}
+	if reply.Kind != "reply" {
+		return 1
+	}
+	_, err = os.Stdout.Write(reply.Data)
+	if err != nil {
+		return 1
+	}
+	return 0
+}
+func runHost(tool string, args []string) int {
+	self, _ := os.Executable()
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if !filepath.IsAbs(dir) || strings.Contains(dir, "/.devtun/") {
+			continue
+		}
+		candidate := filepath.Join(dir, tool)
+		real, err := filepath.EvalSymlinks(candidate)
+		if err != nil || real == self || strings.Contains(real, "/.devtun/") {
+			continue
+		}
+		if _, err := exec.LookPath(real); err != nil {
+			continue
+		}
+		cmd := exec.Command(real, args...) //nolint:gosec // explicit host CLI, same arguments supplied by the local caller
+		cmd.Stdout, cmd.Stdin, cmd.Stderr = os.Stdout, os.Stdin, os.Stderr
+		if err := cmd.Run(); err != nil {
+			if cmd.ProcessState != nil {
+				return cmd.ProcessState.ExitCode()
+			}
+			return 1
+		}
+		return 0
+	}
+	fmt.Fprintln(os.Stderr, "No host", tool, "found")
+	return 127
+}
+
+type loginAgent struct {
+	b   *Broker
+	ctx context.Context
+}
+
+var errUnsupported = errors.New("connect only supports SSH login")
+
+func (*loginAgent) Add(agent.AddedKey) error       { return errUnsupported }
+func (*loginAgent) Remove(ssh.PublicKey) error     { return errUnsupported }
+func (*loginAgent) RemoveAll() error               { return errUnsupported }
+func (*loginAgent) Lock([]byte) error              { return errUnsupported }
+func (*loginAgent) Unlock([]byte) error            { return errUnsupported }
+func (*loginAgent) Signers() ([]ssh.Signer, error) { return nil, errUnsupported }
+func (*loginAgent) Extension(string, []byte) ([]byte, error) {
+	return nil, agent.ErrExtensionUnsupported
+}
+func (a *loginAgent) List() ([]*agent.Key, error) {
+	ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+	defer cancel()
+	reply, err := a.b.Call(ctx, link.Message{Kind: "keys"})
+	if err != nil {
+		return nil, err
+	}
+	var keys []*agent.Key
+	for data := reply.Data; len(data) > 0; {
+		var row struct {
+			Blob []byte
+			Rest []byte `ssh:"rest"`
+		}
+		if err := ssh.Unmarshal(data, &row); err != nil {
+			return nil, err
+		}
+		key, err := ssh.ParsePublicKey(row.Blob)
+		if err != nil {
+			return nil, err
+		}
+		keys = append(keys, &agent.Key{Format: key.Type(), Blob: row.Blob, Comment: "Crowsnest"})
+		data = row.Rest
+	}
+	return keys, nil
+}
+func (a *loginAgent) Sign(k ssh.PublicKey, data []byte) (*ssh.Signature, error) {
+	return a.SignWithFlags(k, data, 0)
+}
+func (a *loginAgent) SignWithFlags(k ssh.PublicKey, data []byte, f agent.SignatureFlags) (*ssh.Signature, error) {
+	ctx, cancel := context.WithTimeout(a.ctx, 100*time.Second)
+	defer cancel()
+	reply, err := a.b.Call(ctx, link.Message{Kind: "sign", Key: k.Marshal(), Data: data, Flags: uint32(f)})
+	if err != nil {
+		return nil, err
+	}
+	var sig ssh.Signature
+	if err := ssh.Unmarshal(reply.Data, &sig); err != nil {
+		return nil, err
+	}
+	return &sig, nil
+}

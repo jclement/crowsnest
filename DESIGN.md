@@ -7167,8 +7167,7 @@ The branch points in existing code are small, and each is commented:
 - `updateRefused`, `AskRebase` and `AskChanges` refuse a sandboxed job (its branch is made in the
   VM, so a commit made on the host would be lost at the next sync).
 
-With no sbx on the machine, or under `--demo`, `jobs.Options.Sandbox` is nil and none of this
-runs. With sbx installed and no project switched on:
+With no sbx on the machine, or under `--demo`, `jobs.Options.Sandbox` is nil. An enabled project's eligible workers then require an explicit host exception or a repaired service. With sbx installed and no project switched on:
 
 - nothing is ever sandboxed;
 - `HandleHook` does one extra store read per hook;
@@ -7299,10 +7298,10 @@ folders it made: never `claude-t`, and never another instance's VMs. Transcripts
 - the review gate's reviewer is not sandboxed: it may run the job's tests in the host worktree,
   which runs the worker's code on the Mac (the manual says so beside "never on your Mac");
 - removing a pre-approved host does not revoke it in a running VM;
-- published ports and phone links;
+- direct phone preview links (Connect can open previews on a paired computer);
 - proxied secrets and the other broker verbs;
 - sandboxed reviewers, leads, Codex and agy;
-- bedev and Linux hosts;
+- Intel Macs (Linux amd64 and arm64 with KVM are supported);
 - `bypassPermissions` (D3b);
 - rebase, fix and update jobs on a sandboxed branch;
 - attachments (they stay in the host inbox);

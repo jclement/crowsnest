@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"github.com/jclement/crowsnest/internal/connect"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -177,7 +178,7 @@ func (w *projectWiring) leadFactory(deps leadDeps) projects.LeadFactory {
 			Model: deps.cfg.Model, PermissionMode: permission, Version: version,
 			RemoteControlName: leadRemoteControl(deps.cfg, project),
 			DemoRemoteControl: demoRemoteControl(deps.cfg, project.Name, "lead"+project.Slug),
-			BinDir:            binDir, Executable: executable, AgentSocket: deps.agentSocket, BasePath: os.Getenv("PATH"),
+			BinDir:            binDir, Executable: executable, AgentSocket: deps.agentSocket, BasePath: connect.Path(deps.cfg.StateDir),
 			ClaudeConfigDir: claudeConfigDir(deps.cfg), Identity: deps.identity, Guard: deps.guard,
 			AgentName: projects.AgentName(project.Slug), OpenPane: deps.layout.LeadPane(project.ID), KVPrefix: "lead." + project.Slug,
 			Render:   func() (string, error) { return w.leadInstructions(deps.cfg.Session, project, true) },
@@ -187,7 +188,7 @@ func (w *projectWiring) leadFactory(deps leadDeps) projects.LeadFactory {
 			HeldJobBusy: func(ctx context.Context) bool { return heldJobBusy(deps.db, agent)(ctx) },
 			Paused:      deps.ctl.paused,
 			Gate:        herdrGate(deps.client),
-			ExtraEnv:    deps.ctl.heavyEnv(),
+			ExtraEnv:    connect.PaneEnv(deps.cfg.StateDir, deps.ctl.heavyEnv()),
 			OnStatus: func(status orch.Status) {
 				if deps.onStatus != nil {
 					deps.onStatus(project, status)

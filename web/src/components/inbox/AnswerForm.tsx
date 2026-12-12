@@ -10,6 +10,7 @@ import { ApiError } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import { buildAnswer, canSubmit, type Question, type QuestionOption } from "../../lib/questions";
 import { useAnswerQuestion, useMe } from "../../lib/queries";
+import { useJob } from "../../lib/queries";
 import { AttachButtons, AttachmentTray, DropOverlay } from "../attach/AttachmentTray";
 import { uploadHold, useAttachments, useFileDrop, usePasteToAttach } from "../attach/useAttachments";
 import { Banner } from "../ui/Banner";
@@ -44,7 +45,8 @@ export function AnswerForm({ question, onAnswered }: AnswerFormProps) {
   }, [setNote]);
   const onPaste = usePasteToAttach(attachments, insertText);
   const dropping = useFileDrop(formRef, attachments.add, attachments.enabled);
-  const hold = uploadHold(attachments);
+  const vm = useJob(question.job_id).data?.sandbox;
+  const hold = uploadHold(attachments) || (vm && attachments.ids.length ? "The VM cannot read these files. Remove them and paste the text." : "");
 
   const submit = (keys: string[]) => {
     if (!canSubmit(question, keys, note)) return;
@@ -96,7 +98,7 @@ export function AnswerForm({ question, onAnswered }: AnswerFormProps) {
           </label>
           <span className="flex items-center gap-1.5">
             {voice && <DictateButton target={question.source_pane} onText={(spoken) => setNote((current) => (current.trim() ? `${current.trimEnd()} ${spoken}` : spoken))} />}
-            <AttachButtons attachments={attachments} />
+            {vm ? <span className="text-xs text-muted">VM · Paste text only</span> : <AttachButtons attachments={attachments} />}
           </span>
         </div>
         <textarea

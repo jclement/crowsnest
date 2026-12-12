@@ -213,6 +213,7 @@ type MeResponse struct {
 
 // Features tells the UI what this server offers.
 type Features struct {
+	Connect      bool   `json:"connect,omitempty"`
 	Auth         bool   `json:"auth"`          // false with --no-auth: hide sign-out
 	Voice        bool   `json:"voice"`         // talk mode available
 	Demo         bool   `json:"demo"`          // running against the fake herdr
@@ -230,7 +231,7 @@ func (s *Server) me(ctx context.Context) MeResponse {
 	cfg := s.deps.Config
 	return MeResponse{
 		Username: s.deps.Auth.Username(ctx),
-		Features: Features{
+		Features: Features{Connect: s.deps.Connect != nil,
 			Auth: s.deps.Auth.Enabled(), Voice: s.voiceOn(), Demo: cfg.Demo, Session: cfg.Session,
 			HerdrVersion: s.herdrVersion(), Name: s.instanceName(), Color: s.instanceColor(), Attachments: s.attachmentLimits(),
 			Onboarding: s.deps.System != nil && s.deps.System.OnboardingPending(ctx),

@@ -153,8 +153,7 @@ type Options struct {
 	// OnReceived is told when an answer is seen taken in by its asker (6.19), so the Inbox can
 	// update. Nil: nothing is published.
 	OnReceived func(questionID int64)
-	// Sandbox runs sandboxed workers (DESIGN.md 25); nil: no job is ever sandboxed, whatever a
-	// project's switch says, and every job starts as it always has.
+	// Sandbox runs sandboxed workers (DESIGN.md 25); nil blocks jobs that require a VM.
 	Sandbox *SandboxConfig
 }
 

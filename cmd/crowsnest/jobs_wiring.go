@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/jclement/crowsnest/internal/connect"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -109,9 +110,9 @@ func newJobService(cfg config.Config, client herdr.Client, db *store.Store, even
 		Store:    db, Hub: events, Logger: logger, Herdr: client, Roles: roles, Notify: alert, DefaultModel: cfg.JobModel,
 		Attachments: files, Spend: meter, Instructions: jobInstructions(refs.instructions),
 		Launch: jobs.LaunchOptions{
-			StateDir: cfg.StateDir, Executable: executable, AgentSocket: socket, BinDir: binDir, BasePath: os.Getenv("PATH"),
+			StateDir: cfg.StateDir, Executable: executable, AgentSocket: socket, BinDir: binDir, BasePath: connect.Path(cfg.StateDir),
 			Session: cfg.Session, PermissionMode: cfg.PermissionMode, ClaudeConfigDir: claudeDir,
-			Identity: identity, RemoteControlPrefix: jobRemoteControlPrefix(cfg), Guard: refs.guard, ExtraEnv: extraEnv,
+			Identity: identity, RemoteControlPrefix: jobRemoteControlPrefix(cfg), Guard: refs.guard, ExtraEnv: connect.PaneEnv(cfg.StateDir, extraEnv),
 			WorktreeRoot: demoWorktreeRoot(cfg),
 		},
 		ApprovalPending: func(ctx context.Context, jobID string) bool {

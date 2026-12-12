@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -77,9 +78,9 @@ func TestIntegrationSandboxedWorker(t *testing.T) {
 	short, _ = filepath.EvalSymlinks(short) // the VM sees host paths as given: use the real one
 	t.Cleanup(func() { _ = os.RemoveAll(short) })
 	binary := buildCrowsnest(t, short)
-	linux := filepath.Join(short, "crowsnest-linux-arm64")
-	build := exec.Command("go", "build", "-o", linux, "../../cmd/crowsnest")
-	build.Env = append(herdr.ScrubEnv(os.Environ()), "CGO_ENABLED=0", "GOOS=linux", "GOARCH=arm64")
+	linux := filepath.Join(short, "crowsnest-linux-"+runtime.GOARCH)
+	build := exec.Command("go", "build", "-tags", "guest", "-o", linux, "../../cmd/crowsnest")
+	build.Env = append(herdr.ScrubEnv(os.Environ()), "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+runtime.GOARCH)
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("building the Linux crowsnest: %v\n%s", err, out)
 	}

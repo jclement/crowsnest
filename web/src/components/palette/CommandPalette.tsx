@@ -490,6 +490,7 @@ function usePaletteSources(speak: PaletteSources["speak"], voiceSettings: boolea
       orchestratorModel: orchestrator.data?.model,
       agentNames: agentNames.data,
       auth: !!me.data?.features.auth,
+      connect: me.data?.features.connect,
       theme,
       themeName,
       themes,

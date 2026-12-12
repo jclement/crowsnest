@@ -10,6 +10,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"github.com/jclement/crowsnest/internal/connect"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -31,6 +32,9 @@ func (e usageError) Error() string { return e.err.Error() }
 func (e usageError) Unwrap() error { return e.err }
 
 func main() {
+	if status := connect.Shim(os.Args); status >= 0 {
+		os.Exit(status)
+	}
 	root := newRootCommand()
 	if err := root.Execute(); err != nil {
 		if err.Error() != "" {

@@ -15,6 +15,9 @@ export interface ProjectSandbox {
   memory: string;
   prepare: string;
   available: boolean;
+  exists?: boolean;
+  live?: number;
+  runtime?: string;
   vm?: string;
   default_cpus: number;
   default_memory: string;

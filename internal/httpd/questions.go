@@ -106,6 +106,17 @@ func (s *Server) answerAttachments(w http.ResponseWriter, r *http.Request, servi
 	}
 	inbox := s.inboxForPane(r.Context(), question.SourcePane)
 	if question.JobID != "" {
+		if s.deps.Jobs != nil {
+			job, err := s.deps.Jobs.Get(r.Context(), question.JobID)
+			if err != nil {
+				s.writeJobError(w, r, err)
+				return nil, false
+			}
+			if job.Sandbox {
+				writeError(w, http.StatusBadRequest, codeValidation, "The VM cannot read attached files. Paste the relevant text.")
+				return nil, false
+			}
+		}
 		inbox = s.inboxForJob(r.Context(), question.JobID)
 	}
 	return s.deliverAttachments(w, r, ids, inbox, attach.RoleAnswer, question.ID)

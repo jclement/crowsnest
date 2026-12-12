@@ -214,6 +214,7 @@ export interface CreateJobRequest {
   isolate?: boolean;
   /** "off": this job runs on the Mac even in a sandboxed project (the human's choice only). */
   sandbox?: "off";
+  expected_sandbox?: boolean;
 }
 
 export interface RoleInfo {

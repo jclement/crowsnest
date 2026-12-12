@@ -3,13 +3,14 @@
 // server built after the jobs service (lazySockets bridges the two).
 //
 // On a machine without sbx, or under --demo, the jobs service gets no sandbox configuration at
-// all: no job is ever sandboxed and nothing here runs, whatever a project's switch says.
+// all. A project requiring sbx blocks eligible jobs until the service is repaired.
 
 package main
 
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,14 +73,24 @@ func newSandboxWiring(cfg config.Config, rules *guard.Rules) *sandboxWiring {
 		prefix = override
 	}
 	run := sandbox.ExecRunner(path)
-	prober := &sandbox.Prober{Run: run, LinuxBinary: linuxBinary}
+	guest, err := extractGuest(cfg.StateDir)
+	if err != nil {
+		slog.Warn("extracting Linux sandbox helper", "error", err)
+	}
+	binary := func() string {
+		if guest != "" && err == nil {
+			return guest
+		}
+		return linuxBinary()
+	}
+	prober := &sandbox.Prober{Run: run, LinuxBinary: binary}
 	sockets := &lazySockets{}
 	var protected []string
 	if rules != nil {
 		protected = append(protected, rules.ProtectedHosts...)
 	}
 	return &sandboxWiring{prober: prober, sockets: sockets, config: &jobs.SandboxConfig{
-		Run: run, Names: sandbox.Names{Prefix: prefix}, Prober: prober, LinuxBinary: linuxBinary,
+		Run: run, Names: sandbox.Names{Prefix: prefix}, Prober: prober, LinuxBinary: binary,
 		ProtectedHosts: protected, Sockets: sockets, SbxPath: path,
 	}}
 }
@@ -91,6 +102,10 @@ func linuxBinary() string {
 			return path
 		}
 		return ""
+	}
+	if runtime.GOOS == "linux" {
+		self, _ := os.Executable()
+		return self
 	}
 	name := "crowsnest-linux-" + runtime.GOARCH
 	var candidates []string
@@ -138,7 +153,13 @@ func (w *sandboxWiring) start(ctx context.Context, service *jobs.Service) {
 // status is the System page's detection ("" state when sbx is not installed).
 func (w *sandboxWiring) status(ctx context.Context) sandbox.Status {
 	if w == nil {
-		return sandbox.Status{State: sandbox.StateMissing, Detail: "Docker Sandboxes (sbx) is not installed.", Fix: "brew install --cask sbx"}
+		if !sandbox.Supported(runtime.GOOS, runtime.GOARCH) {
+			return sandbox.Status{State: sandbox.StateUnsupported, Detail: "Local workers need an Apple silicon Mac or Linux x86-64 or ARM64 with KVM."}
+		}
+		if runtime.GOOS == "linux" {
+			return sandbox.Status{State: sandbox.StateMissing, Detail: "Restore sbx on the Linux service PATH and restart Crowsnest. Local VMs require KVM.", Fix: "https://docs.docker.com/ai/sandboxes/install"}
+		}
+		return sandbox.Status{State: sandbox.StateMissing, Detail: "sbx unavailable at startup. Install or restore sbx, then restart Crowsnest.", Fix: "brew install --cask sbx"}
 	}
 	return w.prober.Probe(ctx)
 }

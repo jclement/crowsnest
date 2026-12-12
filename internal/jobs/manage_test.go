@@ -27,6 +27,7 @@ func newManageRig(t *testing.T) *manageRig {
 		t.Fatal(err)
 	}
 	m.repo = repo
+	sandboxProject(t, m.rig, false) // project 1 has persisted sandbox settings
 	other, _ := filepath.EvalSymlinks(t.TempDir())
 	m.svc.opts.Projects = &fakeProjects{
 		projects: []ProjectInfo{{ID: 1, Slug: "alpha", Name: "Alpha", Dir: repo, RootDir: repo}, {ID: 2, Slug: "beta", Name: "Beta", Dir: other, RootDir: other}},

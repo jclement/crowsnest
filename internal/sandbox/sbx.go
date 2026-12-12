@@ -58,7 +58,7 @@ func Env(base []string) []string {
 // UnsetPrefix is the shell words that clear the same variables before a typed command, for the
 // launch line typed into a herdr pane (whose shell has the user's SSH agent).
 func UnsetPrefix() []string {
-	return []string{"env", "-u", "SSH_AUTH_SOCK", "-u", "DOCKER_HOST", "-u", "DOCKER_CONTEXT", "-u", "CROWSNEST_TOKEN"}
+	return []string{"env", "-u", "SSH_AUTH_SOCK", "-u", "DOCKER_HOST", "-u", "DOCKER_CONTEXT", "-u", "CROWSNEST_TOKEN", "-u", "CROWSNEST_CONNECT_SOCKET", "-u", "CROWSNEST_CONNECT_BIN"}
 }
 
 // Result is what one sbx command printed and how it ended.

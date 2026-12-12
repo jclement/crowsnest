@@ -163,11 +163,22 @@ func (s *Service) askHostCard(ctx context.Context, job store.JobRecord, host, po
 	}
 	vm := s.opts.Sandbox.Names.Project(job.ProjectID)
 	var body strings.Builder
-	fmt.Fprintf(&body, "**Host:** %s\n\n**Job:** %s (%s), in the project's sandbox %s\n\n", mdCode(target), FormatID(job.ID), termtext.Cap(termtext.Clean(job.Title), 120), mdCode(vm))
-	if approval != "" {
+	title := fmt.Sprintf("Job %s's sandbox wants to reach %s: allow?", FormatID(job.ID), target)
+	caller := questions.Caller{PaneID: job.PaneID, JobID: FormatID(job.ID)}
+	if approval == "" {
+		fmt.Fprintf(&body, "**Host:** %s\n\n**Job:** %s (%s), in the project's sandbox %s\n\n", mdCode(target), FormatID(job.ID), termtext.Cap(termtext.Clean(job.Title), 120), mdCode(vm))
+	} else {
+		caller = questions.Caller{}
+		title = fmt.Sprintf("Project %d · Allow %s in the shared VM?", job.ProjectID, target)
+		if s.opts.Projects != nil {
+			if project, ok := s.opts.Projects.Project(ctx, job.ProjectID); ok {
+				title = fmt.Sprintf("%s · Allow %s in the shared VM?", project.Name, target)
+			}
+		}
+		fmt.Fprintf(&body, "**Host** %s · **VM** %s\n\nsbx cannot identify which job made this request. ", mdCode(target), mdCode(vm))
 		body.WriteString("sbx blocked this request: the host is not on its policy or the project's list. The agent already got a 403; once you allow it, crowsnest tells it to retry.\n\n")
 	}
-	body.WriteString("Allow lets every sandboxed job of this project reach the host until the project's sandbox is removed. A sandbox protects your Mac; it does not keep the project's jobs apart.\n\n")
+	body.WriteString("Allow lets every sandboxed job of this project reach the host until the project's sandbox is removed. A sandbox protects the host; it does not keep the project's jobs apart.\n\n")
 	if agentSays != "" {
 		body.WriteString("**The agent says** (its words, not crowsnest's):\n\n")
 		body.WriteString(fencedQuote(agentSays, 1500))
@@ -182,9 +193,9 @@ func (s *Service) askHostCard(ctx context.Context, job store.JobRecord, host, po
 		context[ctxSandboxApproval] = approval
 	}
 	question, err := s.opts.AskHuman(ctx, questions.AskInput{
-		Title: termtext.Cap(fmt.Sprintf("Job %s's sandbox wants to reach %s: allow?", FormatID(job.ID), target), 200), BodyMD: body.String(),
+		Title: termtext.Cap(termtext.Clean(title), 200), BodyMD: body.String(),
 		Kind: questions.KindChoice, Options: options, Recommend: hostAnswerDismiss, Context: context,
-	}, questions.Caller{PaneID: job.PaneID, JobID: FormatID(job.ID)})
+	}, caller)
 	if err != nil {
 		return err
 	}
@@ -220,11 +231,21 @@ func (s *Service) SandboxHostSettled(ctx context.Context, question questions.Que
 		answer = "" // a qualified allow is not consent
 	}
 	vm := s.opts.Sandbox.Names.Project(project)
+	notify := func(message string) {
+		if approval == "" {
+			s.tellSandboxAgent(ctx, jobID, message)
+			return
+		}
+		live, _ := s.liveSandboxJobs(ctx)
+		for _, r := range live[project] {
+			s.tellSandboxAgent(ctx, FormatID(r.ID), message)
+		}
+	}
 	if answer != hostAnswerAllow && answer != hostAnswerAlways {
 		if approval != "" {
 			s.respondApproval(ctx, approval, hostAnswerDismiss)
 		}
-		s.tellSandboxAgent(ctx, jobID, fmt.Sprintf("[crowsnest network] %s was not allowed in this sandbox (%s). Work without it, or ask with allow_host saying why.", host, question.ID))
+		notify(fmt.Sprintf("[crowsnest network] %s was not allowed in this sandbox (%s). Work without it, or ask with allow_host saying why.", host, question.ID))
 		return
 	}
 	allowed := false
@@ -254,7 +275,7 @@ func (s *Service) SandboxHostSettled(ctx context.Context, question questions.Que
 		}
 	}
 	_ = s.Journal(ctx, jobID, EventMessage, "You allowed "+host+" in the project's sandbox ("+question.ID+")", nil)
-	s.tellSandboxAgent(ctx, jobID, fmt.Sprintf("[crowsnest network] %s is allowed in this sandbox now (%s); retry what failed.", host, question.ID))
+	notify(fmt.Sprintf("[crowsnest network] %s is allowed in this sandbox now (%s); retry what failed.", host, question.ID))
 }
 
 // cleanAskedHost turns what an agent typed into a host name: a scheme, a path and a port are taken

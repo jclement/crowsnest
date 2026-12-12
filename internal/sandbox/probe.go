@@ -68,9 +68,10 @@ type Prober struct {
 }
 
 type diagnosis struct {
-	ran           bool
-	authenticated bool
-	policy        bool
+	ran                  bool
+	authenticated        bool
+	policy               bool
+	virtualizationFailed bool
 }
 
 // Probe detects whether sandboxes can be used now. It is cheap enough for the System page: two
@@ -85,19 +86,26 @@ func (p *Prober) Probe(ctx context.Context) Status {
 	return status
 }
 
+func Supported(os, arch string) bool {
+	return os == "darwin" && arch == "arm64" || os == "linux" && (arch == "amd64" || arch == "arm64")
+}
+
 func (p *Prober) probe(ctx context.Context) Status {
 	goos, goarch := p.GOOS, p.GOARCH
 	if goos == "" {
 		goos, goarch = runtime.GOOS, runtime.GOARCH
 	}
-	if goos != "darwin" || goarch != "arm64" {
-		return Status{State: StateUnsupported, Detail: "Sandboxed workers are built and tested on macOS on Apple silicon only, for now."}
+	if !Supported(goos, goarch) {
+		return Status{State: StateUnsupported, Detail: "Local VMs require Linux x86-64 or ARM64 with KVM, or an Apple silicon Mac."}
 	}
 	look := p.LookPath
 	if look == nil {
 		look = exec.LookPath
 	}
 	if _, err := look(Binary); err != nil {
+		if goos == "linux" {
+			return Status{State: StateMissing, Detail: "Install sbx on the Linux host and enable KVM.", Fix: "https://docs.docker.com/ai/sandboxes/install"}
+		}
 		return Status{State: StateMissing, Detail: "Docker Sandboxes (sbx) is not installed.", Fix: "brew install --cask sbx"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -120,6 +128,9 @@ func (p *Prober) probe(ctx context.Context) Status {
 		return Status{State: StateDaemonDown, Version: text, Detail: "The sandbox daemon is not running.", Fix: "sbx daemon start"}
 	}
 	if d := p.diagnose(ctx); !p.NoDiagnose && d.ran {
+		if d.virtualizationFailed {
+			return Status{State: StateUnsupported, Version: text, Detail: "Local virtualization is unavailable. On Linux check KVM access for the Crowsnest service user."}
+		}
 		if !d.authenticated {
 			return Status{State: StateSignedOut, Version: text, Detail: "sbx is not signed in to Docker.", Fix: "sbx login"}
 		}
@@ -146,7 +157,7 @@ func (p *Prober) diagnose(ctx context.Context) diagnosis {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.diagnosis.ran && time.Since(p.diagnosedAt) < every {
+	if !forceProbe(ctx) && p.diagnosis.ran && time.Since(p.diagnosedAt) < every {
 		return p.diagnosis
 	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -175,6 +186,8 @@ func parseDiagnosis(out string) (diagnosis, bool) {
 	d := diagnosis{ran: true, authenticated: true, policy: true}
 	for _, check := range report.Checks {
 		switch check.ID {
+		case "virtualization":
+			d.virtualizationFailed = check.Status == "fail"
 		case "authentication":
 			d.authenticated = check.Status == "pass"
 		case "global-network-policy":
@@ -225,3 +238,8 @@ func daemonRunning(out string) bool {
 	}
 	return strings.EqualFold(status.Status, "running")
 }
+
+type refreshKey struct{}
+
+func Refresh(ctx context.Context) context.Context { return context.WithValue(ctx, refreshKey{}, true) }
+func forceProbe(ctx context.Context) bool         { return ctx.Value(refreshKey{}) == true }

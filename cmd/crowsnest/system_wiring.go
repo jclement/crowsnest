@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jclement/crowsnest/internal/connect"
 	"log/slog"
 	"os"
 	"strings"
@@ -164,7 +165,7 @@ func openShell(cfg config.Config, client herdr.Client) func(ctx context.Context,
 		if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
 			return "", fmt.Errorf("creating %s: %w", cfg.Dir, err)
 		}
-		created, err := client.WorkspaceCreate(ctx, herdr.WorkspaceCreateParams{Label: setupWorkspace, Cwd: cfg.Dir})
+		created, err := client.WorkspaceCreate(ctx, herdr.WorkspaceCreateParams{Label: setupWorkspace, Cwd: cfg.Dir, Env: connect.TerminalEnv(cfg.StateDir)})
 		if err != nil {
 			return "", err
 		}
@@ -196,12 +197,12 @@ func userHome() string {
 // shellPane is More → Terminal's pane (internal/term/shell.go): found by its recorded id, or
 // opened in the home directory. Under --demo the herdr client is the fake and the terminals are
 // the demo toy, so no shell ever runs; the pane is only something for the toy to stand in for.
-func shellPane(client herdr.Client, db *store.Store, identity *agentid.Registry) func(ctx context.Context) (string, error) {
+func shellPane(cfg config.Config, client herdr.Client, db *store.Store, identity *agentid.Registry) func(ctx context.Context) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = "" // herdr's own default directory
 	}
-	panes := &term.ShellPanes{Herdr: client, Store: db, NotFound: store.ErrNotFound, AgentPane: identity.HasPane, Home: home}
+	panes := &term.ShellPanes{Env: connect.TerminalEnv(cfg.StateDir), Herdr: client, Store: db, NotFound: store.ErrNotFound, AgentPane: identity.HasPane, Home: home}
 	return panes.Pane
 }
 

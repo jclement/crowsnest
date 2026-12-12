@@ -17,7 +17,7 @@
 //
 // What the shell gets: herdr's default shell for a new pane ($SHELL, as herdr starts every pane) in
 // the home directory, and the environment of the herdr server, which crowsnest scrubbed when it
-// started it (DESIGN.md 4.10). workspace.create is given no env, so no agent token
+// started it (DESIGN.md 4.10). workspace.create adds only Connect paths, so no agent token
 // (CROWSNEST_TOKEN) or any other crowsnest secret is put into it. It is not an agent and not a
 // job: nothing is started in it, no token is minted for it, and crowsnest never types into it.
 
@@ -66,6 +66,7 @@ type shellRecord struct {
 // ShellPanes finds the plain shell's pane, or opens one. Safe for concurrent use: two browsers
 // opening Terminal at once get the same pane.
 type ShellPanes struct {
+	Env   map[string]string
 	Herdr ShellHerdr
 	Store ShellStore
 	// NotFound is the error Store.GetKV wraps for a missing key (store.ErrNotFound). Any other
@@ -143,9 +144,8 @@ func decodeShellRecord(raw string) (shellRecord, bool) {
 
 // open creates the shell's workspace and records its pane.
 func (s *ShellPanes) open(ctx context.Context) (string, error) {
-	// No Env, on purpose: herdr gives workspace.create's env to the first pane, and this pane
-	// must carry nothing of crowsnest's.
-	created, err := s.Herdr.WorkspaceCreate(ctx, herdr.WorkspaceCreateParams{Label: ShellWorkspaceLabel, Cwd: s.Home})
+	// The first pane receives the host tool paths even on an older herdr server.
+	created, err := s.Herdr.WorkspaceCreate(ctx, herdr.WorkspaceCreateParams{Label: ShellWorkspaceLabel, Cwd: s.Home, Env: s.Env})
 	if err != nil {
 		return "", fmt.Errorf("%w: opening a workspace: %w", ErrNoShellPane, err)
 	}

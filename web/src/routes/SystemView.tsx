@@ -6,6 +6,8 @@
 // (components/system/OpsCards.tsx). Storage and backups, Sign in with Tailscale and Publish to
 // your tailnet moved to the Settings view in R8 (one door to configuration); this view is live
 // status.
+import { api } from "../lib/api";
+import type { SandboxStatus } from "../lib/sandbox";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardCopy, RefreshCw } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -87,6 +89,7 @@ function SystemBody({ report }: { report: SystemReport }) {
           </div>
         </div>
       </Card>
+      <SandboxSetup />
       <div className="grid gap-4 md:grid-cols-2">
         <Card title="Versions">
           <Facts
@@ -195,4 +198,32 @@ function Facts({ rows, mono }: { rows: [string, ReactNode][]; mono?: boolean }) 
       ))}
     </dl>
   );
+}
+
+interface SandboxReport {host: string; platform: string; status: SandboxStatus}
+function SandboxSetup() {
+  const key = ["sandbox", "setup"];
+  const cache = useQueryClient();
+  const {data} = useQuery({queryKey:key,queryFn:() => api<SandboxReport>("/sandbox/status"),retry:false});
+  const refresh = useMutation({
+    mutationFn: () => api<SandboxReport>("/sandbox/status?refresh=1"),
+    onSuccess: (view) => {
+      cache.setQueryData(key,view);
+      void cache.invalidateQueries({queryKey:["projects","sandbox"]});
+    },
+  });
+  if (!data?.status) return null;
+  const status = data.status;
+  const steps = ["sbx 0.56.x", "Daemon", "Docker login", "Network policy", "Linux helper"];
+  const current = Math.max(0, ["missing","daemon_down","signed_out","no_policy","no_binary","ready"].indexOf(status.state));
+  return <Card title="Sandbox setup">
+    <div className="flex flex-col gap-2 text-xs">
+      <p className="font-medium text-heading">{data.host} · {data.platform}</p>
+      <ul className="flex flex-wrap gap-2">{steps.map((step,i) => <li key={step} className={i===current ? "text-warning" : "text-muted"}>{i<current ? "✓ " : i===current ? "△ " : "○ "}{step}</li>)}</ul>
+      <p>{status.detail}</p>
+      {status.fix && <code className="break-words">{status.fix}</code>}
+      <div><Button compact icon={RefreshCw} disabled={refresh.isPending} onClick={() => refresh.mutate()}>{refresh.isPending ? "Checking…" : "Check again"}</Button></div>
+      {refresh.isError && <p role="alert">{refresh.error.message}</p>}
+    </div>
+  </Card>;
 }

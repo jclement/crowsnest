@@ -20,6 +20,8 @@ mise.local.toml
 *.db
 *.db-shm
 *.db-wal
+cmd/crowsnest/bundle/*.gz
+cmd/crowsnest/guestbundle/*.gz
 web/node_modules
 web/dist
 !web/dist/.gitkeep

@@ -172,7 +172,7 @@ export function AcceptedMeans({ evidence }: { evidence?: Evidence | null }) {
       </p>
       {evidence?.mode === "sandbox" ? (
         <p className="mt-1">
-          It ran in the project's sandbox, never on your Mac, in a fresh copy of exactly this commit that crowsnest checked the sandbox saw unchanged. The
+          It ran in the project's sandbox, never on the host, in a fresh copy of exactly this commit that crowsnest checked the sandbox saw unchanged. The
           sandbox is shared with the project's other jobs, so something an earlier job left there can still affect a check.
         </p>
       ) : evidence?.mode === "isolated" ? (

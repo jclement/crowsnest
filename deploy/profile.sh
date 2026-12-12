@@ -10,4 +10,7 @@ case ":$PATH:" in
   *) PATH="$crowsnest_shims:$HOME/.local/bin:$PATH" ;;
 esac
 unset crowsnest_shims
+if [ -n "${CROWSNEST_CONNECT_BIN:-}" ]; then
+  PATH="$CROWSNEST_CONNECT_BIN:$PATH"
+fi
 export PATH

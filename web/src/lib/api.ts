@@ -165,6 +165,7 @@ export interface Health {
 }
 
 export interface Features {
+  connect?: boolean;
   auth: boolean;
   voice: boolean;
   demo: boolean;

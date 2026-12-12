@@ -98,7 +98,7 @@ export function JobCard({ job, selected, onSelect, projectName, progress, chosen
                 : `active ${relativeTime(active)}`}
           </span>
           {job.sandbox && (
-            <Chip title={`Runs in the project's sandbox${job.sandbox_name ? ` (${job.sandbox_name})` : ""}: it cannot touch your Mac`}>
+            <Chip title={`Runs in the project's sandbox${job.sandbox_name ? ` (${job.sandbox_name})` : ""}: the VM is shared with this project’s other workers`}>
               <Box className="h-3 w-3" aria-hidden />
               sandboxed
             </Chip>

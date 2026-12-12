@@ -16,15 +16,15 @@
 // again, with the job one tap away.
 import { EngineNote } from "./EngineNote";
 import { useNavigate } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, ChevronDown, ChevronRight, FolderSearch, RefreshCw, Send } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { endpoints, queryKeys } from "../../lib/api";
+import { api, endpoints, queryKeys } from "../../lib/api";
 import { forgetSubmitKey, lastProject, rememberProject, submitKey } from "../../lib/giveJob";
 import { onJobDraft, takeJobDraft } from "../../lib/jobDraft";
 import { emptyDraft, useKeptDraft } from "../../lib/keptDraft";
 import { LATE_REQUEST_MS } from "../../lib/pending";
-import { findProject, useDirs, useProjectSandbox, useProjects, useRoles } from "../../lib/queries";
+import { findProject, useMe, useDirs, useProjectSandbox, useProjects, useRoles } from "../../lib/queries";
 import type { CreateJobRequest, Job } from "../../lib/jobs";
 import { leadRunning, type ProjectView } from "../../lib/projects";
 import { AttachButtons, AttachmentTray, DropOverlay } from "../attach/AttachmentTray";
@@ -91,7 +91,7 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
   const [dir, setDir] = useState(project?.dir ?? "");
   const [role, setRole] = useState(project?.default_role ?? "");
   const [engine, setEngine] = useState(project?.default_engine || "claude");
-  // "" is the project's sandbox setting; "off" runs this one job on the Mac (DESIGN.md 25.2).
+  // "" is the project's sandbox setting; "off" runs this one job on the host (DESIGN.md 25.2).
   const [sandbox, setSandbox] = useState<"" | "off">("");
   const [destination, setDestination] = useState<Destination>("lead");
   // A different project prefills its own directory and defaults (the brief typed so far stays).
@@ -128,7 +128,24 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
   }, [setBrief]);
   const onPaste = usePasteToAttach(attachments, insertText);
   const dropping = useFileDrop(formRef, attachments.add, attachments.enabled);
-  const hold = uploadHold(attachments);
+  const worker = project && destination === "job" ? project.id : 0;
+  const host = useMe().data?.features?.name || "host";
+  const projectVM = useProjectSandbox(worker);
+  const params = new URLSearchParams({ dir: dir.trim(), engine, role }).toString();
+  const placement = useQuery({
+    queryKey: ["placement", worker, params, projectVM.data?.enabled],
+    queryFn: () => api<{ sandbox: boolean }>("/projects/" + worker + "/placement?" + params),
+    enabled: !!worker && !!projectVM.data?.enabled,
+    retry: false,
+  });
+  const checking = !!worker && (projectVM.isPending || (projectVM.data?.enabled && placement.isPending));
+  const failed = !!worker && (projectVM.isError || (projectVM.data?.enabled && placement.isError));
+  const inVM = !!worker && !!projectVM.data?.enabled && !!placement.data?.sandbox && sandbox !== "off";
+  const blocked = inVM && (!projectVM.data?.available || (projectVM.data?.status && projectVM.data.status.state !== "ready"));
+  const hold = uploadHold(attachments) || (failed ? "Check the job location before submitting." : checking ? "Checking where this job will run…" : inVM && attachments.ids.length ? "The VM cannot read these files. Remove them and paste the relevant text." : blocked ? projectVM.data?.status?.detail || "Restore sbx or choose Off for this job." : "");
+  const location = failed ? "Location unavailable" : checking ? "Checking location…" : !worker && project ? "Lead on " + host : inVM ? (blocked ? "VM unavailable" : "Project VM · Linux · Checks in VM · Reviewers on " + host)
+    : sandbox === "off" && worker ? host + " · Outside VM for this job" : !project && !dir.trim() ? "Orchestrator on " + host
+    : host + (engine === "codex" ? " · Codex sandbox" : "") + (projectVM.data?.enabled ? " · Outside project VM" : "");
 
   /** The last draft the palette put in the box. */
   const offeredRef = useRef<string | null>(null);
@@ -167,7 +184,7 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
         ? { brief, project_id: project.id, to: "lead" as const, done_when: doneWhen.trim() || undefined, ...files }
         : {
             brief, project_id: project.id, to: "job" as const, dir: dir.trim() || undefined, role: role || undefined, done_when: doneWhen.trim() || undefined, engine,
-            ...(sandbox ? { sandbox } : {}), ...files,
+            ...(sandbox ? { sandbox } : worker ? { expected_sandbox: inVM } : {}), ...files,
           };
     const fingerprint = JSON.stringify(request);
     const slug = project?.slug ?? "";
@@ -180,10 +197,11 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
         rememberProject(slug);
         // Only the text that was sent: the form may have been opened again and written in since.
         updateDraft((current) => (current.brief === brief && current.doneWhen === doneWhen ? emptyDraft : current));
-        const where = project && destination === "lead" ? `to ${project.name}'s lead` : job.dir ? `to an agent in ${job.dir.split("/").filter(Boolean).pop()}` : "to the orchestrator";
+        const where = job.sandbox ? "to the project VM" : project && destination === "lead" ? `to ${project.name}'s lead` : job.dir ? `to an agent in ${job.dir.split("/").filter(Boolean).pop()}` : "to the orchestrator";
         if (!mounted.current) return void toast.show({ tone: "success", title: `${job.id} given ${where}` });
         onGiven?.(slug);
         attachments.clear();
+        setSandbox("");
         setSendState({ kind: "given", job, where });
         onCreated?.(job);
       },
@@ -245,7 +263,13 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
         className={`${inputClass} resize-y py-2`}
       />
       <AttachmentTray attachments={attachments} />
-      {project && <DestinationToggle project={project} value={destination} onChange={setDestination} />}
+      {project && <DestinationToggle project={project} value={destination} onChange={(value) => { setDestination(value); setSandbox(""); }} />}
+      <div className="rounded border border-border bg-surface px-2 py-1.5 text-xs text-muted">
+        <span className="font-medium text-heading">{location}</span>
+        {sandbox && worker > 0 && <Button compact onClick={() => setSandbox("")}>Undo</Button>}
+        {inVM && !hold && <p>Paste text here. Attached files stay on the host.</p>}
+        {failed && <p role="alert">{projectVM.isError ? "Could not verify sandbox settings." : placement.error?.message || "Could not verify job location."} <Button compact onClick={() => void (projectVM.isError ? projectVM.refetch() : placement.refetch())}>Retry</Button></p>}
+      </div>
       {/* R10 (Fable polish): the toggle says it holds options, and open they sit between it and
           Give job, never below the button that sends them. */}
       <div className="flex flex-wrap items-center gap-2">
@@ -267,7 +291,7 @@ export function NewJobForm({ onCreated, project: given, autoFocus, chooseProject
           {project && destination === "lead" ? (
             <LeadOptions ids={ids} doneWhen={doneWhen} setDoneWhen={setDoneWhen} />
           ) : (
-            <Options ids={ids} dir={dir} setDir={setDir} role={role} setRole={setRole} doneWhen={doneWhen} setDoneWhen={setDoneWhen} engine={engine} setEngine={setEngine} project={project} sandbox={sandbox} setSandbox={setSandbox} />
+            <Options ids={ids} dir={dir} setDir={(value) => { setDir(value); setSandbox(""); }} role={role} setRole={(value) => { setRole(value); setSandbox(""); }} doneWhen={doneWhen} setDoneWhen={setDoneWhen} engine={engine} setEngine={(value) => { setEngine(value); setSandbox(""); }} project={project} sandboxed={!!placement.data?.sandbox} sandbox={sandbox} setSandbox={setSandbox} />
           )}
           <div className="flex">{submitGroup}</div>
         </>
@@ -384,17 +408,14 @@ interface OptionsProps {
   engine: string;
   setEngine: (value: string) => void;
   project?: ProjectView;
+  sandboxed: boolean;
   sandbox: "" | "off";
   setSandbox: (value: "" | "off") => void;
 }
 
-function Options({ ids, dir, setDir, role, setRole, doneWhen, setDoneWhen, engine, setEngine, project, sandbox, setSandbox }: OptionsProps) {
+function Options({ ids, dir, setDir, role, setRole, doneWhen, setDoneWhen, engine, setEngine, project, sandboxed, sandbox, setSandbox }: OptionsProps) {
   const dirs = useDirs();
   const roles = useRoles();
-  // The choice exists only where there is a sandbox to leave: the project switched on, on a server
-  // that can run it (DESIGN.md 25.2). Elsewhere the form is as it always was.
-  const projectSandbox = useProjectSandbox(project?.id ?? 0);
-  const sandboxed = !!projectSandbox.data?.enabled && !!projectSandbox.data?.available;
   const [browsing, setBrowsing] = useState(false);
   const labelClass = "flex flex-col gap-1 text-2xs font-medium text-muted";
   return (
@@ -446,7 +467,7 @@ function Options({ ids, dir, setDir, role, setRole, doneWhen, setDoneWhen, engin
           Sandbox
           <select aria-label="Sandbox" value={sandbox} onChange={(event) => setSandbox(event.target.value === "off" ? "off" : "")} className={inputClass}>
             <option value="">The project's setting</option>
-            <option value="off">Off for this job (runs on your Mac)</option>
+            <option value="off">Off for this job (runs on host)</option>
           </select>
         </label>
       )}

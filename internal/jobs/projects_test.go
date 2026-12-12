@@ -81,6 +81,7 @@ func projectRig(t *testing.T) (*rig, *fakeProjects, ProjectInfo) {
 	alpha := ProjectInfo{ID: 1, Slug: "alpha", Name: "Alpha", Dir: root, RootDir: root, DefaultRole: "tester", DefaultModel: "haiku", DefaultIsolate: &isolate}
 	projects := &fakeProjects{projects: []ProjectInfo{alpha, {ID: 2, Slug: "old", Name: "Old", Archived: true}}}
 	r := newRig(t, func(o *Options) { o.Projects = projects })
+	sandboxProject(t, r, false)
 	return r, projects, alpha
 }
 

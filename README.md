@@ -47,6 +47,37 @@ default, serves nothing but a token-gated setup page until a login exists (or an
 `--no-auth`), and checks Host and Origin on every request. [DESIGN.md](DESIGN.md) section 4 is the
 security model.
 
+## Connect a computer
+
+Open **Connect** in the header, the account menu or the palette. Use the HTTPS address of your
+Crowsnest instance for a different machine. Copy the command, run it in a terminal on your
+computer and enter the 12-character code in the signed-in sheet within two minutes. Only pair
+a computer you control. Keep the terminal open. Ctrl+C disconnects.
+
+A new pairing replaces the previous computer, including one that is asleep. The old client
+exits on its next contact. An interrupted network connection can resume. A server restart
+requires pairing again. Port selections survive a computer switch in the same server run.
+
+- **Ports**. Enter the port on the host, or choose **Preview port** on a [sandboxed job](docs/manual/concepts/sandboxes.md)
+  to publish a port from its VM. Only ports you select are forwarded. When the requested port
+  is taken, use the local address shown in Connect. **Open** sends a browser request to the computer.
+- **Shells**. New managed panes get a private shim directory and a stable socket. For a shell
+  that predates Connect, expand the terminal instructions in the sheet and run the export there.
+  A pre-existing host SSH agent is preserved unless the server starts with `CROWSNEST_CONNECT_SSH=1`.
+- **Approvals**. The computer asks for each web URL, `op read op://vault/item/field` and ordinary
+  SSH login. Use its desktop dialog or foreground terminal. Unsupported operations are refused.
+  Approving a read returns the value to the requesting host process. SSH prompts identify
+  the key and user, but cannot verify the destination. Any process running as your user on
+  the host can request approval. Only approve a request you initiated.
+- **Offline**. Select the host op fallback in Connect if you want the host installation used
+  while unpaired. It resets on restart and never applies to an active or reconnecting client.
+- **Packaging**. `mise run build` embeds four compressed clients for macOS and Linux on
+  amd64 and arm64. The public download route serves only the installer and those clients.
+  The installer trusts your instance and checks each download against the checksum from the
+  same instance. To inspect before running, save the installer instead of piping it to sh.
+  `mise run test:connect` runs loopback tests. `mise run test:preview` needs local sbx and
+  creates a disposable VM without starting Claude.
+
 ## Getting started
 
 ```sh

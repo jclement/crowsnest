@@ -52,6 +52,9 @@ export function useRunCommand(context: RunContext): (command: PaletteCommand) =>
           toast.show({ title: `Theme: ${findTheme(id)?.name ?? id}`, key: "theme" });
           return;
         }
+        case "connect":
+          window.dispatchEvent(new Event("crow:connect"));
+          return;
         case "checkUpdates":
           go("/system", {}, "update");
           checkForUpdates(queryClient)

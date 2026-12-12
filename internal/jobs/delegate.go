@@ -167,14 +167,16 @@ func (s *Service) CreateForAgent(ctx context.Context, input CreateInput, caller 
 			return Job{}, invalid("dir %s cannot be resolved: %v", displayPath(requested), err)
 		}
 	}
-	s.applySandbox(ctx, &record, SandboxDefault, who.parent)
+	if err := s.applySandbox(ctx, &record, SandboxDefault, who.parent); err != nil {
+		return Job{}, err
+	}
 	wider := s.widerThanAllowed(ctx, who, record)
 	parentSandboxed := who.parent != nil && who.parent.Sandbox // that case is widerThanAllowed's own
 	if !record.Sandbox && record.Dir != "" && !parentSandboxed && s.projectSandboxed(ctx, record.ProjectID) {
 		// DESIGN.md 25.2: whoever asks (a lead, the orchestrator, a job agent), a job of a sandboxed
-		// project that would run on the Mac (no worktree, another engine, a reviewer) is the human's
+		// project that would run on the host (no worktree, another engine, a reviewer) is the human's
 		// to allow, as "off" is.
-		wider = append(wider, "on the Mac, outside the project's sandbox (the project runs its workers in one)")
+		wider = append(wider, "on the host, outside the project's sandbox (the project runs its workers in one)")
 	}
 	if len(wider) > 0 {
 		record.Cause = string(CauseApproval)

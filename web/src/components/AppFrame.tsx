@@ -28,6 +28,7 @@ import { player } from "../lib/voice/player";
 import { useNoStrayFileDrops } from "./attach/useAttachments";
 import { Heartbeat } from "./brand/Heartbeat";
 import { Wordmark } from "./brand/Brand";
+import { Connect } from "./Connect";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { LimitBanner } from "./control/LimitBanner";
 import { PauseBanner } from "./control/PauseBanner";
@@ -232,6 +233,7 @@ function Frame() {
             </span>
           )}
           <MachineStrip className="ml-auto" />
+          {me.data?.features.connect && <Connect />}
           <HeavyChip />
           <UpdateNotice />
           <NeedsCount count={needsYou} />

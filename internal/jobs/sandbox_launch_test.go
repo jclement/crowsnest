@@ -776,3 +776,30 @@ func TestAllowHostParsing(t *testing.T) {
 		}
 	}
 }
+
+func TestSandboxPlacementAndRebuild(t *testing.T) {
+	s := newSandboxRig(t)
+	ctx := t.Context()
+	in := CreateInput{ProjectID: s.project, To: ToJob, Brief: "Make a change"}
+	vm, err := s.svc.Placement(ctx, in)
+	if err != nil || !vm {
+		t.Fatalf("VM placement %v %v", vm, err)
+	}
+	in.ExpectedSandbox = &vm
+	in.Engine = EngineCodex
+	if _, err = s.svc.Create(ctx, in, ""); err == nil || !strings.Contains(err.Error(), "location changed") {
+		t.Fatalf("stale VM choice: %v", err)
+	}
+	in.Engine = EngineClaude
+	in.Attachments = []string{"unreadable"}
+	if _, err = s.svc.Create(ctx, in, ""); err == nil || !strings.Contains(err.Error(), "VM cannot read") {
+		t.Fatalf("attachments: %v", err)
+	}
+	job := s.startSandboxed("First")
+	if err := s.svc.RebuildSandbox(ctx, s.project); err == nil {
+		t.Fatal("removed active VM")
+	}
+	if !s.sbx.have[job.SandboxName] {
+		t.Fatal("running VM disappeared")
+	}
+}

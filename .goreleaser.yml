@@ -13,6 +13,7 @@ before:
   hooks:
     # The binary embeds web/dist (web/embed.go). Without this the build would carry only the
     # placeholder and `serve` would refuse to start. Needs web/node_modules (`mise run setup`).
+    - sh scripts/build-clients.sh
     - npm --prefix web run build
 
 builds:

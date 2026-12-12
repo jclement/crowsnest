@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jclement/crowsnest/internal/connect"
 	"github.com/jclement/crowsnest/internal/machines"
 	"github.com/jclement/crowsnest/internal/tsauth"
 	"log/slog"
@@ -233,6 +234,18 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 
 	events := hub.New()
 	defer events.Close()
+	var broker *connect.Broker
+	if !cfg.Demo {
+		_, executable := executablePaths()
+		b := connect.New(cfg.Port)
+		closeBroker, startErr := b.Start(ctx, cfg.StateDir, executable)
+		if startErr != nil {
+			logger.Warn("Connect unavailable", "error", startErr)
+		} else {
+			broker = b
+			defer closeBroker()
+		}
+	}
 	client, herdrVersion, err := hooks.connect(ctx, cfg, logger)
 	if err != nil {
 		return err
@@ -253,7 +266,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	ctl := newControls(cfg, db, events, journalLog, logger)
 	ctl.run(ctx, cfg.Demo)
 	live.ctl.Store(ctl)
-	keeper := layout.New(layout.Options{Herdr: client, Store: db, OrchestratorDir: cfg.Dir, HomeDir: userHome(), Logger: logger})
+	keeper := layout.New(layout.Options{TerminalEnv: connect.TerminalEnv(cfg.StateDir), Herdr: client, Store: db, OrchestratorDir: cfg.Dir, HomeDir: userHome(), Logger: logger})
 	fleetCache.SetSpaces(spaceRefs(keeper))
 	refs := &jobRefs{ctl: ctl, layout: keeper, guard: guardRules(cfg, logger), projects: newProjectWiring(cfg, db, events), instructions: instructions.New(instructions.Options{Store: db, RolesDir: rolesDir(cfg), Hub: events, Logger: logger, Journal: journalLog})}
 	approvalLinks := &approvalWiring{journal: journalLog, projects: refs.projects.service}
@@ -413,7 +426,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		questions: questionService, approvals: approvalService, meter: meter, projects: refs.projects.service, ctl: ctl, sys: sys, logger: logger})
 	digests.service.Store(digestService)
 	ctl.presence.SetOnDNDEnd(dndSummary(refs.notify))
-	deps := httpd.Deps{
+	deps := httpd.Deps{Connect: broker, Clients: assets,
 		Pause: ctl.pause, Throttle: ctl.throttle, Presence: ctl.presence, Digest: digestService,
 		HeavyDir: ctl.heavyDir, HeavyDeferred: ctl.heavyDeferred,
 		Config: cfg, Auth: authService, Hub: events, Logger: logger, Version: version,
@@ -423,7 +436,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		Journal: journalLog, Poker: poker, Push: pushService, Schedule: scheduleService, Tender: tender,
 		Attachments: files.service, AttachLayout: files.layout, Spend: meter,
 		Names: db, AgentNames: db, Projects: refs.projects.service, Leads: leads, Instructions: refs.instructions, Approvals: approvalService, Actions: &actions.Tokens{Store: db},
-		System: sys, OpenShell: openShell(cfg, client), ShellPane: shellPane(client, db, identity), SpaceTerminal: spaceTerminal(keeper, identity), AdoptSpace: keeper.AdoptSpace, HerdrVersionNow: herdrVersionNow(client),
+		System: sys, OpenShell: openShell(cfg, client), ShellPane: shellPane(cfg, client, db, identity), SpaceTerminal: spaceTerminal(keeper, identity), AdoptSpace: keeper.AdoptSpace, HerdrVersionNow: herdrVersionNow(client),
 		Processes: sysstat.NewProcesses(), Attention: attentionService, Now: nowSources,
 		Pages:   pageService.Service,
 		Changes: changeService, RequireViewed: func() bool { return live.config.get().RequireViewedBeforeLand },
@@ -438,9 +451,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 			logger.Warn("making the demo's folder tree", "err", err)
 		}
 	}
-	if refs.sandbox != nil {
-		deps.SandboxStatus = func(ctx context.Context) any { return refs.sandbox.status(ctx) }
-	}
+	deps.SandboxStatus = func(ctx context.Context) any { return refs.sandbox.status(ctx) }
 	deps.Browse = newBrowser(cfg, browserSources{jobs: jobService, projects: refs.projects.service, fleet: fleetCache})
 	// The nightly clean-up and the automatic backup are automation: the pause switch holds both
 	// (DESIGN.md 6.13). Clean up now and Download backup are the human's and are not held.
@@ -509,7 +520,7 @@ func connectHerdr(ctx context.Context, cfg config.Config, logger *slog.Logger) (
 	// background, so the app can explain and things start once herdr is there (DESIGN.md 3.4).
 	lazy := herdr.NewLazy()
 	go lazy.Connect(ctx, herdr.SessionOptions{
-		Name: cfg.Session, AllowDefault: cfg.AllowDefaultSession, LogDir: cfg.StateDir, Logger: logger,
+		Environ: connect.Environ(cfg.StateDir), Name: cfg.Session, AllowDefault: cfg.AllowDefaultSession, LogDir: cfg.StateDir, Logger: logger,
 	}, func(session *herdr.Session) {
 		logger.Info("connected to herdr", "session", session.Name, "socket", session.SocketPath,
 			"herdr_version", session.Pong.Version, "protocol", session.Pong.Protocol, "started", session.Started)

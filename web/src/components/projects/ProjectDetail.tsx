@@ -16,7 +16,7 @@ import { relativeTime } from "../../lib/format";
 import { projectSpace, tabAgent } from "../../lib/spaceTree";
 import { leadTabs } from "../../lib/shellTree";
 import { leadAgentName, leadChip, leadRunning, type ProjectView } from "../../lib/projects";
-import { useAddTerminal, useAgentNames, useFleet, useJobs, useMe, usePageTitle, useProject, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
+import { useAddTerminal, useAgentNames, useFleet, useJobs, useMe, usePageTitle, useProject, useProjectSandbox, useSchedule, useScheduleAction, useTrustProject } from "../../lib/queries";
 import type { Tab } from "../../lib/types";
 import { LeadChat } from "../chat/LeadChat";
 import { TabPanel } from "../ui/Tabs";
@@ -78,6 +78,7 @@ function useOpenProject(slug: string) {
 
 function Detail({ project, tab, view }: { project: ProjectView; tab?: string; view?: AgentView }) {
   usePageTitle(project.name);
+  const vm = useProjectSandbox(project.id).data;
   const [editing, setEditing] = useState(false);
   const navigate = useNavigate();
   const chip = leadChip(project.lead);
@@ -93,6 +94,9 @@ function Detail({ project, tab, view }: { project: ProjectView; tab?: string; vi
               <span data-testid="lead-state">{chip.label}</span>
             </Chip>
           )}
+          {vm?.enabled && <Button compact onClick={() => void navigate({to:"/projects/$slug",params:{slug:project.slug},search:{tab:"details"}})}>
+            {vm.status?.state === "ready" ? "Project VM" : "VM needs setup"}
+          </Button>}
           <span className="ml-auto flex flex-wrap gap-1">
             <Button compact variant="primary" icon={Plus} disabled={project.archived} onClick={() => void navigate({ to: "/jobs", search: { project: project.slug, new: true } })}>
               New job
@@ -133,11 +137,11 @@ function ProjectDetails({ project, onEdit }: { project: ProjectView; onEdit: () 
       </div>
       {project.description && <p className="text-sm text-body">{project.description}</p>}
       <Defaults project={project} />
+      <SandboxCard projectId={project.id} />
       <LeadControls project={project} />
       <ProjectSchedules project={project} />
       <ApprovalRulesCard projectRef={project.slug} archived={project.archived} />
       <AcceptCard projectId={project.id} />
-      <SandboxCard projectId={project.id} />
       <ProjectActionsCard project={project} onEdit={onEdit} />
     </div>
   );

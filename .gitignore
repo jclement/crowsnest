@@ -43,3 +43,7 @@ web/screenshots/tour/
 
 # test caches written at the repo root; never commit them
 /node_modules/
+/cmd/crowsnest/bundle/*
+!/cmd/crowsnest/bundle/.gitkeep
+/cmd/crowsnest/guestbundle/*
+!/cmd/crowsnest/guestbundle/.gitkeep

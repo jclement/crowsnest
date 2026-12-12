@@ -4,7 +4,7 @@
 // Do not disturb switches, and "Sign out". With --no-auth there is no one to sign out, so the menu
 // says so instead.
 import { useNavigate } from "@tanstack/react-router";
-import { Activity, BellOff, CircleUser, LogOut, PauseCircle, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Activity, Laptop, BellOff, CircleUser, LogOut, PauseCircle, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Me } from "../lib/api";
 import { DndSheet } from "./control/DndSheet";
@@ -66,6 +66,10 @@ export function UserMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
             <Activity className="h-4 w-4 text-muted" aria-hidden />
             System
           </button>
+          {me.features.connect && <button type="button" role="menuitem" onClick={() => { setOpen(false); window.dispatchEvent(new Event("crow:connect")); }}
+            className="flex min-h-11 w-full items-center gap-2 px-3 text-sm hover:bg-hover md:min-h-9">
+            <Laptop className="h-4 w-4 text-muted" aria-hidden />Connect computer
+          </button>}
           <button
             type="button"
             role="menuitem"

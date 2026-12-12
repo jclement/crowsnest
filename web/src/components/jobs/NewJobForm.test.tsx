@@ -8,7 +8,8 @@ import { NewJobForm } from "./NewJobForm";
 
 function stubForm(sandbox?: { enabled: boolean; available: boolean }) {
   return stubApi((call) => {
-    if (sandbox && call.path.endsWith("/sandbox")) return { body: { data: { hosts: "", cpus: 0, memory: "", prepare: "", default_cpus: 4, default_memory: "8g", ...sandbox } } };
+    if (call.path.includes("/placement")) return { body: { data: { sandbox: !!sandbox?.enabled } } };
+    if (call.path.endsWith("/sandbox")) return { body: { data: { hosts: "", cpus: 0, memory: "", prepare: "", default_cpus: 4, default_memory: "8g", enabled: false, available: true, ...sandbox } } };
     if (call.path === "/jobs" && call.method === "POST") {
       const body = call.body as { brief: string };
       if (!body.brief.trim()) return { status: 400, body: { error: { code: "VALIDATION_ERROR", message: "brief is required" } } };
@@ -194,8 +195,22 @@ describe("NewJobForm in a project", () => {
     await userEvent.click(screen.getByRole("button", { name: "Give job" }));
     await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
-      brief: "Fix the flaky test", project_id: 1, to: "job", dir: "/src/crowsnest", role: "builder", engine: "claude",
+      brief: "Fix the flaky test", expected_sandbox: false, project_id: 1, to: "job", dir: "/src/crowsnest", role: "builder", engine: "claude",
     });
+  });
+
+  it("keeps the job draft until the server confirms placement", async () => {
+    const { makeProject } = await import("../../lib/projectFixtures");
+    const calls = stubApi((call) => {
+      if (call.path.endsWith("/sandbox")) return { body: { data: { enabled: true, available: true } } };
+      if (call.path.includes("/placement")) return { status: 503, body: { error: { code: "UNAVAILABLE", message: "Placement offline" } } };
+    });
+    renderWithClient(<NewJobForm project={makeProject()} />);
+    await userEvent.click(screen.getByRole("radio", { name: "As a job" }));
+    await userEvent.type(screen.getByLabelText("What needs doing?"), "Keep me");
+    expect(await screen.findByText("Location unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Give job" })).toBeDisabled();
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
   });
 
   it("as a job, can run this one job outside the project's sandbox", async () => {
@@ -209,6 +224,12 @@ describe("NewJobForm in a project", () => {
     await userEvent.click(screen.getByRole("button", { name: "Give job" }));
     await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
     expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({ to: "job", sandbox: "off" });
+    await waitFor(() => expect(screen.getByLabelText("What needs doing?")).toHaveValue(""));
+    await userEvent.type(screen.getByLabelText("What needs doing?"), "Next job");
+    await userEvent.click(screen.getByRole("button", { name: "Give job" }));
+    await waitFor(() => expect(calls.filter((call) => call.method === "POST")).toHaveLength(2));
+    expect(calls.filter((call) => call.method === "POST")[1]?.body).toMatchObject({expected_sandbox: true});
+    expect(calls.filter((call) => call.method === "POST")[1]?.body).not.toHaveProperty("sandbox");
   });
 
   it("shows no sandbox choice for a project that is not sandboxed", async () => {

@@ -352,6 +352,9 @@ func (s *Service) stopFailureLocked(ctx context.Context, r *store.JobRecord, c *
 		s.placeHoldLocked(r, c, HoldUsageLimit, r.CauseDetail, "")
 	case "authentication_failed", "billing_error", "oauth_org_not_allowed", "account_on_hold", "cloud_credential_error":
 		r.State, r.Cause, r.CauseDetail = string(StateNeedsYou), string(CauseAuth), summary
+		if r.Sandbox && input.Error == "authentication_failed" {
+			r.CauseDetail = "Claude needs a login in this project VM. Open the job terminal, run /login and ask Claude to continue. Docker and host logins are separate."
+		}
 		r.Stuck, r.RetryAt = false, zeroTime
 		c.notify = fmt.Sprintf("crowsnest: job %s stopped: %s; Claude needs a login or billing fix", FormatID(r.ID), input.Error)
 	case "invalid_request", "model_not_found":

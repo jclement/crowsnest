@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"github.com/jclement/crowsnest/internal/connect"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -83,7 +84,7 @@ func startOrchestrator(ctx context.Context, cfg config.Config, client herdr.Clie
 	render := func() (string, error) { return compose(true) }
 	var orchestrator *orch.Orchestrator
 	orchestrator = orch.New(orch.Options{
-		Render: render, Paused: ctl.paused, ExtraEnv: ctl.heavyEnv(),
+		Render: render, Paused: ctl.paused, ExtraEnv: connect.PaneEnv(cfg.StateDir, ctl.heavyEnv()),
 		// Its pane opens in Home through the layout keeper (DESIGN.md 12.12): found again by its
 		// agent name and kv pane, never by a workspace's label.
 		OpenPane: openPane,
@@ -94,7 +95,7 @@ func startOrchestrator(ctx context.Context, cfg config.Config, client herdr.Clie
 		Client:      client, KV: db, Hub: events, Journal: journalLog, Logger: logger, Session: cfg.Session, Dir: cfg.Dir,
 		StateDir: cfg.StateDir, Model: cfg.Model, PermissionMode: cfg.PermissionMode, Version: version,
 		RemoteControlName: orchestratorRemoteControl(cfg), Gate: gate.gate, Launch: gate.launch, DemoRemoteControl: demoRemoteControl(cfg, "crowsnest", "orchestrator"),
-		BinDir: binDir, Executable: executable, AgentSocket: agentSocket, BasePath: os.Getenv("PATH"), ClaudeConfigDir: claudeDir, Disabled: cfg.NoOrchestrator, Identity: identity, Guard: guardRules,
+		BinDir: binDir, Executable: executable, AgentSocket: agentSocket, BasePath: connect.Path(cfg.StateDir), ClaudeConfigDir: claudeDir, Disabled: cfg.NoOrchestrator, Identity: identity, Guard: guardRules,
 		OnStatus: func(status orch.Status) {
 			// Follow the orchestrator's conversation from the moment it has a pane, so its
 			// `message` events flow before any browser asks.

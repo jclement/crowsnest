@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/jclement/crowsnest/internal/agentnames"
+	"github.com/jclement/crowsnest/internal/connect"
 	"github.com/jclement/crowsnest/internal/machines"
 	"github.com/jclement/crowsnest/internal/tsauth"
 	"io"
@@ -70,6 +71,8 @@ const (
 
 // Deps are the server's collaborators. Config, Auth, Hub and Logger are required.
 type Deps struct {
+	Connect *connect.Broker
+	Clients fs.FS
 	// SandboxStatus is the read-only sandbox detection (DESIGN.md 25.2); nil without sbx.
 	SandboxStatus func(ctx context.Context) any
 	Config        config.Config
@@ -338,6 +341,7 @@ func (s *Server) routes() http.Handler {
 	s.registerChangesRoutes(mux)
 	s.registerAcceptRoutes(mux)
 	s.registerSandboxRoutes(mux)
+	s.registerConnect(mux)
 	s.registerJournalRoutes(mux)
 	s.registerScheduleRoutes(mux)
 	s.registerProjectRoutes(mux)

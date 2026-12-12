@@ -135,12 +135,18 @@ func TestProbe(t *testing.T) {
 		"diagnose --json":      {Stdout: `{"checks":[{"id":"authentication","status":"pass"},{"id":"global-network-policy","status":"pass"}]}`},
 	}
 	binary := func() string { return "/x/crowsnest-linux-arm64" }
+	for _, arch := range []string{"amd64", "arm64"} {
+		linux := &Prober{Run: ok.run, LookPath: found, LinuxBinary: binary, GOOS: "linux", GOARCH: arch}
+		if status := linux.Probe(context.Background()); !status.Ready() {
+			t.Fatal(arch, status)
+		}
+	}
 	p := &Prober{Run: ok.run, LookPath: found, LinuxBinary: binary, GOOS: "darwin", GOARCH: "arm64"}
 	if s := p.Probe(context.Background()); s.State != StateReady || s.Version != "0.56.0" {
 		t.Fatalf("ready probe = %+v", s)
 	}
 	cases := map[State]*Prober{
-		StateUnsupported: {Run: ok.run, LookPath: found, GOOS: "linux", GOARCH: "amd64"},
+		StateUnsupported: {Run: ok.run, LookPath: found, GOOS: "darwin", GOARCH: "amd64"},
 		StateMissing:     {Run: ok.run, LookPath: func(string) (string, error) { return "", errors.New("no") }, GOOS: "darwin", GOARCH: "arm64"},
 		StateDaemonDown: {Run: fakeSbx{"version": ok["version"], "daemon status --json": {Stdout: `{"status":"stopped"}`}}.run,
 			LookPath: found, GOOS: "darwin", GOARCH: "arm64"},
@@ -176,5 +182,23 @@ func TestProbeNeverStartsAnything(t *testing.T) {
 	}
 	if n := strings.Count(strings.Join(calls, "|"), "diagnose"); n != 1 {
 		t.Errorf("diagnose ran %d times in two probes; it is cached for a day", n)
+	}
+}
+
+func TestRecheckAfterLogin(t *testing.T) {
+	authenticated := false
+	p := &Prober{GOOS: "linux", GOARCH: "amd64", LookPath: func(string) (string, error) { return "sbx", nil }, Run: func(_ context.Context, args ...string) (Result, error) {
+		auth := "fail"
+		if authenticated {
+			auth = "pass"
+		}
+		return Result{Stdout: map[string]string{"version": "0.56.0", "daemon": `{"status":"running"}`, "diagnose": `{"checks":[{"id":"authentication","status":"` + auth + `"}]}`}[args[0]]}, nil
+	}}
+	if p.Probe(t.Context()).State != StateSignedOut {
+		t.Fatal("expected login prompt")
+	}
+	authenticated = true
+	if !p.Probe(Refresh(t.Context())).Ready() {
+		t.Fatal("manual recheck did not refresh diagnosis")
 	}
 }

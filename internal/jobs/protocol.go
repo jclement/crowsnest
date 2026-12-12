@@ -44,7 +44,8 @@ type CreateInput struct {
 	Reviewer string `json:"reviewer,omitempty"`
 	// Sandbox is "" (the project's setting) or "off" (this job only, the human's choice; an
 	// agent asking for it is refused). DESIGN.md 25.2.
-	Sandbox string `json:"sandbox,omitempty"`
+	Sandbox         string `json:"sandbox,omitempty"`
+	ExpectedSandbox *bool  `json:"expected_sandbox,omitempty"`
 
 	reviewOf    int64 // set by the review gate for a reviewer job
 	reviewRound int   // and the round it reviews (R5-C05: the reconciler finds a round's reviewer by it)
@@ -84,7 +85,15 @@ func (s *Service) Create(ctx context.Context, input CreateInput, parentID string
 			parent = &r
 		}
 	}
-	s.applySandbox(ctx, &record, choice, parent)
+	if err := s.applySandbox(ctx, &record, choice, parent); err != nil {
+		return Job{}, err
+	}
+	if input.ExpectedSandbox != nil && record.Sandbox != *input.ExpectedSandbox {
+		return Job{}, invalid("execution location changed. Check where this job will run and submit again")
+	}
+	if record.Sandbox && len(input.Attachments) > 0 {
+		return Job{}, invalid("the VM cannot read attached files. Paste the relevant text into your brief")
+	}
 	if err := s.checkAttachments(ctx, input.Attachments); err != nil {
 		return Job{}, err
 	}

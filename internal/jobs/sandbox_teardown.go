@@ -16,6 +16,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -135,7 +136,25 @@ func (s *Service) ProjectSandboxChanged(ctx context.Context, id int64) {
 		return
 	}
 	if settings.Enabled {
-		s.allowProjectHosts(ctx, "", name, SandboxHostList(settings.Hosts))
+		ok := s.allowProjectHosts(ctx, "", name, SandboxHostList(settings.Hosts))
+		old, _ := s.opts.Store.GetKV(ctx, setupKey(name))
+		state, rest, _ := strings.Cut(old, " ")
+		hash, hosts, _ := strings.Cut(rest, " ")
+		if state == "Applied" || state == "Network" {
+			v := s.sandboxSettingsFor(ctx, id)
+			applied := SandboxHostList(hosts)
+			state = "Applied"
+			if !ok {
+				state = "Network"
+			} else {
+				for _, h := range v.hosts {
+					if !slices.Contains(applied, h) {
+						applied = append(applied, h)
+					}
+				}
+			}
+			_ = s.opts.Store.SetKV(ctx, setupKey(name), state+" "+hash+" "+strings.Join(applied, ","))
+		}
 		return
 	}
 	live, err := s.liveSandboxJobs(ctx)

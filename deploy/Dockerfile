@@ -57,6 +57,8 @@ RUN go mod download
 COPY cmd/ cmd/
 COPY internal/ internal/
 COPY web/*.go web/
+COPY scripts/build-clients.sh scripts/
+RUN mkdir -p web/dist && touch web/dist/.gitkeep && sh scripts/build-clients.sh --linux-host
 COPY --from=web /src/web/dist/ web/dist/
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath \

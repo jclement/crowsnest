@@ -63,7 +63,12 @@ docker volume rm crowsnest-dev-home >/dev/null 2>&1 && echo "removed volume crow
 docker volume rm crowsnest-dev-secret >/dev/null 2>&1 && echo "removed volume crowsnest-dev-secret" || true
 """
 
+[tasks."build:clients"]
+description = "Package the four laptop clients and the Linux sandbox guest"
+run = "sh scripts/build-clients.sh"
+
 [tasks.build]
+depends = ["build:clients"]
 description = "Build the web app, then the Go binary to ./bin/crowsnest with version ldflags"
 run = """
 #!/usr/bin/env bash
@@ -79,13 +84,14 @@ echo "built bin/crowsnest $VERSION ($COMMIT)"
 """
 
 [tasks."build:linux"]
-description = "The Linux crowsnest sandboxed workers run their hooks, MCP server and guard with (DESIGN.md 25): bin/crowsnest-linux-arm64, which crowsnest finds beside its own binary (or set CROWSNEST_SANDBOX_BINARY). No web app is embedded: it never serves"
+description = "Build Linux guest helpers for x86-64 and ARM64 (CROWSNEST_SANDBOX_BINARY override)"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p bin
-GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/crowsnest-linux-arm64 ./cmd/crowsnest
-echo "built bin/crowsnest-linux-arm64"
+for arch in amd64 arm64; do
+  GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -tags guest -trimpath -ldflags="-s -w" -o "bin/crowsnest-linux-$arch" ./cmd/crowsnest
+done
 """
 
 [tasks."fonts:terminal"]
@@ -353,3 +359,28 @@ run = [
   "uv run --quiet scripts/music.py",
   "uv run --quiet scripts/assemble.py",
 ]
+
+[tasks."test:connect"]
+description = "Exercise computer pairing, port forwarding and replacement with loopback clients"
+run = "CGO_ENABLED=1 go test -race -count=1 ./cmd/crowlink ./internal/connect ./internal/link ./internal/httpd -run 'Test(Handoff|Connect)'"
+
+[tasks."build:bedev"]
+description = "Build the standalone Linux x86-64 server with web UI and four computer clients"
+run = """
+set -eu
+sh scripts/build-clients.sh --linux-host
+npm --prefix web run build
+mkdir -p bin
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(git describe --tags --always --dirty) -X main.commit=$(git rev-parse --short HEAD)" -o bin/crowsnest-bedev ./cmd/crowsnest
+"""
+
+[tasks."test:preview"]
+description = "Real disposable sbx VM → host → computer preview with no Claude login or API charges"
+run = "CROWSNEST_TEST_PREVIEW=1 go test -tags integration -count=1 -timeout 7m -run '^TestIntegrationPreview$' -v ./internal/jobs"
+
+[tasks."test:placement"]
+description = "Run sandbox placement, lifecycle and client tests without a live VM"
+run = """
+CGO_ENABLED=1 go test -race -count=1 ./internal/sandbox ./internal/jobs ./internal/httpd ./cmd/crowlink -run 'Test(Sandbox|ApplySandbox|Probe|RecheckAfterLogin|Connect|Handoff|ManageWhoMay|ALeadDelegatesOnlyInsideItsProject|ResumeSandboxes)'
+npm --prefix web run test -- NewJobForm SandboxCard Connect
+"""

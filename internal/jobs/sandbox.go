@@ -45,21 +45,51 @@ func sandboxEligible(r store.JobRecord) bool {
 
 // projectSandboxed reports whether project id has sandboxed workers switched on.
 func (s *Service) projectSandboxed(ctx context.Context, id int64) bool {
-	if id == 0 || s.opts.Sandbox == nil {
+	if id == 0 {
 		return false
 	}
 	settings, err := s.opts.Store.GetProjectSandbox(ctx, id)
-	return err == nil && settings.Enabled
+	return !errors.Is(err, store.ErrNotFound) && (err != nil || settings.Enabled) // uncertainty must not authorize host execution or VM removal
 }
 
 // applySandbox decides record.Sandbox for a new job: the project's setting unless the choice is
 // off, and on for an eligible child of a sandboxed parent whatever the project says now.
-func (s *Service) applySandbox(ctx context.Context, record *store.JobRecord, choice string, parent *store.JobRecord) {
-	if choice == SandboxOff || !sandboxEligible(*record) || s.opts.Sandbox == nil {
-		record.Sandbox = false
-		return
+func (s *Service) applySandbox(ctx context.Context, record *store.JobRecord, choice string, parent *store.JobRecord) error {
+	record.Sandbox = false
+	if choice == SandboxOff || !sandboxEligible(*record) {
+		return nil
 	}
-	record.Sandbox = (parent != nil && parent.Sandbox) || s.projectSandboxed(ctx, record.ProjectID)
+	settings, err := s.opts.Store.GetProjectSandbox(ctx, record.ProjectID)
+	if err != nil {
+		return err
+	}
+	if !settings.Enabled && (parent == nil || !parent.Sandbox) {
+		return nil
+	}
+	if s.opts.Sandbox == nil {
+		return invalid("this project requires a sandbox. Restore sbx and restart Crowsnest, or explicitly choose Off for this job")
+	}
+	record.Sandbox = true
+	return nil
+}
+
+// Placement uses the same defaults and eligibility rules as Create, without starting work.
+func (s *Service) Placement(ctx context.Context, in CreateInput) (bool, error) {
+	in.Brief = "Placement"
+	in, id, err := s.applyProject(ctx, in)
+	if err != nil {
+		return false, err
+	}
+	r, err := s.newRecord(in, "")
+	if err != nil {
+		return false, err
+	}
+	r.ProjectID = id
+	if !sandboxEligible(r) || in.Sandbox == SandboxOff {
+		return false, nil
+	}
+	settings, err := s.opts.Store.GetProjectSandbox(ctx, id)
+	return settings.Enabled, err
 }
 
 // SandboxConfig is what the jobs service needs to run sandboxed workers.
@@ -97,6 +127,9 @@ type JobSockets interface {
 // ProjectSandbox is a project's Sandbox card (DESIGN.md 25.2): its settings, and whether this
 // server can run sandboxes at all.
 type ProjectSandbox struct {
+	Runtime string `json:"runtime,omitempty"`
+	Live    int    `json:"live"`
+	Exists  bool   `json:"exists"`
 	Enabled bool   `json:"enabled"`
 	Hosts   string `json:"hosts"`   // pre-approved hosts, one per line
 	CPUs    int    `json:"cpus"`    // 0: a third of the cores
@@ -124,6 +157,9 @@ func (s *Service) ProjectSandboxOf(ctx context.Context, id int64) (ProjectSandbo
 		Available: s.opts.Sandbox != nil, DefaultCPUs: defaultSandboxCPUs(), DefaultMemory: defaultSandboxMemory}
 	if s.opts.Sandbox != nil {
 		view.VM = s.opts.Sandbox.Names.Project(id)
+		if view.Enabled && s.opts.Sandbox.Run != nil {
+			s.describeVM(ctx, &view, id)
+		}
 	}
 	return view, nil
 }
@@ -167,10 +203,10 @@ var sandboxMemory = regexp.MustCompile(`^[1-9][0-9]{0,5}[mg]$`)
 // sandboxPromptLayer is what a sandboxed worker is told about where it runs (DESIGN.md 25.3).
 const sandboxPromptLayer = `## You run in a sandbox
 
-You work in a Linux VM (Docker Sandboxes) that belongs to this project and is shared with its other sandboxed jobs. It protects the human's Mac; it is not a wall between jobs.
+You work in a Linux VM (Docker Sandboxes) that belongs to this project and is shared with its other sandboxed jobs. It protects the host; it is not a wall between jobs.
 
-- Your working directory is your own git clone of the repository, on your job branch. Commit early and often: crowsnest sees only your commits (it brings them back to the Mac each time you stop, and before it accepts your done). Uncommitted work is invisible to the human and to crowsnest's check, and done is refused while your clone has uncommitted changes.
-- Commits are unsigned; that is expected. You cannot push, sign, or use the human's SSH key: Land merges and signs on the Mac once the human allows it.
+- Your working directory is your own git clone of the repository, on your job branch. Commit early and often: crowsnest sees only your commits (it brings them back to the host each time you stop, and before it accepts your done). Uncommitted work is invisible to the human and to crowsnest's check, and done is refused while your clone has uncommitted changes.
+- Commits are unsigned; that is expected. You cannot push, sign, or use the human's SSH key: Land merges and signs on the host once the human allows it.
 - The network allows only known hosts. A 403 or "Approval required" from a host means it is not allowed yet: ask for it with the allow_host tool, keep working on what does not need it, and retry when a [crowsnest network] message says it is allowed. Production hosts are always refused. Do not try to change the sandbox's network policy yourself.
 - Tools you install (mise, node, packages) stay in the VM for later jobs of this project. A web app must listen on 0.0.0.0, not 127.0.0.1.
 - crowsnest's acceptance check runs in this VM too, on a fresh copy of your last commit.
@@ -178,5 +214,5 @@ You work in a Linux VM (Docker Sandboxes) that belongs to this project and is sh
 
 // sandboxBranchOpsNote says what to do instead of a host-side change to a sandboxed job's branch:
 // its branch is made in its sandbox clone and brought back by bundle, which takes the worker's
-// branch as it is (DESIGN.md 25.4), so a commit made on the Mac would be lost at its next sync.
+// branch as it is (DESIGN.md 25.4), so a commit made on the host would be lost at its next sync.
 const sandboxBranchOpsNote = "not in this first slice of sandboxed workers: send the agent a message saying what to change, or land it as it is"

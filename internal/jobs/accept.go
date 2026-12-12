@@ -1076,7 +1076,7 @@ func (s *Service) AskRebase(ctx context.Context, id string) (Job, error) {
 	case job.WorktreeBranch == "" || job.WorkDir == "" || job.TornDownAt != nil:
 		return Job{}, invalid("job %s has no worktree to rebase", job.ID)
 	case job.Sandbox:
-		return Job{}, invalid("job %s is sandboxed: a rebase on the Mac would be undone by its next commit (%s)", job.ID, sandboxBranchOpsNote)
+		return Job{}, invalid("job %s is sandboxed: a rebase on the host would be undone by its next commit (%s)", job.ID, sandboxBranchOpsNote)
 	case job.State != StateDone:
 		return Job{}, invalid("job %s is %s; only a finished job is rebased this way", job.ID, job.State)
 	case job.LandState != "":

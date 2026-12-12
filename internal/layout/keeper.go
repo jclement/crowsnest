@@ -52,8 +52,9 @@ type Store interface {
 
 // Options configure a Keeper. Herdr and Store are required.
 type Options struct {
-	Herdr herdr.Client
-	Store Store
+	TerminalEnv map[string]string // for new shells when attaching to a pre-existing server
+	Herdr       herdr.Client
+	Store       Store
 	// OrchestratorDir is where the orchestrator runs (--dir), which tells crowsnest's
 	// "orchestrator" workspace from one the human made with that name. Empty: it is not moved.
 	OrchestratorDir string

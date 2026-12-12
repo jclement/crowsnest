@@ -59,6 +59,7 @@ export type PaletteCommand =
   | { kind: "digestNow" }
   | { kind: "relaunch"; action: "restart" | "new" }
   | { kind: "pushTest" }
+  | { kind: "connect" }
   | { kind: "checkUpdates" }
   | { kind: "theme"; choice: ThemeChoice }
   /** Switch to a named theme (src/themes); "next" cycles. */
@@ -205,6 +206,7 @@ export interface PaletteSources {
   /** Speak mode, when the voice build that owns it is present: null leaves the action out. */
   speak: { on: boolean } | null;
   /** A voice settings sheet exists to open. */
+  connect?: boolean;
   voiceSettings: boolean;
   /** The projects (archived ones are left out of the palette). */
   projects?: ProjectView[];
@@ -755,6 +757,7 @@ export function buildItems(sources: PaletteSources): PaletteItem[] {
       ? { id: "action:pause", group: "actions", title: "Resume automation", subtitle: "Pokes, nudges, scheduled tasks and new starts again", keywords: ["pause", "resume", "unpause"], icon: "pause", command: { kind: "resume" }, verb: "Resume" }
       : { id: "action:pause", group: "actions", title: "Pause automation…", subtitle: "Agents keep running; crowsnest stops acting by itself", keywords: ["pause", "stop", "quiet", "hold"], icon: "pause", command: { kind: "sheet", sheet: "pause" }, verb: "Pause" },
   );
+  if (sources.connect) items.push({ id: "action:connect", group: "actions", title: "Connect computer", keywords: ["ports", "devtun", "op", "ssh", "preview"], icon: "system", command: { kind: "connect" }, verb: "Connect" });
   items.push({ id: "action:updates", group: "actions", title: "Check for updates", subtitle: "Ask GitHub for a newer crowsnest", keywords: ["update", "upgrade", "version", "release"], icon: "system", command: { kind: "checkUpdates" }, verb: "Check" });
   items.push({ id: "action:digest", group: "actions", title: "Digest now", subtitle: "Write today's digest into the Inbox", keywords: ["summary", "daily", "report"], icon: "digest", command: { kind: "digestNow" }, verb: "Write" });
   items.push({ id: "sheet:digests", group: "actions", title: "Digests", subtitle: "Past daily digests", keywords: ["summary", "daily", "history"], icon: "digest", command: { kind: "sheet", sheet: "digests" }, verb: "Open" });

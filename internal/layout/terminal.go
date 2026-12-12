@@ -67,7 +67,7 @@ func (k *Keeper) OpenTerminal(ctx context.Context, workspaceID string, agentPane
 		}
 	}
 	label := s.nextTerminalLabel(workspaceID)
-	tab, err := k.opts.Herdr.TabCreate(ctx, herdr.TabCreateParams{WorkspaceID: workspaceID, Label: label, Cwd: k.folderOf(s, ws)})
+	tab, err := k.opts.Herdr.TabCreate(ctx, herdr.TabCreateParams{WorkspaceID: workspaceID, Label: label, Cwd: k.folderOf(s, ws), Env: k.opts.TerminalEnv})
 	if err != nil {
 		return TerminalOpened{}, fmt.Errorf("opening a terminal tab: %w", err)
 	}

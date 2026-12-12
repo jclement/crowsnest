@@ -38,6 +38,7 @@ import { SkeletonRows } from "../ui/Skeleton";
 import { PagesCard, PublishedLine } from "../pages/PageList";
 import { TabPanel, Tabs } from "../ui/Tabs";
 import { jobSpace, tabOfPane } from "../../lib/spaceTree";
+import { Preview } from "../Connect";
 import { SpaceTabBody, SpaceTabStrip, type AgentView } from "../space/SpaceTabs";
 import { StartAgentSheet } from "../space/StartAgentSheet";
 import { useToast } from "../ui/toast-context";
@@ -130,6 +131,7 @@ function JobView({ job, tab, setTab, view: askedView }: { job: Detail; tab: Deta
   return (
     <article aria-label={job.title} className="flex min-h-full flex-col gap-3 p-3 md:h-full md:min-h-0 md:p-4">
       <JobHeader job={job} />
+      {job.dir && <Preview job={job} />}
       <div className="flex flex-wrap items-center gap-2">
         {space && (
           <SpaceTabStrip

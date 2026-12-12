@@ -55,7 +55,9 @@ func TestApplySandboxFollowsTheProjectAndTheParent(t *testing.T) {
 	}
 	for _, c := range cases {
 		record := c.record
-		r.svc.applySandbox(ctx, &record, c.choice, c.parent)
+		if err := r.svc.applySandbox(ctx, &record, c.choice, c.parent); err != nil {
+			t.Fatal(err)
+		}
 		if record.Sandbox != c.want {
 			t.Errorf("%s: sandbox = %v, want %v", c.name, record.Sandbox, c.want)
 		}
@@ -63,7 +65,9 @@ func TestApplySandboxFollowsTheProjectAndTheParent(t *testing.T) {
 	// A server without sandboxes sandboxes nothing, whatever a project says.
 	plain := newRig(t, nil)
 	record := worker(sandboxProject(t, plain, true))
-	plain.svc.applySandbox(ctx, &record, SandboxDefault, nil)
+	if err := plain.svc.applySandbox(ctx, &record, SandboxDefault, nil); err == nil {
+		t.Fatal("missing sbx must block job creation")
+	}
 	if record.Sandbox {
 		t.Fatal("a server without sbx sandboxed a job")
 	}
