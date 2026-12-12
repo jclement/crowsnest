@@ -46,3 +46,32 @@ func TestSpaceTerminal(t *testing.T) {
 		t.Errorf("without SpaceTerminal: %d", response.Code)
 	}
 }
+
+func TestCloseTerminal(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	calls := 0
+	h.server.deps.CloseTerminal = func(_ context.Context, tab, pane string) (bool, error) {
+		calls++
+		return tab == "w3:t1" && pane == "w3:p1", nil
+	}
+	const path = "/api/v1/tabs/w3%3At1/close"
+	const body = `{"pane_id":"w3:p1"}`
+	if got := h.do(request("POST", path, body)); got.Code != 401 {
+		t.Fatalf("anonymous %d", got.Code)
+	}
+	login := h.login()
+	cross := withCookie(request("POST", path, body), login)
+	cross.Header.Del("X-Crowsnest")
+	if got := h.do(cross); got.Code != 403 {
+		t.Fatalf("missing header %d", got.Code)
+	}
+	if got := h.do(withCookie(request("POST", path, "{}"), login)); got.Code != 400 || calls != 0 {
+		t.Fatalf("invalid input %d, %d calls", got.Code, calls)
+	}
+	if got := h.do(withCookie(request("POST", path, `{"pane_id":"w3:p4"}`), login)); got.Code != 409 {
+		t.Fatalf("stale tab %d", got.Code)
+	}
+	if got := h.do(withCookie(request("POST", path, body), login)); got.Code != 204 || calls != 2 {
+		t.Fatalf("close %d: %s", got.Code, got.Body)
+	}
+}

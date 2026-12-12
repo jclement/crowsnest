@@ -360,6 +360,18 @@ run = [
   "uv run --quiet scripts/assemble.py",
 ]
 
+[tasks."e2e:tabs"]
+description = "Check terminal tab closure in a browser against a disposable herdr session"
+depends = ["build"]
+run = "npm --prefix web run e2e:real -- --grep 'closing a Space terminal'"
+
+[tasks."test:tabs"]
+description = "Check terminal tab closure in a disposable herdr session, the API and the tab strip"
+run = [
+  "CGO_ENABLED=1 go test -race -count=1 -tags integration ./internal/layout ./internal/httpd -run 'Test(IntegrationCloseTerminal|CloseTerminal|OpenTerminal|SpaceTerminal)'",
+  "npm --prefix web run test -- SpaceTabs SpaceView",
+]
+
 [tasks."test:connect"]
 description = "Exercise computer pairing, port forwarding and replacement with loopback clients"
 run = "CGO_ENABLED=1 go test -race -count=1 ./cmd/crowlink ./internal/connect ./internal/link ./internal/httpd -run 'Test(Handoff|Connect)'"

@@ -249,6 +249,8 @@ export const endpoints = {
   /** + Terminal: a shell tab in a Space's folder, opened or an idle one reused (DESIGN.md 12.12). */
   spaceTerminal: (workspaceId: string) =>
     api<{ pane_id: string; tab_id: string; label: string; reused: boolean }>(`/spaces/${encodeURIComponent(workspaceId)}/terminal`, { method: "POST" }),
+  closeTerminal: (tabId: string, paneId: string) =>
+    api<null>(`/tabs/${encodeURIComponent(tabId)}/close`, { method: "POST", body: { pane_id: paneId } }),
   // ---- M4: conversations and the orchestrator ----
   /** A page of the agent's conversation: changes after `after`, or the newest messages. */
   messages: (target: string, after?: string) =>

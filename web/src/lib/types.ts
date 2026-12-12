@@ -51,6 +51,7 @@ export interface Pane {
 }
 
 export interface Tab {
+  can_close?: boolean;
   id: string;
   number: number;
   label: string;

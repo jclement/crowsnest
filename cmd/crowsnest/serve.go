@@ -251,7 +251,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	if err != nil {
 		return err
 	}
-	fleetCache := fleet.New(fleet.Options{Client: client, Hub: events, Session: cfg.Session, Logger: logger, TranscriptFound: transcriptFound(claudeConfigDir(cfg))})
+	keeper := layout.New(layout.Options{TerminalEnv: connect.TerminalEnv(cfg.StateDir), Herdr: client, Store: db, OrchestratorDir: cfg.Dir, HomeDir: userHome(), Logger: logger})
+	fleetCache := fleet.New(fleet.Options{Client: client, Spaces: spaceRefs(keeper), TerminalTabs: keeper.TerminalTabs, Hub: events, Session: cfg.Session, Logger: logger, TranscriptFound: transcriptFound(claudeConfigDir(cfg))})
 	go fleetCache.Run(ctx)
 	talk, err := startVoice(cfg, db, events, logger)
 	if err != nil {
@@ -267,8 +268,6 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 	ctl := newControls(cfg, db, events, journalLog, logger)
 	ctl.run(ctx, cfg.Demo)
 	live.ctl.Store(ctl)
-	keeper := layout.New(layout.Options{TerminalEnv: connect.TerminalEnv(cfg.StateDir), Herdr: client, Store: db, OrchestratorDir: cfg.Dir, HomeDir: userHome(), Logger: logger})
-	fleetCache.SetSpaces(spaceRefs(keeper))
 	refs := &jobRefs{ctl: ctl, layout: keeper, guard: guardRules(cfg, logger), projects: newProjectWiring(cfg, db, events), instructions: instructions.New(instructions.Options{Store: db, RolesDir: rolesDir(cfg), Hub: events, Logger: logger, Journal: journalLog})}
 	approvalLinks := &approvalWiring{journal: journalLog, projects: refs.projects.service}
 	approvalService, err := newApprovals(cfg, db, events, refs.guard, approvalLinks, logger)
@@ -437,7 +436,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		Journal: journalLog, Poker: poker, Push: pushService, Schedule: scheduleService, Tender: tender,
 		Attachments: files.service, AttachLayout: files.layout, Spend: meter,
 		Names: db, AgentNames: db, Projects: refs.projects.service, Leads: leads, Instructions: refs.instructions, Approvals: approvalService, Actions: &actions.Tokens{Store: db},
-		System: sys, OpenShell: openShell(cfg, client), ShellPane: shellPane(cfg, client, db, identity), SpaceTerminal: spaceTerminal(keeper, identity), AdoptSpace: keeper.AdoptSpace, HerdrVersionNow: herdrVersionNow(client),
+		System: sys, OpenShell: openShell(cfg, client), ShellPane: shellPane(cfg, client, db, identity), SpaceTerminal: spaceTerminal(keeper, identity),
+		CloseTerminal: func(ctx context.Context, tabID, paneID string) (bool, error) {
+			return keeper.CloseTerminal(ctx, tabID, paneID, identity.HasPane)
+		}, AdoptSpace: keeper.AdoptSpace, HerdrVersionNow: herdrVersionNow(client),
 		Processes: sysstat.NewProcesses(), Attention: attentionService, Now: nowSources,
 		Pages:   pageService.Service,
 		Changes: changeService, RequireViewed: func() bool { return live.config.get().RequireViewedBeforeLand },

@@ -176,6 +176,7 @@ type Deps struct {
 	// SpaceTerminal opens or reuses a shell tab in a Space's folder (+ Terminal, POST
 	// /spaces/{id}/terminal, DESIGN.md 12.12). Nil: 503.
 	SpaceTerminal func(ctx context.Context, workspaceID string) (SpaceTerminal, error)
+	CloseTerminal func(ctx context.Context, tabID, paneID string) (bool, error)
 	// AdoptSpace makes a Space crowsnest did not make a new project's own (Make a project,
 	// layout.Keeper.AdoptSpace). Nil: a create's workspace_id is answered with a note.
 	AdoptSpace func(ctx context.Context, workspaceID string, projectID int64) error
@@ -364,6 +365,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/v1/term/shell", s.requireAuth(http.HandlerFunc(s.handleTermShell)))
 	s.registerAgentNameRoutes(mux)
 	mux.Handle("POST /api/v1/spaces/{id}/terminal", s.requireAuth(http.HandlerFunc(s.handleSpaceTerminal)))
+	mux.Handle("POST /api/v1/tabs/{tab}/close", s.requireAuth(http.HandlerFunc(s.handleCloseTerminal)))
 	mux.Handle("POST /api/v1/projects/{ref}/lead-tabs/{tab}/close", s.requireAuth(http.HandlerFunc(s.handleCloseDuplicateLead)))
 	s.registerOpsRoutes(mux)
 	mux.HandleFunc("/api/", s.handleAPINotFound)

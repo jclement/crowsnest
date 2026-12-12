@@ -78,6 +78,7 @@ type SpaceRef struct {
 
 // Tab is one tab and its panes.
 type Tab struct {
+	CanClose    bool              `json:"can_close,omitempty"`
 	ID          string            `json:"id"`
 	Number      int               `json:"number"`
 	Label       string            `json:"label"`

@@ -108,6 +108,14 @@ export function useAddTerminal(workspaceId: string) {
   });
 }
 
+export function useCloseTerminal() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tabId, paneId }: { tabId: string; paneId: string }) => endpoints.closeTerminal(tabId, paneId),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.fleet }),
+  });
+}
+
 // ---- Questions (M6) ----------------------------------------------------------------
 
 /** How often question data is refetched without events: a safety net for expiries. */

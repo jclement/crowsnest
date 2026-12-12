@@ -40,6 +40,16 @@ worktree, or the project's folder); an idle one crowsnest opened before is reuse
 twice does not pile up tabs. If something is running in it, the next is `terminal 2`. `/` filters it. Plain
 shell panes can be opened too. (It was two views, Fleet and Terminal; their old links land here.)
 
+## Close a terminal tab
+
+Click **×** beside a tab opened with **+ Terminal**, or focus its tab and press **Delete**.
+Check the folder and confirm **Close terminal**. This closes the shell for everyone in that
+Space. Running commands may stop, including a development server. **Cancel** keeps it running.
+
+Closing the selected tab moves you to the next tab, or the previous one at the end of the row.
+Closing a background tab leaves your selection alone. The button is hidden for agent tabs,
+split tabs, tabs opened outside Crowsnest, and the last tab in a Space.
+
 ## Keys to know
 
 - `⌘K` opens the command palette even inside a terminal. `Ctrl K` does not: it belongs to the
@@ -52,8 +62,8 @@ shell panes can be opened too. (It was two views, Fleet and Terminal; their old 
 **Terminal** opens Home on its `terminal` tab: a shell tab in **Home**, the orchestrator's Space,
 started in your home directory. If crowsnest opened one there before and nothing is running in it,
 that one is reused; otherwise the next is `terminal 2`. Closing the browser tab, reloading, or a
-phone losing its connection does not end it: the shell lives in herdr. Type `exit` (or close the
-tab in herdr) to end it.
+phone losing its connection does not end it: the shell lives in herdr. To end it, use **×** on the terminal tab, type
+`exit` or close the tab in herdr.
 
 With the orchestrator off there is no Home: Terminal is then a shell in a herdr workspace of its
 own, called **Terminal**, as before.

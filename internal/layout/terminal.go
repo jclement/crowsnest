@@ -184,3 +184,71 @@ func (k *Keeper) saveTerminals(ctx context.Context, records []terminalRecord) er
 	}
 	return k.opts.Store.SetKV(ctx, kvTerminals, string(raw))
 }
+
+// TerminalTabs returns the pane ID for each terminal safe to offer for closing.
+// Use the recorded identities, even if the user has renamed the tab.
+func (k *Keeper) TerminalTabs(ctx context.Context, snapshot herdr.Snapshot) map[string]string {
+	return closeableTerminals(snapshot, k.terminals(ctx))
+}
+
+func closeableTerminals(snapshot herdr.Snapshot, records []terminalRecord) map[string]string {
+	counts := make(map[string]int)
+	tabs := make(map[string]herdr.Tab)
+	for _, tab := range snapshot.Tabs {
+		counts[tab.WorkspaceID]++
+		tabs[tab.ID] = tab
+	}
+	panes := make(map[string]herdr.Pane)
+	paneCounts := make(map[string]int)
+	for _, pane := range snapshot.Panes {
+		panes[pane.ID] = pane
+		paneCounts[pane.TabID]++
+	}
+	result := make(map[string]string)
+	for _, record := range records {
+		tab, ok := tabs[record.Tab]
+		if !ok || tab.WorkspaceID != record.Workspace || counts[record.Workspace] < 2 || paneCounts[record.Tab] != 1 || tab.PaneCount > 1 {
+			continue
+		}
+		pane, ok := panes[record.Pane]
+		if !ok || pane.TabID != tab.ID || pane.WorkspaceID != record.Workspace || pane.TerminalID != record.Terminal || pane.Agent != "" {
+			continue
+		}
+		result[tab.ID] = pane.ID
+	}
+	for _, agent := range snapshot.Agents {
+		delete(result, agent.TabID)
+		delete(result, panes[agent.PaneID].TabID)
+	}
+	return result
+}
+
+// CloseTerminal rechecks the exact tab and pane the human confirmed against
+// a fresh snapshot under the same lock as OpenTerminal. A foreground command
+// is expected when closing a dev server, but never close an agent's pane.
+func (k *Keeper) CloseTerminal(ctx context.Context, tabID, paneID string, agentPane func(context.Context, string) (bool, error)) (bool, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	records := k.terminals(ctx)
+	if agentPane != nil {
+		agent, err := agentPane(ctx, paneID)
+		if agent || err != nil {
+			return false, err
+		}
+	}
+	snapshot, err := k.opts.Herdr.Snapshot(ctx)
+	if err != nil {
+		return false, err
+	}
+	if paneID == "" || closeableTerminals(snapshot, records)[tabID] != paneID {
+		return false, nil
+	}
+	if err := k.opts.Herdr.TabClose(ctx, tabID); err != nil {
+		return false, err
+	}
+	kept := slices.DeleteFunc(records, func(r terminalRecord) bool { return r.Tab == tabID })
+	if err := k.saveTerminals(ctx, kept); err != nil {
+		k.opts.Logger.Warn("forgetting a closed terminal", "err", err)
+	}
+	return true, nil
+}

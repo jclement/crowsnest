@@ -88,6 +88,33 @@ test.describe("real herdr terminals", () => {
     await instance?.stop();
   });
 
+  test("closing a Space terminal leaves the original tab running", async ({ page }) => {
+    await page.goto(`${instance.baseURL}/spaces/w1`);
+    const tabs = page.getByRole("tablist", { name: "Tabs in e2e" });
+    await expect(tabs.getByRole("tab")).toHaveCount(1);
+    await page.getByRole("button", { name: "New terminal in this Space" }).click();
+    const terminal = tabs.getByRole("tab", { name: "terminal", exact: true });
+    await expect(terminal).toHaveAttribute("aria-selected", "true");
+    const close = tabs.getByRole("button", { name: "Close terminal tab" });
+    await close.click();
+    const dialog = page.getByRole("dialog", { name: "Close terminal tab?" });
+    await expect(dialog).toContainText("Running commands may stop");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(terminal).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await close.click();
+    await dialog.getByRole("button", { name: "Close terminal" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(tabs.getByRole("tab")).toHaveCount(1);
+    await expect(tabs.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+    await page.reload();
+    await expect(tabs.getByRole("tab")).toHaveCount(1);
+    await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
+    const { command, output } = computedEcho();
+    await typeInTerminal(page, command);
+    await expectTerminalText(page, new RegExp(output));
+  });
+
   test("the session terminal drives the herdr TUI", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${instance.baseURL}/agents?session=true`);

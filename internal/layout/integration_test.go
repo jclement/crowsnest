@@ -206,3 +206,28 @@ func mustKV(t *testing.T, r *rig, key string) string {
 	}
 	return value
 }
+
+func TestIntegrationCloseTerminal(t *testing.T) {
+	r := newRig(t)
+	client := startSession(t).Client
+	keeper := New(Options{Herdr: client, Store: r.db})
+	ws, err := client.WorkspaceCreate(r.ctx, herdr.WorkspaceCreateParams{Label: "tab test", Cwd: r.root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := keeper.OpenTerminal(r.ctx, ws.Workspace.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = client.PaneRun(r.ctx, opened.PaneID, "sleep 20"); err != nil {
+		t.Fatal(err)
+	}
+	closed, err := keeper.CloseTerminal(r.ctx, opened.TabID, opened.PaneID, nil)
+	if err != nil || !closed {
+		t.Fatalf("failed to close terminal: %t %v", closed, err)
+	}
+	tabs, err := client.TabList(r.ctx, ws.Workspace.ID)
+	if err != nil || len(tabs) != 1 || tabs[0].ID != ws.Tab.ID {
+		t.Fatalf("expected only original tab: %+v %v", tabs, err)
+	}
+}

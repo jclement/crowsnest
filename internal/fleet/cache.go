@@ -47,8 +47,10 @@ type Options struct {
 	CallTimeout time.Duration // bound on each herdr call made by a refresh
 	Now         func() time.Time
 	// Spaces says which workspaces are crowsnest's and what for (layout.Keeper.OpenSpaces). Nil:
-	// every Space is "other". SetSpaces sets it after New, when the keeper is made later.
+	// every Space is "other".
 	Spaces func() []SpaceRef
+	// TerminalTabs maps tabs opened by + Terminal to their original panes.
+	TerminalTabs func(context.Context, herdr.Snapshot) map[string]string
 	// TranscriptFound reports whether a Claude conversation's transcript is on disk under cwd's
 	// folder (DESIGN.md 12.12): an agent crowsnest did not start, in a Space it did not make, has
 	// Chat only then. Nil: a known session id is enough, as for crowsnest's own agents.
@@ -65,8 +67,6 @@ type Cache struct {
 	current Fleet
 	ready   bool
 	panes   []string // sorted pane ids from the last snapshot
-
-	spaces func() []SpaceRef // Options.Spaces, or SetSpaces's; under mu
 
 	invalidate chan struct{} // an event arrived: refetch soon
 	paneSet    chan struct{} // the pane set changed: rebuild the status subscription
@@ -89,15 +89,7 @@ func New(opts Options) *Cache {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	return &Cache{opts: opts, spaces: opts.Spaces, invalidate: make(chan struct{}, 1), paneSet: make(chan struct{}, 1)}
-}
-
-// SetSpaces gives the cache what says which workspaces are crowsnest's, and refetches.
-func (c *Cache) SetSpaces(spaces func() []SpaceRef) {
-	c.mu.Lock()
-	c.spaces = spaces
-	c.mu.Unlock()
-	c.Invalidate()
+	return &Cache{opts: opts, invalidate: make(chan struct{}, 1), paneSet: make(chan struct{}, 1)}
 }
 
 // Invalidate schedules a refetch, as an event would. Callers that just changed the session (sent
@@ -194,14 +186,20 @@ func (c *Cache) fetch(ctx context.Context) (Fleet, []string, error) {
 		panes = append(panes, pane.ID)
 	}
 	slices.Sort(panes)
-	c.mu.Lock()
-	spacesOf := c.spaces
-	c.mu.Unlock()
+	spacesOf := c.opts.Spaces
 	var spaces []SpaceRef
 	if spacesOf != nil {
 		spaces = spacesOf()
 	}
 	fleet := buildFleet(c.opts.Session, snapshot, dialogs, spaces)
+	if c.opts.TerminalTabs != nil {
+		terminals := c.opts.TerminalTabs(ctx, snapshot)
+		for _, ws := range fleet.Workspaces {
+			for i, tab := range ws.Tabs {
+				ws.Tabs[i].CanClose = len(tab.Panes) == 1 && tab.Panes[0].Agent == nil && terminals[tab.ID] == tab.Panes[0].ID
+			}
+		}
+	}
 	if c.opts.TranscriptFound != nil {
 		checkTranscripts(&fleet, c.opts.TranscriptFound)
 	}

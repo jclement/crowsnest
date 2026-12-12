@@ -53,3 +53,41 @@ func (s *Server) handleSpaceTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	writeData(w, http.StatusOK, opened)
 }
+
+// Only a signed-in browser can close a terminal. The pane ID ties the
+// confirmation to the terminal the user saw, even if the view went stale.
+func (s *Server) handleCloseTerminal(w http.ResponseWriter, r *http.Request) {
+	if s.deps.CloseTerminal == nil {
+		writeError(w, http.StatusServiceUnavailable, codeUnavailable, "Closing terminals is unavailable.")
+		return
+	}
+	tab := r.PathValue("tab")
+	var input struct {
+		Pane string `json:"pane_id"`
+	}
+	if !decodeSmall(w, r, &input, "Choose a terminal to close.") {
+		return
+	}
+	if !workspaceIDPattern.MatchString(tab) || !workspaceIDPattern.MatchString(input.Pane) {
+		writeError(w, http.StatusBadRequest, codeValidation, "Choose a valid terminal tab and pane.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), herdrCallTimeout)
+	defer cancel()
+	closed, err := s.deps.CloseTerminal(ctx, tab, input.Pane)
+	if err != nil {
+		s.deps.Logger.Warn("closing a terminal tab", "tab", tab, "err", err)
+		writeHerdrUnavailable(w)
+		return
+	}
+	if s.deps.Fleet != nil {
+		if err := s.deps.Fleet.Refresh(ctx); err != nil {
+			s.deps.Fleet.Invalidate()
+		}
+	}
+	if !closed {
+		writeError(w, http.StatusConflict, codeConflict, "That terminal changed or is protected. Check the Space before trying again.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
