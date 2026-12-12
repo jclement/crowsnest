@@ -28,6 +28,10 @@ test("pair a computer and see the remapped port", async ({page}, info) => {
   await sheet.getByText("Use a pairing code instead").click();
   await sheet.getByRole("textbox",{name:/Enter the code/}).fill("123456abcdef");
   await sheet.getByRole("button",{name:"Connect",exact:true}).click();
+  await expect(sheet).toHaveCount(0);
+  const confirmation = page.getByRole("status").filter({hasText:"Connected to Studio"});
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button",{name:"Manage ports"}).click();
   await expect(sheet.getByText("5173 → 127.0.0.1:5181")).toBeVisible();
   expect(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await sheet.getByRole("button",{name:"Close"}).click();
