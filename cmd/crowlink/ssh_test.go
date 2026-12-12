@@ -3,14 +3,22 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/rsa"
+	"encoding/pem"
+	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,9 +32,28 @@ import (
 // Authenticate to a disposable, pinned SSH server using a throwaway in-memory
 // agent. This exercises both agent sockets and the real userauth wire format.
 func TestConnectSSH(t *testing.T) {
+	testConnectSSH(t, false)
+}
+
+func TestConnectOpenSSH(t *testing.T) {
+	if os.Getenv("CROWSNEST_TEST_OPENSSH") != "1" {
+		t.Skip("set CROWSNEST_TEST_OPENSSH=1 for local OpenSSH")
+	}
+	testConnectSSH(t, true)
+}
+
+func testConnectSSH(t *testing.T, native bool) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	dir, err := os.MkdirTemp("/tmp", "link-test-")
+	root := "/tmp"
+	if native {
+		var err error
+		root, err = os.UserHomeDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, err := os.MkdirTemp(root, ".link-test-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +70,14 @@ func TestConnectSSH(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = keys.Add(agent.AddedKey{PrivateKey: private}); err != nil {
+	var key any = private
+	if native {
+		key, err = rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = keys.Add(agent.AddedKey{PrivateKey: key}); err != nil {
 		t.Fatal(err)
 	}
 	go func() {
@@ -97,6 +131,22 @@ func TestConnectSSH(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = listener.Close() }()
+	if native {
+		pub, e := keys.List()
+		if e != nil || len(pub) != 1 {
+			t.Fatal("expected a single generated public key")
+		}
+		testLocalSSH(t, ctx, dir, listener, serverKey, pub[0])
+		select {
+		case request := <-approvals:
+			if !strings.Contains(request, "Host key") {
+				t.Fatal("missing host key")
+			}
+		default:
+			t.Fatal("missing approval")
+		}
+		return
+	}
 	go func() {
 		conn, e := listener.Accept()
 		if e != nil {
@@ -125,5 +175,72 @@ func TestConnectSSH(t *testing.T) {
 		}
 	default:
 		t.Fatal("login lacked approval")
+	}
+}
+
+// Run a single OpenSSH exchange over a loopback connection accepted by the
+// test. Pin the throwaway host key and restrict the sole login to /bin/echo connect-login-ok.
+func testLocalSSH(t *testing.T, ctx context.Context, dir string, l net.Listener, private ed25519.PrivateKey, public *agent.Key) {
+	t.Helper()
+	u, err := user.Current()
+	if err != nil || u.Uid == "0" {
+		t.Fatal("test requires an ordinary user")
+	}
+	port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+	write := func(name string, data []byte) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if e := os.WriteFile(path, data, 0600); e != nil {
+			t.Fatal(e)
+		}
+		return path
+	}
+	block, err := ssh.MarshalPrivateKey(private, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := write("host", pem.EncodeToMemory(block))
+	key, err := ssh.NewPublicKey(private.Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := write("known", fmt.Appendf(nil, "[127.0.0.1]:%s %s", port, ssh.MarshalAuthorizedKey(key)))
+	authorized := write("authorized", fmt.Appendf(nil, "restrict %s", ssh.MarshalAuthorizedKey(public)))
+	config := write("config", fmt.Appendf(nil, "HostKey %s\nAuthorizedKeysFile %s\nAllowUsers %s\nAuthenticationMethods publickey\nDisableForwarding yes\nForceCommand /bin/echo connect-login-ok\n", host, authorized, u.Username))
+	done := make(chan error, 1)
+	go func() {
+		conn, e := l.Accept()
+		if e != nil {
+			done <- e
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		f, e := conn.(*net.TCPConn).File()
+		if e != nil {
+			done <- e
+			return
+		}
+		defer func() { _ = f.Close() }()
+		server := exec.CommandContext(ctx, "/usr/sbin/sshd", "-i", "-e", "-f", config)
+		var log bytes.Buffer
+		server.Stdin, server.Stdout, server.Stderr = f, f, &log
+		err := server.Run()
+		// In inetd mode sshd exits 255 when the client sends SSH_MSG_DISCONNECT.
+		// Require a completed authenticated session and the explicit disconnect.
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 255 && strings.Contains(log.String(), "Accepted publickey") && strings.Contains(log.String(), "disconnected by user") {
+			err = nil
+		}
+		if err != nil {
+			err = fmt.Errorf("%w: %s", err, log.String())
+		}
+		done <- err
+	}()
+	cmd := exec.CommandContext(ctx, "ssh", "-F", "/dev/null", "-p", port, "-o", "BatchMode=yes", "-o", "IdentityFile=none", "-o", "IdentityAgent="+filepath.Join(connect.Dir(dir), "agent.sock"), "-o", "UserKnownHostsFile="+known, "-o", "StrictHostKeyChecking=yes", "-o", "PubkeyAuthentication=host-bound", u.Username+"@127.0.0.1", "true")
+	if out, e := cmd.CombinedOutput(); e != nil || !strings.Contains(string(out), "connect-login-ok") {
+		t.Fatalf("local SSH: %v %s", e, out)
+	}
+	if e := <-done; e != nil {
+		t.Fatal(e)
 	}
 }

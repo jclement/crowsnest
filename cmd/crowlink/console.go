@@ -13,7 +13,7 @@ import (
 )
 
 type event struct {
-	at                 string
+	at, detail         string
 	kind, status, text string
 	rule               scope
 }
@@ -327,7 +327,9 @@ func (c *console) draw() {
 		if note == "" && len(items) > 0 {
 			item := items[c.selected]
 			note = item.text
-			if item.rule.Kind != "" {
+			if item.detail != "" {
+				note = item.detail
+			} else if item.rule.Kind != "" {
 				v := c.rules.get(item.rule)
 				if v == "" {
 					v = "Ask"

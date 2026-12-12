@@ -37,7 +37,7 @@ func (c *client) choose(ctx context.Context, target scope, q string) string {
 		return deny
 	}
 	labels := target.options(false)
-	title := map[string]string{"open": "Open a web link?", "ssh": "Approve SSH login?", "op": "Allow 1Password access?"}[target.Kind]
+	title := map[string]string{"open": "Open a web link?", "ssh": "Approve SSH login?", "op": "Allow 1Password access?", "signin": "Sign in on this computer?"}[target.Kind]
 	program := dialog()
 	var args []string
 	switch program {
@@ -54,6 +54,9 @@ func (c *client) choose(ctx context.Context, target scope, q string) string {
 		args = []string{"choose", title, "--message", esc.Replace(text), "--json", "--theme", theme, "--icon", icon, "--screen", "focused", "--select", deny}
 		for _, s := range labels {
 			label := s
+			if target.Kind == "op" && s == always {
+				label += "\tOnly " + target.Target + " from " + c.origin
+			}
 			if target.Kind == "open" && (s == session || s == always || s == block) {
 				label += "\tAll web links from " + c.origin
 			}

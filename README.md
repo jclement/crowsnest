@@ -87,12 +87,19 @@ reference or a public key fingerprint.
   HTTP and HTTPS links requested by that Crowsnest instance. Only grant this to a trusted host.
 - **1Password** supports `read`, `item get/list`, `document get`, `vault get/list`,
   `account get/list`, `user get` and `whoami`, including account selection and common
-  formatting options. A session approval covers the exact arguments. The requesting host
-  receives the output. `op inject` reads a template on the host and `op run` runs the command
+  formatting options. The requesting host receives the output. A session approval covers
+  the exact arguments. For plain `op whoami` and `op account list`, choose **Always allow**
+  in the prompt or press **Enter** on the activity row to save that decision for this host.
+  `op account list` shows configured accounts. `op whoami` requires an active sign-in.
+  If signed out, run `op signin` without flags and approve it on the connected computer.
+  Enable **Integrate with 1Password CLI** in the desktop app's Developer settings.
+  Sign-in requires approval each time and returns only success or failure to the host.
+  `op inject` reads a template on the host and `op run` runs the command
   there, resolving individual references through the computer. Child output is unmasked.
   This shim implements a subset of the CLI. Unsupported commands and flags are refused.
-- **SSH** asks on each ordinary login. Prompts identify the key and user. The destination is
-  unverified, so there is no remembered allow. Windows uses the OpenSSH agent named pipe.
+- **SSH** asks on each login. Prompts identify the user and key. For host-bound OpenSSH
+  logins they also show the host key fingerprint. Connect cannot verify the destination
+  name, so approval is good for one login. Windows uses the OpenSSH agent named pipe.
   Other platforms use the computer's `SSH_AUTH_SOCK`. Any process running as your user on
   the Crowsnest host can request approval. Approve only requests you initiated.
 
@@ -113,7 +120,10 @@ reference or a public key fingerprint.
   amd64 and arm64. The public download route serves only the installers and those clients.
   The installer trusts your instance and checks each download against the checksum from the
   same instance. To inspect before running, save the installer instead of piping it to sh.
-  `mise run test:connect` runs loopback tests. `mise run test:client-install` exercises the installer and terminal in a throwaway session. `mise run test:preview` needs local sbx and
+  `mise run test:connect` runs loopback tests. Set `CROWSNEST_TEST_OPENSSH=1` to include
+  a host-bound RSA login with disposable keys as a non-root user with `/usr/sbin/sshd`.
+  `mise run test:client-install` exercises the installer and terminal in a throwaway session.
+  `mise run test:preview` needs local sbx and
   creates a disposable VM without starting Claude.
 
 ## Getting started

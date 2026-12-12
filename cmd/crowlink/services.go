@@ -18,7 +18,7 @@ import (
 func services() string {
 	list := []string{"Prompts via " + dialog()}
 	if _, err := exec.LookPath("op"); err == nil {
-		list = append(list, "1Password · read-only commands")
+		list = append(list, "1Password · local sign-in and read-only commands")
 	}
 	if agentConfigured() {
 		list = append(list, "SSH · ask each login")
@@ -40,13 +40,20 @@ func (c *client) handle(parent context.Context, m link.Message) (result link.Mes
 	row := event{kind: clip(m.Kind, 4), status: "error", text: "Unsupported request"}
 	if m.Kind == "sign" {
 		row.kind = "ssh"
-		row.text = "SSH agent unavailable or request unsupported"
+		row.text = "SSH login"
 	}
 	defer func() {
 		if err == nil {
 			row.status = "allowed"
 		} else if errors.Is(err, errDenied) {
 			row.status = "denied"
+		} else {
+			row.detail = err.Error()
+			if row.rule.Kind == "" {
+				row.text = row.detail
+			} else {
+				row.text += " · " + row.detail
+			}
 		}
 		c.ui.log(row)
 		if c.ui == nil && c.rules != nil {
@@ -79,18 +86,35 @@ func (c *client) handle(parent context.Context, m link.Message) (result link.Mes
 		if len(args) == 0 && m.Text != "" {
 			args = []string{"read", m.Text}
 		}
+		if len(args) == 0 {
+			row.text = "op help"
+			return link.Message{Data: []byte(opHelp)}, nil
+		}
+		if len(args) == 1 && args[0] == "signin" {
+			row.text = "op signin"
+			row.rule = scope{"signin", row.text}
+			if !c.approve(ctx, row.rule, "Use the 1Password desktop app to sign in locally? Only success or failure goes back to the host.") {
+				return result, errDenied
+			}
+			// Sign-in runs with no host-supplied options or input. Neither output
+			// stream leaves the computer, even if the CLI prints a session token.
+			if e := exec.CommandContext(ctx, "op", "signin").Run(); e != nil {
+				return result, errors.New("sign-in failed. Enable desktop app integration and run op signin on the connected computer")
+			}
+			return link.Message{Data: []byte("1Password sign-in completed on the connected computer. Run op whoami to check the active account.\n")}, nil
+		}
 		label, e := checkOp(args)
 		if e != nil {
 			return result, e
 		}
 		row.rule = scope{"op", label}
 		row.text = label
-		if !c.approve(ctx, row.rule, "Return this command’s output to the host process?\n"+label+"\nSession permission covers this exact command.") {
+		if !c.approve(ctx, row.rule, "Return this command’s output to the host process?\n"+label+"\nRemembered permissions cover only this exact command.") {
 			return result, errDenied
 		}
 		out, e := exec.CommandContext(ctx, "op", args...).Output() //nolint:gosec // approved, read-only arguments
 		if e != nil {
-			return result, errors.New("1Password command failed. Check the item, account and desktop app on the connected computer")
+			return result, opFailure(e)
 		}
 		if len(out) > 640<<10 {
 			return result, errors.New("1Password result exceeds 640 KiB. Narrow your query")
@@ -140,15 +164,36 @@ func sign(ctx context.Context, m link.Message, confirm func(string) bool) (link.
 		Rest                  []byte `ssh:"rest"`
 	}
 	key, err := ssh.ParsePublicKey(m.Key)
-	if err != nil || ssh.Unmarshal(m.Data, &req) != nil || req.Type != 50 || len(req.Session) < 16 || req.Service != "ssh-connection" || req.Method != "publickey" || !req.Signed || string(req.Key) != string(m.Key) || len(req.Rest) != 0 || !clean.MatchString(req.User) {
+	if err != nil || ssh.Unmarshal(m.Data, &req) != nil || req.Type != 50 || len(req.Session) < 16 || req.Service != "ssh-connection" || !req.Signed || string(req.Key) != string(m.Key) || !clean.MatchString(req.User) {
 		return result, errors.New("only ordinary SSH login requests are supported")
 	}
-	if !confirm("Allow one SSH login as " + req.User + "?\nDestination unverified\n" + ssh.FingerprintSHA256(key)) {
+	destination := "Destination unverified"
+	switch req.Method {
+	case "publickey":
+		if len(req.Rest) != 0 {
+			return result, errors.New("unexpected data in SSH login")
+		}
+	case "publickey-hostbound-v00@openssh.com":
+		// OpenSSH appends a single host key to a host-bound login. This is
+		// supplied by the requesting machine, not independent proof of its name.
+		var tail struct{ HostKey []byte }
+		if ssh.Unmarshal(req.Rest, &tail) != nil {
+			return result, errors.New("invalid host-bound SSH login")
+		}
+		host, e := ssh.ParsePublicKey(tail.HostKey)
+		if e != nil {
+			return result, errors.New("invalid SSH host key")
+		}
+		destination = "Host key (name unverified) " + ssh.FingerprintSHA256(host)
+	default:
+		return result, errors.New("unsupported SSH login method")
+	}
+	if !confirm("Allow one SSH login as " + req.User + "?\n" + destination + "\nUser key " + ssh.FingerprintSHA256(key)) {
 		return result, errDenied
 	}
 	sig, err := a.SignWithFlags(key, m.Data, agent.SignatureFlags(m.Flags))
 	if err != nil {
-		return result, err
+		return result, errors.New("local SSH agent refused signing. Check the key and unlock the agent on this computer")
 	}
 	result.Data = ssh.Marshal(sig)
 	return result, nil

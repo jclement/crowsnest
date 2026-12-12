@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -161,6 +162,79 @@ func TestConnectReadCommands(t *testing.T) {
 	for _, cmd := range []string{"read --out-file x op://a/b/c", "--config x whoami", "run -- test", "item delete Example", "--account x item get Demo --session=x"} {
 		if _, err := checkOp(strings.Fields(cmd)); err == nil {
 			t.Fatal(cmd)
+		}
+	}
+}
+
+func TestConnectDesktopSignIn(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	script := `#!/bin/sh
+case "$1" in
+  whoami)
+    if [ "$FAKE_SIGNED_IN" = yes ]; then echo "test account"; exit 0; fi
+    echo 'not signed in - private diagnostic' >&2; exit 1;;
+  signin) printf 'private test output'; echo "private test detail" >&2;;
+  *) exit 2;;
+esac`
+	if err := os.WriteFile(filepath.Join(dir, "op"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	rules := loadRules(filepath.Join(dir, "rules.json"))
+	ui := &console{rules: rules}
+	allow := false
+	asks := 0
+	c := client{origin: "https://example.test", rules: rules, ui: ui, prompt: make(chan struct{}, 1), confirm: func(_ context.Context, _ string) bool { asks++; return allow }}
+	invoke := func(args ...string) (link.Message, error) {
+		return c.handle(t.Context(), link.Message{Kind: "op", Args: args})
+	}
+	t.Setenv("FAKE_SIGNED_IN", "no")
+	if r, err := invoke(); err != nil || !strings.Contains(string(r.Data), "op signin") || asks != 0 {
+		t.Fatal("expected local usage instructions")
+	}
+	if _, err := invoke("signin"); !errors.Is(err, errDenied) {
+		t.Fatal("should require explicit approval")
+	}
+	allow = true
+	for range 2 {
+		r, err := invoke("signin")
+		if err != nil || strings.Contains(string(r.Data), "private") {
+			t.Fatal("unexpected sign-in output")
+		}
+	}
+	if asks != 3 {
+		t.Fatal("sign-in must always ask")
+	}
+	for _, opt := range []string{"--raw", "--force", "--account=other"} {
+		if _, err := invoke("signin", opt); err == nil {
+			t.Fatal("accepted", opt)
+		}
+	}
+	if asks != 3 {
+		t.Fatal("unsafe request reached approval")
+	}
+	r, err := invoke("whoami")
+	if err == nil || !strings.Contains(err.Error(), "not signed in") || strings.Contains(err.Error(), "private") || len(r.Data) > 0 {
+		t.Fatal("unsafe or unhelpful whoami failure")
+	}
+	if item := ui.items()[0]; item.status != "error" || !strings.Contains(item.detail, "not signed in") {
+		t.Fatal("missing activity detail")
+	}
+	for _, name := range []string{"op whoami", "op account list"} {
+		key := scope{"op", name}
+		if err := rules.set(key, always); err != nil || loadRules(rules.path).get(key) != always {
+			t.Fatal("missing persistent command approval")
+		}
+	}
+	t.Setenv("FAKE_SIGNED_IN", "yes")
+	c.rules = loadRules(rules.path)
+	allow = false
+	if r, err := invoke("whoami"); err != nil || string(r.Data) != "test account\n" || asks != 4 {
+		t.Fatal("saved status approval should survive restart")
+	}
+	for _, target := range []scope{{"op", "op read op://demo/item/field"}, {"signin", "op signin"}, {"op", "op whoami --account other"}} {
+		if rules.set(target, always) == nil {
+			t.Fatal("overbroad approval")
 		}
 	}
 }

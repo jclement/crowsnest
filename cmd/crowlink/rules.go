@@ -27,6 +27,10 @@ const (
 	deny    = "Deny"
 )
 
+func (s scope) rememberable() bool {
+	return s.Kind == "open" || (s.Kind == "op" && (s.Target == "op whoami" || s.Target == "op account list"))
+}
+
 func (s scope) options(edit bool) []string {
 	labels := []string{deny, once}
 	if edit {
@@ -36,7 +40,7 @@ func (s scope) options(edit bool) []string {
 	if s.Kind == "open" || s.Kind == "op" {
 		labels = append(labels, session)
 	}
-	if s.Kind == "open" {
+	if s.rememberable() {
 		labels = append(labels, always)
 	}
 	labels = append(labels, block)
@@ -79,7 +83,7 @@ func loadRules(path string) *ruleBook {
 		return b
 	}
 	for _, r := range saved {
-		if r.Decision == block || (r.Kind == "open" && r.Decision == always) {
+		if r.Decision == block || (r.rememberable() && r.Decision == always) {
 			b.entries[r.scope] = r.Decision
 		}
 	}
