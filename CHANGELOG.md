@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.0
+
+- **Connect your computer.** Copy a one-time command to pair macOS, Linux or Windows. The server embeds clients for x86-64 and Arm64 and uses its existing HTTPS port. A new pairing replaces the previous computer. The client reconnects after a network interruption.
+- **Preview development servers locally.** Connect automatically forwards the host user's local TCP listeners from port 1024 up, excluding Crowsnest and port 5432 by default. Review exclusions on the host or turn automatic forwarding off. Sandbox previews stay opt-in.
+- **Approve requests on your computer.** Open web links, use supported 1Password commands and approve SSH logins. Review activity and edit rules in the client. Host-bound SSH rules match the destination key, user and signing key. Sign-in stays on the connected computer.
+- **Run experimental sandboxed workers on Linux**, including x86-64. Projects opt in individually.
+- **Close a terminal tab** with **×** or press **Delete** on a focused tab. Confirm the folder before closing a shell with running commands.
+
 ## v0.5.8
 
 - **Sandboxed workers (experimental, off by default, macOS):** a project can switch on running its Claude workers and its acceptance checks inside one Docker `sbx` VM, so an agent cannot install things on your Mac. Reviewers and leads still run on the Mac. It also needs a Linux crowsnest that this release does not ship: build it with `mise run build:linux` and point `CROWSNEST_SANDBOX_BINARY` at it. See [Sandboxes](docs/manual/concepts/sandboxes.md).

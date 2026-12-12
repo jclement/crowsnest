@@ -1403,7 +1403,9 @@ Routes under `/api/v1`. Responses are `{"data": …}` (lists add `"meta"`), erro
 `mise run release` is the only way to cut a release, and it is Jeff's to run. It is interactive:
 it reads the latest tag, offers the next patch, minor or major version, creates an annotated tag
 and asks before pushing it. The pushed `v*` tag starts `.github/workflows/release.yml`, which runs
-`mise run setup` and `mise run check`, then GoReleaser (`.goreleaser.yml`) builds the archives and
+`mise run setup` and `mise run check`. The check job builds the web app, six Connect clients
+and the sandbox guest. The release job verifies the compressed tools before GoReleaser
+(`.goreleaser.yml`) builds the archives and
 checksums, signs `checksums.txt` with keyless cosign (the release job's GitHub OIDC identity;
 `id-token: write` is granted to that job alone), attaches them to a GitHub release (a `-rc.N`
 style tag becomes a prerelease) and pushes the cask to
