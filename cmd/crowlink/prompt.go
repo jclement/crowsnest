@@ -41,7 +41,7 @@ func (c *client) choose(ctx context.Context, target scope, q string) string {
 	if kind == "ssh-host" {
 		kind = "ssh"
 	}
-	title := map[string]string{"open": "Open a web link?", "ssh": "Approve SSH login?", "op": "Allow 1Password access?", "signin": "Sign in on this computer?"}[kind]
+	title := map[string]string{"copy": "Replace clipboard text?", "send": "Save a file?", "open": "Open a web link?", "ssh": "Approve SSH login?", "op": "Allow 1Password access?", "signin": "Sign in on this computer?"}[kind]
 	program := dialog()
 	var args []string
 	switch program {

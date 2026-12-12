@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jclement/crowsnest/internal/link"
@@ -16,7 +17,7 @@ import (
 )
 
 func services() string {
-	list := []string{"Prompts via " + dialog()}
+	list := []string{"Prompts via " + dialog(), "Downloads · clipboard writes · named previews"}
 	if _, err := exec.LookPath("op"); err == nil {
 		list = append(list, "1Password · local sign-in and read-only commands")
 	}
@@ -62,7 +63,11 @@ func (c *client) handle(parent context.Context, m link.Message) (result link.Mes
 	}()
 	select {
 	case c.prompt <- struct{}{}:
-		defer func() { <-c.prompt }()
+		release := sync.OnceFunc(func() { <-c.prompt })
+		defer release()
+		if m.Kind == "send" {
+			return c.handleDownload(parent, ctx, m, &row, release)
+		}
 	case <-ctx.Done():
 		return result, ctx.Err()
 	}
@@ -70,6 +75,23 @@ func (c *client) handle(parent context.Context, m link.Message) (result link.Mes
 		return result, ctx.Err()
 	}
 	switch m.Kind {
+	case "copy":
+		if !link.ValidCopy(m.Data) {
+			return result, errors.New("expected UTF-8 text up to 512 KiB")
+		}
+		row.text = fmt.Sprintf("Replace clipboard · %d bytes", len(m.Data))
+		row.rule = scope{"copy", "Clipboard writes"}
+		if !c.approve(ctx, row.rule, row.text+"?\nSession approval allows all clipboard writes from this Crowsnest.") {
+			return result, errDenied
+		}
+		write := c.clipboard
+		if write == nil {
+			write = writeClipboard
+		}
+		if err = write(ctx, m.Data); err != nil {
+			return result, errors.New("cannot write clipboard. Check the desktop clipboard tool")
+		}
+		return result, nil
 	case "open":
 		u, e := url.Parse(m.Text)
 		if e != nil || !clean.MatchString(m.Text) || u.User != nil || u.Hostname() == "" || strings.ContainsAny(m.Text, " \\") || (u.Scheme != "http" && u.Scheme != "https") {

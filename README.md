@@ -61,16 +61,37 @@ one. Choose **Use a pairing code instead** for a reusable command without a secr
 version asks you to enter the 12-character code from the terminal in the signed-in sheet.
 
 Connect uses the existing HTTPS port. The computer makes outbound WebSocket connections to
-`/api/v1/connect/socket`, one for control and one per active preview connection. If you use a
+`/api/v1/connect/socket`, one for control and one per active preview connection or file transfer. If you use a
 reverse proxy, allow WebSocket upgrades on that path and preserve the original Host header.
 Preview listeners bind to loopback. No additional firewall ports or SSH listener are needed.
 
 A new pairing replaces the previous computer, including one that is asleep. The old client
-exits on its next contact. Leave the terminal open. The client retries after network loss and
-restores selected ports while the server stays running. After a graceful server restart the
-same running client has five minutes to reconnect. Automatic host ports return on their own.
-Select manual and sandbox preview ports again after a restart.
-An unexpected server crash or quitting the client requires fresh pairing.
+exits on its next contact. Leave the terminal open. After sleep or network loss the client
+reconnects and tries to reuse the same local ports, including remapped ports. The host keeps
+a hash of the pairing key for 24 hours from its last checkpoint, refreshed on connection,
+hourly while online and at shutdown. This lets the running client resume across host restarts.
+Automatic host ports return on their own. Select manual and sandbox ports again after a host
+restart. Disconnect revokes the pairing. The computer keeps its key in memory, so quitting
+the client or rebooting the computer requires pairing again.
+
+### Host terminal commands
+
+Run these in a Crowsnest host terminal. After upgrading the host, use **Switch computer**
+and run a fresh one-time command to get the new client.
+
+- `crow preview 5173 --name UI` labels a host port. Run it inside the project to add an
+  **UI** button on the project page while the port is forwarded. The button opens the
+  mapped address on your connected computer. Names persist by host port in
+  `connect/previews.json` and respect forwarding settings. Use `crow preview --list` to
+  see active addresses and `crow preview 5173 --clear` to remove a name.
+- `crow send report.pdf` asks before saving a regular file up to 256 MiB in
+  `~/Downloads`. Each transfer requires approval. Existing files are kept and duplicates
+  get a number. Transfers use a separate stream with a ten-minute deadline. Rerun the
+  command after an interruption. Files are never opened automatically.
+- `pwd | pbcopy` or `pwd | crow copy` asks before replacing clipboard text on your
+  computer. Choose once or for this session. This only writes UTF-8 text up to 512 KiB.
+  The activity log omits the contents. Linux desktops need `wl-copy` on Wayland or
+  `xclip` on X11. macOS uses the system `pbcopy` and Windows uses PowerShell.
 
 ### Activity and permissions
 

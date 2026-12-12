@@ -37,7 +37,7 @@ func (s scope) options(edit bool) []string {
 		labels = []string{"Cancel"}
 	}
 	// Only host-bound SSH login data includes a destination key.
-	if s.Kind == "open" || s.Kind == "op" || s.Kind == "ssh-host" {
+	if s.Kind == "copy" || s.Kind == "open" || s.Kind == "op" || s.Kind == "ssh-host" {
 		labels = append(labels, session)
 	}
 	if s.rememberable() {

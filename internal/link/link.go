@@ -16,7 +16,16 @@ import (
 const Base = "/api/v1/connect/"
 const Protocol = "crowlink-1"
 
+const (
+	MaxCopy = 512 << 10
+	MaxFile = 256 << 20
+	Chunk   = 64 << 10
+)
+
 type Port struct {
+	Name string `json:"name,omitempty"`
+	Dir  string `json:"dir,omitempty"` // only on authenticated host status
+
 	Auto    bool   `json:"auto,omitempty"`
 	Port    int    `json:"port"`
 	Local   int    `json:"local,omitempty"`
@@ -24,15 +33,17 @@ type Port struct {
 	Error   string `json:"error,omitempty"`
 }
 type Message struct {
-	Kind  string
-	ID    string
-	Text  string
-	Error string
-	Data  []byte
-	Key   []byte
-	Args  []string `json:",omitempty"`
-	Flags uint32
-	Ports []Port
+	Size     int64  `json:",omitempty"`
+	Transfer string `json:",omitempty"`
+	Kind     string
+	ID       string
+	Text     string
+	Error    string
+	Data     []byte
+	Key      []byte
+	Args     []string `json:",omitempty"`
+	Flags    uint32
+	Ports    []Port
 }
 
 func Token(n int) string { b := make([]byte, n); _, _ = rand.Read(b); return hex.EncodeToString(b) }

@@ -31,6 +31,8 @@ type client struct {
 	prompt            chan struct{}
 	showCode          func(string)
 	confirm           func(context.Context, string) bool
+	clipboard         func(context.Context, []byte) error
+	previous          map[int]link.Port
 }
 
 func main() {
@@ -108,7 +110,7 @@ func (c *client) note(kind, status, text string) {
 	}
 	fmt.Println(text)
 }
-func (c *client) dial(ctx context.Context, port int) (*websocket.Conn, error) {
+func (c *client) dial(ctx context.Context, port int, transfer string) (*websocket.Conn, error) {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	h := http.Header{}
@@ -116,10 +118,13 @@ func (c *client) dial(ctx context.Context, port int) (*websocket.Conn, error) {
 	h.Set("X-Crowlink", link.Protocol)
 	h.Set("X-Crowlink-Key", c.key)
 	h.Set("X-Crowlink-Name", c.name)
-	if port == 0 && !c.paired && c.invite != "" {
+	if transfer != "" {
+		h.Set("X-Crowlink-Transfer", transfer)
+	}
+	if port == 0 && transfer == "" && !c.paired && c.invite != "" {
 		h.Set("X-Crowlink-Invite", c.invite)
 	}
-	if port != 0 || c.paired {
+	if port != 0 || transfer != "" || c.paired {
 		h.Set("X-Crowlink-Resume", "1")
 	}
 	if port != 0 {
@@ -132,8 +137,34 @@ func (c *client) dial(ctx context.Context, port int) (*websocket.Conn, error) {
 	}
 	return ws, err
 }
+
+// Wall time includes time asleep even on machines whose monotonic clock
+// pauses. Discard stale sockets on wake instead of waiting for TCP timeouts.
+func watchWake(ctx context.Context, cancel context.CancelFunc) {
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	monitorWake(ctx, cancel, tick.C, time.Now)
+}
+
+func monitorWake(ctx context.Context, cancel context.CancelFunc, tick <-chan time.Time, clock func() time.Time) {
+	last := clock().Round(0)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick:
+			now := clock().Round(0)
+			if now.Sub(last) > 20*time.Second {
+				cancel()
+				return
+			}
+			last = now
+		}
+	}
+}
+
 func (c *client) run(parent context.Context) error {
-	ws, err := c.dial(parent, 0)
+	ws, err := c.dial(parent, 0, "")
 	if err != nil {
 		return err
 	}
@@ -155,6 +186,7 @@ func (c *client) run(parent context.Context) error {
 		cancel()
 	}()
 	go link.Alive(ctx, ws, cancel)
+	go watchWake(ctx, cancel)
 	active := map[int]net.Listener{}
 	defer func() {
 		for _, l := range active {
@@ -206,17 +238,23 @@ func (c *client) run(parent context.Context) error {
 	}
 }
 func (c *client) listen(ctx context.Context, active map[int]net.Listener, ports []link.Port) {
-	keep := map[int]bool{}
+	next := map[int]link.Port{}
 	for i := range ports {
 		p := &ports[i]
 		if p.Port < 1024 || p.Port > 65535 {
 			continue
 		}
-		keep[p.Port] = true
+		old := c.previous[p.Port]
 		l := active[p.Port]
 		if l == nil {
 			var err error
-			l, err = net.Listen("tcp4", link.Addr(p.Port))
+			// Keep browser tabs working after a wake, even on a remapped port.
+			if old.Local >= 1024 && old.Local != p.Port && old.Project == p.Project {
+				l, err = net.Listen("tcp4", link.Addr(old.Local))
+			}
+			if l == nil {
+				l, err = net.Listen("tcp4", link.Addr(p.Port))
+			}
 			if err != nil {
 				l, err = net.Listen("tcp4", link.Addr(0))
 			}
@@ -226,13 +264,19 @@ func (c *client) listen(ctx context.Context, active map[int]net.Listener, ports 
 			}
 			active[p.Port] = l
 			go c.accept(ctx, l, p.Port)
-			c.note("port", "ready", fmt.Sprintf("Port %d → http://%s", p.Port, l.Addr()))
 		}
-		p.Local = l.Addr().(*net.TCPAddr).Port
+		local := l.Addr().(*net.TCPAddr).Port
+		if old.Name != p.Name || old.Local != local || p.Local == 0 {
+			label := strings.TrimSpace(fmt.Sprintf("%s %d", p.Name, p.Port))
+			c.note("port", "ready", fmt.Sprintf("%s → http://%s", label, l.Addr()))
+		}
+		p.Local = local
 		p.Error = ""
+		next[p.Port] = *p
 	}
+	c.previous = next
 	for port, l := range active {
-		if !keep[port] {
+		if _, ok := next[port]; !ok {
 			_ = l.Close()
 			delete(active, port)
 		}
@@ -245,7 +289,7 @@ func (c *client) accept(ctx context.Context, l net.Listener, port int) {
 			return
 		}
 		go func() {
-			ws, err := c.dial(ctx, port)
+			ws, err := c.dial(ctx, port, "")
 			if err != nil {
 				_ = conn.Close()
 				c.note("port", "error", fmt.Sprintf("Port %d unavailable. Check the development server.", port))

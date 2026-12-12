@@ -2,10 +2,27 @@ import {screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {renderWithClient, stubApi} from "../test/render";
-import {Connect} from "./Connect";
+import {Connect, ProjectPreviews} from "./Connect";
 
 describe("Connect computer", () => {
   afterEach(() => vi.unstubAllGlobals());
+  it("opens a named preview from its own project using the host port", async () => {
+    const user = userEvent.setup();
+    const data = {name:"Studio", online:true, ports:[
+      {port:5173,local:5181,name:"UI",dir:"/private/tmp/site/web"},
+      {port:5200,local:5200,name:"Other",dir:"/tmp/site-old"},
+      {port:5201,local:5201,name:"VM",dir:"/tmp/site",project:3},
+    ]};
+    const calls = stubApi(call => {
+      if (call.path === "/auth/me") return {body:{data:{features:{connect:true}}}};
+      if (call.path.startsWith("/connect/")) return {body:{data}};
+    });
+    renderWithClient(<ProjectPreviews dir="/tmp/site" />);
+    await user.click(await screen.findByRole("button",{name:/UI · 5181/}));
+    expect(screen.queryByText(/Other|VM/)).not.toBeInTheDocument();
+    await waitFor(() => expect(calls.find(c => c.method==="POST")?.body).toEqual({action:"open",port:5173}));
+    expect(await screen.findByText("Opened on Studio")).toBeInTheDocument();
+  });
   it("saves host exclusions and keeps the sheet open through port updates", async () => {
     const user = userEvent.setup();
     const initial = {name:"Studio",id:"one",online:true,ports:[{port:5173,auto:true,local:5181}],policy:{enabled:true,excluded:[5432]}};

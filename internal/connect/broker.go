@@ -51,6 +51,10 @@ type Broker struct {
 	invite      string
 	expires     time.Time
 	resume      resumeRecord
+	resumeFile  string
+	previewFile string
+	previews    map[int]preview
+	transfers   map[string]*transfer
 }
 
 func New(port int) *Broker {
@@ -86,14 +90,23 @@ func (b *Broker) Status() Status {
 func (b *Broker) list() []link.Port {
 	ports := make([]link.Port, 0, len(b.ports))
 	for _, m := range b.ports {
-		ports = append(ports, m.Port)
+		port := m.Port
+		if preview, ok := b.previews[m.Port.Port]; ok && m.Project == 0 {
+			port.Name = preview.Name
+			port.Dir = preview.Dir
+		}
+		ports = append(ports, port)
 	}
 	slices.SortFunc(ports, func(a, c link.Port) int { return a.Port - c.Port })
 	return ports
 }
 func (b *Broker) syncPorts() {
 	if p := b.current; p != nil {
-		p.send(link.Message{Kind: "ports", Ports: b.list()})
+		ports := b.list()
+		for i := range ports {
+			ports[i].Dir = ""
+		}
+		p.send(link.Message{Kind: "ports", Ports: ports})
 	}
 }
 func (p *peer) send(msg link.Message) {
@@ -113,6 +126,7 @@ func (b *Broker) replace(p *peer) {
 		m.Error = ""
 	}
 	if p != nil {
+		b.checkpoint()
 		p.send(link.Message{Kind: "paired"})
 		b.syncPorts()
 	}
@@ -158,6 +172,7 @@ func (b *Broker) disconnect(owner *peer) {
 		b.mu.Unlock()
 		return
 	}
+	b.revoke()
 	b.replace(nil)
 	b.resume = resumeRecord{}
 	if owner == nil {
@@ -238,6 +253,10 @@ func (b *Broker) Socket(w http.ResponseWriter, r *http.Request) {
 	key := h.Get("X-Crowlink-Key")
 	if h.Get("X-Crowlink") != link.Protocol || !safeKey.MatchString(key) {
 		http.Error(w, "client version mismatch", 400)
+		return
+	}
+	if ticket := h.Get("X-Crowlink-Transfer"); ticket != "" {
+		b.download(w, r, key, ticket)
 		return
 	}
 	if h.Get("X-Crowlink-Port") != "" {
@@ -365,7 +384,7 @@ func (b *Broker) Call(ctx context.Context, msg link.Message) (link.Message, erro
 	b.mu.Lock()
 	p := b.current
 	// A multi-reference invocation must finish on its original pairing.
-	if msg.Kind == "op" && msg.ID != "" && (p == nil || p.id != msg.ID) {
+	if msg.ID != "" && (p == nil || p.id != msg.ID) {
 		b.mu.Unlock()
 		return link.Message{}, errors.New("computer changed during the command. Start it again")
 	}

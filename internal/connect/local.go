@@ -1,6 +1,7 @@
 package connect
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -114,7 +115,7 @@ func (b *Broker) Start(parent context.Context, state, exe string) (func(), error
 		cancel()
 		return nil, err
 	}
-	for _, tool := range []string{"op", "open", "xdg-open"} {
+	for _, tool := range []string{"op", "open", "xdg-open", "crow", "pbcopy"} {
 		path := filepath.Join(bin, tool)
 		old, err := os.Readlink(path)
 		if err == nil && old == exe {
@@ -156,6 +157,23 @@ func (b *Broker) Start(parent context.Context, state, exe string) (func(), error
 		listeners = append(listeners, l)
 		if name == "control.sock" {
 			b.restore(resumeFile)
+			b.loadPreviews(filepath.Join(d, "previews.json"))
+			go func() {
+				tick := time.NewTicker(time.Hour)
+				defer tick.Stop()
+				for {
+					select {
+					case <-ctx.Done():
+						return
+					case <-tick.C:
+						b.mu.Lock()
+						if b.current != nil && b.current.ctx.Err() == nil {
+							b.checkpoint()
+						}
+						b.mu.Unlock()
+					}
+				}
+			}()
 		}
 		go func() {
 			for {
@@ -185,7 +203,27 @@ func (b *Broker) serveLocal(parent context.Context, conn net.Conn, isSSH bool) {
 	defer cancel()
 	_ = conn.SetDeadline(time.Now().Add(100 * time.Second))
 	var req link.Message
-	if json.NewDecoder(io.LimitReader(conn, 8192)).Decode(&req) != nil {
+	reader := bufio.NewReaderSize(conn, 8192)
+	header, err := reader.ReadSlice('\n')
+	if err != nil || json.Unmarshal(header, &req) != nil {
+		return
+	}
+	if req.Kind == "send" || req.Kind == "copy" || req.Kind == "preview" {
+		if req.Kind == "send" {
+			_ = conn.SetDeadline(time.Now().Add(transferTimeout))
+			ctx, cancel = context.WithTimeout(parent, transferTimeout)
+			defer cancel()
+		}
+		var body io.Reader = reader
+		if req.Kind == "send" && req.Size > 0 {
+			body = &fileReader{conn: conn, Reader: reader}
+		}
+		reply, e := b.workstation(ctx, req, body)
+		if e != nil {
+			reply.Error = e.Error()
+		}
+		reply.Kind = "reply"
+		_ = json.NewEncoder(conn).Encode(reply)
 		return
 	}
 	if req.Kind == "op-mode" {
@@ -234,6 +272,13 @@ func (b *Broker) rewrite(raw string) string {
 // Shim returns -1 when invoked under the normal Crowsnest executable name.
 func Shim(argv []string) int {
 	tool := filepath.Base(argv[0])
+	if tool == "crow" || tool == "pbcopy" {
+		args := argv[1:]
+		if tool == "pbcopy" {
+			args = append([]string{"copy"}, args...)
+		}
+		return crow(args, os.Stdin, os.Stdout, os.Stderr)
+	}
 	if tool != "op" && tool != "open" && tool != "xdg-open" {
 		return -1
 	}
@@ -270,7 +315,27 @@ func Shim(argv []string) int {
 	return 0
 }
 
+// Do not read the file in the shim until the computer accepts the transfer.
+type fileReader struct {
+	conn net.Conn
+	io.Reader
+}
+
+func (f *fileReader) Read(buf []byte) (int, error) {
+	if f.conn != nil {
+		if err := json.NewEncoder(f.conn).Encode(link.Message{Kind: "ready"}); err != nil {
+			return 0, err
+		}
+		f.conn = nil
+	}
+	return f.Reader.Read(buf)
+}
+
 func askHost(req link.Message) (link.Message, error) {
+	return askHostWithBody(req, nil)
+}
+
+func askHostWithBody(req link.Message, body io.Reader) (link.Message, error) {
 	var reply link.Message
 	conn, err := net.DialTimeout("unix", os.Getenv(SocketEnv), time.Second) //nolint:gosec // local Unix socket only
 	if err != nil {
@@ -278,7 +343,32 @@ func askHost(req link.Message) (link.Message, error) {
 	}
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(110 * time.Second))
-	if json.NewEncoder(conn).Encode(req) != nil || json.NewDecoder(conn).Decode(&reply) != nil {
+	if req.Kind == "send" {
+		_ = conn.SetDeadline(time.Now().Add(transferTimeout + 10*time.Second))
+	}
+	if json.NewEncoder(conn).Encode(req) != nil {
+		return reply, errors.New("cannot send request to Connect")
+	}
+	decoder := json.NewDecoder(conn)
+	if req.Kind == "send" && req.Size > 0 {
+		var start link.Message
+		if decoder.Decode(&start) != nil {
+			return reply, errors.New("computer disconnected")
+		}
+		if start.Error != "" {
+			return reply, errors.New(start.Error)
+		}
+		if start.Kind != "ready" {
+			return reply, errors.New("computer did not request file")
+		}
+	}
+	if body != nil {
+		_, writeErr := io.CopyN(conn, body, req.Size)
+		if writeErr != nil {
+			_ = conn.(*net.UnixConn).CloseWrite()
+		}
+	}
+	if decoder.Decode(&reply) != nil {
 		return reply, errors.New("computer disconnected")
 	}
 	if reply.Error != "" {

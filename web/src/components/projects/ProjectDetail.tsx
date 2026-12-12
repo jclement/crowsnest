@@ -5,6 +5,7 @@
 // lead's controls, defaults, schedules, approval rules, acceptance, and the Project card: edit, archive, delete). A view is
 // ?tab=<name> as a herdr tab is ?tab=<id>. Opening it tells the server once (?open=1), which
 // starts a lead set to start "when I open the project".
+import { ProjectPreviews } from "../Connect";
 import { useNavigate } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, CalendarClock, FolderLock, ListTodo, MoreHorizontal, Play, Plus, RefreshCw } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -88,6 +89,7 @@ function Detail({ project, tab, view }: { project: ProjectView; tab?: string; vi
       <header className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="min-w-0 break-words text-base font-semibold text-heading">{project.name}</h2>
+          {!project.archived && <ProjectPreviews dir={project.dir} />}
           {project.archived && <Chip tone="warning">archived</Chip>}
           {!project.archived && (
             <Chip tone={chip.tone}>

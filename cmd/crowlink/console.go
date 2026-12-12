@@ -307,7 +307,7 @@ func (c *console) draw() {
 		start := max(0, c.selected-count+1)
 		for i := start; i < min(start+count, len(items)); i++ {
 			e := items[i]
-			color := map[string]int{"op": 35, "open": 36, "ssh": 33, "port": 34}[e.kind]
+			color := map[string]int{"op": 35, "open": 36, "ssh": 33, "port": 34, "send": 32, "copy": 36}[e.kind]
 			if color == 0 {
 				color = 37
 			}

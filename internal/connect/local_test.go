@@ -108,6 +108,33 @@ func TestConnectTemplateAndRun(t *testing.T) {
 	}
 }
 
+func TestConnectRestartWhileAsleep(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "resume")
+	b := New(2769)
+	b.restore(path)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	b.confirm(&peer{key: link.Token(32), name: "Laptop", ctx: ctx, cancel: cancel, out: make(chan link.Message, 4)})
+	// Simulate a crash (no graceful save), followed by another restart
+	// before the computer has woken up.
+	second := New(2769)
+	second.restore(path)
+	if second.Status().Name != "Laptop" || time.Until(second.resume.Until) < 12*time.Hour {
+		t.Fatal("missing overnight resume window")
+	}
+	third := New(2769)
+	third.restore(path)
+	if third.Status().Name != "Laptop" {
+		t.Fatal("restart consumed unused verifier")
+	}
+	third.Disconnect()
+	fourth := New(2769)
+	fourth.restore(path)
+	if fourth.Status().Name != "" {
+		t.Fatal("revocation did not survive restart")
+	}
+}
+
 func TestConnectResumeVerifier(t *testing.T) {
 	b := New(2769)
 	p := &peer{name: "mac", key: link.Token(32)}

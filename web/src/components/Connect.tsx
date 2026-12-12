@@ -9,12 +9,32 @@ import { Sheet } from "./ui/Sheet";
 import { useToast } from "./ui/toast-context";
 
 interface PortPolicy { enabled: boolean; excluded: number[] | null }
-interface Mapping { auto?: boolean; port: number; local?: number; project?: number; error?: string }
+interface Mapping { name?: string; dir?: string; auto?: boolean; port: number; local?: number; project?: number; error?: string }
 interface Status { policy?: PortPolicy; portWarning?: string; id?: string; shell: string; name: string; online: boolean; fallback: boolean; ports: Mapping[]; services: string }
 interface Request { policy?: PortPolicy; action: string; code?: string; port?: number; job?: string; enabled?: boolean }
 const key = ["connect", "status"];
 function useComputer(open: boolean, enabled = true) {
   return useQuery({queryKey: key, queryFn: () => api<Status>("/connect/status"), enabled, refetchInterval: open ? 1750 : 15000, retry: false});
+}
+
+export function ProjectPreviews({dir}: {dir: string}) {
+  const me = useMe().data;
+  const {data} = useComputer(false, !!me?.features?.connect);
+  const toast = useToast();
+  const open = useMutation({
+    mutationFn: (port: number) => api<Status>("/connect/action", {method:"POST",body:{action:"open",port}}),
+    onSuccess: view => toast.show({title:"Opened on " + view.name,tone:"success"}),
+    onError: err => toast.show({title:err.message,tone:"danger"}),
+  });
+  if (!me?.features?.connect || !data?.online || !dir) return null;
+  const normalize = (path: string) => path.replace(/^\/private(?=\/)/, "").replace(/\/$/, "") + "/";
+  return data.ports.filter(p => p.name && p.dir && !p.project && normalize(p.dir).startsWith(normalize(dir))).map(p =>
+    <Button key={p.port} compact icon={ExternalLink} disabled={!p.local || open.isPending}
+      title={p.error || ("Open on " + data.name + (p.local ? " · 127.0.0.1:" + p.local : ""))}
+      onClick={() => open.mutate(p.port)}>
+      <span className="max-w-44 truncate">{p.name} · {open.isPending && open.variables===p.port ? "Opening…" : p.local || "…"}</span>
+    </Button>
+  );
 }
 
 export function Preview({job}: {job: Job}) {
@@ -25,7 +45,7 @@ export function Preview({job}: {job: Job}) {
   return <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
     <span>{vm ? "Project VM · Only synced commits appear in Changes" : (me?.features.name || "Host") + (job.engine === "codex" ? " · Codex sandbox" : "")}</span>
     {me?.features.connect && <Button compact icon={Laptop} onClick={() => window.dispatchEvent(new CustomEvent("crow:connect", {detail: job}))}>
-      {ports.length ? "Preview on " + status?.name + " · " + ports.map((p) => p.local || "…").join(", ") : "Preview port"}
+      {ports.length ? "Preview on " + status?.name + " · " + ports.map((p) => (p.name ? p.name+" " : "") + (p.local || "…")).join(", ") : "Preview port"}
     </Button>}
   </div>;
 }
@@ -165,8 +185,19 @@ function Computer({ data, job }: {data: Status; job?: Job}) {
     </section>}
     {data.online && <section className="flex flex-col gap-2 rounded-md border border-border p-3">
       <h3 className="font-semibold text-heading">Forwarded ports</h3>
+      <details className="text-xs text-muted">
+        <summary className="cursor-pointer text-heading">Commands for host terminals</summary>
+        <div className="mt-2 grid gap-1.5">
+          <code className="select-all break-all text-body">crow preview 5173 --name UI</code>
+          <span>Name a forwarded port from the project directory to add an Open button on that project.</span>
+          <code className="select-all text-body">crow send report.pdf</code>
+          <span>Save a file up to 256 MiB in Downloads after approval.</span>
+          <code className="select-all text-body">pwd | pbcopy</code>
+          <span>Replace clipboard text on {data.name} after approval. Clipboard contents stay private.</span>
+        </div>
+      </details>
       {data.ports.map((p) => <div key={p.port} className="flex flex-wrap items-center gap-2 border-b border-border pb-2 text-xs">
-        <div className="min-w-0 flex-1"><span className="block text-muted">{p.project ? "Project VM #" + p.project : p.auto ? "Host · automatic" : "Host"}</span>
+        <div className="min-w-0 flex-1">{p.name && <strong className="block break-words text-heading">{p.name}</strong>}<span className="block text-muted">{p.project ? "Project VM #" + p.project : p.auto ? "Host · automatic" : "Host"}</span>
           <span className="font-mono">{p.port} → {p.error || (p.local ? "127.0.0.1:"+p.local : "Connecting…")}</span>
         </div>
         <Button compact icon={ExternalLink} disabled={busy || !p.local} onClick={() => act.mutate({action:"open",port:p.port})}>Open</Button>
@@ -184,7 +215,7 @@ function Computer({ data, job }: {data: Status; job?: Job}) {
     {data.name && <Button onClick={() => setSwitching(!switching)}>{switching ? "Cancel switch" : "Switch computer"}</Button>}
     {(!data.name || switching) && <section className="flex flex-col gap-3">
       <h3 className="font-semibold text-heading">Run on your computer</h3>
-      <p className="text-xs text-muted">Paste the command in a terminal. Keep it open to stay connected. Press q to quit.</p>
+      <p className="text-xs text-muted">Paste the command in a terminal. Keep it open. Connect resumes after sleep. Press q to quit.</p>
       {local && <p className="text-xs text-warning">This address works on the host only. For a different computer, open Crowsnest at its HTTPS address.</p>}
       {protocol !== "https:" && !local ? <p role="alert">Open Crowsnest over HTTPS to download a client.</p> : <>
         <div className="flex gap-1" role="group" aria-label="Choose terminal">

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net"
@@ -39,4 +40,18 @@ func openBrowser(ctx context.Context, raw string) error {
 		tool = "open"
 	}
 	return exec.CommandContext(ctx, tool, raw).Run() //nolint:gosec // approved web URL
+}
+
+func writeClipboard(ctx context.Context, data []byte) error {
+	var cmd *exec.Cmd
+	switch {
+	case runtime.GOOS == "darwin":
+		cmd = exec.CommandContext(ctx, "/usr/bin/pbcopy")
+	case os.Getenv("WAYLAND_DISPLAY") != "":
+		cmd = exec.CommandContext(ctx, "wl-copy", "--type", "text/plain;charset=utf-8")
+	default:
+		cmd = exec.CommandContext(ctx, "xclip", "-selection", "clipboard", "-in")
+	}
+	cmd.Stdin = bytes.NewReader(data)
+	return cmd.Run()
 }

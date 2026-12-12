@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os"
+	"os/exec"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/term"
@@ -42,4 +44,10 @@ func openBrowser(_ context.Context, raw string) error {
 		return err
 	}
 	return windows.ShellExecute(0, nil, file, nil, nil, windows.SW_SHOWNORMAL)
+}
+
+func writeClipboard(ctx context.Context, data []byte) error {
+	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", `[Console]::InputEncoding=[Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())`)
+	cmd.Stdin = bytes.NewReader(data)
+	return cmd.Run()
 }
