@@ -37,7 +37,11 @@ func (c *client) choose(ctx context.Context, target scope, q string) string {
 		return deny
 	}
 	labels := target.options(false)
-	title := map[string]string{"open": "Open a web link?", "ssh": "Approve SSH login?", "op": "Allow 1Password access?", "signin": "Sign in on this computer?"}[target.Kind]
+	kind := target.Kind
+	if kind == "ssh-host" {
+		kind = "ssh"
+	}
+	title := map[string]string{"open": "Open a web link?", "ssh": "Approve SSH login?", "op": "Allow 1Password access?", "signin": "Sign in on this computer?"}[kind]
 	program := dialog()
 	var args []string
 	switch program {
@@ -48,12 +52,15 @@ func (c *client) choose(ctx context.Context, target scope, q string) string {
 		if target.Kind == "open" {
 			theme, icon = "auto", "globe"
 		}
-		if target.Kind == "ssh" {
+		if kind == "ssh" {
 			icon = "key.fill"
 		}
 		args = []string{"choose", title, "--message", esc.Replace(text), "--json", "--theme", theme, "--icon", icon, "--screen", "focused", "--select", deny}
 		for _, s := range labels {
 			label := s
+			if target.Kind == "ssh-host" && (s == session || s == always) {
+				label += "\tOnly this user and key pair from " + c.origin
+			}
 			if target.Kind == "op" && s == always {
 				label += "\tOnly " + target.Target + " from " + c.origin
 			}

@@ -32,21 +32,25 @@ type mapping struct {
 	link.Port
 	ctx     context.Context
 	cancel  context.CancelFunc
+	address string
 	host    int
 	release func()
 }
 type Broker struct {
-	mu         sync.Mutex
-	changes    sync.Mutex
-	current    *peer
-	pending    map[string]*peer
-	ports      map[int]*mapping
-	shell      string
-	serverPort int
-	fallback   bool
-	invite     string
-	expires    time.Time
-	resume     resumeRecord
+	mu          sync.Mutex
+	changes     sync.Mutex
+	current     *peer
+	pending     map[string]*peer
+	ports       map[int]*mapping
+	shell       string
+	serverPort  int
+	policy      PortPolicy
+	policyFile  string
+	portWarning string
+	fallback    bool
+	invite      string
+	expires     time.Time
+	resume      resumeRecord
 }
 
 func New(port int) *Broker {
@@ -54,19 +58,21 @@ func New(port int) *Broker {
 }
 
 type Status struct {
-	ID       string      `json:"id,omitempty"`
-	Shell    string      `json:"shell"`
-	Name     string      `json:"name"`
-	Online   bool        `json:"online"`
-	Services string      `json:"services"`
-	Ports    []link.Port `json:"ports"`
-	Fallback bool        `json:"fallback"`
+	Policy      PortPolicy  `json:"policy"`
+	PortWarning string      `json:"portWarning,omitempty"`
+	ID          string      `json:"id,omitempty"`
+	Shell       string      `json:"shell"`
+	Name        string      `json:"name"`
+	Online      bool        `json:"online"`
+	Services    string      `json:"services"`
+	Ports       []link.Port `json:"ports"`
+	Fallback    bool        `json:"fallback"`
 }
 
 func (b *Broker) Status() Status {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	s := Status{Shell: b.shell, Fallback: b.fallback, Ports: b.list()}
+	s := Status{Policy: b.policy, PortWarning: b.portWarning, Shell: b.shell, Fallback: b.fallback, Ports: b.list()}
 	if p := b.current; p != nil {
 		s.Name = p.name
 		s.ID = p.id
@@ -180,11 +186,15 @@ func (b *Broker) Forward(port int, project int64, publish Publisher) error {
 	defer b.changes.Unlock()
 	b.mu.Lock()
 	_, used := b.ports[port]
+	excluded := project == 0 && (slices.Contains(b.policy.Excluded, port) || (b.portWarning != "" && !b.policy.Enabled))
 	ready := b.current != nil && b.current.ctx.Err() == nil
 	full := len(b.ports) >= 32
 	b.mu.Unlock()
 	if !ready {
 		return errors.New("connect a computer first")
+	}
+	if excluded {
+		return errors.New("port excluded on this host. Edit host port settings to forward it")
 	}
 	if used || full || port < 1024 || port > 65535 || port == b.serverPort {
 		return errors.New("choose an unused development port between 1024 and 65535, excluding Crowsnest (32 ports maximum)")
@@ -407,7 +417,11 @@ func (b *Broker) stream(w http.ResponseWriter, r *http.Request, key string) {
 	defer cancel()
 	stop := context.AfterFunc(m.ctx, cancel)
 	defer stop()
-	tcp, err := (&net.Dialer{Timeout: 4 * time.Second}).DialContext(ctx, "tcp4", link.Addr(m.host))
+	addr := link.Addr(m.host)
+	if m.address != "" {
+		addr = net.JoinHostPort(m.address, fmt.Sprint(m.host))
+	}
+	tcp, err := (&net.Dialer{Timeout: 4 * time.Second}).DialContext(ctx, "tcp", addr)
 	if err != nil {
 		http.Error(w, "development server unavailable", http.StatusBadGateway)
 		return

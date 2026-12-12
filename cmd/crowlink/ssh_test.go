@@ -244,3 +244,49 @@ func testLocalSSH(t *testing.T, ctx context.Context, dir string, l net.Listener,
 		t.Fatal(e)
 	}
 }
+
+func TestConnectSSHHostPermission(t *testing.T) {
+	makeKey := func() ssh.PublicKey {
+		public, _, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := ssh.NewPublicKey(public)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return key
+	}
+	host, user, other := makeKey(), makeKey(), makeKey()
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	if err := os.Mkdir(filepath.Join(dir, ".ssh"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, ".ssh", "known_hosts")
+	data := fmt.Appendf(nil, "other.test %s*.test %srepo.test %s", ssh.MarshalAuthorizedKey(other), ssh.MarshalAuthorizedKey(host), ssh.MarshalAuthorizedKey(host))
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if knownHostLabel(host) != "repo.test" || knownHostLabel(user) != "" {
+		t.Fatal("wrong local name")
+	}
+	target := hostScope("git", host, user)
+	path := filepath.Join(dir, "rules.json")
+	book := loadRules(path)
+	if err := book.set(target, session); err != nil || loadRules(path).get(target) != "" {
+		t.Fatal("bad session approval")
+	}
+	if err := book.set(target, always); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := loadRules(path)
+	if reloaded.get(target) != always {
+		t.Fatal("missing host-specific approval")
+	}
+	for _, different := range []scope{hostScope("git", other, user), hostScope("git", host, other), hostScope("admin", host, user), {"ssh", target.Target}} {
+		if reloaded.get(different) != "" {
+			t.Fatal("overbroad SSH rule")
+		}
+	}
+}

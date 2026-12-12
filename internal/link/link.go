@@ -17,6 +17,7 @@ const Base = "/api/v1/connect/"
 const Protocol = "crowlink-1"
 
 type Port struct {
+	Auto    bool   `json:"auto,omitempty"`
 	Port    int    `json:"port"`
 	Local   int    `json:"local,omitempty"`
 	Project int64  `json:"project,omitempty"`

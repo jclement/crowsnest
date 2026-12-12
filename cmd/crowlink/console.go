@@ -164,7 +164,11 @@ func (c *console) items() []event {
 	if c.reviewing {
 		var entries []event
 		for _, r := range c.rules.list() {
-			entries = append(entries, event{kind: r.Kind, status: "rule", text: r.Decision + " · " + r.label(), rule: r.scope})
+			kind := r.Kind
+			if kind == "ssh-host" {
+				kind = "ssh"
+			}
+			entries = append(entries, event{kind: kind, status: "rule", text: r.Decision + " · " + r.label(), rule: r.scope})
 		}
 		return entries
 	}

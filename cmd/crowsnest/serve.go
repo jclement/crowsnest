@@ -242,6 +242,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		if startErr != nil {
 			logger.Warn("Connect unavailable", "error", startErr)
 		} else {
+			b.WatchPorts(ctx, cfg.StateDir)
 			broker = b
 			defer closeBroker()
 		}

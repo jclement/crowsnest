@@ -28,6 +28,7 @@ func (s *Server) registerConnect(mux *http.ServeMux) {
 func (s *Server) connectAction(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Action, Code, Job string
+		Policy            *connect.PortPolicy
 		Port              int
 		Enabled           bool
 	}
@@ -47,6 +48,12 @@ func (s *Server) connectAction(w http.ResponseWriter, r *http.Request) {
 		b.Disconnect()
 	case "fallback":
 		b.Fallback(input.Enabled)
+	case "port-policy":
+		if input.Policy == nil {
+			err = errors.New("missing port settings")
+		} else {
+			err = b.SetPortPolicy(*input.Policy)
+		}
 	case "remove":
 		b.Remove(input.Port)
 	case "forward":

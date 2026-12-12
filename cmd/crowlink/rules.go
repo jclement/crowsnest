@@ -28,7 +28,7 @@ const (
 )
 
 func (s scope) rememberable() bool {
-	return s.Kind == "open" || (s.Kind == "op" && (s.Target == "op whoami" || s.Target == "op account list"))
+	return s.Kind == "open" || s.Kind == "ssh-host" || (s.Kind == "op" && (s.Target == "op whoami" || s.Target == "op account list"))
 }
 
 func (s scope) options(edit bool) []string {
@@ -36,8 +36,8 @@ func (s scope) options(edit bool) []string {
 	if edit {
 		labels = []string{"Cancel"}
 	}
-	// The SSH destination isn't verified. Never remember a positive decision for it.
-	if s.Kind == "open" || s.Kind == "op" {
+	// Only host-bound SSH login data includes a destination key.
+	if s.Kind == "open" || s.Kind == "op" || s.Kind == "ssh-host" {
 		labels = append(labels, session)
 	}
 	if s.rememberable() {

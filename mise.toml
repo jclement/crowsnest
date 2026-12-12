@@ -364,6 +364,10 @@ run = [
 description = "Exercise computer pairing, port forwarding and replacement with loopback clients"
 run = "CGO_ENABLED=1 go test -race -count=1 ./cmd/crowlink ./internal/connect ./internal/link ./internal/httpd -run 'Test(Handoff|Connect)'"
 
+[tasks."build:connect-test-linux"]
+description = "Cross-compile the isolated Connect broker tests for a Linux x86-64 host"
+run = "GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go test -c -trimpath -o bin/connect-test-linux ./internal/connect"
+
 [tasks."build:bedev"]
 description = "Build the standalone Linux x86-64 server with web UI and six computer clients"
 run = """

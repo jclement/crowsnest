@@ -52,6 +52,8 @@ security model.
 Open **Connect** in the header, account menu or palette. Use your Crowsnest HTTPS address
 when connecting from a different computer. Pick **Mac / Linux** or **Windows PowerShell** and
 click **Copy one-time command**. Paste it in a terminal on the computer you want to use.
+When it connects, the dialog closes and a confirmation names the computer. Click
+**Manage ports** in the confirmation or reopen Connect to change forwarding.
 
 Keep the command private. It contains a single-use invitation, expires after two minutes and
 may remain in your clipboard and shell history. Copying another command invalidates the old
@@ -66,7 +68,8 @@ Preview listeners bind to loopback. No additional firewall ports or SSH listener
 A new pairing replaces the previous computer, including one that is asleep. The old client
 exits on its next contact. Leave the terminal open. The client retries after network loss and
 restores selected ports while the server stays running. After a graceful server restart the
-same running client has five minutes to reconnect. Select preview ports again after restart.
+same running client has five minutes to reconnect. Automatic host ports return on their own.
+Select manual and sandbox preview ports again after a restart.
 An unexpected server crash or quitting the client requires fresh pairing.
 
 ### Activity and permissions
@@ -97,17 +100,28 @@ reference or a public key fingerprint.
   `op inject` reads a template on the host and `op run` runs the command
   there, resolving individual references through the computer. Child output is unmasked.
   This shim implements a subset of the CLI. Unsupported commands and flags are refused.
-- **SSH** asks on each login. Prompts identify the user and key. For host-bound OpenSSH
-  logins they also show the host key fingerprint. Connect cannot verify the destination
-  name, so approval is good for one login. Windows uses the OpenSSH agent named pipe.
+- **SSH** can remember a host-bound OpenSSH login for the session or permanently. The rule
+  matches this Crowsnest instance, SSH username, host key and signing key. Hosts sharing a
+  host key also share this approval. A matching plain name from `~/.ssh/known_hosts` on the
+  computer is a label only. Check the host key fingerprint before saving a rule. When the
+  request lacks a destination key, each login needs approval. Windows uses the OpenSSH agent named pipe.
   Other platforms use the computer's `SSH_AUTH_SOCK`. Any process running as your user on
   the Crowsnest host can request approval. Approve only requests you initiated.
 
 ### Host setup
 
-- **Ports**. Enter the port on the host, or choose **Preview port** on a [sandboxed job](docs/manual/concepts/sandboxes.md)
-  to publish a port from its VM. Only ports you select are forwarded. When the requested port
-  is taken, use the local address shown in Connect. **Open** sends a browser request to the computer.
+- **Ports**. While a different computer is connected, Crowsnest checks every two seconds
+  for TCP listeners owned by its host user on localhost or all interfaces. It forwards ports
+  1024–65535 except its own port and host exclusions. Up to 32 forwards can run at once.
+  If a port is taken on your computer, Connect shows the alternate local address.
+  **Open** launches the browser on that computer.
+- **Host exclusions**. Port 5432 (PostgreSQL) is excluded by default. Use **Exclude** on a
+  running port or expand **Excluded on this host** to add and remove ports. Changes take
+  effect immediately and persist in `connect/ports.json` under the instance state directory.
+  Exclusions also block manual host forwarding. Turn off **Automatically forward host ports**
+  to select host ports individually. Automatic discovery skips a computer with the same
+  hostname as the server. Use **Preview port** on a [sandboxed job](docs/manual/concepts/sandboxes.md)
+  to publish a port from its VM.
 - **Shells**. New managed panes get a private shim directory and a stable socket. For a shell
   that predates Connect, expand the terminal instructions in the sheet and run the export there.
   In interactive zsh the shims move to the front of PATH after login startup. Custom

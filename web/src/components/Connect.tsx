@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, ExternalLink, Laptop, Plug, Unplug } from "lucide-react";
 import { api } from "../lib/api";
@@ -8,9 +8,10 @@ import { Button } from "./ui/Button";
 import { Sheet } from "./ui/Sheet";
 import { useToast } from "./ui/toast-context";
 
-interface Mapping { port: number; local?: number; project?: number; error?: string }
-interface Status { id?: string; shell: string; name: string; online: boolean; fallback: boolean; ports: Mapping[]; services: string }
-interface Request { action: string; code?: string; port?: number; job?: string; enabled?: boolean }
+interface PortPolicy { enabled: boolean; excluded: number[] | null }
+interface Mapping { auto?: boolean; port: number; local?: number; project?: number; error?: string }
+interface Status { policy?: PortPolicy; portWarning?: string; id?: string; shell: string; name: string; online: boolean; fallback: boolean; ports: Mapping[]; services: string }
+interface Request { policy?: PortPolicy; action: string; code?: string; port?: number; job?: string; enabled?: boolean }
 const key = ["connect", "status"];
 function useComputer(open: boolean, enabled = true) {
   return useQuery({queryKey: key, queryFn: () => api<Status>("/connect/status"), enabled, refetchInterval: open ? 1750 : 15000, retry: false});
@@ -32,6 +33,7 @@ export function Preview({job}: {job: Job}) {
 export function Connect() {
   const [open, setOpen] = useState(false);
   const [job, setJob] = useState<Job>();
+  const toast = useToast();
   const status = useComputer(open);
   const data = status.data;
   useEffect(() => {
@@ -47,9 +49,25 @@ export function Connect() {
       <span className="truncate">{data?.online ? data.name : data?.name ? "Reconnecting" : "Connect"}</span>
     </button>
     <Sheet size="md" title="Connect computer" open={open} onClose={() => setOpen(false)}>
-      {data ? <Computer key={data.id ?? data.name} data={data} job={job} /> : status.isError ? <Button onClick={() => void status.refetch()}>Retry connection status</Button> : <p>Checking connection…</p>}
+      {data ? <ConnectionSheet data={data} job={job} onConnected={() => {
+        setOpen(false);
+        toast.show({tone:"success", title:"Connected to " + data.name, key:"computer",
+          action:{label:"Manage ports", onClick:() => {setJob(job); setOpen(true);}}});
+      }} /> : status.isError ? <Button onClick={() => void status.refetch()}>Retry connection status</Button> : <p>Checking connection…</p>}
     </Sheet>
   </>;
+}
+
+// Track the transition for this open sheet, across the keyed form's remounts.
+// Opening an already connected computer should leave its port controls available.
+function ConnectionSheet({data, job, onConnected}: {data: Status; job?: Job; onConnected: () => void}) {
+  const previous = useRef(data);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = data;
+    if (data.online && (!before.online || data.id !== before.id || data.name !== before.name)) onConnected();
+  }, [data, onConnected]);
+  return <Computer key={data.id ?? data.name} data={data} job={job} />;
 }
 
 function Computer({ data, job }: {data: Status; job?: Job}) {
@@ -58,6 +76,8 @@ function Computer({ data, job }: {data: Status; job?: Job}) {
   const [switching,setSwitching] = useState(false);
   const [code,setCode] = useState("");
   const [port,setPort] = useState("");
+  const [exclude,setExclude] = useState("");
+  const excluded = data.policy?.excluded ?? [];
   const [windows,setWindows] = useState(() => /Windows/.test(navigator.userAgent));
   const [copying,setCopying] = useState(false);
   const [copied,setCopied] = useState(false);
@@ -81,10 +101,14 @@ function Computer({ data, job }: {data: Status; job?: Job}) {
       cache.setQueryData(key,view);
       if(req.action==="pair" || req.action==="disconnect"){setSwitching(false);setCode("");}
       if(req.action==="forward")setPort("");
+      if(req.action==="port-policy")setExclude("");
       if(req.action==="open")toast.show({title:"Opened on "+view.name,tone:"success"});
     },
   });
   const busy = act.isPending;
+  function savePorts(ports: number[], enabled = !!data.policy?.enabled) {
+    act.mutate({action:"port-policy", policy:{enabled,excluded:ports}});
+  }
   async function copyCommand() {
     setCopying(true);
     setCopied(false);
@@ -119,14 +143,35 @@ function Computer({ data, job }: {data: Status; job?: Job}) {
       </>}
     </div>
     {data.services && <p className="whitespace-pre-line text-xs leading-5 text-muted">{data.services}</p>}
+    {data.policy && <section className="flex flex-col gap-2 rounded-md border border-border p-3 text-xs">
+      <label className="flex items-center gap-2 font-semibold text-heading">
+        <input type="checkbox" checked={data.policy.enabled} disabled={busy} onChange={(e) => savePorts(excluded,e.target.checked)} />
+        Automatically forward host ports
+      </label>
+      <p className="text-muted">Your local TCP listeners on this host, starting at 1024. Sandbox ports stay manual.</p>
+      {data.portWarning && <p role="alert" className="text-warning">{data.portWarning}</p>}
+      <details>
+        <summary className="cursor-pointer text-heading">Excluded on this host · {excluded.length ? excluded.join(", ") : "None"}</summary>
+        <p className="mt-2 text-muted">Exclusions persist when you switch computers and stop matching host forwards immediately.</p>
+        <div className="my-2 flex flex-wrap gap-1">
+          {excluded.map((n) => <Button compact key={n} disabled={busy} onClick={() => savePorts(excluded.filter(p => p !== n))}>Allow {n}</Button>)}
+        </div>
+        <form className="flex items-center gap-2" onSubmit={(e) => {e.preventDefault();savePorts([...excluded,Number(exclude)]);}}>
+          <input aria-label="Host port to exclude" required type="number" min="1024" max="65535" placeholder="5432" value={exclude} onChange={(e) => setExclude(e.target.value)}
+            className="h-9 min-w-0 flex-1 rounded border border-border-strong bg-surface px-2 font-mono text-sm text-heading" />
+          <Button type="submit" compact disabled={busy || !exclude || excluded.includes(Number(exclude))}>Exclude port</Button>
+        </form>
+      </details>
+    </section>}
     {data.online && <section className="flex flex-col gap-2 rounded-md border border-border p-3">
       <h3 className="font-semibold text-heading">Forwarded ports</h3>
       {data.ports.map((p) => <div key={p.port} className="flex flex-wrap items-center gap-2 border-b border-border pb-2 text-xs">
-        <div className="min-w-0 flex-1"><span className="block text-muted">{p.project ? "Project VM #" + p.project : "Host"}</span>
+        <div className="min-w-0 flex-1"><span className="block text-muted">{p.project ? "Project VM #" + p.project : p.auto ? "Host · automatic" : "Host"}</span>
           <span className="font-mono">{p.port} → {p.error || (p.local ? "127.0.0.1:"+p.local : "Connecting…")}</span>
         </div>
         <Button compact icon={ExternalLink} disabled={busy || !p.local} onClick={() => act.mutate({action:"open",port:p.port})}>Open</Button>
-        <Button compact variant="ghost" disabled={busy} onClick={() => act.mutate({action:"remove",port:p.port})}>Stop</Button>
+        {p.auto ? <Button compact variant="ghost" disabled={busy} onClick={() => savePorts([...excluded,p.port])}>Exclude</Button> :
+          <Button compact variant="ghost" disabled={busy} onClick={() => act.mutate({action:"remove",port:p.port})}>Stop</Button>}
       </div>)}
       <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {e.preventDefault();act.mutate({action:"forward",port:Number(port),job:job?.id});}}>
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-muted">{job?.sandbox ? "Project VM port · "+job.id : "Host port"}

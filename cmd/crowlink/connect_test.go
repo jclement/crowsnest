@@ -238,3 +238,43 @@ esac`
 		}
 	}
 }
+
+func TestConnectReadSessionScope(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	if err := os.WriteFile(filepath.Join(dir, "op"), []byte("#!/bin/sh\nprintf 'test value'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	rules := loadRules(filepath.Join(dir, "rules.json"))
+	ui := &console{rules: rules}
+	asks := 0
+	c := client{origin: "https://example.test", prompt: make(chan struct{}, 1), rules: rules, ui: ui,
+		confirm: func(context.Context, string) bool { asks++; return false }}
+	check := func(command string, allowed bool) {
+		t.Helper()
+		before := asks
+		reply, err := c.handle(t.Context(), link.Message{Kind: "op", Args: strings.Fields(command)})
+		if allowed {
+			if err != nil || asks != before || string(reply.Data) != "test value" {
+				t.Fatalf("expected remembered approval for %s", command)
+			}
+		} else if !errors.Is(err, errDenied) || asks != before+1 || len(reply.Data) != 0 {
+			t.Fatalf("expected separate approval for %s", command)
+		}
+	}
+	for _, command := range []string{
+		"--account demo read op://projects/dev/token",
+		"--account demo item get dev --vault projects --fields token",
+	} {
+		check(command, false)
+		// Select the denied action and grant this exact request for the session.
+		for _, key := range []byte("g\rj\r") {
+			ui.press(key)
+		}
+		check(command, true)
+		for _, part := range []string{"demo", "projects", "dev", "token"} {
+			check(strings.ReplaceAll(command, part, "other"), false)
+		}
+		check(command+" --format=json", false)
+	}
+}

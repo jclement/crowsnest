@@ -21,7 +21,7 @@ func services() string {
 		list = append(list, "1Password · local sign-in and read-only commands")
 	}
 	if agentConfigured() {
-		list = append(list, "SSH · ask each login")
+		list = append(list, "SSH · remember host-bound logins")
 	} else {
 		list = append(list, "SSH · no local agent socket")
 	}
@@ -122,10 +122,15 @@ func (c *client) handle(parent context.Context, m link.Message) (result link.Mes
 		result.Data = out
 		return result, nil
 	case "sign":
-		return sign(ctx, m, func(q string) bool {
-			row.text = q
-			row.rule = scope{"ssh", q}
-			return c.approve(ctx, row.rule, q)
+		return sign(ctx, m, func(target scope, question, original string) bool {
+			row.text = target.Target
+			row.rule = target
+			// Honor explicit denials saved by pre-host-rule clients.
+			if target.Kind == "ssh-host" && c.rules.get(scope{"ssh", original}) == block {
+				row.rule = scope{"ssh", original}
+				return false
+			}
+			return c.approve(ctx, target, question)
 		})
 	default:
 		return result, errors.New("unsupported request")
@@ -134,7 +139,7 @@ func (c *client) handle(parent context.Context, m link.Message) (result link.Mes
 
 // Only OpenSSH user authentication can be requested. Never expose the local
 // agent protocol or accept an arbitrary signing payload from a remote process.
-func sign(ctx context.Context, m link.Message, confirm func(string) bool) (link.Message, error) {
+func sign(ctx context.Context, m link.Message, confirm func(scope, string, string) bool) (link.Message, error) {
 	var result link.Message
 	conn, err := localAgent(ctx)
 	if err != nil {
@@ -168,6 +173,7 @@ func sign(ctx context.Context, m link.Message, confirm func(string) bool) (link.
 		return result, errors.New("only ordinary SSH login requests are supported")
 	}
 	destination := "Destination unverified"
+	var hostKey ssh.PublicKey
 	switch req.Method {
 	case "publickey":
 		if len(req.Rest) != 0 {
@@ -184,11 +190,23 @@ func sign(ctx context.Context, m link.Message, confirm func(string) bool) (link.
 		if e != nil {
 			return result, errors.New("invalid SSH host key")
 		}
+		hostKey = host
 		destination = "Host key (name unverified) " + ssh.FingerprintSHA256(host)
 	default:
 		return result, errors.New("unsupported SSH login method")
 	}
-	if !confirm("Allow one SSH login as " + req.User + "?\n" + destination + "\nUser key " + ssh.FingerprintSHA256(key)) {
+	question := "Allow one SSH login as " + req.User + "?\n" + destination + "\nUser key " + ssh.FingerprintSHA256(key)
+	original := question
+	target := scope{"ssh", question}
+	if hostKey != nil {
+		target = hostScope(req.User, hostKey, key)
+		question = "Allow SSH login?\n" + target.Target
+		if label := knownHostLabel(hostKey); label != "" {
+			question += "\nLocal known_hosts match: " + label
+		}
+		question += "\nRemembered approvals cover this user and both keys, even if the host has other names."
+	}
+	if !confirm(target, question, original) {
 		return result, errDenied
 	}
 	sig, err := a.SignWithFlags(key, m.Data, agent.SignatureFlags(m.Flags))

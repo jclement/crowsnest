@@ -6,6 +6,23 @@ import {Connect} from "./Connect";
 
 describe("Connect computer", () => {
   afterEach(() => vi.unstubAllGlobals());
+  it("saves host exclusions and keeps the sheet open through port updates", async () => {
+    const user = userEvent.setup();
+    const initial = {name:"Studio",id:"one",online:true,ports:[{port:5173,auto:true,local:5181}],policy:{enabled:true,excluded:[5432]}};
+    const calls = stubApi((call) => {
+      if (call.path === "/connect/status") return {body:{data:initial}};
+      if (call.path === "/connect/action") return {body:{data:{...initial,ports:[],policy:{enabled:true,excluded:[5173,5432]}}}};
+    });
+    renderWithClient(<Connect />);
+    await user.click(screen.getByRole("button",{name:"Connect computer"}));
+    await user.click(await screen.findByRole("button",{name:"Exclude"}));
+    await user.click(await screen.findByText(/Excluded on this host · 5173, 5432/));
+    expect(calls.find(c=>c.method==="POST")?.body).toEqual({action:"port-policy",policy:{enabled:true,excluded:[5432,5173]}});
+    expect(screen.queryByText(/5173 →/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button",{name:"Allow 5173"}));
+    expect(calls.filter(c=>c.method==="POST")[1]?.body).toEqual({action:"port-policy",policy:{enabled:true,excluded:[5432]}});
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
   it("keeps the current laptop active until a code is confirmed and shows the assigned port", async () => {
     const user = userEvent.setup();
     const initial = {name:"MacBook",online:true,ports:[],fallback:false};
@@ -22,12 +39,39 @@ describe("Connect computer", () => {
     expect(calls.every(c => c.method==="GET")).toBe(true);
     await user.click(screen.getByRole("button",{name:"Replace MacBook"}));
     await waitFor(() => expect(calls.find(c => c.method==="POST")?.body).toEqual({action:"pair",code:"abcdef123456"}));
+    expect(await screen.findByText("Connected to Studio")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button",{name:"Manage ports"}));
     expect(await screen.findByText(/5173 → 127.0.0.1:5181/)).toBeInTheDocument();
   });
 });
 
 describe("Single-use pairing command", () => {
   afterEach(() => vi.unstubAllGlobals());
+  it.each([
+    {name:"",online:false,id:""},
+    {name:"Studio",online:true,id:"old"},
+  ])("closes on a newly paired computer after polling, even with the same name ($id)", async (before) => {
+    const user = userEvent.setup();
+    const current = {...before,ports:[]};
+    stubApi((call) => {
+      if (call.path === "/connect/status") return {body:{data:current}};
+    });
+    const {queryClient} = renderWithClient(<Connect />);
+    await user.click(screen.getByRole("button",{name:"Connect computer"}));
+    await screen.findByText(before.online ? "Forwarded ports" : "Run on your computer");
+    await queryClient.refetchQueries({queryKey:["connect","status"]});
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByText("Connected to Studio")).not.toBeInTheDocument();
+    Object.assign(current,{name:"Studio",online:true,id:"new"});
+    await queryClient.refetchQueries({queryKey:["connect","status"]});
+    expect(await screen.findByText("Connected to Studio")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button",{name:"Connect computer"}));
+    await screen.findByText("Forwarded ports");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getAllByText("Connected to Studio")).toHaveLength(1);
+  });
   it("copies fresh shell and PowerShell commands without putting the invitation in a URL", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("ClipboardItem",undefined);
