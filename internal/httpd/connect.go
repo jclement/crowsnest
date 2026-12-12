@@ -37,6 +37,10 @@ func (s *Server) connectAction(w http.ResponseWriter, r *http.Request) {
 	b := s.deps.Connect
 	var err error
 	switch input.Action {
+	case "invite":
+		w.Header().Set("Cache-Control", "no-store")
+		writeData(w, http.StatusOK, map[string]string{"invite": b.Invite()})
+		return
 	case "pair":
 		err = b.Pair(input.Code)
 	case "disconnect":
@@ -101,7 +105,35 @@ if command -v sha256sum >/dev/null; then actual=$(sha256sum "$dir/client.gz"); e
 [ "${actual%% *}" = "$expected" ] || { echo "Client checksum mismatch" >&2; exit 1; }
 gzip -dc "$dir/client.gz" > "$dir/client"
 chmod 700 "$dir/client"
-"$dir/client" "$base" </dev/tty
+if [ -n "${invite:-}" ]; then
+  printf '%s\n' "$invite" | "$dir/client" "$base" --pair
+else
+  "$dir/client" "$base" </dev/tty
+fi
+`
+
+const powerShellBootstrap = `param([string]$Base, [string]$Invite)
+$ErrorActionPreference='Stop'
+$arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+if ($arch -notin 'AMD64','ARM64') { throw 'Requires Windows x64 or ARM64' }
+$file = 'crowlink-windows-' + $arch.ToLowerInvariant() + '.gz'
+$checks = @{
+@checks@
+}
+$dir = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
+try {
+    $archive = Join-Path $dir.FullName $file
+    $exe = Join-Path $dir.FullName 'crowlink.exe'
+    Invoke-WebRequest -UseBasicParsing -Uri "$Base/api/v1/connect/download/$file" -OutFile $archive
+    if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ne $checks[$file]) { throw 'Client checksum mismatch' }
+    $inputFile = [IO.File]::OpenRead($archive)
+    try {
+        $zip = [IO.Compression.GZipStream]::new($inputFile,[IO.Compression.CompressionMode]::Decompress)
+        $outFile = [IO.File]::Create($exe)
+        try { $zip.CopyTo($outFile) } finally { $outFile.Dispose(); $zip.Dispose() }
+    } finally { $inputFile.Dispose() }
+    if ($Invite) { $Invite | & $exe $Base --pair } else { & $exe $Base }
+} finally { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
 `
 
 func (s *Server) downloadClient(w http.ResponseWriter, r *http.Request) {
@@ -112,9 +144,17 @@ func (s *Server) downloadClient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var checks strings.Builder
-	for _, platform := range []string{"darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64"} {
+	script := bootstrap
+	if file == "start.ps1" {
+		script = powerShellBootstrap
+	}
+	for _, platform := range []string{"darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64", "windows-amd64", "windows-arm64"} {
 		name := "crowlink-" + platform + ".gz"
-		if file != name && file != "start" {
+		installer := "start"
+		if strings.HasPrefix(platform, "windows") {
+			installer = "start.ps1"
+		}
+		if file != name && file != installer {
 			continue
 		}
 		raw, err := fs.ReadFile(s.deps.Clients, "bundle/"+name)
@@ -127,12 +167,16 @@ func (s *Server) downloadClient(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write(raw)
 			return
 		}
-		fmt.Fprintf(&checks, "%s) expected=%x;;\n", name, sha256.Sum256(raw))
+		if file == "start.ps1" {
+			fmt.Fprintf(&checks, "'%s'='%x'\n", name, sha256.Sum256(raw))
+		} else {
+			fmt.Fprintf(&checks, "%s) expected=%x;;\n", name, sha256.Sum256(raw))
+		}
 	}
-	if file != "start" {
+	if file != "start" && file != "start.ps1" {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain")
-	_, _ = fmt.Fprint(w, strings.Replace(bootstrap, "@checks@", checks.String(), 1))
+	_, _ = fmt.Fprint(w, strings.Replace(script, "@checks@", checks.String(), 1))
 }

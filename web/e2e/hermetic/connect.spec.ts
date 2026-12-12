@@ -23,8 +23,9 @@ test("pair a computer and see the remapped port", async ({page}, info) => {
     await page.getByRole("menuitem",{name:"Connect computer"}).click();
   } else await page.getByRole("button",{name:"Connect computer"}).click();
   const sheet=page.getByRole("dialog",{name:"Connect computer"});
-  await expect(sheet.getByRole("button",{name:"Copy command"})).toBeVisible();
+  await expect(sheet.getByRole("button",{name:"Copy one-time command"})).toBeVisible();
   await expectAccessible(page,info,"Connect");
+  await sheet.getByText("Use a pairing code instead").click();
   await sheet.getByRole("textbox",{name:/Enter the code/}).fill("123456abcdef");
   await sheet.getByRole("button",{name:"Connect",exact:true}).click();
   await expect(sheet.getByText("5173 → 127.0.0.1:5181")).toBeVisible();

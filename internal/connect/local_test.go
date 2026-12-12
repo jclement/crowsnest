@@ -78,3 +78,66 @@ func TestConnectPendingRequestCancelled(t *testing.T) {
 		t.Fatal("call left hanging")
 	}
 }
+
+func TestConnectTemplateAndRun(t *testing.T) {
+	resolve := func(ref string) (string, error) {
+		if ref != "op://Demo/Example/Test" {
+			return "", errors.New("denied")
+		}
+		return "fixture", nil
+	}
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "input"), filepath.Join(dir, "out")
+	if err := os.WriteFile(in, []byte("VALUE=op://Demo/Example/Test\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := inject([]string{"-i", in, "-o", out}, resolve); err != nil {
+		t.Fatal(err)
+	}
+	if err := inject([]string{"-i", in, "-o", out}, resolve); err == nil {
+		t.Fatal("unexpected overwrite")
+	}
+	if data, err := os.ReadFile(out); err != nil || string(data) != "VALUE=fixture\n" {
+		t.Fatal("bad template")
+	}
+	if _, err := fill("op://Demo/Example/Other", resolve); err == nil {
+		t.Fatal("ignored refusal")
+	}
+	if err := run([]string{"--env-file", in, "--", "sh", "-c", `test "$VALUE" = fixture`}, resolve); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConnectResumeVerifier(t *testing.T) {
+	b := New(2769)
+	p := &peer{name: "mac", key: link.Token(32)}
+	b.current = p
+	file := filepath.Join(t.TempDir(), "resume")
+	b.save(file)
+	raw, err := os.ReadFile(file)
+	if err != nil || strings.Contains(string(raw), p.key) {
+		t.Fatal("missing or plaintext verifier")
+	}
+	next := New(2769)
+	next.restore(file)
+	if next.Status().Name != "mac" || next.Status().Online {
+		t.Fatal("missing resume window")
+	}
+	next.Disconnect()
+	if next.Status().Name != "" {
+		t.Fatal("stale verifier")
+	}
+}
+
+func TestConnectNoHandoffDuringResolution(t *testing.T) {
+	b := New(2769)
+	b.Fallback(true)
+	req := link.Message{Kind: "op", ID: "first"}
+	if _, err := b.Call(t.Context(), req); err == nil || errors.Is(err, ErrFallback) {
+		t.Fatal("resolver fell back mid-call")
+	}
+	b.current = &peer{id: "second", ctx: t.Context()}
+	if _, err := b.Call(t.Context(), req); err == nil || !strings.Contains(err.Error(), "computer changed") {
+		t.Fatal(err)
+	}
+}

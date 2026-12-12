@@ -34,6 +34,9 @@ if [[ -o interactive && -n "$CROWSNEST_CONNECT_BIN" ]]; then
     if [[ -d "$CROWSNEST_CONNECT_BIN" && "$path[1]" != "$CROWSNEST_CONNECT_BIN" ]]; then
       path=( "$CROWSNEST_CONNECT_BIN" "$path[@]" )
     fi
+    if [[ -n "$CROWSNEST_CONNECT_AGENT" && -S "$CROWSNEST_CONNECT_AGENT" ]]; then
+      export SSH_AUTH_SOCK="$CROWSNEST_CONNECT_AGENT"
+    fi
     unfunction _crowsnest_connect_path
   }
   precmd_functions+=( _crowsnest_connect_path )
@@ -64,6 +67,7 @@ func PaneEnv(state string, base map[string]string) map[string]string {
 	// Preserve existing host agents unless the owner opts into laptop SSH.
 	if os.Getenv("SSH_AUTH_SOCK") == "" || os.Getenv("CROWSNEST_CONNECT_SSH") == "1" {
 		base["SSH_AUTH_SOCK"] = filepath.Join(d, "agent.sock")
+		base["CROWSNEST_CONNECT_AGENT"] = base["SSH_AUTH_SOCK"]
 	}
 	return base
 }
@@ -125,6 +129,7 @@ func (b *Broker) Start(parent context.Context, state, exe string) (func(), error
 		}
 	}
 	var listeners []net.Listener
+	resumeFile := filepath.Join(d, "resume.json")
 	closeAll := func() {
 		cancel()
 		for _, l := range listeners {
@@ -149,6 +154,9 @@ func (b *Broker) Start(parent context.Context, state, exe string) (func(), error
 			return nil, err
 		}
 		listeners = append(listeners, l)
+		if name == "control.sock" {
+			b.restore(resumeFile)
+		}
 		go func() {
 			for {
 				conn, err := l.Accept()
@@ -159,7 +167,10 @@ func (b *Broker) Start(parent context.Context, state, exe string) (func(), error
 			}
 		}()
 	}
-	return closeAll, nil
+	return func() {
+		b.save(resumeFile)
+		closeAll()
+	}, nil
 }
 
 func (b *Broker) serveLocal(parent context.Context, conn net.Conn, isSSH bool) {
@@ -177,13 +188,28 @@ func (b *Broker) serveLocal(parent context.Context, conn net.Conn, isSSH bool) {
 	if json.NewDecoder(io.LimitReader(conn, 8192)).Decode(&req) != nil {
 		return
 	}
+	if req.Kind == "op-mode" {
+		status := b.Status()
+		answer := link.Message{Kind: "reply", ID: status.ID}
+		switch {
+		case status.Online:
+		case status.Name != "":
+			answer.Error = "computer reconnecting"
+		case status.Fallback:
+			answer.Kind = "host"
+		default:
+			answer.Error = ErrOffline.Error()
+		}
+		_ = json.NewEncoder(conn).Encode(answer)
+		return
+	}
 	if req.Kind != "open" && req.Kind != "op" {
 		return
 	}
 	if req.Kind == "open" {
 		req.Text = b.rewrite(req.Text)
 	}
-	reply, err := b.Call(ctx, link.Message{Kind: req.Kind, Text: req.Text})
+	reply, err := b.Call(ctx, link.Message{Kind: req.Kind, Text: req.Text, Args: req.Args, ID: req.ID})
 	if errors.Is(err, ErrFallback) || (req.Kind == "open" && errors.Is(err, ErrOffline)) {
 		reply.Kind = "host"
 	} else if err != nil {
@@ -218,38 +244,50 @@ func Shim(argv []string) int {
 	if len(argv) > 1 {
 		req.Text = argv[len(argv)-1]
 	}
-	if tool == "op" && (len(argv) != 3 || argv[1] != "read") {
-		req.Text = ""
+	if tool == "op" {
+		if result, handled := localOp(argv[1:]); handled {
+			return result
+		}
+		req.Args = argv[1:]
+		if len(argv) != 3 || argv[1] != "read" {
+			req.Text = ""
+		}
 	}
 	if tool != "op" && (len(argv) != 2 || (!strings.HasPrefix(req.Text, "http://") && !strings.HasPrefix(req.Text, "https://"))) {
 		return runHost(tool, argv[1:])
 	}
-	conn, err := net.DialTimeout("unix", os.Getenv(SocketEnv), time.Second) //nolint:gosec // local Unix socket only
+	reply, err := askHost(req)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Crowsnest Connect unavailable")
-		return 1
-	}
-	defer func() { _ = conn.Close() }()
-	var reply link.Message
-	if json.NewEncoder(conn).Encode(req) != nil || json.NewDecoder(conn).Decode(&reply) != nil {
-		fmt.Fprintln(os.Stderr, "Computer disconnected")
+		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	if reply.Kind == "host" {
 		return runHost(tool, argv[1:])
 	}
-	if reply.Error != "" {
-		fmt.Fprintln(os.Stderr, reply.Error)
-		return 1
-	}
-	if reply.Kind != "reply" {
-		return 1
-	}
-	_, err = os.Stdout.Write(reply.Data)
-	if err != nil {
+	if _, err = os.Stdout.Write(reply.Data); err != nil {
 		return 1
 	}
 	return 0
+}
+
+func askHost(req link.Message) (link.Message, error) {
+	var reply link.Message
+	conn, err := net.DialTimeout("unix", os.Getenv(SocketEnv), time.Second) //nolint:gosec // local Unix socket only
+	if err != nil {
+		return reply, errors.New("cannot reach Crowsnest Connect")
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(110 * time.Second))
+	if json.NewEncoder(conn).Encode(req) != nil || json.NewDecoder(conn).Decode(&reply) != nil {
+		return reply, errors.New("computer disconnected")
+	}
+	if reply.Error != "" {
+		return reply, errors.New(reply.Error)
+	}
+	if reply.Kind != "reply" && reply.Kind != "host" {
+		return reply, errors.New("invalid Connect response")
+	}
+	return reply, nil
 }
 func runHost(tool string, args []string) int {
 	self, _ := os.Executable()

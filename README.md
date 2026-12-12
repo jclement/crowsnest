@@ -49,10 +49,14 @@ security model.
 
 ## Connect a computer
 
-Open **Connect** in the header, the account menu or the palette. Use the HTTPS address of your
-Crowsnest instance for a different machine. Copy the command, run it in a terminal on your
-computer and enter the 12-character code in the signed-in sheet within two minutes. Only pair
-a computer you control. Keep the terminal open. Ctrl+C disconnects.
+Open **Connect** in the header, account menu or palette. Use your Crowsnest HTTPS address
+when connecting from a different computer. Pick **Mac / Linux** or **Windows PowerShell** and
+click **Copy one-time command**. Paste it in a terminal on the computer you want to use.
+
+Keep the command private. It contains a single-use invitation, expires after two minutes and
+may remain in your clipboard and shell history. Copying another command invalidates the old
+one. Choose **Use a pairing code instead** for a reusable command without a secret. That
+version asks you to enter the 12-character code from the terminal in the signed-in sheet.
 
 Connect uses the existing HTTPS port. The computer makes outbound WebSocket connections to
 `/api/v1/connect/socket`, one for control and one per active preview connection. If you use a
@@ -60,8 +64,39 @@ reverse proxy, allow WebSocket upgrades on that path and preserve the original H
 Preview listeners bind to loopback. No additional firewall ports or SSH listener are needed.
 
 A new pairing replaces the previous computer, including one that is asleep. The old client
-exits on its next contact. An interrupted network connection can resume. A server restart
-requires pairing again. Port selections survive a computer switch in the same server run.
+exits on its next contact. Leave the terminal open. The client retries after network loss and
+restores selected ports while the server stays running. After a graceful server restart the
+same running client has five minutes to reconnect. Select preview ports again after restart.
+An unexpected server crash or quitting the client requires fresh pairing.
+
+### Activity and permissions
+
+Press **↑/↓** or **k/j** to scroll, **g** for the latest action and **Enter** to edit the
+selected rule. Press **r** to review saved decisions, **b** to cancel an edit and **q** or
+**Ctrl+C** to disconnect. The log holds up to 300 events in memory. It omits returned values
+and URL paths and queries. When installed, `prettyprompt` presents the choices. The client
+also supports system dialogs on macOS and Linux and a terminal chooser.
+
+Rules belong to the requesting Crowsnest origin, including its port. Session grants last for
+the running client, including reconnects. Persistent decisions live on that computer under
+`crowsnest/crowlink` in its user config directory, in a JSON file named for the origin's
+SHA-256 digest. Deleting a rule restores prompting. A saved denial can include an item
+reference or a public key fingerprint.
+
+- **Open** asks before launching a web URL. A session or permanent approval covers all
+  HTTP and HTTPS links requested by that Crowsnest instance. Only grant this to a trusted host.
+- **1Password** supports `read`, `item get/list`, `document get`, `vault get/list`,
+  `account get/list`, `user get` and `whoami`, including account selection and common
+  formatting options. A session approval covers the exact arguments. The requesting host
+  receives the output. `op inject` reads a template on the host and `op run` runs the command
+  there, resolving individual references through the computer. Child output is unmasked.
+  This shim implements a subset of the CLI. Unsupported commands and flags are refused.
+- **SSH** asks on each ordinary login. Prompts identify the key and user. The destination is
+  unverified, so there is no remembered allow. Windows uses the OpenSSH agent named pipe.
+  Other platforms use the computer's `SSH_AUTH_SOCK`. Any process running as your user on
+  the Crowsnest host can request approval. Approve only requests you initiated.
+
+### Host setup
 
 - **Ports**. Enter the port on the host, or choose **Preview port** on a [sandboxed job](docs/manual/concepts/sandboxes.md)
   to publish a port from its VM. Only ports you select are forwarded. When the requested port
@@ -71,18 +106,14 @@ requires pairing again. Port selections survive a computer switch in the same se
   In interactive zsh the shims move to the front of PATH after login startup. Custom
   `ZDOTDIR` settings are preserved. If your shell resets PATH, use the export in Connect.
   A pre-existing host SSH agent is preserved unless the server starts with `CROWSNEST_CONNECT_SSH=1`.
-- **Approvals**. The computer asks for each web URL, `op read op://vault/item/field` and ordinary
-  SSH login. Use its desktop dialog or foreground terminal. Unsupported operations are refused.
-  Approving a read returns the value to the requesting host process. SSH prompts identify
-  the key and user, but cannot verify the destination. Any process running as your user on
-  the host can request approval. Only approve a request you initiated.
+  A host-specific SSH setting of `IdentityAgent none` explicitly disables agent use.
 - **Offline**. Select the host op fallback in Connect if you want the host installation used
   while unpaired. It resets on restart and never applies to an active or reconnecting client.
-- **Packaging**. `mise run build` embeds four compressed clients for macOS and Linux on
-  amd64 and arm64. The public download route serves only the installer and those clients.
+- **Packaging**. `mise run build` embeds six compressed clients for macOS, Linux and Windows on
+  amd64 and arm64. The public download route serves only the installers and those clients.
   The installer trusts your instance and checks each download against the checksum from the
   same instance. To inspect before running, save the installer instead of piping it to sh.
-  `mise run test:connect` runs loopback tests. `mise run test:preview` needs local sbx and
+  `mise run test:connect` runs loopback tests. `mise run test:client-install` exercises the installer and terminal in a throwaway session. `mise run test:preview` needs local sbx and
   creates a disposable VM without starting Claude.
 
 ## Getting started

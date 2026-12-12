@@ -1,9 +1,10 @@
 // Package connect owns the current laptop. Only a confirmed pairing replaces
-// it. A resume can never create a pairing, even after a server restart.
+// it. A resume must prove ownership of the last confirmed pairing.
 package connect
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net"
@@ -20,12 +21,12 @@ import (
 )
 
 type peer struct {
-	name, key, code string
-	services        string
-	ctx             context.Context
-	cancel          context.CancelFunc
-	out             chan link.Message
-	replies         map[string]chan link.Message
+	name, key, code, id string
+	services            string
+	ctx                 context.Context
+	cancel              context.CancelFunc
+	out                 chan link.Message
+	replies             map[string]chan link.Message
 }
 type mapping struct {
 	link.Port
@@ -43,6 +44,9 @@ type Broker struct {
 	shell      string
 	serverPort int
 	fallback   bool
+	invite     string
+	expires    time.Time
+	resume     resumeRecord
 }
 
 func New(port int) *Broker {
@@ -50,6 +54,7 @@ func New(port int) *Broker {
 }
 
 type Status struct {
+	ID       string      `json:"id,omitempty"`
 	Shell    string      `json:"shell"`
 	Name     string      `json:"name"`
 	Online   bool        `json:"online"`
@@ -64,8 +69,11 @@ func (b *Broker) Status() Status {
 	s := Status{Shell: b.shell, Fallback: b.fallback, Ports: b.list()}
 	if p := b.current; p != nil {
 		s.Name = p.name
+		s.ID = p.id
 		s.Online = p.ctx.Err() == nil
 		s.Services = p.services
+	} else if time.Now().Before(b.resume.Until) {
+		s.Name = b.resume.Name
 	}
 	return s
 }
@@ -104,6 +112,15 @@ func (b *Broker) replace(p *peer) {
 	}
 }
 
+// Invite leaves the current computer connected until redemption.
+func (b *Broker) Invite() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.invite = link.Token(32)
+	b.expires = time.Now().Add(2 * time.Minute)
+	return b.invite
+}
+
 func (b *Broker) Pair(code string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -111,6 +128,13 @@ func (b *Broker) Pair(code string) error {
 	if p == nil || p.ctx.Err() != nil {
 		return errors.New("code expired or incorrect. Check the terminal on the new computer")
 	}
+	b.confirm(p)
+	return nil
+}
+
+func (b *Broker) confirm(p *peer) {
+	b.invite = ""
+	b.resume = resumeRecord{}
 	for _, other := range b.pending {
 		if other != p {
 			other.cancel()
@@ -118,7 +142,6 @@ func (b *Broker) Pair(code string) error {
 	}
 	clear(b.pending)
 	b.replace(p)
-	return nil
 }
 func (b *Broker) Disconnect() { b.disconnect(nil) }
 func (b *Broker) disconnect(owner *peer) {
@@ -130,7 +153,9 @@ func (b *Broker) disconnect(owner *peer) {
 		return
 	}
 	b.replace(nil)
+	b.resume = resumeRecord{}
 	if owner == nil {
+		b.invite = ""
 		for _, p := range b.pending {
 			p.cancel()
 		}
@@ -222,15 +247,28 @@ func (b *Broker) Socket(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(1 << 20)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	p := &peer{name: name, key: key, ctx: ctx, cancel: cancel, out: make(chan link.Message, 32), replies: make(map[string]chan link.Message)}
+	p := &peer{id: link.Token(8), name: name, key: key, ctx: ctx, cancel: cancel, out: make(chan link.Message, 32), replies: make(map[string]chan link.Message)}
 	b.mu.Lock()
-	if h.Get("X-Crowlink-Resume") == "1" {
-		if b.current == nil || b.current.key != key {
+	ticket := h.Get("X-Crowlink-Invite")
+	if h.Get("X-Crowlink-Resume") == "1" || (ticket != "" && b.current != nil && b.current.key == key) {
+		switch {
+		case b.current != nil && b.current.key == key:
+			p.id = b.current.id
+		case b.current == nil && time.Now().Before(b.resume.Until) && sha256.Sum256([]byte(key)) == b.resume.Hash:
+			b.resume = resumeRecord{}
+		default:
 			b.mu.Unlock()
 			_ = conn.Close(websocket.StatusPolicyViolation, "Pairing ended or replaced")
 			return
 		}
 		b.replace(p)
+	} else if ticket != "" {
+		if ticket != b.invite || !time.Now().Before(b.expires) {
+			b.mu.Unlock()
+			_ = conn.Close(websocket.StatusPolicyViolation, "Command expired or already used")
+			return
+		}
+		b.confirm(p)
 	} else {
 		if len(b.pending) >= 16 {
 			b.mu.Unlock()
@@ -316,8 +354,13 @@ var ErrFallback = errors.New("use host tool")
 func (b *Broker) Call(ctx context.Context, msg link.Message) (link.Message, error) {
 	b.mu.Lock()
 	p := b.current
+	// A multi-reference invocation must finish on its original pairing.
+	if msg.Kind == "op" && msg.ID != "" && (p == nil || p.id != msg.ID) {
+		b.mu.Unlock()
+		return link.Message{}, errors.New("computer changed during the command. Start it again")
+	}
 	if p == nil {
-		fallback := b.fallback
+		fallback := b.fallback && time.Now().After(b.resume.Until)
 		b.mu.Unlock()
 		if fallback && msg.Kind == "op" {
 			return link.Message{}, ErrFallback

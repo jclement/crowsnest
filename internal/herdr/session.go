@@ -62,7 +62,7 @@ type Session struct {
 // paneEnvNames are the CROWSNEST_* variables ScrubEnv keeps: the ones crowsnest deliberately
 // puts in an agent's pane (DESIGN.md 7 step 2, and the agent socket and job id M6/M7 add). None
 // of them is a secret.
-var paneEnvNames = map[string]bool{"CROWSNEST_CONNECT_BIN": true, "CROWSNEST_CONNECT_SOCKET": true, "CROWSNEST": true, "CROWSNEST_SESSION": true, "CROWSNEST_SOCKET": true, "CROWSNEST_JOB": true}
+var paneEnvNames = map[string]bool{"CROWSNEST_CONNECT_AGENT": true, "CROWSNEST_CONNECT_BIN": true, "CROWSNEST_CONNECT_SOCKET": true, "CROWSNEST": true, "CROWSNEST_SESSION": true, "CROWSNEST_SOCKET": true, "CROWSNEST_JOB": true}
 
 // claudeSessionEnvNames are what a running Claude Code session (2.1.332) exports to its own
 // children. Exact names, never the CLAUDE_CODE_ prefix: that prefix also holds the user's own

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -24,13 +25,24 @@ import (
 type client struct {
 	origin, key, name string
 	paired            bool
+	invite            string
+	ui                *console
+	rules             *ruleBook
 	prompt            chan struct{}
 	showCode          func(string)
 	confirm           func(context.Context, string) bool
 }
 
 func main() {
-	if len(os.Args) != 2 {
+	var invite string
+	if len(os.Args) == 3 && os.Args[2] == "--pair" {
+		data, err := io.ReadAll(io.LimitReader(os.Stdin, 128))
+		invite = strings.TrimSpace(string(data))
+		if err != nil || !regexp.MustCompile("^[a-f0-9]{64}$").MatchString(invite) {
+			fmt.Fprintln(os.Stderr, "Invalid invitation")
+			os.Exit(2)
+		}
+	} else if len(os.Args) != 2 {
 		fmt.Fprintln(os.Stderr, "Usage: crowlink https://your-crowsnest")
 		os.Exit(2)
 	}
@@ -47,26 +59,54 @@ func main() {
 	c := client{origin: u.Scheme + "://" + u.Host, key: link.Token(32), name: name[:min(64, len(name))], prompt: make(chan struct{}, 1)}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	c.invite = invite
+	c.rules = newRules(c.origin)
+	c.ui = startConsole(ctx, cancel, c.origin, c.rules)
+	err = c.connect(ctx)
+	c.ui.close()
+	if err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func (c *client) connect(ctx context.Context) error {
+	start := time.Now()
+	var err error
 	for wait := time.Second; ctx.Err() == nil; wait = min(15*time.Second, wait*2) {
+		before := time.Now()
 		err = c.run(ctx)
 		if ctx.Err() != nil {
-			return
+			return ctx.Err()
 		}
 		if websocket.CloseStatus(err) == websocket.StatusPolicyViolation {
-			fmt.Println("Disconnected or replaced. Use Connect to pair again.")
-			return
+			if !c.paired {
+				return errors.New("pairing command expired or already used. Copy a new one from Connect")
+			}
+			return errors.New("disconnected or replaced. Use Connect to pair again")
 		}
-		if !c.paired {
-			fmt.Fprintln(os.Stderr, "Pairing failed or expired.", err)
-			os.Exit(1)
+		if !c.paired && (c.invite == "" || time.Since(start) > 2*time.Minute) {
+			return fmt.Errorf("pairing failed or expired: %w", err)
 		}
-		fmt.Println("Connection interrupted. Reconnecting…")
+		if time.Since(before) > 20*time.Second {
+			wait = time.Second
+		}
+		c.note("link", "retry", fmt.Sprintf("Connection lost · retrying in %s", wait))
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case <-time.After(wait):
 		}
 	}
+	return nil
+}
+
+func (c *client) note(kind, status, text string) {
+	if c.ui != nil {
+		c.ui.log(event{kind: kind, status: status, text: text})
+		return
+	}
+	fmt.Println(text)
 }
 func (c *client) dial(ctx context.Context, port int) (*websocket.Conn, error) {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
@@ -76,6 +116,9 @@ func (c *client) dial(ctx context.Context, port int) (*websocket.Conn, error) {
 	h.Set("X-Crowlink", link.Protocol)
 	h.Set("X-Crowlink-Key", c.key)
 	h.Set("X-Crowlink-Name", c.name)
+	if port == 0 && !c.paired && c.invite != "" {
+		h.Set("X-Crowlink-Invite", c.invite)
+	}
 	if port != 0 || c.paired {
 		h.Set("X-Crowlink-Resume", "1")
 	}
@@ -130,11 +173,12 @@ func (c *client) run(parent context.Context) error {
 				c.showCode(m.Text)
 				continue
 			}
-			fmt.Printf("Open Connect on %s and enter %q within two minutes.\n", c.origin, m.Text)
+			c.note("link", "pair", fmt.Sprintf("Enter %q in Connect within two minutes (%s).", m.Text, c.origin))
 		case "paired":
 			c.paired = true
 			ready = true
-			fmt.Printf("Connected to %s · Ctrl+C to quit\n%s\n", c.origin, services())
+			c.invite = ""
+			c.note("link", "online", "Connected to "+c.origin+" · "+dialog())
 		case "ports":
 			if !ready {
 				return errors.New("unpaired")
@@ -182,7 +226,7 @@ func (c *client) listen(ctx context.Context, active map[int]net.Listener, ports 
 			}
 			active[p.Port] = l
 			go c.accept(ctx, l, p.Port)
-			fmt.Printf("Port %d → http://%s\n", p.Port, l.Addr())
+			c.note("port", "ready", fmt.Sprintf("Port %d → http://%s", p.Port, l.Addr()))
 		}
 		p.Local = l.Addr().(*net.TCPAddr).Port
 		p.Error = ""
@@ -204,7 +248,7 @@ func (c *client) accept(ctx context.Context, l net.Listener, port int) {
 			ws, err := c.dial(ctx, port)
 			if err != nil {
 				_ = conn.Close()
-				fmt.Fprintf(os.Stderr, "Port %d unavailable. Check the development server.\n", port)
+				c.note("port", "error", fmt.Sprintf("Port %d unavailable. Check the development server.", port))
 				return
 			}
 			link.Relay(ctx, ws, conn)

@@ -341,6 +341,7 @@ func TestIntegrationShellPane(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closeBroker()
+	t.Setenv("CROWSNEST_CONNECT_SSH", "1")
 	env := connect.TerminalEnv(state)
 	panes := &ShellPanes{Herdr: client, Store: &mapStore{}, NotFound: errMissing, Home: t.TempDir(), Env: env}
 
@@ -376,12 +377,12 @@ func TestIntegrationShellPane(t *testing.T) {
 			t.Logf("shell resolution: %q, %v; expected %s and %s/op", observed, err, env[connect.SocketEnv], env["CROWSNEST_CONNECT_BIN"])
 		}
 	}()
-	if err := client.PaneRun(ctx, first, "sh -c 'printenv CROWSNEST_CONNECT_SOCKET && command -v op' > "+output); err != nil {
+	if err := client.PaneRun(ctx, first, "sh -c 'printenv CROWSNEST_CONNECT_SOCKET && printenv SSH_AUTH_SOCK && command -v op' > "+output); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, 10*time.Second, "Connect in the new shell", func() bool {
 		body, err := os.ReadFile(output)
-		return err == nil && string(body) == env[connect.SocketEnv]+"\n"+filepath.Join(env["CROWSNEST_CONNECT_BIN"], "op")+"\n"
+		return err == nil && string(body) == env[connect.SocketEnv]+"\n"+env["SSH_AUTH_SOCK"]+"\n"+filepath.Join(env["CROWSNEST_CONNECT_BIN"], "op")+"\n"
 	})
 	if err := client.PaneRun(ctx, first, "exit"); err != nil {
 		t.Fatal(err)

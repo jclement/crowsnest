@@ -64,7 +64,7 @@ docker volume rm crowsnest-dev-secret >/dev/null 2>&1 && echo "removed volume cr
 """
 
 [tasks."build:clients"]
-description = "Package the four laptop clients and the Linux sandbox guest"
+description = "Package the six computer clients and the Linux sandbox guest"
 run = "sh scripts/build-clients.sh"
 
 [tasks.build]
@@ -365,7 +365,7 @@ description = "Exercise computer pairing, port forwarding and replacement with l
 run = "CGO_ENABLED=1 go test -race -count=1 ./cmd/crowlink ./internal/connect ./internal/link ./internal/httpd -run 'Test(Handoff|Connect)'"
 
 [tasks."build:bedev"]
-description = "Build the standalone Linux x86-64 server with web UI and four computer clients"
+description = "Build the standalone Linux x86-64 server with web UI and six computer clients"
 run = """
 set -eu
 sh scripts/build-clients.sh --linux-host
@@ -384,3 +384,14 @@ run = """
 CGO_ENABLED=1 go test -race -count=1 ./internal/sandbox ./internal/jobs ./internal/httpd ./cmd/crowlink -run 'Test(Sandbox|ApplySandbox|Probe|RecheckAfterLogin|Connect|Handoff|ManageWhoMay|ALeadDelegatesOnlyInsideItsProject|ResumeSandboxes)'
 npm --prefix web run test -- NewJobForm SandboxCard Connect
 """
+
+[tasks."test:client-install"]
+description = "Exercise the real one-command bootstrap and terminal UI in an isolated PTY"
+depends = ["build:clients"]
+run = "CGO_ENABLED=1 go test -race -count=1 -tags integration -run TestConnectInstall -v ./internal/httpd"
+
+[tasks."test:client-powershell"]
+description = "Validate the PowerShell installer and both Windows executables without launching them"
+tools = { powershell = "7.7.0" }
+depends = ["build:clients"]
+run = "CROWSNEST_TEST_PWSH=1 CGO_ENABLED=1 go test -race -count=1 -tags integration -run TestConnectInstallPowerShell -v ./internal/httpd"

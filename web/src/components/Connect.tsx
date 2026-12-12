@@ -9,7 +9,7 @@ import { Sheet } from "./ui/Sheet";
 import { useToast } from "./ui/toast-context";
 
 interface Mapping { port: number; local?: number; project?: number; error?: string }
-interface Status { shell: string; name: string; online: boolean; fallback: boolean; ports: Mapping[]; services: string }
+interface Status { id?: string; shell: string; name: string; online: boolean; fallback: boolean; ports: Mapping[]; services: string }
 interface Request { action: string; code?: string; port?: number; job?: string; enabled?: boolean }
 const key = ["connect", "status"];
 function useComputer(open: boolean, enabled = true) {
@@ -47,7 +47,7 @@ export function Connect() {
       <span className="truncate">{data?.online ? data.name : data?.name ? "Reconnecting" : "Connect"}</span>
     </button>
     <Sheet size="md" title="Connect computer" open={open} onClose={() => setOpen(false)}>
-      {data ? <Computer data={data} job={job} /> : status.isError ? <Button onClick={() => void status.refetch()}>Retry connection status</Button> : <p>Checking connection…</p>}
+      {data ? <Computer key={data.id ?? data.name} data={data} job={job} /> : status.isError ? <Button onClick={() => void status.refetch()}>Retry connection status</Button> : <p>Checking connection…</p>}
     </Sheet>
   </>;
 }
@@ -58,10 +58,23 @@ function Computer({ data, job }: {data: Status; job?: Job}) {
   const [switching,setSwitching] = useState(false);
   const [code,setCode] = useState("");
   const [port,setPort] = useState("");
+  const [windows,setWindows] = useState(() => /Windows/.test(navigator.userAgent));
+  const [copying,setCopying] = useState(false);
   const [copied,setCopied] = useState(false);
+  const [manual,setManual] = useState("");
   const {origin,protocol,hostname} = window.location;
   const local = ["127.0.0.1","localhost","[::1]"].includes(hostname);
-  const command = "curl -fsS '" + origin + "/api/v1/connect/download/start' | sh -s -- '" + origin + "'";
+  const download = origin + "/api/v1/connect/download/start";
+  const fetchScript = "curl -fsS '" + download + "'";
+  const launch = " | sh -s -- '" + origin + "'";
+  const command = windows
+    ? "& ([scriptblock]::Create((Invoke-RestMethod '" + download + ".ps1'))) '" + origin + "'"
+    : fetchScript + launch;
+  useEffect(() => {
+    if (!copied && !manual) return;
+    const timer = window.setTimeout(() => {setCopied(false); setManual("");},120000);
+    return () => window.clearTimeout(timer);
+  },[copied,manual]);
   const act = useMutation({
     mutationFn: (request: Request) => api<Status>("/connect/action", {method:"POST",body:request}),
     onSuccess: (view,req) => {
@@ -73,12 +86,28 @@ function Computer({ data, job }: {data: Status; job?: Job}) {
   });
   const busy = act.isPending;
   async function copyCommand() {
+    setCopying(true);
+    setCopied(false);
+    setManual("");
+    // Start the clipboard operation on the tap so Safari keeps the user gesture.
+    const ready = api<{invite:string}>("/connect/action",{method:"POST",body:{action:"invite"}}).then(({invite}) => {
+      if (!/^[a-f0-9]{64}$/.test(invite)) throw new Error("Invalid invitation");
+      return windows ? command + " '" + invite + "'" :
+        "{ printf '%s\\n' 'invite=" + invite + "'; " + fetchScript + "; }" + launch;
+    });
     try {
-      await navigator.clipboard.writeText(command);
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        const blob = ready.then((text) => new Blob([text],{type:"text/plain"}));
+        await navigator.clipboard.write([new ClipboardItem({"text/plain":blob})]);
+      } else {
+        const text = await ready;
+        await navigator.clipboard.writeText(text);
+      }
       setCopied(true);
     } catch {
-      toast.show({tone:"danger",title:"Select the command and copy it manually"});
-    }
+      try { setManual(await ready); }
+      catch { toast.show({tone:"danger",title:"Could not create a command. Try again."}); }
+    } finally { setCopying(false); }
   }
   return <div className="flex flex-col gap-4 p-4 text-sm text-body">
     <div className="flex flex-wrap items-center gap-2">
@@ -109,24 +138,38 @@ function Computer({ data, job }: {data: Status; job?: Job}) {
     </section>}
     {data.name && <Button onClick={() => setSwitching(!switching)}>{switching ? "Cancel switch" : "Switch computer"}</Button>}
     {(!data.name || switching) && <section className="flex flex-col gap-3">
-      <h3 className="font-semibold text-heading">1. Run on your computer</h3>
-      <p className="text-xs text-muted">Downloads a temporary Mac or Linux client from this instance. Keep the terminal open. Press Ctrl+C to quit.</p>
+      <h3 className="font-semibold text-heading">Run on your computer</h3>
+      <p className="text-xs text-muted">Paste the command in a terminal. Keep it open to stay connected. Press q to quit.</p>
       {local && <p className="text-xs text-warning">This address works on the host only. For a different computer, open Crowsnest at its HTTPS address.</p>}
       {protocol !== "https:" && !local ? <p role="alert">Open Crowsnest over HTTPS to download a client.</p> : <>
-        <code className="break-all rounded border border-border bg-surface p-2 text-xs">{command}</code>
-        <Button icon={copied ? Check : Copy} onClick={() => void copyCommand()}>{copied ? "Copied" : "Copy command"}</Button>
+        <div className="flex gap-1" role="group" aria-label="Choose terminal">
+          {["Mac / Linux","Windows PowerShell"].map((name,i) => (
+            <Button key={name} compact variant={windows === !!i ? "secondary" : "ghost"} aria-pressed={windows === !!i}
+              disabled={copying} onClick={() => {setWindows(!!i);setCopied(false);setManual("");}}>{name}</Button>
+          ))}
+        </div>
+        <Button variant="primary" disabled={copying} icon={copied ? Check : Copy} onClick={() => void copyCommand()}>
+          {copying ? "Creating command…" : copied ? "Copied · create another" : "Copy one-time command"}
+        </Button>
+        <p className="text-xs text-muted">Valid for two minutes. Anyone with this command can pair once{data.name ? " and replace " + data.name : ""}. It may stay in shell history. Copying again expires the previous command.</p>
+        {manual && <div className="flex flex-col gap-1"><label htmlFor="manual-connect">Copy this one-time command manually</label>
+          <textarea id="manual-connect" readOnly onFocus={(e)=>e.target.select()} className="h-24 rounded border border-border bg-surface p-2 font-mono text-xs" value={manual}/></div>}
+        <details className="text-xs">
+          <summary className="cursor-pointer font-medium text-heading">Use a pairing code instead</summary>
+          <code className="my-2 block select-all break-all rounded border border-border bg-surface p-2 text-xs">{command}</code>
+          <form className="flex flex-col gap-2" onSubmit={(e) => {e.preventDefault();act.mutate({action:"pair",code:code.trim()});}}>
+            <label className="flex flex-col gap-2 font-semibold text-heading">Enter the code from that terminal
+              <input value={code} required autoCapitalize="none" autoComplete="off" pattern="[0-9a-fA-F]{12}" placeholder="12 characters" onChange={(e) => setCode(e.target.value.trim())} className="h-11 rounded border border-border-strong bg-surface px-3 font-mono text-sm font-normal" />
+            </label>
+            <p className="text-xs text-muted">Only enter a code from your own computer. Pairing moves previews there. That computer will ask before opening URLs, reading 1Password values or approving SSH logins.</p>
+            <Button type="submit" variant="primary" disabled={busy || code.length!==12} icon={Plug}>{data.name ? "Replace "+data.name : "Connect"}</Button>
+          </form>
+        </details>
       </>}
-      <form className="flex flex-col gap-2" onSubmit={(e) => {e.preventDefault();act.mutate({action:"pair",code:code.trim()});}}>
-        <label className="flex flex-col gap-2 font-semibold text-heading">2. Enter the code from that terminal
-          <input value={code} required autoCapitalize="none" autoComplete="off" pattern="[0-9a-fA-F]{12}" placeholder="12 characters" onChange={(e) => setCode(e.target.value.trim())} className="h-11 rounded border border-border-strong bg-surface px-3 font-mono text-sm font-normal" />
-        </label>
-        <p className="text-xs text-muted">Only enter a code from your own computer. Pairing moves previews there. That computer will ask before opening URLs, reading 1Password values or approving SSH logins.</p>
-        <Button type="submit" variant="primary" disabled={busy || code.length!==12} icon={Plug}>{data.name ? "Replace "+data.name : "Connect"}</Button>
-      </form>
     </section>}
     {data.shell && <details className="text-xs text-muted">
       <summary className="cursor-pointer font-medium text-heading">Use Connect in an existing host terminal</summary>
-      <p className="my-2">New managed panes get the shims automatically. Run this once in an older shell to use this computer for SSH, op and web links. This replaces the SSH agent for this shell.</p>
+      <p className="my-2">New managed panes get the shims automatically. SSH hosts with IdentityAgent none ignore this socket. Run this once in an older shell to use this computer for SSH, op and web links. This replaces the SSH agent for this shell.</p>
       <code className="block break-all rounded border border-border p-2">{data.shell}</code>
     </details>}
     <label className="flex items-start gap-2 text-xs text-muted">

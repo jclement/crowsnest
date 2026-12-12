@@ -29,6 +29,7 @@ type Message struct {
 	Error string
 	Data  []byte
 	Key   []byte
+	Args  []string `json:",omitempty"`
 	Flags uint32
 	Ports []Port
 }

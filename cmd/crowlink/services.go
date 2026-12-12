@@ -4,137 +4,105 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
-	"net"
 	"net/url"
-	"os"
 	"os/exec"
 	"regexp"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/jclement/crowsnest/internal/link"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
-	"golang.org/x/sys/unix"
 )
 
-func dialog() string {
-	if runtime.GOOS == "darwin" {
-		return "osascript"
-	}
-	if os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" {
-		for _, name := range []string{"zenity", "kdialog", "yad"} {
-			if _, err := exec.LookPath(name); err == nil {
-				return name
-			}
-		}
-	}
-	return "terminal"
-}
 func services() string {
 	list := []string{"Prompts via " + dialog()}
 	if _, err := exec.LookPath("op"); err == nil {
-		list = append(list, "1Password · ask each read")
+		list = append(list, "1Password · read-only commands")
 	}
-	if os.Getenv("SSH_AUTH_SOCK") != "" {
+	if agentConfigured() {
 		list = append(list, "SSH · ask each login")
+	} else {
+		list = append(list, "SSH · no local agent socket")
 	}
 	return strings.Join(list, "\n")
-}
-
-// All display strings are plain data. No shell interpolation or server-supplied scripts.
-func ask(ctx context.Context, text string) bool {
-	switch d := dialog(); d {
-	case "osascript":
-		//nolint:gosec // constant script, text passed separately as argv
-		return exec.CommandContext(ctx, "/usr/bin/osascript", "-e", `on run argv
- display dialog (item 1 of argv) with title "Crowsnest" buttons {"Deny", "Allow once"} default button "Deny" cancel button "Deny"
-end run`, text).Run() == nil
-	case "zenity", "yad":
-		return exec.CommandContext(ctx, d, "--question", "--no-markup", "--title=Crowsnest", "--default-cancel", "--text="+text).Run() == nil //nolint:gosec // fixed helper names
-	case "kdialog":
-		return exec.CommandContext(ctx, "kdialog", "--warningyesno", text, "--defaultno").Run() == nil //nolint:gosec // fixed chooser and argument vector
-	default:
-		f, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-		if err != nil {
-			return false
-		}
-		defer func() { _ = f.Close() }()
-		_, _ = fmt.Fprintf(f, "%s\nType yes to allow once > ", text)
-		// A blocked reader left behind after a timeout could consume the
-		// answer to the next prompt. Wait for a complete line on the TTY.
-		fd := f.Fd()
-		if fd > math.MaxInt32 {
-			return false
-		}
-		poll := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
-		for ctx.Err() == nil {
-			n, err := unix.Poll(poll, 200)
-			if errors.Is(err, unix.EINTR) || (n == 0 && err == nil) {
-				continue
-			}
-			if err != nil || poll[0].Revents&unix.POLLIN == 0 {
-				return false
-			}
-			var line [128]byte
-			n, err = f.Read(line[:])
-			return err == nil && ctx.Err() == nil && string(line[:n]) == "yes\n"
-		}
-		return false
-	}
 }
 
 var clean = regexp.MustCompile(`^[[:print:]]{1,1000}$`)
 var errDenied = errors.New("declined or prompt unavailable")
 
-func (c *client) handle(parent context.Context, m link.Message) (link.Message, error) {
+func (c *client) handle(parent context.Context, m link.Message) (result link.Message, err error) {
 	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
 	defer cancel()
-	var result link.Message
+	if m.Kind == "keys" {
+		return sign(ctx, m, nil)
+	}
+	row := event{kind: clip(m.Kind, 4), status: "error", text: "Unsupported request"}
+	if m.Kind == "sign" {
+		row.kind = "ssh"
+		row.text = "SSH agent unavailable or request unsupported"
+	}
+	defer func() {
+		if err == nil {
+			row.status = "allowed"
+		} else if errors.Is(err, errDenied) {
+			row.status = "denied"
+		}
+		c.ui.log(row)
+		if c.ui == nil && c.rules != nil {
+			fmt.Printf("%s · %s · %s\n", row.kind, row.status, plain(row.text))
+		}
+	}()
 	select {
 	case c.prompt <- struct{}{}:
 		defer func() { <-c.prompt }()
-	default:
-		return result, errors.New("another request is pending")
+	case <-ctx.Done():
+		return result, ctx.Err()
 	}
-	confirm := func(question string) bool {
-		prompt := c.confirm
-		if prompt == nil {
-			prompt = ask
-		}
-		return prompt(ctx, c.origin+"\n\n"+question)
+	if ctx.Err() != nil {
+		return result, ctx.Err()
 	}
 	switch m.Kind {
 	case "open":
-		u, err := url.Parse(m.Text)
-		if err != nil || !clean.MatchString(m.Text) || u.User != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		u, e := url.Parse(m.Text)
+		if e != nil || !clean.MatchString(m.Text) || u.User != nil || u.Hostname() == "" || strings.ContainsAny(m.Text, " \\") || (u.Scheme != "http" && u.Scheme != "https") {
 			return result, errors.New("expected a web URL")
 		}
-		if !confirm("Open this URL here?\n" + m.Text) {
+		row.rule = scope{Kind: "open"}
+		row.text = u.Scheme + "://" + u.Host
+		if !c.approve(ctx, row.rule, "Open this URL here?\n"+m.Text+"\nRemembered choices apply to all web links from this Crowsnest.") {
 			return result, errDenied
 		}
-		tool := "xdg-open"
-		if runtime.GOOS == "darwin" {
-			tool = "open"
-		}
-		return result, exec.CommandContext(ctx, tool, m.Text).Run() //nolint:gosec // approved absolute web URL
+		return result, openBrowser(ctx, m.Text)
 	case "op":
-		if !strings.HasPrefix(m.Text, "op://") || !clean.MatchString(m.Text) {
-			return result, errors.New("expected op://vault/item/field")
+		args := m.Args
+		if len(args) == 0 && m.Text != "" {
+			args = []string{"read", m.Text}
 		}
-		if !confirm("Send this 1Password value to the host process?\n" + m.Text) {
+		label, e := checkOp(args)
+		if e != nil {
+			return result, e
+		}
+		row.rule = scope{"op", label}
+		row.text = label
+		if !c.approve(ctx, row.rule, "Return this command’s output to the host process?\n"+label+"\nSession permission covers this exact command.") {
 			return result, errDenied
 		}
-		out, err := exec.CommandContext(ctx, "op", "read", m.Text).Output() //nolint:gosec // single approved reference
-		if err != nil || len(out) > 256<<10 {
-			return result, errors.New("1Password read failed or value too large")
+		out, e := exec.CommandContext(ctx, "op", args...).Output() //nolint:gosec // approved, read-only arguments
+		if e != nil {
+			return result, errors.New("1Password command failed. Check the item, account and desktop app on the connected computer")
+		}
+		if len(out) > 640<<10 {
+			return result, errors.New("1Password result exceeds 640 KiB. Narrow your query")
 		}
 		result.Data = out
 		return result, nil
-	case "keys", "sign":
-		return sign(ctx, m, confirm)
+	case "sign":
+		return sign(ctx, m, func(q string) bool {
+			row.text = q
+			row.rule = scope{"ssh", q}
+			return c.approve(ctx, row.rule, q)
+		})
 	default:
 		return result, errors.New("unsupported request")
 	}
@@ -144,7 +112,7 @@ func (c *client) handle(parent context.Context, m link.Message) (link.Message, e
 // agent protocol or accept an arbitrary signing payload from a remote process.
 func sign(ctx context.Context, m link.Message, confirm func(string) bool) (link.Message, error) {
 	var result link.Message
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", os.Getenv("SSH_AUTH_SOCK"))
+	conn, err := localAgent(ctx)
 	if err != nil {
 		return result, errors.New("no local SSH agent")
 	}
