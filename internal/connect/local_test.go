@@ -35,6 +35,10 @@ func TestConnectLocal(t *testing.T) {
 	if env["SSH_AUTH_SOCK"] != "" || !strings.HasPrefix(env["PATH"], filepath.Join(state, "connect", "bin")+":") {
 		t.Fatal("unexpected shell setup")
 	}
+	t.Setenv("ZDOTDIR", "/custom")
+	if _, overridden := TerminalEnv(state)["ZDOTDIR"]; overridden {
+		t.Fatal("custom ZDOTDIR should be preserved")
+	}
 	t.Setenv("CROWSNEST_CONNECT_SSH", "1")
 	if got := TerminalEnv(state)["SSH_AUTH_SOCK"]; got != filepath.Join(state, "connect", "agent.sock") {
 		t.Fatal(got)

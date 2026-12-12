@@ -17,11 +17,13 @@ import (
 	"math/big"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jclement/crowsnest/internal/connect"
 	"github.com/jclement/crowsnest/internal/fleet"
 	"github.com/jclement/crowsnest/internal/herdr"
 )
@@ -324,7 +326,23 @@ func TestIntegrationShellPane(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	client := session.Client
-	panes := &ShellPanes{Herdr: client, Store: &mapStore{}, NotFound: errMissing, Home: t.TempDir()}
+	// The session predates Connect, as it does on an in-place upgrade.
+	state, err := os.MkdirTemp("/tmp", "cn-shell-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.RemoveAll(state) }()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeBroker, err := connect.New(2769).Start(ctx, state, exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeBroker()
+	env := connect.TerminalEnv(state)
+	panes := &ShellPanes{Herdr: client, Store: &mapStore{}, NotFound: errMissing, Home: t.TempDir(), Env: env}
 
 	first, err := panes.Pane(ctx)
 	if err != nil {
@@ -350,6 +368,21 @@ func TestIntegrationShellPane(t *testing.T) {
 		return err == nil && len(info.ForegroundProcesses) > 0
 	})
 	time.Sleep(time.Second) // shells print their prompt after the process appears
+	// Check resolution without invoking op or touching an account.
+	output := filepath.Join(state, "resolution")
+	defer func() {
+		if t.Failed() {
+			observed, err := os.ReadFile(output)
+			t.Logf("shell resolution: %q, %v; expected %s and %s/op", observed, err, env[connect.SocketEnv], env["CROWSNEST_CONNECT_BIN"])
+		}
+	}()
+	if err := client.PaneRun(ctx, first, "sh -c 'printenv CROWSNEST_CONNECT_SOCKET && command -v op' > "+output); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, 10*time.Second, "Connect in the new shell", func() bool {
+		body, err := os.ReadFile(output)
+		return err == nil && string(body) == env[connect.SocketEnv]+"\n"+filepath.Join(env["CROWSNEST_CONNECT_BIN"], "op")+"\n"
+	})
 	if err := client.PaneRun(ctx, first, "exit"); err != nil {
 		t.Fatal(err)
 	}

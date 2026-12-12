@@ -21,6 +21,25 @@ import (
 
 const SocketEnv = "CROWSNEST_CONNECT_SOCKET"
 
+// A login shell can reorder PATH after herdr supplies its environment. Restore
+// the normal dotfile directory immediately, run the user's startup files as
+// usual, and put the shims first once, just before the first interactive prompt.
+const zshEnv = `unset ZDOTDIR
+if [[ -r "$HOME/.zshenv" ]]; then
+  source "$HOME/.zshenv"
+fi
+if [[ -o interactive && -n "$CROWSNEST_CONNECT_BIN" ]]; then
+  _crowsnest_connect_path() {
+    precmd_functions=( "${(@)precmd_functions:#_crowsnest_connect_path}" )
+    if [[ -d "$CROWSNEST_CONNECT_BIN" && "$path[1]" != "$CROWSNEST_CONNECT_BIN" ]]; then
+      path=( "$CROWSNEST_CONNECT_BIN" "$path[@]" )
+    fi
+    unfunction _crowsnest_connect_path
+  }
+  precmd_functions+=( _crowsnest_connect_path )
+fi
+`
+
 // Shell is for panes whose parent predates Connect. All paths are shell quoted.
 func Shell(state string) string {
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
@@ -39,6 +58,9 @@ func PaneEnv(state string, base map[string]string) map[string]string {
 	}
 	base[SocketEnv] = filepath.Join(d, "control.sock")
 	base["CROWSNEST_CONNECT_BIN"] = filepath.Join(d, "bin")
+	if _, custom := os.LookupEnv("ZDOTDIR"); !custom && base["ZDOTDIR"] == "" {
+		base["ZDOTDIR"] = d
+	}
 	// Preserve existing host agents unless the owner opts into laptop SSH.
 	if os.Getenv("SSH_AUTH_SOCK") == "" || os.Getenv("CROWSNEST_CONNECT_SSH") == "1" {
 		base["SSH_AUTH_SOCK"] = filepath.Join(d, "agent.sock")
@@ -81,6 +103,10 @@ func (b *Broker) Start(parent context.Context, state, exe string) (func(), error
 	b.shell = Shell(state)
 	bin := filepath.Join(d, "bin")
 	if err := os.MkdirAll(bin, 0700); err != nil {
+		cancel()
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(d, ".zshenv"), []byte(zshEnv), 0600); err != nil {
 		cancel()
 		return nil, err
 	}
@@ -227,6 +253,9 @@ func Shim(argv []string) int {
 }
 func runHost(tool string, args []string) int {
 	self, _ := os.Executable()
+	if resolved, err := filepath.EvalSymlinks(self); err == nil {
+		self = resolved
+	}
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 		if !filepath.IsAbs(dir) || strings.Contains(dir, "/.devtun/") {
 			continue

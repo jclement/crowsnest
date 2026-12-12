@@ -54,6 +54,11 @@ Crowsnest instance for a different machine. Copy the command, run it in a termin
 computer and enter the 12-character code in the signed-in sheet within two minutes. Only pair
 a computer you control. Keep the terminal open. Ctrl+C disconnects.
 
+Connect uses the existing HTTPS port. The computer makes outbound WebSocket connections to
+`/api/v1/connect/socket`, one for control and one per active preview connection. If you use a
+reverse proxy, allow WebSocket upgrades on that path and preserve the original Host header.
+Preview listeners bind to loopback. No additional firewall ports or SSH listener are needed.
+
 A new pairing replaces the previous computer, including one that is asleep. The old client
 exits on its next contact. An interrupted network connection can resume. A server restart
 requires pairing again. Port selections survive a computer switch in the same server run.
@@ -63,6 +68,8 @@ requires pairing again. Port selections survive a computer switch in the same se
   is taken, use the local address shown in Connect. **Open** sends a browser request to the computer.
 - **Shells**. New managed panes get a private shim directory and a stable socket. For a shell
   that predates Connect, expand the terminal instructions in the sheet and run the export there.
+  In interactive zsh the shims move to the front of PATH after login startup. Custom
+  `ZDOTDIR` settings are preserved. If your shell resets PATH, use the export in Connect.
   A pre-existing host SSH agent is preserved unless the server starts with `CROWSNEST_CONNECT_SSH=1`.
 - **Approvals**. The computer asks for each web URL, `op read op://vault/item/field` and ordinary
   SSH login. Use its desktop dialog or foreground terminal. Unsupported operations are refused.
