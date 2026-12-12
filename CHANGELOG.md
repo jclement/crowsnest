@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.6.1
+
+- **Resume after sleep.** Keep the computer client running and it reconnects after wake, trying to reuse the same local ports. The host can now restore the pairing across restarts.
+- **Send files to your computer.** Run `crow send report.pdf` in a host terminal. Approve the download on your computer to save it in Downloads. Files can be up to 256 MiB, and existing files are kept.
+- **Name a preview.** Run `crow preview 5173 --name UI` inside a project. Its page shows a button for the forwarded port, even when the local port number differs.
+- **Copy text to your computer.** Pipe text to `pbcopy` or `crow copy` and approve once or for the session. The host cannot read your clipboard.
+
+After upgrading, choose **Connect → Switch computer** and run a fresh one-time command to update the computer client.
+
 ## v0.6.0
 
 - **Connect your computer.** Copy a one-time command to pair macOS, Linux or Windows. The server embeds clients for x86-64 and Arm64 and uses its existing HTTPS port. A new pairing replaces the previous computer. The client reconnects after a network interruption.
