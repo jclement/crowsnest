@@ -93,6 +93,11 @@ describe("the shell's tree", () => {
     expect(rows[0]!.live.map((row) => row.id)).toEqual(["j"]);
   });
 
+  it("gives a worktree herdr groups under Home or a job's Space a row of its own", () => {
+    const f3 = fleet([space("h", { kind: "home" }), space("j", { kind: "job", job_id: "j_9" }), space("a", { label: "a", parent_id: "h" }), space("b", { label: "b", parent_id: "j" })]);
+    expect(otherRows(spaceTree(f3, projects, jobs), needsIndex([], f3)).map((row) => row.name)).toEqual(["a", "b"]);
+  });
+
   it("shows an archived project only while a Space of it is still open", () => {
     const open = fleet([...workspaces, space("w8", { kind: "project", project_id: 3, tabs: [tab("w8:t1", "lead", { name: "lead-old" })] })]);
     const row = projectRows(spaceTree(open, projects, jobs), projects, needsIndex([], open)).find((entry) => entry.slug === "old");

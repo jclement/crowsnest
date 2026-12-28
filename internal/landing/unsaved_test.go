@@ -10,7 +10,9 @@ func TestCheckoutsSayWhatOnlyTheyHold(t *testing.T) {
 	r := newRepo(t)
 	ctx := context.Background()
 	write(t, r.main, "README.md", "changed\n")
-	write(t, r.main, "notes.txt", "new\n")
+	write(t, r.main, "notes/a.txt", "new\n")
+	write(t, r.main, "notes/b.txt", "new\n")
+	run(t, r.main, "git", "config", "status.showUntrackedFiles", "no")
 	r.commitInWorktree("widget.go", "package widget\n", "widget")
 
 	list, more, err := Checkouts(ctx, r.main, 10)
@@ -18,7 +20,7 @@ func TestCheckoutsSayWhatOnlyTheyHold(t *testing.T) {
 		t.Fatalf("%+v, %d more, %v", list, more, err)
 	}
 	main, tree := list[0], list[1]
-	if !main.Main || main.Words() != "1 changed file, 1 untracked file" || !main.NoRemote {
+	if !main.Main || main.Words() != "1 changed file, 2 untracked files" || !main.NoRemote {
 		t.Fatalf("the repository's own checkout: %+v (%s)", main, main.Words())
 	}
 	if tree.Main || tree.Branch != r.branch || tree.Any() {
@@ -39,5 +41,10 @@ func TestCheckoutsSayWhatOnlyTheyHold(t *testing.T) {
 	}
 	if list, _, err := Checkouts(ctx, t.TempDir(), 10); err != nil || len(list) != 0 {
 		t.Fatalf("a plain folder: %+v %v", list, err)
+	}
+	broken := t.TempDir()
+	write(t, broken, ".git", "gitdir: /nowhere\n")
+	if checkout, ok := ReadCheckout(ctx, broken); !ok || !checkout.Unreadable {
+		t.Fatalf("a checkout git cannot read: %+v %v", checkout, ok)
 	}
 }

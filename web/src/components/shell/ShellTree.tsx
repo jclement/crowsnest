@@ -138,7 +138,7 @@ export function ShellTree({ className }: { className?: string }) {
       ) : (
         <ul aria-label="Projects" className="flex flex-col">
           {rows.map((row) => (
-            <ProjectItem key={row.key} row={row} project={known.find((project) => project.slug === row.slug)} />
+            <ProjectItem key={row.slug} row={row} project={known.find((project) => project.slug === row.slug)} />
           ))}
           {rows.length === 0 && <li className="px-2 text-2xs text-muted">No projects yet: + makes one.</li>}
         </ul>

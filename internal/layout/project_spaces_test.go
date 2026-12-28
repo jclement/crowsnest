@@ -33,20 +33,29 @@ func TestCloseProjectSpaces(t *testing.T) {
 		t.Fatalf("the terminal: %+v", last)
 	}
 
-	// The terminal was not in what the human saw.
-	seen := map[string]bool{spaces[0].Panes[0].ID: true}
-	if out, err := r.keeper.CloseProjectSpaces(r.ctx, alpha, seen); err != nil || len(out) != 1 || out[0].Err == nil || len(r.fake.Closed()) != 0 {
-		t.Fatalf("closed over a new tab: %+v %v", out, err)
+	left := func(why string, shown []ProjectSpace) {
+		t.Helper()
+		if out, err := r.keeper.CloseProjectSpaces(r.ctx, alpha, shown); err != nil || len(out) != 1 || out[0].Err == nil || len(r.fake.Closed()) != 0 {
+			t.Fatalf("closed over %s: %+v %v", why, out, err)
+		}
 	}
-	seen[opened.PaneID] = true
-	if out, err := r.keeper.CloseProjectSpaces(r.ctx, alpha, seen); err != nil || len(out) != 1 || out[0].Err != nil {
+	left("a new tab", spaces)
+	if err := r.fake.SetProcesses(opened.PaneID, herdr.Process{PID: 10, Name: "zsh"}, herdr.Process{PID: 12, Name: "make"}); err != nil {
+		t.Fatal(err)
+	}
+	left("a new command", now)
+	// What was shown has ended since: fine.
+	if err := r.fake.SetProcesses(opened.PaneID, herdr.Process{PID: 10, Name: "zsh"}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := r.keeper.CloseProjectSpaces(r.ctx, alpha, now); err != nil || len(out) != 1 || out[0].Err != nil {
 		t.Fatalf("close: %+v %v", out, err)
 	}
 	if closed := r.fake.Closed(); len(closed) != 1 || closed[0] != spaces[0].ID || closed[0] == mine {
 		t.Fatalf("closed %v", closed)
 	}
-	if left, _ := r.keeper.ProjectSpaces(r.ctx, alpha); len(left) != 0 {
-		t.Fatalf("still listed: %+v", left)
+	if again, _ := r.keeper.ProjectSpaces(r.ctx, alpha); len(again) != 0 {
+		t.Fatalf("still listed: %+v", again)
 	}
 	if other, _ := r.keeper.ProjectSpaces(r.ctx, beta); len(other) != 1 {
 		t.Fatalf("Beta's Space went too: %+v", other)

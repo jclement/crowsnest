@@ -5,6 +5,8 @@ package landing
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -54,14 +56,10 @@ func (c Checkout) Words() string {
 // Checkouts reads the checkouts of the repository dir is in, its own first, at most limit; more is
 // how many were left out. A directory in no repository has none.
 func Checkouts(ctx context.Context, dir string, limit int) (list []Checkout, more int, err error) {
-	if !IsRepo(ctx, dir) {
+	if !inRepository(dir) {
 		return []Checkout{}, 0, nil
 	}
 	out, err := git(ctx, dir, "worktree", "list", "--porcelain")
-	if err != nil {
-		return nil, 0, err
-	}
-	remotes, err := git(ctx, dir, "remote")
 	if err != nil {
 		return nil, 0, err
 	}
@@ -72,7 +70,6 @@ func Checkouts(ctx context.Context, dir string, limit int) (list []Checkout, mor
 	var wait sync.WaitGroup
 	slots := make(chan struct{}, checkoutReads)
 	for i := range list {
-		list[i].NoRemote = strings.TrimSpace(remotes) == ""
 		wait.Add(1)
 		go func(checkout *Checkout) {
 			defer wait.Done()
@@ -83,6 +80,35 @@ func Checkouts(ctx context.Context, dir string, limit int) (list []Checkout, mor
 	}
 	wait.Wait()
 	return list, more, nil
+}
+
+// ReadCheckout reads the one checkout at path; ok is false when there is none.
+func ReadCheckout(ctx context.Context, path string) (checkout Checkout, ok bool) {
+	if !inRepository(path) {
+		return Checkout{}, false
+	}
+	checkout.Path = path
+	checkout.Branch, _ = CurrentBranch(ctx, path)
+	checkout.read(ctx)
+	return checkout, true
+}
+
+// inRepository looks for .git in dir and above it, without git: git failing to answer must read as
+// "could not be read", never as "nothing here".
+func inRepository(dir string) bool {
+	if _, err := os.Stat(dir); err != nil {
+		return false
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
 }
 
 // parseWorktrees reads `git worktree list --porcelain`: the main checkout comes first. A bare
@@ -110,7 +136,8 @@ func parseWorktrees(out string) []Checkout {
 }
 
 func (c *Checkout) read(ctx context.Context) {
-	status, err := git(ctx, c.Path, "status", "--porcelain")
+	// Every untracked file, whatever the repository's own status settings say.
+	status, err := git(ctx, c.Path, "status", "--porcelain", "--untracked-files=all")
 	if err != nil {
 		c.Unreadable = true
 		return
@@ -124,12 +151,24 @@ func (c *Checkout) read(ctx context.Context) {
 			c.Changed++
 		}
 	}
-	if c.NoRemote {
+	remotes, err := git(ctx, c.Path, "remote")
+	if err != nil {
+		c.Unreadable = true
+		return
+	}
+	if strings.TrimSpace(remotes) == "" {
+		c.NoRemote = true
 		return
 	}
 	count, err := git(ctx, c.Path, "rev-list", "--count", "HEAD", "--not", "--remotes")
 	if err != nil {
-		return // no commit yet
+		if _, unborn := git(ctx, c.Path, "symbolic-ref", "-q", "HEAD"); unborn == nil {
+			if _, head := git(ctx, c.Path, "rev-parse", "-q", "--verify", "HEAD"); head != nil && ctx.Err() == nil {
+				return // no commit yet
+			}
+		}
+		c.Unreadable = true
+		return
 	}
 	c.Unpushed, _ = strconv.Atoi(strings.TrimSpace(count))
 }

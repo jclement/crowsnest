@@ -26,7 +26,6 @@ function CloseProject({ project, archive, onClose }: { project: ProjectView; arc
   const plan = useProjectClosePlan(project.slug, true);
   const close = useCloseProject(project.slug);
   const toast = useToast();
-  const [removing, setRemoving] = useState(false);
   const [left, setLeft] = useState<ProjectCloseResult>();
   const lookAgain = () => {
     setLeft(undefined);
@@ -36,10 +35,13 @@ function CloseProject({ project, archive, onClose }: { project: ProjectView; arc
   const run = (shown: ProjectClosePlan) =>
     // mutateAsync: archiving takes the row (and this sheet) away before mutate's callbacks would run.
     close
-      .mutateAsync({ fingerprint: shown.fingerprint, archive, remove_worktrees: removing && shown.empty.length > 0 })
+      .mutateAsync({ fingerprint: shown.fingerprint, archive })
       .then((result) => {
         if (!result.done) {
           setLeft(result);
+          // The sheet may have been dismissed meanwhile.
+          const failed = result.steps.find((step) => !step.ok);
+          toast.show({ tone: "danger", title: `${project.name} not fully ${archive ? "archived" : "closed"}`, description: failed && `${failed.text}: ${failed.error}` });
           return;
         }
         onClose();
@@ -50,7 +52,7 @@ function CloseProject({ project, archive, onClose }: { project: ProjectView; arc
   if (left) body = <Steps result={left} archive={archive} />;
   else if (plan.isError) body = <Banner tone="danger" role="alert">Could not read what it runs: {plan.error.message}</Banner>;
   else if (!plan.data || plan.isFetching) body = <SkeletonRows rows={4} label="Reading what it runs" />;
-  else body = <Plan plan={plan.data} archive={archive} removing={removing} onRemoving={setRemoving} />;
+  else body = <Plan plan={plan.data} archive={archive} />;
   const ready = !left && plan.data && !plan.isFetching && !plan.isError;
   return (
     <div className="flex flex-col gap-4 p-4 text-sm text-body">
@@ -62,14 +64,14 @@ function CloseProject({ project, archive, onClose }: { project: ProjectView; arc
       )}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
-          {left ? "Done" : "Cancel"}
+          {left ? "Done" : close.isPending ? "Dismiss" : "Cancel"}
         </Button>
         {left || plan.isError || close.isError ? (
           <Button icon={RefreshCw} onClick={lookAgain}>
             Look again
           </Button>
         ) : (
-          <Button variant="danger" disabled={!ready || close.isPending} onClick={() => plan.data && void run(plan.data)}>
+          <Button variant="danger" disabled={!ready || close.isPending || plan.data.checks.length > 0} onClick={() => plan.data && void run(plan.data)}>
             {close.isPending ? "Stopping…" : archive ? "Archive" : "Close project"}
           </Button>
         )}
@@ -78,7 +80,7 @@ function CloseProject({ project, archive, onClose }: { project: ProjectView; arc
   );
 }
 
-function Plan({ plan, archive, removing, onRemoving }: { plan: ProjectClosePlan; archive: boolean; removing: boolean; onRemoving: (on: boolean) => void }) {
+function Plan({ plan, archive }: { plan: ProjectClosePlan; archive: boolean }) {
   const home = useBrowsePlaces(true).data?.home;
   const idle = !plan.lead_running && plan.jobs.length === 0 && plan.spaces.length === 0;
   const waiting = [
@@ -94,7 +96,7 @@ function Plan({ plan, archive, removing, onRemoving }: { plan: ProjectClosePlan;
           {plan.lead_running && <li>Its lead (the conversation is kept)</li>}
           {plan.jobs.map((job) => (
             <li key={job.id}>
-              {job.id} {job.title} <span className="text-muted">· cancelled</span>
+              {job.id} {job.title} <span className="text-muted">· will be cancelled</span>
             </li>
           ))}
           {plan.spaces.map((space) => (
@@ -129,17 +131,13 @@ function Plan({ plan, archive, removing, onRemoving }: { plan: ProjectClosePlan;
       )}
       {plan.unread > 0 && <p>{count(plan.unread, "more checkout")} of this repository not looked at. Nothing in them is touched.</p>}
       {plan.no_remote && <p>This repository has no remote: its commits exist only on this machine.</p>}
-      {plan.empty.length > 0 && (
-        <label className="flex min-h-11 items-start gap-2 md:min-h-0">
-          <input type="checkbox" checked={removing} onChange={(event) => onRemoving(event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]" />
-          <span>
-            Also remove {count(plan.empty.length, "finished worktree")} with nothing in {plan.empty.length === 1 ? "it" : "them"} to lose
-            <span className="block text-xs text-muted">{plan.empty.map((worktree) => `${worktree.job.id} ${worktree.job.title}`).join(", ")}</span>
-          </span>
-        </label>
+      {plan.checks.length > 0 && (
+        <Banner tone="warning">
+          crowsnest is still checking {plan.checks.map((job) => job.id).join(", ")}. Close it when the check is done.
+        </Banner>
       )}
       <p className="text-xs text-muted">
-        Files, branches and commits stay where they are. {archive ? "It leaves the tree and takes no work until you unarchive it; its jobs, history and instructions are kept." : afterClose(plan)}
+        Files, worktrees, branches and commits stay where they are. {archive ? "It leaves the tree and takes no work until you unarchive it; its jobs, history and instructions are kept." : afterClose(plan)}
       </p>
     </>
   );
@@ -156,7 +154,7 @@ function afterClose(plan: ProjectClosePlan): string {
   const again = [
     ...(plan.lead_start === "open" ? ["Its lead starts again when you open the project."] : []),
     ...(plan.lead_start === "always" ? ["Its lead starts again when crowsnest restarts."] : []),
-    ...(plan.holdings.schedules ? [`Its ${plan.holdings.schedules === 1 ? "schedule still runs" : `${plan.holdings.schedules} schedules still run`}.`] : []),
+    ...(plan.holdings.schedules ? [`Its ${count(plan.holdings.schedules, "schedule")} can still start jobs.`] : []),
   ];
   return ["It stays in the tree as closed; opening a terminal, a job or its lead opens it again.", ...again].join(" ");
 }
@@ -178,7 +176,7 @@ function Steps({ result, archive }: { result: ProjectCloseResult; archive: boole
       </Banner>
       <ul aria-label="What happened" className="flex flex-col gap-1">
         {result.steps.map((step) => (
-          <li key={step.text} className="flex items-start gap-2">
+          <li key={`${step.text} ${step.error ?? ""}`} className="flex items-start gap-2">
             {step.ok ? <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-label="Done" /> : <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-status-blocked" aria-label="Failed" />}
             <span>
               {step.text}

@@ -1,11 +1,13 @@
 // Stopping a project's jobs for Close project (DESIGN.md 21.1.1). Each is cancelled as by the
-// human's Cancel and its agent ended; worktrees and branches stay. Removing a finished worktree is
-// Tidy's, with its own checks.
+// human's Cancel and its agent ended; worktrees and branches stay (removing one is Tidy's).
 
 package jobs
 
 import (
 	"context"
+	"errors"
+	"maps"
+	"slices"
 	"sync"
 
 	"github.com/jclement/crowsnest/internal/store"
@@ -14,9 +16,10 @@ import (
 // closeLimit bounds how many agents are ended at once: each may take half a minute to exit.
 const closeLimit = 6
 
-// ProjectLive lists project's jobs that are not over, newest first.
+// ProjectLive lists project's jobs that are not over, newest first, their reviewers and fix jobs
+// included.
 func (s *Service) ProjectLive(ctx context.Context, project int64) ([]Job, error) {
-	records, err := s.projectLive(ctx, project)
+	records, err := s.opts.Store.ListProjectLive(ctx, project)
 	if err != nil {
 		return nil, err
 	}
@@ -27,40 +30,48 @@ func (s *Service) ProjectLive(ctx context.Context, project int64) ([]Job, error)
 	return jobs, nil
 }
 
-func (s *Service) projectLive(ctx context.Context, project int64) ([]store.JobRecord, error) {
-	records, err := s.opts.Store.ListProjectLive(ctx, project)
+// ProjectWorktrees lists project's jobs, over or not, whose worktree may still be on disk.
+func (s *Service) ProjectWorktrees(ctx context.Context, project int64) ([]Job, error) {
+	settled, err := s.opts.Store.ListUnlandedWorktrees(ctx, listLimit)
 	if err != nil {
 		return nil, err
 	}
-	return records, nil
-}
-
-// ProjectWorktrees judges every worktree of project's jobs still on disk, as Tidy does. One whose
-// job is not over is never safe and offers nothing.
-func (s *Service) ProjectWorktrees(ctx context.Context, project int64) ([]TidyItem, error) {
-	view, err := s.Tidy(ctx, &project)
+	live, err := s.opts.Store.ListProjectLive(ctx, project)
 	if err != nil {
 		return nil, err
 	}
-	items := []TidyItem{}
-	for _, item := range append(view.Work, view.Safe...) {
-		if item.Kind == TidyWorktree {
-			items = append(items, item)
-		}
-	}
-	live, err := s.projectLive(ctx, project)
-	if err != nil {
-		return nil, err
-	}
-	for _, record := range live {
-		if !hasWorktree(record) || record.FixOf != 0 {
+	jobs := []Job{}
+	seen := map[int64]bool{}
+	for _, record := range append(live, settled...) {
+		if record.ProjectID != project || !hasWorktree(record) || record.FixOf != 0 || seen[record.ID] {
 			continue
 		}
-		item := s.tidyWorktree(ctx, record)
-		item.Safe, item.Actions = false, []string{}
-		items = append(items, item)
+		seen[record.ID] = true
+		jobs = append(jobs, s.toJob(record, 0))
 	}
-	return items, nil
+	return jobs, nil
+}
+
+// ProjectChecks lists project's jobs whose acceptance check this process is running: it is a
+// process of its own, in no Space, so closing the project would not end it.
+func (s *Service) ProjectChecks(ctx context.Context, project int64) ([]Job, error) {
+	s.checksMu.Lock()
+	ids := slices.Sorted(maps.Keys(s.checks))
+	s.checksMu.Unlock()
+	jobs := []Job{}
+	for _, id := range ids {
+		detail, err := s.Get(ctx, id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if detail.ProjectID == project {
+			jobs = append(jobs, detail.Job)
+		}
+	}
+	return jobs, nil
 }
 
 // ProjectHoldings counts project's records (jobs, schedules, open questions and approvals).
@@ -97,7 +108,7 @@ func (s *Service) StopJobs(ctx context.Context, ids []string) []JobStopped {
 
 func (s *Service) stopJob(ctx context.Context, id string) JobStopped {
 	stopped := JobStopped{ID: id}
-	job, err := s.Cancel(ctx, id)
+	job, err := s.cancelAs(ctx, id, actor{by: "you", closing: true})
 	if err != nil {
 		detail, getErr := s.Get(ctx, id)
 		if getErr != nil || !detail.State.Terminal() {

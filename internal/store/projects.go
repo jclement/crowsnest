@@ -344,9 +344,13 @@ type ProjectHoldings struct {
 	Approvals int `json:"approvals"`
 }
 
-// ListProjectLive returns project id's jobs that are not settled, newest first.
+// ListProjectLive returns project id's jobs that are not settled, newest first, with the reviewers
+// and fix jobs of any of its jobs: those work in the job's worktree and may be filed nowhere.
 func (s *Store) ListProjectLive(ctx context.Context, id int64) ([]JobRecord, error) {
-	return s.queryJobs(ctx, jobSelect+` WHERE project_id = ? AND state NOT IN `+settledStates+` ORDER BY id DESC`, id)
+	return s.queryJobs(ctx, `WITH RECURSIVE ours(id) AS (
+			SELECT id FROM jobs WHERE project_id = ?
+			UNION SELECT j.id FROM jobs j JOIN ours ON j.review_of = ours.id OR j.fix_of = ours.id)
+		`+jobSelect+` WHERE id IN (SELECT id FROM ours) AND state NOT IN `+settledStates+` ORDER BY id DESC`, id)
 }
 
 // ProjectHoldingsOf counts project id's rows for Delete's preview.

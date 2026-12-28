@@ -5,9 +5,13 @@
 package layout
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"sync"
+	"time"
 
 	"github.com/jclement/crowsnest/internal/herdr"
 )
@@ -31,51 +35,75 @@ type SpacePane struct {
 	Unknown bool              `json:"unknown"` // herdr could not say what runs there
 }
 
-// ProjectSpaces lists project's open Spaces: its own and its jobs'.
+const (
+	paneReads       = 6               // panes asked at once what runs in them
+	paneReadTimeout = 3 * time.Second // each; a pane that does not answer is Unknown
+)
+
+// ProjectSpaces lists project's open Spaces, its jobs' first (the order they are closed in).
 func (k *Keeper) ProjectSpaces(ctx context.Context, projectID int64) ([]ProjectSpace, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return k.projectSpaces(ctx, projectID)
+	spaces, err := k.recordedSpaces(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	// Outside the keeper's lock: a pane slow to answer must not hold up other projects.
+	var wait sync.WaitGroup
+	slots := make(chan struct{}, paneReads)
+	for i := range spaces {
+		for j := range spaces[i].Panes {
+			pane := &spaces[i].Panes[j]
+			if pane.Agent != "" {
+				continue
+			}
+			wait.Add(1)
+			go func() {
+				defer wait.Done()
+				slots <- struct{}{}
+				defer func() { <-slots }()
+				pane.Running, pane.Unknown = k.foreground(ctx, pane.ID)
+			}()
+		}
+	}
+	wait.Wait()
+	return spaces, nil
 }
 
-func (k *Keeper) projectSpaces(ctx context.Context, projectID int64) ([]ProjectSpace, error) {
+// recordedSpaces is ProjectSpaces without what runs in the shells.
+func (k *Keeper) recordedSpaces(ctx context.Context, projectID int64) ([]ProjectSpace, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	s, err := k.read(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("reading the herdr session: %w", err)
 	}
-	agents := map[string]herdr.Agent{}
+	agents := map[string]string{}
+	status := map[string]herdr.AgentStatus{}
 	for _, agent := range s.snapshot.Agents {
-		agents[agent.PaneID] = agent
+		agents[agent.PaneID], status[agent.PaneID] = cmp.Or(agent.Name, agent.Agent), agent.AgentStatus
 	}
 	out := []ProjectSpace{}
-	for _, space := range s.spaces {
-		if space.ProjectID != projectID || (space.Kind != KindProject && space.Kind != KindJob) {
-			continue
-		}
-		ws, _ := s.workspace(space.ID)
-		view := ProjectSpace{ID: space.ID, Label: ws.Label, Kind: space.Kind, JobID: space.JobID, Panes: []SpacePane{}}
-		for _, pane := range s.snapshot.Panes {
-			if pane.WorkspaceID != space.ID {
+	for _, kind := range []Kind{KindJob, KindProject} {
+		for _, space := range s.spaces {
+			if space.ProjectID != projectID || space.Kind != kind {
 				continue
 			}
-			entry := SpacePane{ID: pane.ID, Tab: s.tabLabel(pane.TabID), Running: []string{}}
-			if agent, ok := agents[pane.ID]; ok {
-				entry.Agent, entry.Status = agent.Name, agent.AgentStatus
-				if entry.Agent == "" {
-					entry.Agent = agent.Agent
+			ws, _ := s.workspace(space.ID)
+			view := ProjectSpace{ID: space.ID, Label: ws.Label, Kind: space.Kind, JobID: space.JobID, Panes: []SpacePane{}}
+			for _, pane := range s.snapshot.Panes {
+				if pane.WorkspaceID == space.ID {
+					view.Panes = append(view.Panes, SpacePane{ID: pane.ID, Tab: s.tabLabel(pane.TabID), Agent: agents[pane.ID], Status: status[pane.ID], Running: []string{}})
 				}
-			} else {
-				entry.Running, entry.Unknown = k.foreground(ctx, pane.ID)
 			}
-			view.Panes = append(view.Panes, entry)
+			out = append(out, view)
 		}
-		out = append(out, view)
 	}
 	return out, nil
 }
 
 // foreground names what runs in a shell pane besides its shell.
 func (k *Keeper) foreground(ctx context.Context, paneID string) (running []string, unknown bool) {
+	ctx, cancel := context.WithTimeout(ctx, paneReadTimeout)
+	defer cancel()
 	info, err := k.opts.Herdr.PaneProcessInfo(ctx, paneID)
 	if err != nil || info.ShellPID == 0 {
 		return []string{}, true
@@ -95,32 +123,51 @@ type SpaceClosed struct {
 	Err   error // nil: closed
 }
 
-// CloseProjectSpaces closes project's Spaces, its jobs' first. A Space that now holds a pane not in
-// seen (what the human was shown) is left open.
-func (k *Keeper) CloseProjectSpaces(ctx context.Context, projectID int64, seen map[string]bool) ([]SpaceClosed, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	spaces, err := k.projectSpaces(ctx, projectID)
+// CloseProjectSpaces closes project's Spaces, its jobs' first. Each is read again just before: one
+// that holds anything not in shown (what the human confirmed) is left open. Agents and commands
+// that ended since are fine.
+func (k *Keeper) CloseProjectSpaces(ctx context.Context, projectID int64, shown []ProjectSpace) ([]SpaceClosed, error) {
+	confirmed := map[string]SpacePane{}
+	for _, space := range shown {
+		for _, pane := range space.Panes {
+			confirmed[pane.ID] = pane
+		}
+	}
+	spaces, err := k.recordedSpaces(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
 	var out []SpaceClosed
-	for _, kind := range []Kind{KindJob, KindProject} {
-		for _, space := range spaces {
-			if space.Kind != kind {
-				continue
+	for _, listed := range spaces {
+		now, err := k.ProjectSpaces(ctx, projectID)
+		if err != nil {
+			return out, err
+		}
+		for _, space := range now {
+			if space.ID == listed.ID {
+				out = append(out, SpaceClosed{Label: space.Label, Err: k.closeConfirmed(ctx, space, confirmed)})
 			}
-			out = append(out, SpaceClosed{Label: space.Label, Err: k.closeSeen(ctx, space, seen)})
 		}
 	}
-	_, err = k.read(ctx) // OpenSpaces follows at once, not at the next pass
+	_, err = k.recordedSpaces(ctx, projectID) // OpenSpaces follows at once, not at the next pass
 	return out, err
 }
 
-func (k *Keeper) closeSeen(ctx context.Context, space ProjectSpace, seen map[string]bool) error {
+func (k *Keeper) closeConfirmed(ctx context.Context, space ProjectSpace, confirmed map[string]SpacePane) error {
 	for _, pane := range space.Panes {
-		if !seen[pane.ID] {
+		was, ok := confirmed[pane.ID]
+		switch {
+		case !ok:
 			return fmt.Errorf("the tab %q was opened in it since: look again", pane.Tab)
+		case pane.Agent != "" && pane.Agent != was.Agent:
+			return fmt.Errorf("%s was started in the tab %q since: look again", pane.Agent, pane.Tab)
+		case pane.Unknown && !was.Unknown:
+			return fmt.Errorf("herdr cannot say what runs in the tab %q: look again", pane.Tab)
+		}
+		for _, command := range pane.Running {
+			if !slices.Contains(was.Running, command) {
+				return fmt.Errorf("%s was started in the tab %q since: look again", command, pane.Tab)
+			}
 		}
 	}
 	err := k.opts.Herdr.WorkspaceClose(ctx, space.ID)

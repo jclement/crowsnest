@@ -17,11 +17,11 @@ const plan = (over: Partial<ProjectClosePlan> = {}): ProjectClosePlan => ({
   lead_running: true,
   lead_start: "open",
   jobs: [{ id: "j_7", title: "Fix the tree", state: "running" }],
+  checks: [],
   spaces: [{ id: "w2", label: "Crowsnest", kind: "project", panes: [{ id: "p1", tab: "terminal", running: ["vite"], unknown: false }] }],
   unsaved: [{ path: "/w/j_7", branch: "job/7", main: false, job: { id: "j_7", title: "Fix the tree" }, text: "2 changed files" }],
   unread: 0,
   no_remote: false,
-  empty: [{ job: { id: "j_3", title: "Look around" }, path: "/w/j_3" }],
   holdings: { jobs: 2, live: 1, schedules: 1, pages: 0, questions: 1, approvals: 0 },
   fingerprint: "f1",
   ...over,
@@ -49,19 +49,27 @@ describe("project actions", () => {
     expect(within(sheet).getByRole("region", { name: /Not saved/ })).toHaveTextContent("2 changed files in j_7 Fix the tree");
     expect(posts(calls)).toHaveLength(0);
     await userEvent.click(within(sheet).getByRole("button", { name: "Archive" }));
-    await waitFor(() => expect(posts(calls)).toEqual([{ confirm: true, fingerprint: "f1", archive: true, remove_worktrees: false }]));
+    await waitFor(() => expect(posts(calls)).toEqual([{ confirm: true, fingerprint: "f1", archive: true }]));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("closes without archiving, says what may start it again, and removes empty worktrees only when ticked", async () => {
+  it("closes without archiving, and says what may start it again", async () => {
     const calls = stubClose({ done: true, archived: false, steps: [] });
     renderWithClient(<ProjectActionsCard project={makeProject()} onEdit={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: "Close project" }));
     const sheet = screen.getByRole("dialog", { name: "Close Crowsnest?" });
-    expect(await within(sheet).findByText(/Its lead starts again when you open the project. Its schedule still runs./)).toBeInTheDocument();
-    await userEvent.click(within(sheet).getByRole("checkbox", { name: /Also remove 1 finished worktree/ }));
+    expect(await within(sheet).findByText(/Its lead starts again when you open the project. Its 1 schedule can still start jobs./)).toBeInTheDocument();
     await userEvent.click(within(sheet).getByRole("button", { name: "Close project" }));
-    await waitFor(() => expect(posts(calls)).toEqual([{ confirm: true, fingerprint: "f1", archive: false, remove_worktrees: true }]));
+    await waitFor(() => expect(posts(calls)).toEqual([{ confirm: true, fingerprint: "f1", archive: false }]));
+  });
+
+  it("waits for a running check", async () => {
+    stubClose(undefined, plan({ checks: [{ id: "j_5", title: "Add a page" }] }));
+    renderWithClient(<ProjectActionsCard project={makeProject()} onEdit={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Close project" }));
+    const sheet = screen.getByRole("dialog", { name: "Close Crowsnest?" });
+    expect(await within(sheet).findByText(/still checking j_5/)).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Close project" })).toBeDisabled();
   });
 
   it("keeps the sheet open on what did not stop, and says it was not archived", async () => {

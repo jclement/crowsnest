@@ -32,6 +32,8 @@ export interface SpaceTree {
  */
 function nests(node: SpaceNode, parent: SpaceNode): boolean {
   if (node.kind === "home" || node.kind === "project") return false;
+  // Home's and a job's rows are leaves: what herdr groups under them gets a row of its own.
+  if (parent.kind === "home" || parent.kind === "job") return false;
   return !(parent.kind === "other" && node.kind === "job" && node.project);
 }
 

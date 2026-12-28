@@ -91,15 +91,14 @@ Press **Esc** to dismiss the menu.
   its tabs, agents and running commands.
 - **Not saved anywhere else**: uncommitted files and commits that are not pushed, in the project's
   folder and every worktree of its repository. They stay on disk.
-- **Also remove finished worktrees**: offered for worktrees with nothing in them to lose. Off
-  until you tick it.
 
 **Close** leaves the project in the tree as `closed`. Its schedules still run, and its lead starts
 again as **Start the lead** says. **Archive** also takes it out of the tree; it takes no work until
-you unarchive it. Neither deletes files, branches or commits, and Spaces you opened yourself are
-left alone.
+you unarchive it. Neither deletes files, worktrees, branches or commits, and Spaces you opened
+yourself are left alone. To remove finished worktrees, use **Tidy**.
 
 If the project changed while you were reading, nothing is closed and you are asked to look again.
+While crowsnest is running a job's acceptance check, wait for it to finish first.
 If something will not stop, the sheet lists it and the project is not archived.
 
 Archived projects are listed on **Projects** (**N archived** under the tree) with **Unarchive**.

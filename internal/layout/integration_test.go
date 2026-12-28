@@ -275,13 +275,7 @@ func TestIntegrationCloseProjectSpaces(t *testing.T) {
 			t.Fatalf("the running command is not shown: %+v", spaces)
 		}
 	}
-	seen := map[string]bool{}
-	for _, space := range spaces {
-		for _, p := range space.Panes {
-			seen[p.ID] = true
-		}
-	}
-	closed, err := r.keeper.CloseProjectSpaces(r.ctx, alpha, seen)
+	closed, err := r.keeper.CloseProjectSpaces(r.ctx, alpha, spaces)
 	if err != nil || len(closed) != 2 || closed[0].Err != nil || closed[1].Err != nil {
 		t.Fatalf("closed %+v %v", closed, err)
 	}

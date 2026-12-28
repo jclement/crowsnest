@@ -400,6 +400,8 @@ export interface ProjectClosePlan {
   lead_running: boolean;
   lead_start: string;
   jobs: { id: string; title: string; state?: string }[];
+  /** Jobs crowsnest is running the acceptance check of: a close waits for them. */
+  checks: { id: string; title: string }[];
   spaces: {
     id: string;
     label: string;
@@ -410,7 +412,6 @@ export interface ProjectClosePlan {
   /** Checkouts there were too many of to read. */
   unread: number;
   no_remote: boolean;
-  empty: { job: { id: string; title: string }; path: string }[];
   holdings: ProjectDeleteView["holdings"];
   fingerprint: string;
 }
@@ -424,5 +425,4 @@ export interface ProjectCloseResult {
 export interface ProjectCloseInput {
   fingerprint: string;
   archive: boolean;
-  remove_worktrees: boolean;
 }

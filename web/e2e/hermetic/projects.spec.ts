@@ -555,7 +555,7 @@ test("closing a project shows what stops, then ends its jobs and Space; archivin
   await page.getByRole("menuitem", { name: "Close project" }).click();
   const closing = page.getByRole("dialog", { name: "Close Infra?" });
   await expect(closing.getByRole("region", { name: "Stops" })).toContainText("cancelled", { timeout: 15_000 });
-  await expect(closing).toContainText("Files, branches and commits stay where they are.");
+  await expect(closing).toContainText("Files, worktrees, branches and commits stay where they are.");
   if (isPhone(info)) await expectNoSidewaysScroll(page);
   await shot(page, info, "close-project");
   await closing.getByRole("button", { name: "Cancel" }).click();

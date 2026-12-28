@@ -484,9 +484,9 @@ export function useDeleteProject(ref: string) {
   });
 }
 
-/** Read again each time the sheet opens: what a project runs changes by the minute. */
+/** Read when the sheet opens. Not under the projects key: live events must not change it while it is read. */
 export function useProjectClosePlan(ref: string, enabled: boolean) {
-  return useQuery({ queryKey: [...queryKeys.projects, "close", ref] as const, queryFn: () => endpoints.projectClosePlan(ref), enabled, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false });
+  return useQuery({ queryKey: ["project-close", ref] as const, queryFn: () => endpoints.projectClosePlan(ref), enabled, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false });
 }
 
 export function useCloseProject(ref: string) {

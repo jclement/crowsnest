@@ -147,6 +147,27 @@ func TestProjectCloseDoesNotArchiveWhatIsStillOpen(t *testing.T) {
 	}
 }
 
+// slowSpaces gives the project a job while its Spaces close, as a schedule may.
+type slowSpaces struct {
+	*layout.Keeper
+	meanwhile func()
+}
+
+func (s slowSpaces) CloseProjectSpaces(ctx context.Context, id int64, shown []layout.ProjectSpace) ([]layout.SpaceClosed, error) {
+	s.meanwhile()
+	return s.Keeper.CloseProjectSpaces(ctx, id, shown)
+}
+
+func TestProjectCloseSeesWorkThatStartedMeanwhile(t *testing.T) {
+	r := newCloseRig(t)
+	r.h.server.deps.ProjectSpaces = slowSpaces{r.keeper, func() {
+		_, _ = r.db.InsertJob(context.Background(), store.JobRecord{Title: "Scheduled", State: "queued", ProjectID: 1, Engine: "claude", Role: "builder", VerifiedJSON: "[]", NotVerifiedJSON: "[]", CreatedAt: time.Now()})
+	}}
+	if code, result := r.close(r.plan(), true); code != http.StatusOK || result.Done || r.archived() || !strings.Contains(fmt.Sprint(result.Steps), "j_2 was started meanwhile") {
+		t.Fatalf("close: %d %+v", code, result)
+	}
+}
+
 func TestProjectWithItsFolderGoneCanBeArchived(t *testing.T) {
 	r := newCloseRig(t)
 	if err := os.Remove(r.repo); err != nil {
