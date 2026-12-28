@@ -137,7 +137,7 @@ export function JobCard({ job, selected, onSelect, projectName, progress, chosen
           <Chip mono>{job.id}</Chip>
         </span>
       </button>
-      {menu.at && <JobContextMenu job={job} at={menu.at} onOpen={onSelect} onClose={menu.close} />}
+      {menu.used && <JobContextMenu job={job} at={menu.at} onOpen={onSelect} onClose={menu.close} />}
     </li>
   );
 }

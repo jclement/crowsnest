@@ -11,7 +11,8 @@
 import { FOCUS_TRAY_EVENT } from "../../lib/needsYou";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { useNavigate } from "@tanstack/react-router";
+import { toggleTerminal } from "../../lib/globalTerminal";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { chordLabel, focusContext, hotkeyFor, initialSequence, isMacPlatform, type SequenceState } from "../../lib/hotkeys";
 import { cycleThemeName } from "../../lib/theme";
 import { findTheme } from "../../themes";
@@ -45,6 +46,7 @@ export function PaletteProvider({ onSignOut, children }: { onSignOut: () => void
     openRef.current = open;
   }, [open]);
   const navigate = useNavigate();
+  const router = useRouter();
   const toast = useToast();
   const voice = useMe().data?.features.voice ?? false;
   const [speakOn, setSpeak] = useSpeakMode();
@@ -115,11 +117,12 @@ export function PaletteProvider({ onSignOut, children }: { onSignOut: () => void
         toast.show({ title: `Theme: ${findTheme(id)?.name ?? id}`, key: "theme" });
       }
       else if (action.kind === "tray") window.dispatchEvent(new Event(FOCUS_TRAY_EVENT));
+      else if (action.to === "/terminal") toggleTerminal(router);
       else void navigate({ to: action.to, search: action.search ?? {} } as unknown as Parameters<typeof navigate>[0]);
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, [mac, navigate, openPalette, closePalette, toast]);
+  }, [mac, navigate, openPalette, closePalette, router, toast]);
 
   // The page behind does not scroll while the palette is up (it is full screen on a phone).
   useEffect(() => {

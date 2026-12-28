@@ -104,19 +104,11 @@ function ActionRow({ text, children }: { text: string; children: ReactNode }) {
 /** A project's row anywhere: a right-click offers its actions (a shortcut; each is also on its page). */
 export function ProjectRightClick({ project, children }: { project: ProjectView; children: ReactNode }) {
   const menu = useContextMenu();
-  const [used, setUsed] = useState(false);
   return (
     <>
-      <div
-        onContextMenu={(event) => {
-          setUsed(true);
-          menu.onContextMenu(event);
-        }}
-      >
-        {children}
-      </div>
+      <div onContextMenu={menu.onContextMenu}>{children}</div>
       {/* Mounted only once asked for, so a list of rows costs nothing; it stays for its sheets. */}
-      {used && <RowActions project={project} at={menu.at} onClose={menu.close} />}
+      {menu.used && <RowActions project={project} at={menu.at} onClose={menu.close} />}
     </>
   );
 }

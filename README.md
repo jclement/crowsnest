@@ -346,11 +346,16 @@ Files go in `<data-dir>/attachments/`, at most `--attachment-max-mb` (25) each a
 `--attachment-quota-mb` (1024) in all; past the quota the oldest files nobody needs any more (of
 finished jobs, settled questions, week-old chats, abandoned uploads) are deleted.
 
-**Terminals.** The Agents view (under More; it merged the old Fleet and Terminal views, whose
-links redirect to it) has the session terminal, the herdr TUI for the whole session (`herdr --session
-<name>` in a PTY; closing the tab kills only that client, never the server or an agent). In its
-tree, an agent's Terminal tab, or any plain shell pane, opens just that pane through
-herdr's pane-control stream, which fits a phone. One browser controls a pane at a time: opening
+**Project explorer.** Right-click a project, worktree or space, press Shift+F10 on its link,
+or use the **…** button. Open a terminal in the space, start a job, edit or archive a project,
+or manage its lead. Finished jobs also offer Archive job and, where available, Close space.
+Closing a terminal asks for confirmation because it ends the shell for everyone.
+
+**Terminals.** Toggle the global shell over your current view with the header's terminal icon,
+the command palette or **g t**. The **×** hides the popup and leaves the shell running. Click
+the Crowsnest logo to go Home. To end the shell, close its terminal tab in Home or the explorer.
+When Home is off, the popup uses the standalone shell. The Agents view also offers the herdr
+TUI for the whole session. One browser controls a pane at a time: opening
 it elsewhere takes it over and the first browser says so and offers Reconnect. On phones a key
 bar under the terminal supplies Esc, Tab, a sticky Ctrl, arrows, Enter, Paste and the font size.
 The terminals use the font chain of Jeff's Ghostty: JetBrainsMono Nerd Font Mono if it is

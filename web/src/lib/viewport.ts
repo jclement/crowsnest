@@ -22,7 +22,7 @@ export function useViewportFit(ref: RefObject<HTMLElement | null>, enabled: bool
     const element = ref.current;
     if (!enabled || !element) return;
     const viewport = window.visualViewport;
-    const container = element.closest("main") ?? document.documentElement;
+    const container = element.closest("[data-terminal-popup], main") ?? document.documentElement;
     let frame = 0;
     const update = () => {
       cancelAnimationFrame(frame);

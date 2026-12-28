@@ -250,7 +250,7 @@ export const endpoints = {
   spaceTerminal: (workspaceId: string) =>
     api<{ pane_id: string; tab_id: string; label: string; reused: boolean }>(`/spaces/${encodeURIComponent(workspaceId)}/terminal`, { method: "POST" }),
   closeTerminal: (tabId: string, paneId: string) =>
-    api<null>(`/tabs/${encodeURIComponent(tabId)}/close`, { method: "POST", body: { pane_id: paneId } }),
+    api<null>(`/tabs/${encodeURIComponent(tabId)}/close`, { method: "POST", body: { pane_id: paneId }, signal: AbortSignal.timeout(15_000) }),
   // ---- M4: conversations and the orchestrator ----
   /** A page of the agent's conversation: changes after `after`, or the newest messages. */
   messages: (target: string, after?: string) =>

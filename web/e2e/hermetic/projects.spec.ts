@@ -478,3 +478,64 @@ test("an archived project's folder offers Unarchive in New project, which also l
   await expect(page).toHaveURL(/\/projects\/handbook$/);
   await expect(sheet).toHaveCount(0);
 });
+
+test("explorer actions open a project terminal and ask before closing it", async ({ page }, info) => {
+  await page.goto("/projects");
+  const tree = page.getByRole("navigation", { name: "Projects and worktrees" });
+  const row = tree.getByRole("link", { name: /^Website/ });
+  const button = tree.getByRole("button", { name: "Website actions" });
+  const menu = page.getByRole("menu", { name: "Website actions" });
+  if (isPhone(info)) {
+    await button.click();
+    await expectNoSidewaysScroll(page);
+  } else {
+    await row.press("Shift+F10");
+    await expect(menu.getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(menu.getByRole("menuitem", { name: "Archive project" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(row).toBeFocused();
+    await row.click({ button: "right" });
+  }
+  await expect(menu.getByRole("menuitem", { name: "New job" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Stop lead" })).toBeVisible();
+  await shot(page, info, "explorer-menu");
+  await menu.getByRole("menuitem", { name: "Open terminal" }).click();
+  await expect(page).toHaveURL(/\/projects\/website\?tab=/);
+  await expect(page.getByRole("tab", { name: /^terminal/ })).toHaveAttribute("aria-selected", "true");
+  if (isPhone(info)) await page.goto("/projects");
+  await button.click();
+  await expect(menu.getByRole("menuitem", { name: "Close lead" })).toHaveCount(0);
+  await menu.getByRole("menuitem", { name: /^Close terminal/ }).click();
+  const dialog = page.getByRole("dialog", { name: /Close terminal/ });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await button.click();
+  await menu.getByRole("menuitem", { name: /^Close terminal/ }).click();
+  await dialog.getByRole("button", { name: "Close terminal" }).click();
+  await expect(dialog).toHaveCount(0);
+  await button.click();
+  await expect(menu.getByRole("menuitem", { name: "Open terminal" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /^Close terminal/ })).toHaveCount(0);
+});
+
+test("explorer actions follow the job and confirm a finished worktree's closure", async ({ page }) => {
+  await page.goto("/projects");
+  const tree = page.getByRole("list", { name: "Worktrees of no project" });
+  const active = tree.getByRole("button", { name: /^Cache widgets for a minute/ });
+  await active.click();
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveText(["Open job", "Open terminal"]);
+  await active.click();
+  await expect(menu).toHaveCount(0);
+  const finished = tree.getByRole("button", { name: /^Retry widget fetches/ });
+  await finished.click();
+  await expect(menu.getByRole("menuitem", { name: "Archive job" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Close space" }).click();
+  const dialog = page.getByRole("dialog", { name: "Close j_18's space?" });
+  await expect(dialog).toContainText("worktree and branch are kept");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await active.click();
+  await menu.getByRole("menuitem", { name: "Open terminal" }).click();
+  await expect(page).toHaveURL(/\/jobs\/j_19\?tab=/);
+  await expect(page.getByRole("tab", { name: /^terminal/ })).toHaveAttribute("aria-selected", "true");
+});

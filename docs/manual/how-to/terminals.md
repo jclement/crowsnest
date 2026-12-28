@@ -7,7 +7,7 @@ you do, there are three kinds, and all are real: what you type reaches the agent
 
 | | What it is | Where |
 |---|---|---|
-| **Terminal** | A shell tab in **Home**, as you, starting in your home directory: for anything that is not an agent's | **More** → **Terminal**; `g` then `t`; **+ Terminal** on Home |
+| **Terminal** | A shell tab in **Home**, as you, starting in your home directory: for anything that is not an agent's | Header terminal icon, **Terminal** in the command palette, `g` then `t`, or **+ Terminal** on Home |
 | **Session terminal** | herdr's own TUI for the whole session: every workspace, tab and pane, exactly as `herdr --session crowsnest` shows it | The palette's **Session terminal**; `g` then `a`; [open it](app:/agents?session=true) |
 | **A pane's terminal** | One pane only (an agent's, or a plain shell), sized to fit your screen | A Space's agent tab (Home, a project's, a job's) → **Screen**, or a shell's tab; **Open terminal** on a stuck card |
 
@@ -43,6 +43,7 @@ shell panes can be opened too. (It was two views, Fleet and Terminal; their old 
 ## Close a terminal tab
 
 Click **×** beside a tab opened with **+ Terminal**, or focus its tab and press **Delete**.
+You can also right-click the space in Projects or tap **…** and choose **Close terminal**.
 Check the folder and confirm **Close terminal**. This closes the shell for everyone in that
 Space. Running commands may stop, including a development server. **Cancel** keeps it running.
 
@@ -59,11 +60,13 @@ split tabs, tabs opened outside Crowsnest, and the last tab in a Space.
 
 ## The shell in Home keeps going
 
-**Terminal** opens Home on its `terminal` tab: a shell tab in **Home**, the orchestrator's Space,
-started in your home directory. If crowsnest opened one there before and nothing is running in it,
-that one is reused; otherwise the next is `terminal 2`. Closing the browser tab, reloading, or a
-phone losing its connection does not end it: the shell lives in herdr. To end it, use **×** on the terminal tab, type
-`exit` or close the tab in herdr.
+The terminal icon opens a popup over your current page. Click the icon again, use **×** in
+the popup header, or go Back to return to the same page. The Crowsnest logo takes you Home.
+While typing in the terminal, **Esc** goes to the shell, so it still works in terminal editors.
+
+Hiding the popup leaves the shell running. Reopen the popup to continue in the same shell,
+even while a command is running. The shell also appears as a tab in **Home**, the orchestrator's
+Space. To end it, close that tab or type `exit`.
 
 With the orchestrator off there is no Home: Terminal is then a shell in a herdr workspace of its
 own, called **Terminal**, as before.

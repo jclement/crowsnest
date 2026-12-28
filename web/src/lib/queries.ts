@@ -20,7 +20,7 @@ import type { LayerScope } from "./instructions";
 import type { PokeResult } from "./journal";
 import type { AnswerRequest } from "./questions";
 import type { DecideRequest } from "./approvals";
-import type { SendKeysRequest } from "./types";
+import type { Fleet, SendKeysRequest } from "./types";
 import type { DigestSettings, LandAction, ThrottleSettings, TidyAction } from "./landing";
 
 /** How often the fleet is refetched even without events: a safety net, not the update path. */
@@ -55,8 +55,8 @@ export function usePageTitle(part: string) {
 }
 
 /** The fleet snapshot (GET /fleet). Refetched on every `fleet` and `hello` event. */
-export function useFleet() {
-  return useQuery({ queryKey: queryKeys.fleet, queryFn: endpoints.fleet, refetchInterval: FLEET_SAFETY_POLL_MS });
+export function useFleet(enabled = true) {
+  return useQuery({ queryKey: queryKeys.fleet, queryFn: endpoints.fleet, enabled, refetchInterval: FLEET_SAFETY_POLL_MS });
 }
 
 /** One agent's current screen, polled while mounted. `target` is the agent's pane id. */
@@ -111,8 +111,23 @@ export function useAddTerminal(workspaceId: string) {
 export function useCloseTerminal() {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode: "always",
     mutationFn: ({ tabId, paneId }: { tabId: string; paneId: string }) => endpoints.closeTerminal(tabId, paneId),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.fleet }),
+    onSuccess: (_, { tabId, paneId }) => {
+      queryClient.setQueryData<Fleet>(queryKeys.fleet, fleet => {
+        if (!fleet) return fleet;
+        const match = fleet.workspaces.find(space => space.tabs.some(tab => tab.id === tabId && tab.panes[0]?.id === paneId));
+        if (!match) return fleet;
+        return {
+          ...fleet,
+          workspaces: fleet.workspaces.map(space => space === match ? { ...space, tabs: space.tabs.filter(tab => tab.id !== tabId) } : space),
+          counts: { ...fleet.counts, panes: Math.max(0, fleet.counts.panes - 1) },
+        };
+      });
+    },
+    // The close request is authoritative. A slow fleet refresh must not
+    // hold the confirmation dialog open or delay moving to the next tab.
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: queryKeys.fleet }); },
   });
 }
 
@@ -767,7 +782,10 @@ export function useTidyApply() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ action, ids, confirmLoss }: { action: TidyAction; ids: string[]; confirmLoss?: boolean }) => endpoints.tidyApply(action, ids, confirmLoss),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.jobs }),
+    onSettled: (_, __, { action }) => {
+      if (action === "close") void queryClient.invalidateQueries({ queryKey: queryKeys.fleet });
+      return queryClient.invalidateQueries({ queryKey: queryKeys.jobs });
+    },
   });
 }
 

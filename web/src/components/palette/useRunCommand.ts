@@ -4,6 +4,7 @@
 // query keys the views' own mutations refresh, so the board, Inbox and Chat follow at once (and
 // the event stream confirms it).
 import { useQueryClient } from "@tanstack/react-query";
+import { toggleTerminal } from "../../lib/globalTerminal";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { endpoints, queryKeys } from "../../lib/api";
@@ -39,7 +40,8 @@ export function useRunCommand(context: RunContext): (command: PaletteCommand) =>
 
       switch (command.kind) {
         case "navigate":
-          go(command.to, command.search, command.hash);
+          if (command.to === "/terminal") toggleTerminal(router);
+          else go(command.to, command.search, command.hash);
           return;
         case "sheet":
           openSheet(command.sheet);

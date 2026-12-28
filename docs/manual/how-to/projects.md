@@ -74,6 +74,14 @@ On **New project**, or **Edit** on the project's page:
 | **Permission mode** | The lead's Claude Code permission mode. |
 | **Start the lead** | **Only when I start it**, **When I open the project (or give it a job)**, or **When the project is given a job for its lead**. |
 
+## Shortcuts in Projects
+
+Right-click a row, press **Shift+F10** on its link, or tap **…**. The menu offers actions
+for that row. For a project you can start a job, see changes, manage the lead, edit or archive.
+An open Space also offers **Open terminal** in its folder and lists the shells you can close.
+For a finished job, **Archive job** and, when available, **Close space** apply to that job.
+Press **Esc** to dismiss the menu.
+
 ## The project page
 
 Open a project from **Projects** or a row on **Now**. The page is the project's herdr Space:

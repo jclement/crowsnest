@@ -25,7 +25,8 @@ async function replyLast(page: Page, path: string) {
 
 test("a merge of a job opened from its queue row ends on the Landed card", async ({ page }, testInfo) => {
   await page.goto("/inbox");
-  await page.getByRole("button", { name: /Retry widget fetches with back-off/ }).first().click();
+  // The queue's own row, not the tree's "… actions" button beside the job's worktree.
+  await page.getByRole("button", { name: /Retry widget fetches with back-off(?! actions)/ }).first().click();
   // No tab is tapped here: a tapped tab always stayed, which is how the jump went unnoticed.
   const detail = detailRegion(page, testInfo, "Selected job");
   await detail.getByRole("button", { name: "Merge", exact: true }).click();

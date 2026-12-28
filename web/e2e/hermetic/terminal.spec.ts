@@ -6,6 +6,7 @@
 // /term/shell and reconnects after a reload. The real herdr TUI, pane bridges and shell are
 // `mise run e2e:real`.
 import type { Page, WebSocket as PageSocket } from "@playwright/test";
+import { shotPath } from "../support/shots";
 import { expect, isPhone, test } from "../support/fixtures";
 
 const rows = (page: Page) => page.locator("[data-terminal] .xterm-rows");
@@ -179,4 +180,93 @@ test("Terminal (the top bar, or the palette on a phone) opens Home's terminal ta
   await page.reload();
   await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
   await expect.poll(() => rows(page).innerText()).toContain(`standing in for pane ${pane}`);
+});
+
+test("the global terminal toggles over the same project without closing its shell", async ({ page }, info) => {
+  const requests: string[] = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && /\/(terminal|close)$/.test(request.url())) requests.push(request.url());
+  });
+  await page.goto("/projects/handbook?tab=details");
+  const project = page.getByRole("article", { name: "Handbook" });
+  await expect(project).toBeVisible();
+  const original = page.url();
+  await project.evaluate(node => node.setAttribute("data-still-mounted", "yes"));
+  const popup = page.getByRole("dialog", { name: "Terminal", exact: true });
+  const icon = page.getByRole("link", { name: "Terminal", exact: true });
+  const toggle = async () => {
+    if (isPhone(info)) {
+      await page.getByRole("button", { name: "Search or run…" }).click();
+      await page.getByRole("combobox", { name: "Search or run a command" }).fill("terminal");
+      await page.getByRole("option", { name: /^Terminal/ }).first().click();
+    } else await icon.click();
+  };
+  await toggle();
+  await expect(popup.getByRole("status")).toHaveText("Connected");
+  await expect(page).toHaveURL(/\/terminal$/);
+  if (isPhone(info)) {
+    await expect(popup.getByRole("button", { name: "Expand terminal" })).toHaveCount(0);
+  } else {
+    await expect(icon).toHaveAttribute("aria-expanded", "true");
+    await popup.getByRole("button", { name: "Expand terminal" }).click();
+    await popup.getByRole("button", { name: "Restore terminal size" }).click();
+  }
+  if (info.project.name !== "mobile-webkit") {
+    const size = isPhone(info) ? "375x812" : "1440x900";
+    await page.screenshot({ path: shotPath(`screenshots/terminal-popup-${size}.png`), animations: "disabled", caret: "hide" });
+  }
+  await popup.locator("[data-terminal]").click();
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeVisible();
+  await toggle();
+  await expect(popup).toHaveCount(0);
+  await expect(page).toHaveURL(original);
+  await expect(project).toHaveAttribute("data-still-mounted", "yes");
+  await toggle();
+  await expect(popup.getByRole("status")).toHaveText("Connected");
+  await popup.getByRole("button", { name: "Hide terminal" }).click();
+  await expect(page).toHaveURL(original);
+  expect(requests).toHaveLength(1);
+  await toggle();
+  await expect(popup).toBeVisible();
+  await page.getByRole("link", { name: "Crowsnest home" }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(popup).toHaveCount(0);
+});
+
+test("the terminal shortcut, Back, and the standalone close control have a way out", async ({ page }) => {
+  await page.goto("/projects");
+  await page.keyboard.press("g");
+  await page.keyboard.press("t");
+  const popup = page.getByRole("dialog", {name: "Terminal", exact: true});
+  await expect(popup).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(popup).toHaveCount(0);
+  await expect(page).toHaveURL(/\/projects$/);
+  await page.keyboard.press("g");
+  await page.keyboard.press("t");
+  await expect(popup).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(popup).toHaveCount(0);
+  await page.goto("/terminal");
+  await page.getByRole("button", { name: "Hide terminal" }).click();
+  await expect(page).toHaveURL(/\/home$/);
+});
+
+test("the Home shell regains control when its popup is hidden", async ({ page }) => {
+  await page.goto("/home");
+  await page.getByRole("button", { name: "New terminal in this Space" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
+  const homeTab = page.url();
+  await page.keyboard.press("g");
+  await page.keyboard.press("t");
+  const dialog = page.getByRole("dialog", { name: "Terminal", exact: true });
+  await expect(dialog.getByRole("status")).toHaveText("Connected");
+  await expect(page.locator("[data-terminal]")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Hide terminal" }).click();
+  await expect(page).toHaveURL(homeTab);
+  await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
+  await run(page, "back in Home");
+  await expect.poll(() => rows(page).innerText()).toContain("you typed: back in Home");
 });
