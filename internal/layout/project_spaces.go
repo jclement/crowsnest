@@ -7,9 +7,11 @@ package layout
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,14 +35,16 @@ type SpacePane struct {
 	Status  herdr.AgentStatus `json:"status,omitempty"`
 	Running []string          `json:"running"` // foreground commands of a shell; empty at its prompt
 	Unknown bool              `json:"unknown"` // herdr could not say what runs there
-	// Group is the foreground process group, 0 at the prompt: the same command keeps it while its
-	// children come and go, and the same command started again has another.
-	Group int `json:"-"`
+	// Command tells one foreground command from another (commandKey); empty at the prompt.
+	Command string `json:"-"`
 }
 
 const (
-	paneReads       = 6               // panes asked at once what runs in them
-	paneReadTimeout = 3 * time.Second // each; a pane that does not answer is Unknown
+	paneReads       = 6           // panes asked at once what runs in them
+	paneReadTimeout = time.Second // each; a pane that does not answer is Unknown
+	// A Space is closed only on a reading of its shells this fresh, tried closeReads times.
+	readingFresh = 2 * time.Second
+	closeReads   = 3
 )
 
 // ProjectSpaces lists project's open Spaces, its jobs' first (the order they are closed in).
@@ -58,9 +62,9 @@ func (k *Keeper) ProjectSpaces(ctx context.Context, projectID int64) ([]ProjectS
 func (k *Keeper) readPanes(ctx context.Context, spaces []ProjectSpace) {
 	var wait sync.WaitGroup
 	slots := make(chan struct{}, paneReads)
-	for i := range spaces {
-		for j := range spaces[i].Panes {
-			pane := &spaces[i].Panes[j]
+	for _, space := range spaces {
+		for j := range space.Panes {
+			pane := &space.Panes[j]
 			if pane.Agent != "" {
 				continue
 			}
@@ -124,9 +128,34 @@ func (k *Keeper) foreground(ctx context.Context, pane *SpacePane) {
 	for _, process := range info.ForegroundProcesses {
 		if process.PID != info.ShellPID {
 			pane.Running = append(pane.Running, filepath.Base(process.Name))
-			pane.Group = cmp.Or(pane.Group, info.ForegroundGroup, process.PID)
 		}
 	}
+	pane.Command = commandKey(info)
+}
+
+// commandKey names the command in the foreground: its process group and that group's leader, which
+// stay while its children come and go. A shell without job control runs commands in its own group;
+// there it is the processes themselves.
+func commandKey(info herdr.ProcessInfo) string {
+	var pids []string
+	leader := ""
+	for _, process := range info.ForegroundProcesses {
+		if process.PID == info.ShellPID {
+			continue
+		}
+		pids = append(pids, fmt.Sprintf("%d %s", process.PID, process.Name))
+		if process.PID == info.ForegroundGroup {
+			leader = process.Name
+		}
+	}
+	if len(pids) == 0 {
+		return ""
+	}
+	if info.ForegroundGroup != 0 && info.ForegroundGroup != info.ShellPID {
+		return fmt.Sprintf("group %d %s", info.ForegroundGroup, leader)
+	}
+	slices.Sort(pids)
+	return strings.Join(pids, ", ")
 }
 
 // SpaceClosed is what became of one Space CloseProjectSpaces looked at.
@@ -151,8 +180,7 @@ func (k *Keeper) CloseProjectSpaces(ctx context.Context, projectID int64, shown 
 	}
 	var out []SpaceClosed
 	for i := range spaces {
-		k.readPanes(ctx, spaces[i:i+1])
-		closed, err := k.closeRead(ctx, projectID, spaces[i], confirmed)
+		closed, err := k.closeFresh(ctx, projectID, spaces[i], confirmed)
 		if err != nil {
 			return out, err
 		}
@@ -164,15 +192,36 @@ func (k *Keeper) CloseProjectSpaces(ctx context.Context, projectID int64, shown 
 	return out, err
 }
 
-// closeRead closes read, a Space whose shells were just read. It looks at the Space once more and
+// closeFresh reads space's shells and closes it, again when the reading was old by then.
+func (k *Keeper) closeFresh(ctx context.Context, projectID int64, space ProjectSpace, confirmed map[string]SpacePane) (*SpaceClosed, error) {
+	for range closeReads {
+		read := space
+		read.Panes = slices.Clone(space.Panes)
+		began := time.Now()
+		k.readPanes(ctx, []ProjectSpace{read})
+		closed, err := k.closeRead(ctx, projectID, read, began, confirmed)
+		if !errors.Is(err, errOldReading) {
+			return closed, err
+		}
+	}
+	return &SpaceClosed{Label: space.Label, Err: errOldReading}, nil
+}
+
+var errOldReading = errors.New("herdr is too slow to say what runs in it right now: look again")
+
+// closeRead closes read, a Space whose shells were read from began on (errOldReading: too long
+// ago). It looks at the Space once more and
 // closes it under the keeper's lock, so nothing crowsnest opens can land in between. nil: it was
 // already gone, or is no longer the project's.
-func (k *Keeper) closeRead(ctx context.Context, projectID int64, read ProjectSpace, confirmed map[string]SpacePane) (*SpaceClosed, error) {
+func (k *Keeper) closeRead(ctx context.Context, projectID int64, read ProjectSpace, began time.Time, confirmed map[string]SpacePane) (*SpaceClosed, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	spaces, err := k.recordedSpacesLocked(ctx, projectID)
 	if err != nil {
 		return nil, err
+	}
+	if time.Since(began) > readingFresh {
+		return nil, errOldReading
 	}
 	i := slices.IndexFunc(spaces, func(space ProjectSpace) bool { return space.ID == read.ID })
 	if i < 0 {
@@ -187,7 +236,7 @@ func (k *Keeper) closeRead(ctx context.Context, projectID int64, read ProjectSpa
 		if pane.Agent == "" {
 			shell, ok := shells[pane.ID]
 			// A pane that is new, or whose agent left since, has not been read.
-			pane.Running, pane.Group, pane.Unknown = shell.Running, shell.Group, shell.Unknown || !ok || shell.Agent != ""
+			pane.Running, pane.Command, pane.Unknown = shell.Running, shell.Command, shell.Unknown || !ok || shell.Agent != ""
 		}
 		if closed.Err = refuseUnseen(pane, confirmed); closed.Err != nil {
 			return closed, nil
@@ -209,7 +258,7 @@ func refuseUnseen(pane SpacePane, confirmed map[string]SpacePane) error {
 		return fmt.Errorf("%s was started in the tab %q since: look again", pane.Agent, pane.Tab)
 	case pane.Unknown && !was.Unknown:
 		return fmt.Errorf("herdr cannot say what runs in the tab %q: look again", pane.Tab)
-	case pane.Group != 0 && pane.Group != was.Group:
+	case pane.Command != "" && pane.Command != was.Command:
 		return fmt.Errorf("%s was started in the tab %q since: look again", pane.Running[0], pane.Tab)
 	}
 	return nil

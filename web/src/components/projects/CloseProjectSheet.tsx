@@ -138,7 +138,7 @@ function Plan({ plan, archive }: { plan: ProjectClosePlan; archive: boolean }) {
           ))}
         </Section>
       )}
-      {plan.unread > 0 && <p>{count(plan.unread, "more checkout")} of this repository not looked at. Nothing in them is touched.</p>}
+      {plan.unread > 0 && <p>{count(plan.unread, "more checkout")} not looked at. Nothing in them is touched.</p>}
       {plan.no_remote && <p>This repository has no remote: its commits exist only on this machine.</p>}
       {plan.checks.length > 0 && (
         <Banner tone="warning">

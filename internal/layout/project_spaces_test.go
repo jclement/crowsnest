@@ -68,3 +68,29 @@ func TestCloseProjectSpaces(t *testing.T) {
 		t.Fatalf("Beta's Space went too: %+v", other)
 	}
 }
+
+func TestCommandKeyTellsCommandsApart(t *testing.T) {
+	key := func(group int, processes ...herdr.Process) string {
+		return commandKey(herdr.ProcessInfo{ShellPID: 10, ForegroundGroup: group, ForegroundProcesses: processes})
+	}
+	shell, vim := herdr.Process{PID: 10, Name: "zsh"}, herdr.Process{PID: 11, Name: "vim"}
+	if key(10, shell) != "" {
+		t.Error("a prompt is a command")
+	}
+	maker := herdr.Process{PID: 20, Name: "make"}
+	if key(20, maker, herdr.Process{PID: 21, Name: "cc"}) != key(20, maker, herdr.Process{PID: 22, Name: "ld"}) {
+		t.Error("a build's children make it another command")
+	}
+	for why, other := range map[string]string{
+		"another group":                key(12, herdr.Process{PID: 12, Name: "vim"}),
+		"another program in its place": key(11, herdr.Process{PID: 11, Name: "less"}),
+		"no job control":               key(10, shell, vim),
+	} {
+		if other == key(11, vim) {
+			t.Errorf("%s reads as the same command", why)
+		}
+	}
+	if key(10, shell, vim) == key(10, shell, herdr.Process{PID: 12, Name: "vim"}) {
+		t.Error("without job control, the same editor started again reads as the same command")
+	}
+}

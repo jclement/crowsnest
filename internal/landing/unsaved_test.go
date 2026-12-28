@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/jclement/crowsnest/internal/scratchgit"
 )
 
 func TestCheckoutsSayWhatOnlyTheyHold(t *testing.T) {
@@ -30,7 +32,9 @@ func TestCheckoutsSayWhatOnlyTheyHold(t *testing.T) {
 
 	// With a remote that has only the first commit, the worktree's commit is on no remote.
 	remote := filepath.Join(t.TempDir(), "remote.git")
-	run(t, r.main, "git", "init", "-q", "--bare", remote)
+	if err := scratchgit.InitBare(remote); err != nil {
+		t.Fatal(err)
+	}
 	run(t, r.main, "git", "remote", "add", "origin", remote)
 	run(t, r.main, "git", "push", "-q", "origin", "HEAD")
 	list, _, err = Checkouts(ctx, r.main, 10)

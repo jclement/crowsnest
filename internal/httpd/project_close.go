@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -179,7 +180,7 @@ func (s *Server) closeUnsaved(ctx context.Context, project projects.Project, pla
 	}
 	// Jobs that worked in another repository, or past the limit.
 	var others []string
-	for path := range byPath {
+	for _, path := range slices.Sorted(maps.Keys(byPath)) {
 		if slices.ContainsFunc(checkouts, func(c landing.Checkout) bool { return realPath(c.Path) == path }) {
 			continue
 		}
@@ -245,7 +246,7 @@ func (p projectClosePlan) fingerprint() string {
 	for _, space := range p.Spaces {
 		facts = append(facts, "space "+space.ID)
 		for _, pane := range space.Panes {
-			facts = append(facts, fmt.Sprintf("pane %s %q %d %t", pane.ID, pane.Agent, pane.Group, pane.Unknown))
+			facts = append(facts, fmt.Sprintf("pane %s %q %q %t", pane.ID, pane.Agent, pane.Command, pane.Unknown))
 		}
 	}
 	slices.Sort(facts)
