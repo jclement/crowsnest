@@ -118,10 +118,9 @@ row, with those jobs' counts. `?tab=<id>` opens one of its tabs.
 
 `/terminal` · `g` then `t` · [Open Terminal](app:/terminal)
 
-Home › terminal, under **More**: a shell tab in Home, as you, starting in your home directory (an
-idle one crowsnest opened is reused). Not an agent's pane and not the herdr session. A reload, or
-your phone dropping off the network, reconnects you to the **same** shell, with what it was
-running. It carries none of crowsnest's secrets or agent tokens. With the orchestrator off, it is a
+The header icon, **Terminal** in the palette and `g` then `t` toggle a shell over your current
+page. It opens in Home as you, starting in your home directory. The popup's **×** hides it
+while commands continue running. It carries none of crowsnest's secrets or agent tokens. With the orchestrator off, it is a
 shell in a herdr workspace of its own called **Terminal**. See [Use the terminal
 views](../how-to/terminals.md).
 

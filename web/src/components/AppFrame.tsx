@@ -17,6 +17,8 @@ import { useEffect, useRef, type ComponentType } from "react";
 import { BookOpenText, Bot, FolderKanban, Settings, SquareTerminal, type LucideIcon } from "lucide-react";
 import { endpoints, fixturesEnabled } from "../lib/api";
 import { cn } from "../lib/cn";
+import { toggleTerminal, useTerminalPopup } from "../lib/globalTerminal";
+import { TerminalPopup } from "../routes/ShellView";
 import { pageTitle } from "../lib/fleet";
 import { isHighlightColor, textOn, useHighlightIcon } from "../lib/highlight";
 import { listenForNavigation, registerServiceWorker } from "../lib/push";
@@ -95,6 +97,8 @@ function Frame() {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
+  const popup = useTerminalPopup();
+  const terminalOpen = popup || pathname === "/terminal";
   const me = useMe();
   const stream = useLiveQueries();
   const attention = useAttention();
@@ -163,7 +167,8 @@ function Frame() {
   if (pathname === "/diff" || pathname.startsWith("/pages/")) {
     return (
       <PaletteProvider onSignOut={() => void signOut()}>
-        <div className="flex h-full flex-col overflow-clip">
+        <TerminalPopup open={popup} />
+        <div inert={popup} aria-hidden={popup || undefined} className="flex h-full flex-col overflow-clip">
           <ConnectionBanner stream={stream} />
           <main className="relative min-h-0 flex-1">
             <Outlet />
@@ -192,7 +197,10 @@ function Frame() {
           Skip to content
         </a>
         <header className="box-content flex h-11 shrink-0 items-center gap-2 border-b border-chrome-border bg-chrome pl-3 pr-1 pt-[env(safe-area-inset-top)] text-chrome-fg md:h-10">
-          <Wordmark compact />
+          <Link to="/home" search={{}} aria-label="Crowsnest home" title="Home"
+            className="inline-flex h-full shrink-0 items-center rounded hover:bg-chrome-hover max-sm:-mx-3 max-sm:px-3">
+            <Wordmark compact />
+          </Link>
           {me.data?.features.name && (
             <span
               className={cn(
@@ -241,7 +249,22 @@ function Frame() {
           <PaletteButton className="sm:mr-1" />
           {/* On a phone both are in the palette (and Settings in the account menu): the bar has no room. */}
           <HeaderIcon to="/pages" label="Pages" icon={BookOpenText} />
-          <HeaderIcon to="/terminal" label="Terminal" icon={SquareTerminal} />
+          <Link
+            to="/terminal"
+            aria-label="Terminal"
+            aria-expanded={terminalOpen}
+            aria-haspopup="dialog"
+            title={terminalOpen ? "Hide terminal" : "Terminal (g t)"}
+            className={cn("hidden h-8 w-8 shrink-0 items-center justify-center rounded text-chrome-fg hover:bg-chrome-hover md:inline-flex",
+              terminalOpen && "bg-chrome-hover text-chrome-accent")}
+            onClick={event => {
+              if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              toggleTerminal(router);
+            }}
+          >
+            <SquareTerminal className="h-4 w-4" aria-hidden />
+          </Link>
           <HeaderIcon to="/settings" label="Settings" icon={Settings} />
           <div className="flex items-center">
             <Heartbeat status={stream.status} />
@@ -256,63 +279,68 @@ function Frame() {
             )}
           </div>
         </header>
-        <ConnectionBanner stream={stream} />
-        <PauseBanner />
-        <LimitBanner />
-        {voice && <NowPlaying />}
-        <div className="flex min-h-0 flex-1">
-          {/* The tree is the navigation (DESIGN.md 12.13); Terminal and herdr's own TUI are full width. */}
-          {!fullWidth && (
-            <div className="hidden w-[252px] shrink-0 flex-col border-r border-border bg-surface-raised md:flex">
-              <ShellTree className="flex-1" />
-              <Footer className="px-4 pb-2 pt-1" />
-            </div>
-          )}
-          <main
-            id="main"
-            ref={mainRef}
-            tabIndex={-1}
-            className="relative flex min-w-0 flex-1 flex-col overflow-y-auto outline-none"
-          >
-            {/* min-h-0 only from md: on a phone the view grows with its content and the footer
-              follows it; on desktop views like Fleet fill the height and scroll inside. */}
-            <div className="flex-1 md:min-h-0">
-              <Outlet />
-            </div>
-            {/* Not under Chat on a phone: its composer sticks to the bottom, and a footer below it
-              would show up under the composer at the end of the conversation. */}
-            {pathname !== "/home" && pathname !== "/decide" && (
-              <Footer className="border-t border-border px-3 py-2 md:hidden" />
-            )}
-          </main>
-          {/* Docked beside the view, in the layout: it never floats over content (R8). */}
-          <TrayPanel />
-        </div>
-        <TrayBar />
-        <nav
-          aria-label="Views"
-          className="flex shrink-0 border-t border-border bg-surface-raised pb-[env(safe-area-inset-bottom)] md:hidden"
-        >
-          {bottomNav.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              activeOptions={{ includeSearch: false }}
-              className={bottomItemClass}
-            >
-              <span className="relative">
-                <item.icon className="h-5 w-5" aria-hidden />
-                {item.badge && (
-                  <Badge
-                    count={needsYou}
-                    className="absolute -right-2.5 -top-1.5"
-                  />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <TerminalPopup open={popup} />
+          <div inert={popup} aria-hidden={popup || undefined} className="flex min-h-0 flex-1 flex-col">
+            <ConnectionBanner stream={stream} />
+            <PauseBanner />
+            <LimitBanner />
+            {voice && <NowPlaying />}
+            <div className="flex min-h-0 flex-1">
+              {/* The tree is the navigation (DESIGN.md 12.13); Terminal and herdr's own TUI are full width. */}
+              {!fullWidth && (
+                <div className="hidden w-[252px] shrink-0 flex-col border-r border-border bg-surface-raised md:flex">
+                  <ShellTree className="flex-1" />
+                  <Footer className="px-4 pb-2 pt-1" />
+                </div>
+              )}
+              <main
+                id="main"
+                ref={mainRef}
+                tabIndex={-1}
+                className="relative flex min-w-0 flex-1 flex-col overflow-y-auto outline-none"
+              >
+                {/* min-h-0 only from md: on a phone the view grows with its content and the footer
+                  follows it; on desktop views like Fleet fill the height and scroll inside. */}
+                <div className="flex-1 md:min-h-0">
+                  <Outlet />
+                </div>
+                {/* Not under Chat on a phone: its composer sticks to the bottom, and a footer below it
+                  would show up under the composer at the end of the conversation. */}
+                {pathname !== "/home" && pathname !== "/decide" && (
+                  <Footer className="border-t border-border px-3 py-2 md:hidden" />
                 )}
-              </span>
-              {item.label}
-            </Link>
-          ))}
-        </nav>
+              </main>
+              {/* Docked beside the view, in the layout: it never floats over content (R8). */}
+              <TrayPanel />
+            </div>
+            <TrayBar />
+            <nav
+              aria-label="Views"
+              className="flex shrink-0 border-t border-border bg-surface-raised pb-[env(safe-area-inset-bottom)] md:hidden"
+            >
+              {bottomNav.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  activeOptions={{ includeSearch: false }}
+                  className={bottomItemClass}
+                >
+                  <span className="relative">
+                    <item.icon className="h-5 w-5" aria-hidden />
+                    {item.badge && (
+                      <Badge
+                        count={needsYou}
+                        className="absolute -right-2.5 -top-1.5"
+                      />
+                    )}
+                  </span>
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+        </div>
       </div>
     </PaletteProvider>
   );
@@ -356,7 +384,7 @@ function NeedsCount({ count }: { count: number }) {
 }
 
 /** A view's icon in the top bar, from md (DESIGN.md 12.13). */
-function HeaderIcon({ to, label, icon: Icon }: { to: "/pages" | "/terminal" | "/settings"; label: string; icon: LucideIcon }) {
+function HeaderIcon({ to, label, icon: Icon }: { to: "/pages" | "/settings"; label: string; icon: LucideIcon }) {
   return (
     <Link
       to={to}

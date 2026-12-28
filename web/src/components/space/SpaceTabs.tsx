@@ -30,6 +30,33 @@ const dotTone: Record<string, string> = {
   neutral: "bg-status-unknown rounded-full",
 };
 
+export function CloseTerminalSheet({ tab, onCancel, onClosed }: { tab: Tab; onCancel: () => void; onClosed: (tab: Tab) => void }) {
+  const close = useCloseTerminal();
+  const toast = useToast();
+  const confirmClose = () => {
+    if (!tab.panes[0] || close.isPending) return;
+    close.mutate({ tabId: tab.id, paneId: tab.panes[0].id }, {
+      onSuccess: () => {
+        onClosed(tab);
+        toast.show({ tone: "success", title: `Closed ${tab.label}` });
+      },
+    });
+  };
+  return (
+    <Sheet open size="md" title={`Close ${tab.label} tab?`} onClose={() => { if (!close.isPending) onCancel(); }}>
+      <div className="flex flex-col gap-4 p-4 text-sm text-body">
+        <p>This closes the shell for everyone using this Space. Running commands may stop and unsaved work may be lost.</p>
+        {tab.panes[0]?.cwd && <code className="break-all text-xs text-muted">{tab.panes[0].cwd}</code>}
+        {close.isError && <p role="alert" className="text-danger">{close.error.message}</p>}
+        <div className="flex justify-end gap-2">
+          <Button disabled={close.isPending} onClick={onCancel}>Cancel</Button>
+          <Button variant="danger" disabled={close.isPending} onClick={confirmClose}>{close.isPending ? "Closing…" : "Close terminal"}</Button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 interface StripProps {
   /** Prefix for ids; unique on the page. */
   id: string;
@@ -62,30 +89,18 @@ function useTabNames(): (tab: Tab) => TabName {
 export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal, onAddAgent, adding, views = [] }: StripProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const nameOf = useTabNames();
-  const close = useCloseTerminal();
-  const toast = useToast();
   const [closing, setClosing] = useState<Tab>();
-  const askClose = (tab: Tab) => {
-    close.reset();
-    setClosing(tab);
-  };
   const focusTab = (tabId: string) => {
     const buttons = listRef.current?.parentElement?.querySelectorAll<HTMLButtonElement>("[data-tab-id]");
     Array.from(buttons ?? []).find((button) => button.dataset.tabId === tabId)?.focus();
   };
-  const confirmClose = () => {
-    if (!closing?.panes[0] || close.isPending) return;
-    const index = tabs.findIndex((tab) => tab.id === closing.id);
+  const afterClose = (tab: Tab) => {
+    setClosing(undefined);
+    const index = tabs.findIndex(candidate => candidate.id === tab.id);
     const neighbour = tabs[index + 1] ?? tabs[index - 1];
-    close.mutate({ tabId: closing.id, paneId: closing.panes[0].id }, {
-      onSuccess: () => {
-        setClosing(undefined);
-        const next = value === closing.id ? neighbour?.id : value;
-        if (next && next !== value) onChange(next);
-        if (next) focusTab(next);
-        toast.show({ tone: "success", title: `Closed ${closing.label}` });
-      },
-    });
+    const next = value === tab.id ? neighbour?.id : value;
+    if (next && next !== value) onChange(next);
+    if (next) focusTab(next);
   };
   const order = [...tabs.map((tab) => tab.id), ...views.map((view) => view.value)];
   const onKeyDown = (event: KeyboardEvent) => {
@@ -141,7 +156,7 @@ export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal,
                 onKeyDown={(event) => {
                   if (event.key === "Delete" && tab.can_close) {
                     event.preventDefault();
-                    askClose(tab);
+                    setClosing(tab);
                   }
                 }}
                 className={cn("inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-md pl-2.5 md:min-h-8", tab.can_close ? "pr-0.5" : "pr-2.5")}
@@ -154,7 +169,7 @@ export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal,
               </button>
               {tab.can_close && (
                 <button type="button" aria-label={`Close ${name.title} tab`} aria-haspopup="dialog"
-                  title={`Close ${name.title} tab (Delete)`} onClick={() => askClose(tab)}
+                  title={`Close ${name.title} tab (Delete)`} onClick={() => setClosing(tab)}
                   className="inline-flex h-11 w-11 items-center justify-center rounded text-muted hover:bg-danger/10 hover:text-danger focus-visible:text-danger md:h-8 md:w-8">
                   <X className="h-3.5 w-3.5" aria-hidden />
                 </button>
@@ -163,17 +178,7 @@ export function SpaceTabStrip({ id, label, tabs, value, onChange, onAddTerminal,
           );
         })}
       </div>
-      <Sheet open={!!closing} size="md" title={`Close ${closing?.label ?? "terminal"} tab?`} onClose={() => { if (!close.isPending) setClosing(undefined); }}>
-        <div className="flex flex-col gap-4 p-4 text-sm text-body">
-          <p>This closes the shell for everyone using this Space. Running commands may stop and unsaved work may be lost.</p>
-          {closing?.panes[0]?.cwd && <code className="break-all text-xs text-muted">{closing.panes[0].cwd}</code>}
-          {close.isError && <p role="alert" className="text-danger">{close.error.message}</p>}
-          <div className="flex justify-end gap-2">
-            <Button disabled={close.isPending} onClick={() => setClosing(undefined)}>Cancel</Button>
-            <Button variant="danger" disabled={close.isPending} onClick={confirmClose}>{close.isPending ? "Closing…" : "Close terminal"}</Button>
-          </div>
-        </div>
-      </Sheet>
+      {closing && <CloseTerminalSheet tab={closing} onCancel={() => setClosing(undefined)} onClosed={afterClose} />}
       {addButton}
       {onAddAgent && (
         <button

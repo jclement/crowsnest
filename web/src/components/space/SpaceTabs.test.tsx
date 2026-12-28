@@ -20,8 +20,8 @@ function strip(active = "w1:t2", conflict = false) {
     panes: [{ id: `w1:p${i+1}`, cwd: "/code/be", title: "", focused: false, agent_status: "unknown", agent: null }],
   }));
   const pick = vi.fn();
-  renderWithClient(<SpaceTabStrip id="project" label="Project" tabs={tabs} value={active} onChange={pick} />);
-  return { user, pick, posts: () => calls.filter((call) => call.method === "POST") };
+  const { queryClient } = renderWithClient(<SpaceTabStrip id="project" label="Project" tabs={tabs} value={active} onChange={pick} />);
+  return { user, pick, queryClient, posts: () => calls.filter((call) => call.method === "POST") };
 }
 
 describe("Closing a Space terminal", () => {
@@ -39,6 +39,15 @@ describe("Closing a Space terminal", () => {
     await user.click(screen.getByRole("button", {name: "Close terminal"}));
     await waitFor(() => expect(pick).toHaveBeenCalledWith("w1:t3"));
     expect(posts()).toEqual([{method:"POST",path:"/tabs/w1%3At2/close",body:{pane_id:"w1:p2"}}]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+  it("dismisses after confirmation even while the fleet refresh is pending", async () => {
+    const { user, pick, queryClient } = strip();
+    const refresh = vi.spyOn(queryClient, "invalidateQueries").mockReturnValue(new Promise<void>(() => {}));
+    await user.click(screen.getByRole("button", { name: "Close terminal tab" }));
+    await user.click(screen.getByRole("button", { name: "Close terminal" }));
+    await waitFor(() => expect(pick).toHaveBeenCalledWith("w1:t3"));
+    expect(refresh).toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
   it("leaves the selected tab alone when closing another tab", async () => {

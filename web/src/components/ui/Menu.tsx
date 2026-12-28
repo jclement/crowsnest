@@ -36,7 +36,18 @@ function useDismiss(open: boolean, rootRef: RefObject<HTMLElement | null>, close
 
 function MenuList({ label, items, close, className, style, ref }: { label: string; items: MenuEntry[]; close: () => void; className?: string; style?: CSSProperties; ref?: RefObject<HTMLDivElement | null> }) {
   return (
-    <div ref={ref} role="menu" aria-label={label} style={style} className={cn("z-40 w-56 overflow-hidden rounded-md border border-border bg-surface py-1 text-body shadow-xl", className)}>
+    <div ref={ref} role="menu" aria-label={label} style={style}
+      onKeyDown={event => {
+        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+        const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + step + buttons.length) % buttons.length;
+        event.preventDefault();
+        event.stopPropagation();
+        buttons[next]?.focus();
+      }}
+      className={cn("z-40 max-h-[calc(100dvh-1rem)] w-56 overflow-y-auto rounded-md border border-border bg-surface py-1 text-body shadow-xl", className)}>
       {items.map(({ icon: Icon, label: text, onSelect, danger }) => (
         <button
           key={text}
@@ -46,10 +57,10 @@ function MenuList({ label, items, close, className, style, ref }: { label: strin
             close();
             onSelect();
           }}
-          className={cn("flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm hover:bg-hover md:min-h-9", danger && "border-t border-border text-danger")}
+          className={cn("flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm hover:bg-hover focus-visible:bg-hover md:min-h-9", danger && "border-t border-border text-danger")}
         >
-          <Icon className="h-4 w-4 text-muted" aria-hidden />
-          {text}
+          <Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+          <span className="min-w-0 truncate">{text}</span>
         </button>
       ))}
     </div>
@@ -100,13 +111,15 @@ export interface Point {
 
 /** Where a right-click asked for a menu, or null. A touch screen's long press is left alone. */
 export function useContextMenu() {
-  const [at, setAt] = useState<Point | null>(null);
+  // undefined until first use. Actions can mount lazily and keep their
+  // confirmation sheets alive after the menu itself has been dismissed.
+  const [at, setAt] = useState<Point | null>();
   const onContextMenu = (event: MouseEvent) => {
-    if (window.matchMedia?.("(pointer: coarse)").matches) return;
+    if (event.shiftKey || window.matchMedia?.("(pointer: coarse)").matches) return;
     event.preventDefault();
     setAt({ x: event.clientX, y: event.clientY });
   };
-  return { at, onContextMenu, close: () => setAt(null) };
+  return { at: at ?? null, used: at !== undefined, openAt: setAt, onContextMenu, close: () => setAt(null) };
 }
 
 export function ContextMenu({ at, label, items, onClose }: { at: Point; label: string; items: MenuEntry[]; onClose: () => void }) {

@@ -12,7 +12,7 @@ import { useAttention, useFleet, useJobs, useMe, useProjects } from "../../lib/q
 import { homeWorktrees, needsIndex, projectRows, shortTitle, spaceGlyph, type ProjectRow, type WorktreeRow } from "../../lib/shellTree";
 import { spaceName, spaceTree, type TabTarget } from "../../lib/spaceTree";
 import { homeWorkspace } from "../space/SpaceView";
-import { ProjectRightClick } from "../projects/ProjectActions";
+import { ExplorerData, ExplorerRow } from "./ExplorerRow";
 import { ProjectArrange } from "../projects/ProjectArrange";
 import type { ProjectView } from "../../lib/projects";
 import { StateGlyph, StateWord } from "./StateGlyph";
@@ -52,7 +52,7 @@ export function ShellTree({ className }: { className?: string }) {
   const homeWork = homeWorktrees(tree, needs);
   const home = homeWorkspace(fleet.data?.workspaces);
   const machine = me.data?.features.name || me.data?.features.session || "This machine";
-  return (
+  const navigation = (
     <nav aria-label="Projects and worktrees" className={cn("flex min-h-0 flex-col overflow-y-auto p-2", className)}>
       <p className="truncate px-2 font-mono text-2xs text-muted" title={me.data ? `herdr session ${me.data.features.session}` : undefined}>
         {machine}
@@ -91,11 +91,13 @@ export function ShellTree({ className }: { className?: string }) {
       )}
       <ul className="mt-2 flex flex-col">
         <li>
-          <RowLink to={{ to: "/home" }} title="The orchestrator's Space in herdr (Home)">
-            <StateGlyph glyph={spaceGlyph(home, needs)} />
-            <span className="min-w-0 flex-1 truncate font-medium">Orchestrator</span>
-            <StateWord glyph={spaceGlyph(home, needs)} />
-          </RowLink>
+          <ExplorerRow name="Orchestrator" spaceId={home?.id}>
+            <RowLink to={{ to: "/home" }} title="The orchestrator's Space in herdr (Home)">
+              <StateGlyph glyph={spaceGlyph(home, needs)} />
+              <span className="min-w-0 flex-1 truncate font-medium">Orchestrator</span>
+              <StateWord glyph={spaceGlyph(home, needs)} />
+            </RowLink>
+          </ExplorerRow>
           {homeWork.length > 0 && (
             <ul aria-label="Worktrees of no project" className="ml-3 flex flex-col border-l border-border pl-1">
               {homeWork.map((worktree) => (
@@ -144,14 +146,16 @@ export function ShellTree({ className }: { className?: string }) {
           <ul aria-label="Other spaces" className="flex flex-col">
             {tree.other.map((node) => (
               <li key={node.workspace.id}>
-                <RowLink to={{ to: "/spaces/$id", params: { id: node.workspace.id } }} title={node.workspace.label}>
-                  <StateGlyph glyph={spaceGlyph(node.workspace, needs)} />
-                  <span className="min-w-0 flex-1 truncate">{spaceName(node)}</span>
-                  <span className="text-2xs text-muted">
-                    {node.workspace.tabs.length} tab{node.workspace.tabs.length === 1 ? "" : "s"}
-                  </span>
-                  <StateWord glyph={spaceGlyph(node.workspace, needs)} />
-                </RowLink>
+                <ExplorerRow name={spaceName(node)} spaceId={node.workspace.id}>
+                  <RowLink to={{ to: "/spaces/$id", params: { id: node.workspace.id } }} title={node.workspace.label}>
+                    <StateGlyph glyph={spaceGlyph(node.workspace, needs)} />
+                    <span className="min-w-0 flex-1 truncate">{spaceName(node)}</span>
+                    <span className="text-2xs text-muted">
+                      {node.workspace.tabs.length} tab{node.workspace.tabs.length === 1 ? "" : "s"}
+                    </span>
+                    <StateWord glyph={spaceGlyph(node.workspace, needs)} />
+                  </RowLink>
+                </ExplorerRow>
               </li>
             ))}
           </ul>
@@ -159,6 +163,7 @@ export function ShellTree({ className }: { className?: string }) {
       )}
     </nav>
   );
+  return <ExplorerData spaces={fleet.data?.workspaces} jobs={jobs.data}>{navigation}</ExplorerData>;
 }
 
 function ProjectItem({ row, project }: { row: ProjectRow; project?: ProjectView }) {
@@ -173,7 +178,7 @@ function ProjectItem({ row, project }: { row: ProjectRow; project?: ProjectView 
   );
   return (
     <li data-project={row.slug}>
-      {project ? <ProjectRightClick project={project}>{link}</ProjectRightClick> : link}
+      <ExplorerRow name={row.name} project={project} spaceId={row.key}>{link}</ExplorerRow>
       {(row.live.length > 0 || row.idle.length > 0) && (
         <ul aria-label={`Worktrees of ${row.name}`} className="ml-3 flex flex-col border-l border-border pl-1">
           {row.live.map((worktree) => (
@@ -202,11 +207,13 @@ function ProjectItem({ row, project }: { row: ProjectRow; project?: ProjectView 
 function WorktreeItem({ row }: { row: WorktreeRow }) {
   return (
     <li>
-      <RowLink to={row.to} title={row.hint} className="text-xs">
-        <StateGlyph glyph={row.glyph} />
-        <span className="min-w-0 flex-1 truncate">{row.title}</span>
-        <StateWord glyph={row.glyph} />
-      </RowLink>
+      <ExplorerRow name={row.title} spaceId={row.id}>
+        <RowLink to={row.to} title={row.hint} className="text-xs">
+          <StateGlyph glyph={row.glyph} />
+          <span className="min-w-0 flex-1 truncate">{row.title}</span>
+          <StateWord glyph={row.glyph} />
+        </RowLink>
+      </ExplorerRow>
     </li>
   );
 }

@@ -8,6 +8,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { FolderPlus, Home as HomeIcon, ListTodo, SquareTerminal } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { useTerminalPopup } from "../../lib/globalTerminal";
 import { useAddTerminal, useFleet, usePageTitle } from "../../lib/queries";
 import { herdrTone, herdrWord, tabAgent } from "../../lib/spaceTree";
 import type { Tab, Workspace } from "../../lib/types";
@@ -83,6 +84,10 @@ function Open({ workspace, home, tab, view, actions }: { workspace: Workspace; h
     setSelected(tab ?? "");
   }
   const open = workspace.tabs.find((candidate) => candidate.id === selected) ?? defaultTab(workspace);
+  // A pane has one controller. Detach the underlying Home shell while the
+  // popup may reuse it, then reconnect when the popup goes away.
+  const popup = useTerminalPopup();
+  const coveredShell = home && popup && open?.can_close;
   const name = home ? "Home" : workspace.label;
   const state = herdrWord(workspace.agent_status);
   const id = `space-${workspace.id.replace(/[^a-zA-Z0-9]/g, "-")}`;
@@ -140,7 +145,7 @@ function Open({ workspace, home, tab, view, actions }: { workspace: Workspace; h
             })
           }
         />
-        <SpaceTabBody key={open?.id ?? ""} id={id} tab={open} view={open?.id === tab ? view : undefined} chat={chat} empty={<p className="text-2xs text-muted">This Space has no tabs.</p>} />
+        {!coveredShell && <SpaceTabBody key={open?.id ?? ""} id={id} tab={open} view={open?.id === tab ? view : undefined} chat={chat} empty={<p className="text-2xs text-muted">This Space has no tabs.</p>} />}
       </section>
     </article>
   );
