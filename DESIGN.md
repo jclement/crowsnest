@@ -6140,8 +6140,8 @@ project's main checkout, workers in worktrees under it, and a front door above a
   lead, jobs (cancelled without Esc or the timed clean-up, then each job's own agent exits),
   Spaces, a look for anything left, archive, and the same look again, which puts the project back
   when something slipped in. A job that cannot be cancelled stops the close before any Space goes.
-  Each Space is read again just before it closes, and one with a tab, agent or command nobody was
-  shown stays open; herdr has no conditional close, so a command started in that last instant is
+  Each Space is read again just before it closes, and one with a tab, agent or command (by process
+  group) nobody was shown stays open; herdr has no conditional close, so a command started in that last instant is
   not caught. **Close never removes a worktree**: that is Tidy's. Spaces the human opened are never
   listed or closed. `PUT {archived: true}` is still the plain switch: it stops only the lead.
   Archiving does not check the directory, so a project whose folder is gone can be put away.

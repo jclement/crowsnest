@@ -220,7 +220,7 @@ func (s *Service) cancelAs(ctx context.Context, id string, act actor) (Job, erro
 	}
 	// A step typing into the agent right now is stopped, and sends the Esc itself once it has
 	// returned, so the interrupt comes after anything it typed (R2-C08 residual).
-	if !s.cancelEffect(job.ID) && !act.closing {
+	if !s.cancelEffect(job.ID, !act.closing) && !act.closing {
 		s.interrupt(ctx, job.PaneID)
 	}
 	if act.closing {
@@ -422,7 +422,7 @@ func (s *Service) cancelReviewers(ctx context.Context, id string, ids []int64) {
 		if err != nil {
 			continue
 		}
-		if !s.cancelEffect(reviewer.ID) {
+		if !s.cancelEffect(reviewer.ID, true) {
 			s.interrupt(ctx, reviewer.PaneID)
 		}
 		if record.PaneID != "" {

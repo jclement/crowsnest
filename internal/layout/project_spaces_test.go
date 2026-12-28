@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jclement/crowsnest/internal/herdr"
@@ -44,6 +45,12 @@ func TestCloseProjectSpaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	left("a new command", now)
+	if err := r.fake.SetProcesses(opened.PaneID, herdr.Process{PID: 10, Name: "zsh"}, herdr.Process{PID: 13, Name: "/usr/bin/vim"}); err != nil {
+		t.Fatal(err)
+	}
+	left("the same editor started again", now)
+	r.fake.FailNext("pane.process_info", errors.New("timed out"))
+	left("a pane herdr cannot read", now)
 	// What was shown has ended since: fine.
 	if err := r.fake.SetProcesses(opened.PaneID, herdr.Process{PID: 10, Name: "zsh"}); err != nil {
 		t.Fatal(err)

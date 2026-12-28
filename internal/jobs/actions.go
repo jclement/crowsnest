@@ -363,8 +363,13 @@ func (s *Service) stopAgent(ctx context.Context, paneID, agentName string) error
 	if err == nil && agent.Name != agentName {
 		return invalid("the pane now holds %q, not this job's agent; nothing was stopped", agent.Name)
 	}
-	err = orch.EndAgent(ctx, orch.Ending{
-		Client: s.opts.Herdr, PaneID: paneID, Blocked: err == nil && agent.AgentStatus == herdr.StatusBlocked,
+	return s.endAgent(ctx, paneID, err == nil && agent.AgentStatus == herdr.StatusBlocked)
+}
+
+// endAgent is stopAgent once the pane is known to hold the job's agent.
+func (s *Service) endAgent(ctx context.Context, paneID string, blocked bool) error {
+	err := orch.EndAgent(ctx, orch.Ending{
+		Client: s.opts.Herdr, PaneID: paneID, Blocked: blocked,
 		AtShell: func(ctx context.Context) bool { return s.atShell(ctx, paneID) },
 		Wait:    s.opts.Launch.shellWait(), Logger: s.opts.Logger, Now: s.opts.Now,
 	})

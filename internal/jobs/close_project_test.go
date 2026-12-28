@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -63,5 +64,21 @@ func TestStopJobsEndsAgentsAndKeepsWork(t *testing.T) {
 	// Again: it is over, which is what was asked.
 	if again := r.svc.StopJobs(ctx, []string{job.ID}); again[0].Err != nil {
 		t.Fatalf("again: %+v", again)
+	}
+}
+
+// TestStopJobsTypesNothingUnlessThePaneIsTheJobs: neither a pane herdr cannot name nor one another
+// agent took gets any input.
+func TestStopJobsTypesNothingUnlessThePaneIsTheJobs(t *testing.T) {
+	ctx := context.Background()
+	r := slowTidyRig(t)
+	job := r.create(CreateInput{Brief: "Add a widget", Dir: landRepo(t)})
+	prompts, keys := len(r.fake.Prompts()), len(r.fake.SentKeys())
+	r.fake.FailNext("agent.get", errors.New("timed out"))
+	if stopped := r.svc.StopJobs(ctx, []string{job.ID}); stopped[0].Err != nil || stopped[0].AgentErr == nil {
+		t.Fatalf("herdr did not answer: %+v", stopped)
+	}
+	if len(r.fake.Prompts()) != prompts || len(r.fake.SentKeys()) != keys {
+		t.Fatalf("typed into the pane: %+v %+v", r.fake.Prompts()[prompts:], r.fake.SentKeys()[keys:])
 	}
 }

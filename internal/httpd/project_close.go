@@ -30,6 +30,8 @@ import (
 const (
 	// closeTimeout bounds a close: the lead's exit and every agent's, a few at a time.
 	closeTimeout = 5 * time.Minute
+	// undoTimeout bounds taking an archive back.
+	undoTimeout = 10 * time.Second
 	// maxCheckouts is how many checkouts of the project's repository are read for unsaved work.
 	maxCheckouts = 60
 )
@@ -168,25 +170,39 @@ func (s *Server) closeUnsaved(ctx context.Context, project projects.Project, pla
 	if err != nil {
 		checkouts = []landing.Checkout{{Path: project.Dir, Unreadable: true}}
 	}
-	plan.Unread = more
-	seen := map[string]bool{}
-	for _, checkout := range checkouts {
-		seen[realPath(checkout.Path)] = true
+	unread := map[string]bool{}
+	for _, path := range more {
+		unread[realPath(path)] = true
 	}
-	for path, job := range byPath { // a job that worked in another repository, or past the limit
-		if checkout, ok := landing.ReadCheckout(ctx, job.WorkDir); ok && !seen[path] {
-			checkouts = append(checkouts, checkout)
-		}
-	}
-	home := realPath(project.Dir)
 	for _, checkout := range checkouts {
-		path := realPath(checkout.Path)
 		plan.NoRemote = plan.NoRemote || checkout.NoRemote
+	}
+	// Jobs that worked in another repository, or past the limit.
+	var others []string
+	for path := range byPath {
+		if slices.ContainsFunc(checkouts, func(c landing.Checkout) bool { return realPath(c.Path) == path }) {
+			continue
+		}
+		if len(others) == maxCheckouts {
+			unread[path] = true
+			continue
+		}
+		others = append(others, path)
+		delete(unread, path)
+	}
+	plan.Unread = len(unread)
+	elsewhere := landing.CheckoutsAt(ctx, others)
+	home := realPath(project.Dir)
+	for i, checkout := range slices.Concat(checkouts, elsewhere) {
+		path := realPath(checkout.Path)
 		work := unsavedWork{Path: checkout.Path, Branch: checkout.Branch, Main: path == home, Text: checkout.Words()}
+		if i >= len(checkouts) && checkout.NoRemote && !plan.NoRemote {
+			work.Text = joinWords(work.Text, "commits in a repository with no remote")
+		}
 		if job, ok := byPath[path]; ok {
 			work.Job = &closeJob{ID: job.ID, Title: job.Title}
 			if job.Sandbox { // its agent works in a clone inside the sandbox, which this cannot see
-				work.Text = strings.TrimPrefix(work.Text+", work inside its sandbox not looked at", ", ")
+				work.Text = joinWords(work.Text, "work inside its sandbox not looked at")
 			}
 		}
 		if work.Text != "" {
@@ -203,6 +219,13 @@ func (s *Server) closeUnsaved(ctx context.Context, project projects.Project, pla
 		return strings.Compare(a.Path, b.Path)
 	})
 	return nil
+}
+
+func joinWords(a, b string) string {
+	if a == "" {
+		return b
+	}
+	return a + ", " + b
 }
 
 func realPath(path string) string {
@@ -222,7 +245,7 @@ func (p projectClosePlan) fingerprint() string {
 	for _, space := range p.Spaces {
 		facts = append(facts, "space "+space.ID)
 		for _, pane := range space.Panes {
-			facts = append(facts, fmt.Sprintf("pane %s %q %q", pane.ID, pane.Agent, pane.Running))
+			facts = append(facts, fmt.Sprintf("pane %s %q %d %t", pane.ID, pane.Agent, pane.Group, pane.Unknown))
 		}
 	}
 	slices.Sort(facts)
@@ -299,29 +322,34 @@ func (s *Server) closeProject(ctx context.Context, project projects.Project, pla
 	if !ok || !s.nothingLeft(ctx, project, &result) {
 		return result
 	}
-	if ask.Archive && !project.Archived {
-		if !s.setArchived(ctx, project.ID, true, &result) {
-			return result
-		}
-		// An archived project takes no work, so what slipped in did so before this moment.
-		if !s.nothingLeft(ctx, project, &result) {
-			s.setArchived(ctx, project.ID, false, &result)
-			return result
-		}
+	if ask.Archive && !project.Archived && !s.archiveClosed(ctx, project, &result) {
+		return result
 	}
 	result.Done = true
 	return result
 }
 
-func (s *Server) setArchived(ctx context.Context, id int64, archived bool, result *projectCloseResult) bool {
-	_, err := s.deps.Projects.Update(ctx, id, projects.Input{Archived: &archived})
-	if err == nil {
-		result.Archived = archived
+// archiveClosed archives a project that was just closed. An archived project takes no work, so what
+// slipped in did so before the archive: the look after it finds that, and takes the archive back.
+func (s *Server) archiveClosed(ctx context.Context, project projects.Project, result *projectCloseResult) bool {
+	yes := true
+	archived, err := s.deps.Projects.Update(ctx, project.ID, projects.Input{Archived: &yes})
+	if !result.add("Archived the project", err) {
+		return false
 	}
-	if archived {
-		return result.add("Archived the project", err)
+	result.Archived = true
+	if s.nothingLeft(ctx, project, result) {
+		return true
 	}
-	return result.add("Kept it in the tree", err)
+	undoCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), undoTimeout) // ctx may be spent
+	defer cancel()
+	if err := s.deps.Projects.UndoArchive(undoCtx, archived); err != nil {
+		result.add("Put it back in the tree", fmt.Errorf("it is archived with work still going; unarchive it by hand: %w", err))
+		return false
+	}
+	result.Archived = false
+	result.add("Put it back in the tree", nil)
+	return false
 }
 
 // nothingLeft looks again for anything of the project's still going: a lead opened, a job a
@@ -346,6 +374,13 @@ func (s *Server) nothingLeft(ctx context.Context, project projects.Project, resu
 	}
 	for _, job := range live {
 		left("Stopped its jobs", fmt.Errorf("%s was started meanwhile", job.ID))
+	}
+	checks, err := s.deps.Jobs.ProjectChecks(ctx, project.ID)
+	if err != nil {
+		left("Finished its checks", err)
+	}
+	for _, job := range checks {
+		left("Finished its checks", fmt.Errorf("crowsnest is checking %s", job.ID))
 	}
 	spaces, err := s.deps.ProjectSpaces.ProjectSpaces(ctx, project.ID)
 	if err != nil {

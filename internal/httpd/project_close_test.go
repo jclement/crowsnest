@@ -168,6 +168,31 @@ func TestProjectCloseSeesWorkThatStartedMeanwhile(t *testing.T) {
 	}
 }
 
+// goneAfter cannot be read once the project is archived.
+type goneAfter struct {
+	*layout.Keeper
+	archived func() bool
+}
+
+func (l goneAfter) ProjectSpaces(ctx context.Context, id int64) ([]layout.ProjectSpace, error) {
+	if l.archived() {
+		return nil, errors.New("herdr went away")
+	}
+	return l.Keeper.ProjectSpaces(ctx, id)
+}
+
+func TestProjectCloseTakesTheArchiveBack(t *testing.T) {
+	r := newCloseRig(t)
+	if err := os.RemoveAll(r.repo); err != nil {
+		t.Fatal(err)
+	}
+	r.h.server.deps.ProjectSpaces = goneAfter{Keeper: r.keeper, archived: r.archived}
+	code, result := r.close(r.plan(), true)
+	if code != http.StatusOK || result.Done || result.Archived || r.archived() {
+		t.Fatalf("close: %d %+v", code, result)
+	}
+}
+
 func TestProjectWithItsFolderGoneCanBeArchived(t *testing.T) {
 	r := newCloseRig(t)
 	if err := os.Remove(r.repo); err != nil {

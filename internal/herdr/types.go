@@ -173,6 +173,7 @@ type Process struct {
 type ProcessInfo struct {
 	PaneID              string    `json:"pane_id"`
 	ShellPID            int       `json:"shell_pid,omitempty"`
+	ForegroundGroup     int       `json:"foreground_process_group_id,omitempty"`
 	ForegroundProcesses []Process `json:"foreground_processes"`
 }
 

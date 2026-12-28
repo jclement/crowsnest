@@ -2,7 +2,7 @@
 // list first: what stops, what closes, and the unsaved work that stays on disk. The server refuses
 // if that has changed since; what it could not do is listed here and the project stays in the tree.
 import { CircleAlert, CircleCheck, RefreshCw } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { tildePath } from "../../lib/browse";
 import type { ProjectClosePlan, ProjectCloseResult, ProjectView } from "../../lib/projects";
 import { useBrowsePlaces, useCloseProject, useProjectClosePlan } from "../../lib/queries";
@@ -27,32 +27,41 @@ function CloseProject({ project, archive, onClose }: { project: ProjectView; arc
   const close = useCloseProject(project.slug);
   const toast = useToast();
   const [left, setLeft] = useState<ProjectCloseResult>();
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => void (shown.current = false);
+  }, []);
   const lookAgain = () => {
     setLeft(undefined);
     close.reset();
     void plan.refetch();
   };
-  const run = (shown: ProjectClosePlan) =>
+  const run = (confirmed: ProjectClosePlan) =>
     // mutateAsync: archiving takes the row (and this sheet) away before mutate's callbacks would run.
     close
-      .mutateAsync({ fingerprint: shown.fingerprint, archive })
+      .mutateAsync({ fingerprint: confirmed.fingerprint, archive })
       .then((result) => {
         if (!result.done) {
           setLeft(result);
           // The sheet may have been dismissed meanwhile.
-          const failed = result.steps.find((step) => !step.ok);
-          toast.show({ tone: "danger", title: `${project.name} not fully ${archive ? "archived" : "closed"}`, description: failed && `${failed.text}: ${failed.error}` });
+          const failed = result.steps.filter((step) => !step.ok).map((step) => `${step.text}: ${step.error}`);
+          toast.show({ tone: "danger", title: `${project.name} not fully closed`, description: failed.join(". ") });
           return;
         }
         onClose();
         toast.show({ tone: "success", title: `${project.name} ${archive ? "archived" : "closed"}` });
       })
-      .catch(() => undefined); // shown below
+      .catch((error: Error) => {
+        // Shown below, unless the sheet was dismissed meanwhile.
+        if (!shown.current) toast.show({ tone: "danger", title: `${project.name} not closed`, description: error.message });
+      });
   let body: ReactNode;
   if (left) body = <Steps result={left} archive={archive} />;
   else if (plan.isError) body = <Banner tone="danger" role="alert">Could not read what it runs: {plan.error.message}</Banner>;
   else if (!plan.data || plan.isFetching) body = <SkeletonRows rows={4} label="Reading what it runs" />;
   else body = <Plan plan={plan.data} archive={archive} />;
+  const checking = !left && !plan.isFetching && (plan.data?.checks.length ?? 0) > 0;
   const ready = !left && plan.data && !plan.isFetching && !plan.isError;
   return (
     <div className="flex flex-col gap-4 p-4 text-sm text-body">
@@ -66,12 +75,12 @@ function CloseProject({ project, archive, onClose }: { project: ProjectView; arc
         <Button variant="ghost" onClick={onClose}>
           {left ? "Done" : close.isPending ? "Dismiss" : "Cancel"}
         </Button>
-        {left || plan.isError || close.isError ? (
+        {left || plan.isError || close.isError || checking ? (
           <Button icon={RefreshCw} onClick={lookAgain}>
             Look again
           </Button>
         ) : (
-          <Button variant="danger" disabled={!ready || close.isPending || plan.data.checks.length > 0} onClick={() => plan.data && void run(plan.data)}>
+          <Button variant="danger" disabled={!ready || close.isPending} onClick={() => plan.data && void run(plan.data)}>
             {close.isPending ? "Stopping…" : archive ? "Archive" : "Close project"}
           </Button>
         )}
@@ -82,16 +91,16 @@ function CloseProject({ project, archive, onClose }: { project: ProjectView; arc
 
 function Plan({ plan, archive }: { plan: ProjectClosePlan; archive: boolean }) {
   const home = useBrowsePlaces(true).data?.home;
-  const idle = !plan.lead_running && plan.jobs.length === 0 && plan.spaces.length === 0;
+  const idle = !plan.lead_running && plan.jobs.length === 0 && plan.spaces.length === 0 && plan.checks.length === 0;
+  const stops = plan.lead_running || plan.jobs.length > 0 || plan.spaces.length > 0;
   const waiting = [
     ...(plan.holdings.questions ? [count(plan.holdings.questions, "open question")] : []),
     ...(plan.holdings.approvals ? [count(plan.holdings.approvals, "pending approval")] : []),
   ];
   return (
     <>
-      {idle ? (
-        <p>Nothing of it is running and it has no Space open.</p>
-      ) : (
+      {idle && <p>Nothing of it is running and it has no Space open.</p>}
+      {stops && (
         <Section title="Stops">
           {plan.lead_running && <li>Its lead (the conversation is kept)</li>}
           {plan.jobs.map((job) => (
@@ -154,9 +163,8 @@ function afterClose(plan: ProjectClosePlan): string {
   const again = [
     ...(plan.lead_start === "open" ? ["Its lead starts again when you open the project."] : []),
     ...(plan.lead_start === "always" ? ["Its lead starts again when crowsnest restarts."] : []),
-    ...(plan.holdings.schedules ? [`Its ${count(plan.holdings.schedules, "schedule")} can still start jobs.`] : []),
   ];
-  return ["It stays in the tree as closed; opening a terminal, a job or its lead opens it again.", ...again].join(" ");
+  return ["It stays in the tree as closed; opening a terminal, a job or its lead opens it again.", ...again, "Any schedules it has stay as they are."].join(" ");
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

@@ -359,6 +359,19 @@ func (s *Service) Update(ctx context.Context, id int64, input Input) (Project, e
 	return fromRecord(record), nil
 }
 
+// UndoArchive takes back an archive just made, for a close that found work still going. Unlike
+// Update it does not judge the folder, which may be gone.
+func (s *Service) UndoArchive(ctx context.Context, archived Project) error {
+	if archived.ArchivedAt == nil {
+		return nil
+	}
+	if err := s.opts.Store.UndoArchive(ctx, archived.ID, *archived.ArchivedAt); err != nil {
+		return err
+	}
+	s.changed(ctx, archived.ID, "updated")
+	return nil
+}
+
 // apply validates every field the input sets onto record.
 func (s *Service) apply(ctx context.Context, record *store.ProjectRecord, input Input) error {
 	if input.Name != nil {

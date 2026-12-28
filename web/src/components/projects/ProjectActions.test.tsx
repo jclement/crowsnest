@@ -58,7 +58,7 @@ describe("project actions", () => {
     renderWithClient(<ProjectActionsCard project={makeProject()} onEdit={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: "Close project" }));
     const sheet = screen.getByRole("dialog", { name: "Close Crowsnest?" });
-    expect(await within(sheet).findByText(/Its lead starts again when you open the project. Its 1 schedule can still start jobs./)).toBeInTheDocument();
+    expect(await within(sheet).findByText(/Its lead starts again when you open the project. Any schedules it has stay as they are./)).toBeInTheDocument();
     await userEvent.click(within(sheet).getByRole("button", { name: "Close project" }));
     await waitFor(() => expect(posts(calls)).toEqual([{ confirm: true, fingerprint: "f1", archive: false }]));
   });
@@ -69,7 +69,8 @@ describe("project actions", () => {
     await userEvent.click(screen.getByRole("button", { name: "Close project" }));
     const sheet = screen.getByRole("dialog", { name: "Close Crowsnest?" });
     expect(await within(sheet).findByText(/still checking j_5/)).toBeInTheDocument();
-    expect(within(sheet).getByRole("button", { name: "Close project" })).toBeDisabled();
+    expect(within(sheet).queryByRole("button", { name: "Close project" })).toBeNull();
+    expect(within(sheet).getByRole("button", { name: "Look again" })).toBeEnabled();
   });
 
   it("keeps the sheet open on what did not stop, and says it was not archived", async () => {

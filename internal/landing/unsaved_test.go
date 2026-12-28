@@ -2,6 +2,7 @@ package landing
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -16,8 +17,8 @@ func TestCheckoutsSayWhatOnlyTheyHold(t *testing.T) {
 	r.commitInWorktree("widget.go", "package widget\n", "widget")
 
 	list, more, err := Checkouts(ctx, r.main, 10)
-	if err != nil || more != 0 || len(list) != 2 {
-		t.Fatalf("%+v, %d more, %v", list, more, err)
+	if err != nil || len(more) != 0 || len(list) != 2 {
+		t.Fatalf("%+v, %v more, %v", list, more, err)
 	}
 	main, tree := list[0], list[1]
 	if !main.Main || main.Words() != "1 changed file, 2 untracked files" || !main.NoRemote {
@@ -36,15 +37,23 @@ func TestCheckoutsSayWhatOnlyTheyHold(t *testing.T) {
 	if err != nil || list[1].Words() != "1 commit not pushed" || list[0].Unpushed != 0 {
 		t.Fatalf("with a remote: %+v %v", list, err)
 	}
-	if list, more, err := Checkouts(ctx, r.main, 1); err != nil || len(list) != 1 || more != 1 {
-		t.Fatalf("limited: %+v, %d more, %v", list, more, err)
+	if list, more, err := Checkouts(ctx, r.main, 1); err != nil || len(list) != 1 || len(more) != 1 {
+		t.Fatalf("limited: %+v, %v more, %v", list, more, err)
 	}
 	if list, _, err := Checkouts(ctx, t.TempDir(), 10); err != nil || len(list) != 0 {
 		t.Fatalf("a plain folder: %+v %v", list, err)
 	}
 	broken := t.TempDir()
 	write(t, broken, ".git", "gitdir: /nowhere\n")
-	if checkout, ok := ReadCheckout(ctx, broken); !ok || !checkout.Unreadable {
-		t.Fatalf("a checkout git cannot read: %+v %v", checkout, ok)
+	if list := CheckoutsAt(ctx, []string{broken, broken + "/gone"}); len(list) != 1 || !list[0].Unreadable {
+		t.Fatalf("a checkout git cannot read, and one that is gone: %+v", list)
+	}
+	// A project may be a link into a repository.
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(filepath.Join(r.main, "notes"), link); err != nil {
+		t.Fatal(err)
+	}
+	if list, _, err := Checkouts(ctx, link, 10); err != nil || len(list) != 2 {
+		t.Fatalf("through a link: %+v %v", list, err)
 	}
 }

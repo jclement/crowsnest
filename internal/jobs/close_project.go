@@ -6,10 +6,12 @@ package jobs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"sync"
 
+	"github.com/jclement/crowsnest/internal/herdr"
 	"github.com/jclement/crowsnest/internal/store"
 )
 
@@ -32,21 +34,12 @@ func (s *Service) ProjectLive(ctx context.Context, project int64) ([]Job, error)
 
 // ProjectWorktrees lists project's jobs, over or not, whose worktree may still be on disk.
 func (s *Service) ProjectWorktrees(ctx context.Context, project int64) ([]Job, error) {
-	settled, err := s.opts.Store.ListUnlandedWorktrees(ctx, listLimit)
+	records, err := s.opts.Store.ListProjectWorktrees(ctx, project)
 	if err != nil {
 		return nil, err
 	}
-	live, err := s.opts.Store.ListProjectLive(ctx, project)
-	if err != nil {
-		return nil, err
-	}
-	jobs := []Job{}
-	seen := map[int64]bool{}
-	for _, record := range append(live, settled...) {
-		if record.ProjectID != project || !hasWorktree(record) || record.FixOf != 0 || seen[record.ID] {
-			continue
-		}
-		seen[record.ID] = true
+	jobs := make([]Job, 0, len(records))
+	for _, record := range records {
 		jobs = append(jobs, s.toJob(record, 0))
 	}
 	return jobs, nil
@@ -121,8 +114,24 @@ func (s *Service) stopJob(ctx context.Context, id string) JobStopped {
 	if s.opts.Herdr == nil || job.PaneID == "" || job.AgentName != AgentName(job.ID) || s.paneGone(ctx, job.PaneID) {
 		return stopped
 	}
-	stopped.AgentErr = s.stopAgent(ctx, job.PaneID, job.AgentName)
+	stopped.AgentErr = s.endOwnAgent(ctx, job)
 	return stopped
+}
+
+// endOwnAgent ends job's agent, typing nothing unless herdr says the pane holds that very agent.
+func (s *Service) endOwnAgent(ctx context.Context, job Job) error {
+	callCtx, cancel := context.WithTimeout(ctx, herdrCallTimeout)
+	agent, err := s.opts.Herdr.AgentGet(callCtx, job.PaneID)
+	cancel()
+	switch {
+	case herdr.IsNotFound(err):
+		return nil // it left already
+	case err != nil:
+		return fmt.Errorf("herdr did not say what pane %s holds: %w", job.PaneID, err)
+	case agent.Name != job.AgentName:
+		return nil // the pane is another agent's now
+	}
+	return s.endAgent(ctx, job.PaneID, agent.AgentStatus == herdr.StatusBlocked)
 }
 
 // PaneGone reports whether herdr says a pane no longer exists.

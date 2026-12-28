@@ -180,7 +180,7 @@ test("chat with a project's lead: its tab on the project's page, and the lead re
   await expect(page.getByRole("dialog").getByRole("list", { name: "Layers at start" })).toBeVisible();
 });
 
-test("a project opens on its lead's chat; an off lead offers Start lead; old chat links land there; archived projects leave the tree", async ({ page }, testInfo) => {
+test("a project opens on its lead's chat; an off lead offers Start lead; old chat links land there; an archived project with work open says so", async ({ page }, testInfo) => {
   await page.goto("/projects");
   const list = page.getByRole("list", { name: "Projects" });
   const row = list.getByRole("link", { name: /^Crowsnest/ });
@@ -203,13 +203,14 @@ test("a project opens on its lead's chat; an off lead offers Start lead; old cha
   await page.goto("/chat");
   await expect(page).toHaveURL(/\/home\?view=chat$/);
 
-  // Archived: out of the tree, listed under Archived on the projects page.
+  // Archived by the plain switch while a job of its waits at a dialog: listed under Archived, and
+  // still in the tree so that the job is not lost. (Archive in the menu closes first, below.)
   const archived = await page.evaluate(() =>
     fetch("/api/v1/projects/handbook", { method: "PUT", headers: { "Content-Type": "application/json", "X-Crowsnest": "1" }, body: JSON.stringify({ archived: true }) }).then((r) => r.status),
   );
   expect(archived).toBe(200);
   await page.goto("/projects");
-  await expect(list.getByRole("link", { name: /^Handbook/ })).toHaveCount(0);
+  await expect(list.getByRole("link", { name: /^Handbook.*archived, still open/ })).toBeVisible();
   if (isPhone(testInfo)) await page.getByRole("region", { name: "Archived projects" }).getByRole("button", { name: /^Archived projects/ }).click();
   await expect(page.getByRole("region", { name: "Archived projects" }).getByRole("link", { name: "Handbook" })).toBeVisible();
 });

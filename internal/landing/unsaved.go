@@ -5,6 +5,8 @@ package landing
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -54,19 +56,40 @@ func (c Checkout) Words() string {
 }
 
 // Checkouts reads the checkouts of the repository dir is in, its own first, at most limit; more is
-// how many were left out. A directory in no repository has none.
-func Checkouts(ctx context.Context, dir string, limit int) (list []Checkout, more int, err error) {
+// the paths of the others. A directory in no repository has none.
+func Checkouts(ctx context.Context, dir string, limit int) (list []Checkout, more []string, err error) {
 	if !inRepository(dir) {
-		return []Checkout{}, 0, nil
+		return []Checkout{}, nil, nil
 	}
 	out, err := git(ctx, dir, "worktree", "list", "--porcelain")
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	list = parseWorktrees(out)
 	if len(list) > limit {
-		list, more = list[:limit], len(list)-limit
+		for _, checkout := range list[limit:] {
+			more = append(more, checkout.Path)
+		}
+		list = list[:limit]
 	}
+	readAll(ctx, list)
+	return list, more, nil
+}
+
+// CheckoutsAt reads the checkouts at paths. A path that is gone is left out; a folder that is no
+// checkout any more is Unreadable.
+func CheckoutsAt(ctx context.Context, paths []string) []Checkout {
+	list := []Checkout{}
+	for _, path := range paths {
+		if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+			list = append(list, Checkout{Path: path})
+		}
+	}
+	readAll(ctx, list)
+	return list
+}
+
+func readAll(ctx context.Context, list []Checkout) {
 	var wait sync.WaitGroup
 	slots := make(chan struct{}, checkoutReads)
 	for i := range list {
@@ -75,32 +98,25 @@ func Checkouts(ctx context.Context, dir string, limit int) (list []Checkout, mor
 			defer wait.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
+			if checkout.Branch == "" {
+				checkout.Branch, _ = CurrentBranch(ctx, checkout.Path)
+			}
 			checkout.read(ctx)
 		}(&list[i])
 	}
 	wait.Wait()
-	return list, more, nil
-}
-
-// ReadCheckout reads the one checkout at path; ok is false when there is none.
-func ReadCheckout(ctx context.Context, path string) (checkout Checkout, ok bool) {
-	if !inRepository(path) {
-		return Checkout{}, false
-	}
-	checkout.Path = path
-	checkout.Branch, _ = CurrentBranch(ctx, path)
-	checkout.read(ctx)
-	return checkout, true
 }
 
 // inRepository looks for .git in dir and above it, without git: git failing to answer must read as
-// "could not be read", never as "nothing here".
+// "could not be read", never as "nothing here". What cannot be looked at counts as a repository,
+// so that git is asked and its failure told.
 func inRepository(dir string) bool {
-	if _, err := os.Stat(dir); err != nil {
-		return false
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return !errors.Is(err, fs.ErrNotExist)
 	}
 	for {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); !errors.Is(err, fs.ErrNotExist) {
 			return true
 		}
 		parent := filepath.Dir(dir)
