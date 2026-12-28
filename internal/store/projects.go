@@ -344,6 +344,11 @@ type ProjectHoldings struct {
 	Approvals int `json:"approvals"`
 }
 
+// ListProjectLive returns project id's jobs that are not settled, newest first.
+func (s *Store) ListProjectLive(ctx context.Context, id int64) ([]JobRecord, error) {
+	return s.queryJobs(ctx, jobSelect+` WHERE project_id = ? AND state NOT IN `+settledStates+` ORDER BY id DESC`, id)
+}
+
 // ProjectHoldingsOf counts project id's rows for Delete's preview.
 func (s *Store) ProjectHoldingsOf(ctx context.Context, id int64) (ProjectHoldings, error) {
 	var h ProjectHoldings

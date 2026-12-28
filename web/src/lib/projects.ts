@@ -393,3 +393,36 @@ export function deletesText(holdings: ProjectDeleteView["holdings"]): string {
   ];
   return parts.join(", ");
 }
+
+/** What Close project would stop and close, and what stays (DESIGN.md 21.1.1), as the server read it. */
+export interface ProjectClosePlan {
+  archived: boolean;
+  lead_running: boolean;
+  lead_start: string;
+  jobs: { id: string; title: string; state?: string }[];
+  spaces: {
+    id: string;
+    label: string;
+    kind: string;
+    panes: { id: string; tab: string; agent?: string; status?: string; running: string[]; unknown: boolean }[];
+  }[];
+  unsaved: { path: string; branch: string; main: boolean; job?: { id: string; title: string }; text: string }[];
+  /** Checkouts there were too many of to read. */
+  unread: number;
+  no_remote: boolean;
+  empty: { job: { id: string; title: string }; path: string }[];
+  holdings: ProjectDeleteView["holdings"];
+  fingerprint: string;
+}
+
+export interface ProjectCloseResult {
+  done: boolean;
+  archived: boolean;
+  steps: { text: string; ok: boolean; error?: string }[];
+}
+
+export interface ProjectCloseInput {
+  fingerprint: string;
+  archive: boolean;
+  remove_worktrees: boolean;
+}

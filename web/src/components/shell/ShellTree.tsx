@@ -9,8 +9,8 @@ import { useState, type ReactNode } from "react";
 import { activeItems, itemLink, kindLabel, whereLine } from "../../lib/attention";
 import { cn } from "../../lib/cn";
 import { useAttention, useFleet, useJobs, useMe, useProjects } from "../../lib/queries";
-import { homeWorktrees, needsIndex, projectRows, shortTitle, spaceGlyph, type ProjectRow, type WorktreeRow } from "../../lib/shellTree";
-import { spaceName, spaceTree, type TabTarget } from "../../lib/spaceTree";
+import { homeWorktrees, needsIndex, otherRows, projectRows, shortTitle, spaceGlyph, type ProjectRow, type WorktreeRow, type Worktrees } from "../../lib/shellTree";
+import { spaceTree, type TabTarget } from "../../lib/spaceTree";
 import { homeWorkspace } from "../space/SpaceView";
 import { ExplorerData, ExplorerRow } from "./ExplorerRow";
 import { ProjectArrange } from "../projects/ProjectArrange";
@@ -46,9 +46,12 @@ export function ShellTree({ className }: { className?: string }) {
   const items = activeItems(attention.data);
   const needs = needsIndex(items, fleet.data);
   const list = projects.data?.projects ?? [];
+  const archived = (useProjects(true).data?.projects ?? []).filter((project) => project.archived);
+  const known = [...list, ...archived];
   const [arranging, setArranging] = useState(false);
-  const tree = spaceTree(fleet.data, list, jobs.data ?? []);
-  const rows = projectRows(tree, list, needs);
+  const tree = spaceTree(fleet.data, known, jobs.data ?? []);
+  const rows = projectRows(tree, known, needs);
+  const others = otherRows(tree, needs);
   const homeWork = homeWorktrees(tree, needs);
   const home = homeWorkspace(fleet.data?.workspaces);
   const machine = me.data?.features.name || me.data?.features.session || "This machine";
@@ -135,27 +138,33 @@ export function ShellTree({ className }: { className?: string }) {
       ) : (
         <ul aria-label="Projects" className="flex flex-col">
           {rows.map((row) => (
-            <ProjectItem key={row.key} row={row} project={list.find((project) => project.slug === row.slug)} />
+            <ProjectItem key={row.key} row={row} project={known.find((project) => project.slug === row.slug)} />
           ))}
           {rows.length === 0 && <li className="px-2 text-2xs text-muted">No projects yet: + makes one.</li>}
         </ul>
       )}
-      {tree.other.length > 0 && (
+      {archived.length > 0 && !arranging && (
+        <Link to="/projects" className="hidden min-h-6 items-center rounded px-2 text-2xs text-muted hover:bg-hover hover:text-heading md:flex">
+          {archived.length} archived
+        </Link>
+      )}
+      {others.length > 0 && (
         <>
           <Heading>Other herdr spaces</Heading>
           <ul aria-label="Other spaces" className="flex flex-col">
-            {tree.other.map((node) => (
-              <li key={node.workspace.id}>
-                <ExplorerRow name={spaceName(node)} spaceId={node.workspace.id}>
-                  <RowLink to={{ to: "/spaces/$id", params: { id: node.workspace.id } }} title={node.workspace.label}>
-                    <StateGlyph glyph={spaceGlyph(node.workspace, needs)} />
-                    <span className="min-w-0 flex-1 truncate">{spaceName(node)}</span>
+            {others.map((row) => (
+              <li key={row.id}>
+                <ExplorerRow name={row.name} spaceId={row.id}>
+                  <RowLink to={{ to: "/spaces/$id", params: { id: row.id } }} title={row.label}>
+                    <StateGlyph glyph={row.glyph} />
+                    <span className="min-w-0 flex-1 truncate">{row.name}</span>
                     <span className="text-2xs text-muted">
-                      {node.workspace.tabs.length} tab{node.workspace.tabs.length === 1 ? "" : "s"}
+                      {row.tabs} tab{row.tabs === 1 ? "" : "s"}
                     </span>
-                    <StateWord glyph={spaceGlyph(node.workspace, needs)} />
+                    <StateWord glyph={row.glyph} />
                   </RowLink>
                 </ExplorerRow>
+                <WorktreeList of={row.name} worktrees={row} />
               </li>
             ))}
           </ul>
@@ -167,7 +176,6 @@ export function ShellTree({ className }: { className?: string }) {
 }
 
 function ProjectItem({ row, project }: { row: ProjectRow; project?: ProjectView }) {
-  const [unfolded, setUnfolded] = useState(false);
   const link = (
     <RowLink to={{ to: "/projects/$slug", params: { slug: row.slug } }} title={row.name}>
       <StateGlyph glyph={row.glyph} />
@@ -179,28 +187,35 @@ function ProjectItem({ row, project }: { row: ProjectRow; project?: ProjectView 
   return (
     <li data-project={row.slug}>
       <ExplorerRow name={row.name} project={project} spaceId={row.key}>{link}</ExplorerRow>
-      {(row.live.length > 0 || row.idle.length > 0) && (
-        <ul aria-label={`Worktrees of ${row.name}`} className="ml-3 flex flex-col border-l border-border pl-1">
-          {row.live.map((worktree) => (
-            <WorktreeItem key={worktree.id} row={worktree} />
-          ))}
-          {unfolded && row.idle.map((worktree) => <WorktreeItem key={worktree.id} row={worktree} />)}
-          {row.idle.length > 0 && (
-            <li>
-              <button
-                type="button"
-                onClick={() => setUnfolded((value) => !value)}
-                aria-expanded={unfolded}
-                className="flex min-h-11 w-full items-center gap-1 rounded px-2 text-left text-2xs text-muted hover:bg-hover hover:text-heading md:min-h-6"
-              >
-                {unfolded ? <ChevronDown className="h-3 w-3" aria-hidden /> : <ChevronRight className="h-3 w-3" aria-hidden />}
-                {unfolded ? "Hide idle" : `+${row.idle.length} idle worktree${row.idle.length === 1 ? "" : "s"}`}
-              </button>
-            </li>
-          )}
-        </ul>
-      )}
+      <WorktreeList of={row.name} worktrees={row} />
     </li>
+  );
+}
+
+function WorktreeList({ of, worktrees }: { of: string; worktrees: Worktrees }) {
+  const [unfolded, setUnfolded] = useState(false);
+  const { live, idle } = worktrees;
+  if (live.length + idle.length === 0) return null;
+  return (
+    <ul aria-label={`Worktrees of ${of}`} className="ml-3 flex flex-col border-l border-border pl-1">
+      {live.map((worktree) => (
+        <WorktreeItem key={worktree.id} row={worktree} />
+      ))}
+      {unfolded && idle.map((worktree) => <WorktreeItem key={worktree.id} row={worktree} />)}
+      {idle.length > 0 && (
+        <li>
+          <button
+            type="button"
+            onClick={() => setUnfolded((value) => !value)}
+            aria-expanded={unfolded}
+            className="flex min-h-11 w-full items-center gap-1 rounded px-2 text-left text-2xs text-muted hover:bg-hover hover:text-heading md:min-h-6"
+          >
+            {unfolded ? <ChevronDown className="h-3 w-3" aria-hidden /> : <ChevronRight className="h-3 w-3" aria-hidden />}
+            {unfolded ? "Hide idle" : `+${idle.length} idle worktree${idle.length === 1 ? "" : "s"}`}
+          </button>
+        </li>
+      )}
+    </ul>
   );
 }
 
@@ -211,6 +226,7 @@ function WorktreeItem({ row }: { row: WorktreeRow }) {
         <RowLink to={row.to} title={row.hint} className="text-xs">
           <StateGlyph glyph={row.glyph} />
           <span className="min-w-0 flex-1 truncate">{row.title}</span>
+          {row.agents > 1 && <span className="shrink-0 text-2xs text-muted">{row.agents} agents</span>}
           <StateWord glyph={row.glyph} />
         </RowLink>
       </ExplorerRow>

@@ -3790,6 +3790,7 @@ times under one page.
 | `GET /browse/facts?path=` | One folder's facts: `{path, resolved, label, name, git, worktree, git_top?, branch?, detached?, default_branch?, remote? (no credentials), host?: github\|azure\|gitlab\|bitbucket\|other, check_command?, agents_md, claude_md, claude_trusted?, is_home, is_filesystem_root, project: {id, slug, name, dir, exact} \| null, contains: [the same]}`; errors as `/browse` |
 | `GET /browse/places` | Where the picker starts: `{home, favourites: [Place], roots: [Place]}`, a `Place` being `{path, label, kind: home\|favourite\|root\|project\|project-parent\|remembered\|recent, git?}` |
 | `GET /projects[?archived=1]`, `POST /projects`, `GET /projects/{ref}[?open=1]`, `PUT /projects/{ref}` | Projects (21.1): `{projects: [Project + {lead, counts: {needs_you, running, total}}], unfiled: counts}`; create `{name, dir, slug?, description?, default_role?, default_engine?, default_model?, default_isolate?: -1\|0\|1, permission_mode?, lead_start?}` (`400` with the reason: not a directory, too wide, overlapping); `{ref}` is the id or slug; `?open=1` applies `lead_start=open`; `PUT` edits or `{archived}` (archiving stops the lead). A `project` event `{id, change}` |
+| `GET /projects/{ref}/close`, `POST /projects/{ref}/close` | Close project (21.1.1): the plan and its fingerprint; `{confirm, fingerprint, archive?, remove_worktrees?}` does it and answers each step |
 | `POST /projects/order` | `{ids}`: every live project's id, once each, in the human's order; `400` when the list is missing, repeats or adds one (the list changed: reload). A `project` event `{id: 0, change: "reordered"}` |
 | `POST /projects` `trust_folder`, `POST /projects/{ref}/trust` | Folder trust (8.2.1): `trust_folder: true` on a create (left out: false) records Claude Code's and Codex's trust for the project's folder; `/trust` does it for an existing project (`409` while the `trust-project-folders` setting is off). The view carries `folder_trusted` (Claude trusts the folder or a parent) and, after either, `trust: [{agent, status: trusted\|already\|skipped\|failed, detail}]`. Every view also carries `agent_start: [{path, kind: settings\|mcp\|claude\|codex\|instructions, runs}]` (R9-S4, R10; `hooks` is no longer sent) and, for a folder with a `.codex/`, `codex_config: {files, fingerprint, seen, error?}` (R9-S5); trusting the folder marks its `.codex/` seen, but only the one the page showed: both take `codex_fingerprint` (the browse facts carry it for the form, the view for the page), and a different one now refuses the trust (`409` on `/trust`; a create skips the trust and says why) and marks nothing seen (R10 S5a). A client that sends none trusts and marks nothing seen |
 | `POST /projects/{ref}/codex-config` | `{fingerprint}`: allow the project folder's own `.codex/` for Codex jobs, exactly as the page showed it (R9-S5, 20.1); `409` when the files changed since (the fingerprint no longer matches) or cannot be read safely. Session only; Origin and `X-Crowsnest` |
@@ -4718,7 +4719,11 @@ More) is gone; the tree is the navigation and a page is a herdr Space.
   (`2 leads`, `lead working`, `no lead`, `closed`), its worktrees (job Spaces nested by herdr, and
   those herdr lists at the top with the project's id) under it, live ones shown and idle ones
   folded into `+N idle worktrees`; then **Other herdr spaces**. Archived projects leave the tree
-  and are listed under the empty Projects page. Tabs are never rows, so there are no tab chips,
+  (unless a Space of theirs is still open: `archived, still open`) and are listed on the empty
+  Projects page, which **N archived** links to. Worktrees herdr groups under an Other space are
+  listed under it the same way. herdr's `done` (finished, not looked at) is never folded as idle,
+  and a worktree with more than one agent says how many. A project's own Space, and a project's
+  job, keep their place even when herdr groups them under a Space the human opened. Tabs are never rows, so there are no tab chips,
   counts or ready badges in the tree.
 - **The human's order** (j_217). Projects carry a `position` (migration `0028`; seeded by name, new
   ones last) and every list reads by it, the tree included (herdr's own sidebar is not touched).
@@ -6125,6 +6130,18 @@ project's main checkout, workers in worktrees under it, and a front door above a
   own pages, instruction layer and revisions, approval rules, and its lead's loaded instructions
   and kv state. Spend rows stay. **It never touches the folder on disk.** So a job's `project_id`
   still always names a row.
+- **Close and archive** (21.1.1; `internal/httpd/project_close.go`). The plan (`GET`) is read
+  fresh: the lead, live jobs, the project's recorded Spaces with each pane's agent or foreground
+  command, unsaved work in every checkout of the repository (`landing.Checkouts`: changed,
+  untracked, on no remote) and finished worktrees Tidy calls safe. `POST` reads it again and
+  refuses unless the fingerprint matches; the fingerprint covers what ends or is removed, not
+  unsaved work, which stays and which a working agent changes all the time. Order: lead, jobs
+  (cancelled, then their agents exit), empty worktrees if asked (Tidy's Remove, which judges
+  again), Spaces, archive. A job that cannot be cancelled stops the close before any Space goes; a
+  Space with a pane nobody was shown stays open; anything left means no archive, so nothing runs
+  out of sight. Spaces the human opened are never listed or closed. `PUT {archived: true}` is
+  still the plain switch: it stops only the lead. Archiving does not check the directory, so a
+  project whose folder is gone can be put away.
 - **The directory** is checked like a job's (absolute, `~` expanded, an existing directory) and
   stored twice: as given (`dir`, what the human sees and the lead runs in) and resolved
   (`root_dir`, what jobs are matched against, recorded once, never recomputed, as R3-H1's

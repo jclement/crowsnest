@@ -1,60 +1,47 @@
 // What can be done to a project, wherever it is offered: the page header (Archive and the "..."
 // menu), the Details tab's Project card, and a right-click on its row. One hook holds the actions
-// and their sheets, so every door asks the same question before archiving.
-import { Archive, ArchiveRestore, Pencil } from "lucide-react";
+// and their sheets, so every door asks the same question before closing or archiving.
+import { Archive, ArchiveRestore, CircleStop, Pencil } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { ProjectView } from "../../lib/projects";
 import { useUpdateProject } from "../../lib/queries";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { ContextMenu, useContextMenu, type MenuEntry, type Point } from "../ui/Menu";
-import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/toast-context";
+import { CloseProjectSheet } from "./CloseProjectSheet";
 import { DeleteProjectButton, EditProjectSheet } from "./ProjectSheets";
 
 /** Render `sheets` wherever the actions are offered. onEdit uses the page's own Edit sheet. */
 export function useProjectActions(project: ProjectView, onEdit?: () => void) {
-  const [confirming, setConfirming] = useState(false);
+  // Which question the sheet asks; it keeps its last one while it closes.
+  const [ending, setEnding] = useState<{ archive: boolean; open: boolean }>({ archive: false, open: false });
   const [editing, setEditing] = useState(false);
   const update = useUpdateProject(project.slug);
   const toast = useToast();
-  // mutateAsync: archiving takes the row (and this hook) away before mutate's callbacks would run.
-  const set = (archived: boolean) =>
-    update
-      .mutateAsync({ archived })
-      .then(() => {
-        setConfirming(false);
-        toast.show({ tone: "success", title: `${project.name} ${archived ? "archived" : "unarchived"}` });
-      })
-      .catch((error: Error) => toast.show({ tone: "danger", title: archived ? "Not archived" : "Not unarchived", description: error.message }));
   const edit = onEdit ?? (() => setEditing(true));
-  const archive = () => setConfirming(true);
-  const unarchive = () => void set(false);
+  const close = () => setEnding({ archive: false, open: true });
+  const archive = () => setEnding({ archive: true, open: true });
+  // mutateAsync: unarchiving takes the row (and this hook) away before mutate's callbacks would run.
+  const unarchive = () =>
+    void update
+      .mutateAsync({ archived: false })
+      .then(() => toast.show({ tone: "success", title: `${project.name} unarchived` }))
+      .catch((error: Error) => toast.show({ tone: "danger", title: "Not unarchived", description: error.message }));
   const items: MenuEntry[] = [
     { icon: Pencil, label: "Edit project", onSelect: edit },
+    { icon: CircleStop, label: "Close project", onSelect: close },
     project.archived
       ? { icon: ArchiveRestore, label: "Unarchive project", onSelect: unarchive }
       : { icon: Archive, label: "Archive project", onSelect: archive },
   ];
   const sheets = (
     <>
-      <Sheet open={confirming} onClose={() => setConfirming(false)} title={`Archive ${project.name}?`} size="md">
-        <div className="flex flex-col gap-4 p-4">
-          <p className="text-sm text-body">Its lead stops and it takes no work until unarchived. Its jobs, history and instructions are kept.</p>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setConfirming(false)}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={() => void set(true)} disabled={update.isPending}>
-              {update.isPending ? "Working…" : "Archive"}
-            </Button>
-          </div>
-        </div>
-      </Sheet>
+      <CloseProjectSheet project={project} archive={ending.archive} open={ending.open} onClose={() => setEnding((now) => ({ ...now, open: false }))} />
       {!onEdit && <EditProjectSheet project={project} open={editing} onClose={() => setEditing(false)} />}
     </>
   );
-  return { items, edit, archive, unarchive, pending: update.isPending, sheets };
+  return { items, edit, close, archive, unarchive, pending: update.isPending, sheets };
 }
 
 /** The Details tab's last card: each action with a line saying what it does. */
@@ -68,6 +55,11 @@ export function ProjectActionsCard({ project, onEdit }: { project: ProjectView; 
             Edit project
           </Button>
         </ActionRow>
+        <ActionRow text="Stops its lead and jobs and closes its Spaces, after showing you what is running and what is not saved. Files stay.">
+          <Button compact icon={CircleStop} onClick={actions.close}>
+            Close project
+          </Button>
+        </ActionRow>
         {project.archived ? (
           <ActionRow text="Brings it back into the tree, able to take work again.">
             <Button compact icon={ArchiveRestore} onClick={actions.unarchive} disabled={actions.pending}>
@@ -75,7 +67,7 @@ export function ProjectActionsCard({ project, onEdit }: { project: ProjectView; 
             </Button>
           </ActionRow>
         ) : (
-          <ActionRow text="Stops its lead and takes no more work. Jobs and history are kept; you can unarchive it.">
+          <ActionRow text="Closes it, takes it out of the tree and gives it no more work. Jobs and history are kept; you can unarchive it.">
             <Button compact icon={Archive} onClick={actions.archive}>
               Archive project
             </Button>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AttentionItem } from "./attention";
-import { homeWorktrees, needsIndex, projectRows, shortTitle } from "./shellTree";
+import { homeWorktrees, needsIndex, otherRows, projectRows, shortTitle } from "./shellTree";
 import { spaceTree } from "./spaceTree";
 import type { Fleet, Tab, Workspace } from "./types";
 
@@ -62,6 +62,41 @@ describe("the shell's tree", () => {
     expect(crowsnest.live[0]!.hint).toBe("j_7 · Design v4: make crowsnest mirror herdr in every view it has");
     expect(crowsnest.live[0]!.to).toEqual({ to: "/jobs/$id", params: { id: "j_7" } });
     expect(crowsnest.idle.map((row) => row.title)).toEqual(["Fix the tree"]);
+  });
+
+  it("nests worktrees under a Space crowsnest did not make, with how many agents each holds", () => {
+    const mine = fleet([
+      space("w1", { label: "api", tabs: [tab("w1:t1", "1")] }),
+      space("w2", { label: "PR 12", parent_id: "w1", agent_status: "working", tabs: [tab("w2:t1", "builder", { name: "b", status: "working" }), tab("w2:t2", "reviewer", { name: "r" })] }),
+      space("w3", { label: "PR 13", parent_id: "w1", tabs: [tab("w3:t1", "1")] }),
+    ]);
+    const [row] = otherRows(spaceTree(mine, projects, jobs), needsIndex([], mine));
+    expect(row!.live.map((child) => [child.title, child.agents])).toEqual([["PR 12", 2]]);
+    expect(row!.idle.map((child) => child.title)).toEqual(["PR 13"]);
+  });
+
+  it("does not fold a worktree whose agent finished and was not looked at since", () => {
+    const done = fleet(workspaces.map((ws) => (ws.id === "w4" ? { ...ws, agent_status: "done" as const } : ws)));
+    const [crowsnest] = projectRows(spaceTree(done, projects, jobs), projects, needsIndex([], done));
+    expect(crowsnest!.live.map((row) => row.id)).toEqual(["w3", "w4"]);
+    expect(crowsnest!.idle).toEqual([]);
+  });
+
+  it("keeps a project and its jobs in place when the Space on the repository is one the human made", () => {
+    const f2 = fleet([
+      space("o", { label: "repo", tabs: [] }),
+      space("p", { kind: "project", project_id: 1, parent_id: "o", tabs: [] }),
+      space("j", { kind: "job", project_id: 1, job_id: "j_7", parent_id: "o", agent_status: "working", tabs: [] }),
+    ]);
+    const rows = projectRows(spaceTree(f2, projects, jobs), projects, needsIndex([], f2));
+    expect(rows[0]!.key).toBe("p");
+    expect(rows[0]!.live.map((row) => row.id)).toEqual(["j"]);
+  });
+
+  it("shows an archived project only while a Space of it is still open", () => {
+    const open = fleet([...workspaces, space("w8", { kind: "project", project_id: 3, tabs: [tab("w8:t1", "lead", { name: "lead-old" })] })]);
+    const row = projectRows(spaceTree(open, projects, jobs), projects, needsIndex([], open)).find((entry) => entry.slug === "old");
+    expect(row?.fact).toBe("archived, still open");
   });
 
   it("keeps the projects' own order, not herdr's, closed ones included", () => {

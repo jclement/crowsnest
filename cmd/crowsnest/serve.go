@@ -439,7 +439,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, hooks se
 		System: sys, OpenShell: openShell(cfg, client), ShellPane: shellPane(cfg, client, db, identity), SpaceTerminal: spaceTerminal(keeper, identity),
 		CloseTerminal: func(ctx context.Context, tabID, paneID string) (bool, error) {
 			return keeper.CloseTerminal(ctx, tabID, paneID, identity.HasPane)
-		}, AdoptSpace: keeper.AdoptSpace, HerdrVersionNow: herdrVersionNow(client),
+		}, AdoptSpace: keeper.AdoptSpace, ProjectSpaces: keeper, HerdrVersionNow: herdrVersionNow(client),
 		Processes: sysstat.NewProcesses(), Attention: attentionService, Now: nowSources,
 		Pages:   pageService.Service,
 		Changes: changeService, RequireViewed: func() bool { return live.config.get().RequireViewedBeforeLand },

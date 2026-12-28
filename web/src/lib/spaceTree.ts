@@ -25,6 +25,16 @@ export interface SpaceTree {
   other: SpaceNode[];
 }
 
+/**
+ * Whether herdr's grouping holds here. Home and a project's own Space are always rows of their
+ * own (a project's folder may itself be a worktree), and a project's job is the project's even
+ * when the Space open on its repository is one the human made.
+ */
+function nests(node: SpaceNode, parent: SpaceNode): boolean {
+  if (node.kind === "home" || node.kind === "project") return false;
+  return !(parent.kind === "other" && node.kind === "job" && node.project);
+}
+
 /** The Space tree. A Space naming a project or job that is not in the lists still shows, by herdr's name. */
 export function spaceTree(fleet: Fleet | undefined, projects: TreeProject[], jobs: TreeJob[]): SpaceTree {
   const workspaces = fleet?.workspaces ?? [];
@@ -45,7 +55,7 @@ export function spaceTree(fleet: Fleet | undefined, projects: TreeProject[], job
   for (const workspace of workspaces) {
     const node = nodes.get(workspace.id)!;
     const parent = workspace.parent_id ? nodes.get(workspace.parent_id) : undefined;
-    if (parent && parent !== node) parent.children.push(node);
+    if (parent && parent !== node && nests(node, parent)) parent.children.push(node);
     else top.push(node);
   }
   const open = new Set(top.filter((node) => node.kind === "project" && node.project).map((node) => node.project!.id));

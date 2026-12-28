@@ -231,3 +231,65 @@ func TestIntegrationCloseTerminal(t *testing.T) {
 		t.Fatalf("expected only original tab: %+v %v", tabs, err)
 	}
 }
+
+// TestIntegrationCloseProjectSpaces: against a real herdr, a close names the command running in a
+// Space, closes the project's and its job's Spaces only, and leaves the job's worktree on disk.
+func TestIntegrationCloseProjectSpaces(t *testing.T) {
+	r := newRig(t)
+	client := startSession(t).Client
+	r.keeper = New(Options{Herdr: client, Store: r.db})
+	alpha := r.project("Alpha", "alpha")
+	gitInit(t, r.dir("alpha"))
+	tree := r.root + "/tree"
+	job := r.job(store.JobRecord{Title: "One", ProjectID: alpha})
+	if _, err := r.keeper.OpenWorktree(r.ctx, herdr.WorktreeCreateParams{Cwd: r.dir("alpha"), Branch: "job/1", Path: tree}, alpha, job, "One"); err != nil {
+		t.Fatal(err)
+	}
+	pane, err := r.keeper.LeadPane(alpha)(r.ctx, r.dir("alpha"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err := client.WorkspaceCreate(r.ctx, herdr.WorkspaceCreateParams{Label: "by hand", Cwd: r.dir("alpha")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.PaneRun(r.ctx, pane, "sleep 300"); err != nil {
+		t.Fatal(err)
+	}
+	var spaces []ProjectSpace
+	running := func() bool {
+		if spaces, err = r.keeper.ProjectSpaces(r.ctx, alpha); err != nil {
+			t.Fatal(err)
+		}
+		for _, space := range spaces {
+			for _, p := range space.Panes {
+				if p.ID == pane && slices.Contains(p.Running, "sleep") {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for deadline := time.Now().Add(15 * time.Second); !running(); time.Sleep(200 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the running command is not shown: %+v", spaces)
+		}
+	}
+	seen := map[string]bool{}
+	for _, space := range spaces {
+		for _, p := range space.Panes {
+			seen[p.ID] = true
+		}
+	}
+	closed, err := r.keeper.CloseProjectSpaces(r.ctx, alpha, seen)
+	if err != nil || len(closed) != 2 || closed[0].Err != nil || closed[1].Err != nil {
+		t.Fatalf("closed %+v %v", closed, err)
+	}
+	left, err := client.WorkspaceList(r.ctx)
+	if err != nil || len(left) != 1 || left[0].ID != mine.Workspace.ID {
+		t.Fatalf("left open: %+v %v", left, err)
+	}
+	if _, err := os.Stat(tree + "/.git"); err != nil {
+		t.Fatalf("the job's worktree went: %v", err)
+	}
+}

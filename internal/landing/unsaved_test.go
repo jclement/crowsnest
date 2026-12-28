@@ -1,0 +1,43 @@
+package landing
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+)
+
+func TestCheckoutsSayWhatOnlyTheyHold(t *testing.T) {
+	r := newRepo(t)
+	ctx := context.Background()
+	write(t, r.main, "README.md", "changed\n")
+	write(t, r.main, "notes.txt", "new\n")
+	r.commitInWorktree("widget.go", "package widget\n", "widget")
+
+	list, more, err := Checkouts(ctx, r.main, 10)
+	if err != nil || more != 0 || len(list) != 2 {
+		t.Fatalf("%+v, %d more, %v", list, more, err)
+	}
+	main, tree := list[0], list[1]
+	if !main.Main || main.Words() != "1 changed file, 1 untracked file" || !main.NoRemote {
+		t.Fatalf("the repository's own checkout: %+v (%s)", main, main.Words())
+	}
+	if tree.Main || tree.Branch != r.branch || tree.Any() {
+		t.Fatalf("a clean worktree with no remote to compare: %+v", tree)
+	}
+
+	// With a remote that has only the first commit, the worktree's commit is on no remote.
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	run(t, r.main, "git", "init", "-q", "--bare", remote)
+	run(t, r.main, "git", "remote", "add", "origin", remote)
+	run(t, r.main, "git", "push", "-q", "origin", "HEAD")
+	list, _, err = Checkouts(ctx, r.main, 10)
+	if err != nil || list[1].Words() != "1 commit not pushed" || list[0].Unpushed != 0 {
+		t.Fatalf("with a remote: %+v %v", list, err)
+	}
+	if list, more, err := Checkouts(ctx, r.main, 1); err != nil || len(list) != 1 || more != 1 {
+		t.Fatalf("limited: %+v, %d more, %v", list, more, err)
+	}
+	if list, _, err := Checkouts(ctx, t.TempDir(), 10); err != nil || len(list) != 0 {
+		t.Fatalf("a plain folder: %+v %v", list, err)
+	}
+}

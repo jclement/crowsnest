@@ -66,7 +66,7 @@ export function ProjectsView({ slug, space, create, tab, view }: { slug?: string
           <EmptyState icon={FolderKanban} title="Pick a project">
             The tree at the left has your projects and their worktrees. A project&apos;s page has its herdr tabs, its lead&apos;s chat, its jobs and its instructions.
           </EmptyState>
-          <ArchivedProjects className="px-4 py-2" />
+          <ArchivedProjects unfolded className="px-4 py-2" />
         </div>
       ) : (
         <>

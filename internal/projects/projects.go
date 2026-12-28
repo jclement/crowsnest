@@ -383,7 +383,8 @@ func (s *Service) apply(ctx context.Context, record *store.ProjectRecord, input 
 			record.ArchivedAt = s.opts.Now()
 		}
 	}
-	if input.Dir != nil || input.Archived != nil {
+	// Archiving does not judge the folder again: a project whose folder is gone can be put away.
+	if input.Dir != nil || (input.Archived != nil && !*input.Archived) {
 		dir := record.Dir
 		if input.Dir != nil {
 			dir = *input.Dir
