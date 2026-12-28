@@ -120,7 +120,9 @@ test("Settings is reachable from the top bar (the palette on a phone) and g s; V
   }
   await expect(page).toHaveURL(/\/settings$/);
   if (!isPhone(testInfo)) {
-    await page.goto("/");
+    // Not Home: its chat box takes the keys. And wait until the app is up and listening for them.
+    await page.goto("/projects");
+    await expect(page.getByRole("link", { name: "Crowsnest home" })).toBeVisible();
     await page.keyboard.press("g");
     await page.keyboard.press("s");
     await expect(page).toHaveURL(/\/settings$/);

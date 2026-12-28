@@ -236,6 +236,8 @@ test("the global terminal toggles over the same project without closing its shel
 
 test("the terminal shortcut, Back, and the standalone close control have a way out", async ({ page }) => {
   await page.goto("/projects");
+  // The page is loaded before the app is up and listening for keys.
+  await expect(page.getByRole("link", { name: "Crowsnest home" })).toBeVisible();
   await page.keyboard.press("g");
   await page.keyboard.press("t");
   const popup = page.getByRole("dialog", {name: "Terminal", exact: true});
