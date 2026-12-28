@@ -15,7 +15,7 @@ import type { JournalKind } from "./journal";
 import type { ScheduleInput, ScheduleView } from "./schedule";
 import { applyOrder } from "./projectOrder";
 import { useToast } from "../components/ui/toast-context";
-import type { LeadAction, LeadStatus, ProjectCreateInput, ProjectInput, ProjectList, ProjectView } from "./projects";
+import type { LeadAction, LeadStatus, ProjectCreateInput, ProjectCloseInput, ProjectInput, ProjectList, ProjectView } from "./projects";
 import type { LayerScope } from "./instructions";
 import type { PokeResult } from "./journal";
 import type { AnswerRequest } from "./questions";
@@ -481,6 +481,20 @@ export function useDeleteProject(ref: string) {
   return useMutation({
     mutationFn: () => endpoints.deleteProject(ref),
     onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: queryKeys.projects }), queryClient.invalidateQueries({ queryKey: queryKeys.jobs })]),
+  });
+}
+
+/** Read when the sheet opens. Not under the projects key: live events must not change it while it is read. */
+export function useProjectClosePlan(ref: string, enabled: boolean) {
+  return useQuery({ queryKey: ["project-close", ref] as const, queryFn: () => endpoints.projectClosePlan(ref), enabled, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false });
+}
+
+export function useCloseProject(ref: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ProjectCloseInput) => endpoints.closeProject(ref, input),
+    onSettled: () =>
+      Promise.all([queryKeys.projects, queryKeys.jobs, queryKeys.fleet, queryKeys.attention].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   });
 }
 

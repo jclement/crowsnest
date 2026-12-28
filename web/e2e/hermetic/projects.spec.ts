@@ -180,7 +180,7 @@ test("chat with a project's lead: its tab on the project's page, and the lead re
   await expect(page.getByRole("dialog").getByRole("list", { name: "Layers at start" })).toBeVisible();
 });
 
-test("a project opens on its lead's chat; an off lead offers Start lead; old chat links land there; archived projects leave the tree", async ({ page }, testInfo) => {
+test("a project opens on its lead's chat; an off lead offers Start lead; old chat links land there; an archived project with work open says so", async ({ page }, testInfo) => {
   await page.goto("/projects");
   const list = page.getByRole("list", { name: "Projects" });
   const row = list.getByRole("link", { name: /^Crowsnest/ });
@@ -203,14 +203,15 @@ test("a project opens on its lead's chat; an off lead offers Start lead; old cha
   await page.goto("/chat");
   await expect(page).toHaveURL(/\/home\?view=chat$/);
 
-  // Archived: out of the tree, listed under Archived on the projects page.
+  // Archived by the plain switch while a job of its waits at a dialog: listed under Archived, and
+  // still in the tree so that the job is not lost. (Archive in the menu closes first, below.)
   const archived = await page.evaluate(() =>
     fetch("/api/v1/projects/handbook", { method: "PUT", headers: { "Content-Type": "application/json", "X-Crowsnest": "1" }, body: JSON.stringify({ archived: true }) }).then((r) => r.status),
   );
   expect(archived).toBe(200);
   await page.goto("/projects");
-  await expect(list.getByRole("link", { name: /^Handbook/ })).toHaveCount(0);
-  await page.getByRole("region", { name: "Archived projects" }).getByRole("button", { name: /^Archived projects/ }).click();
+  await expect(list.getByRole("link", { name: /^Handbook.*archived, still open/ })).toBeVisible();
+  if (isPhone(testInfo)) await page.getByRole("region", { name: "Archived projects" }).getByRole("button", { name: /^Archived projects/ }).click();
   await expect(page.getByRole("region", { name: "Archived projects" }).getByRole("link", { name: "Handbook" })).toBeVisible();
 });
 
@@ -409,7 +410,7 @@ test("a project's actions are in its header on every tab, on its Details card an
   await page.goto("/projects/infra?tab=jobs");
   const project = page.getByRole("article", { name: "Infra" });
   await project.getByRole("button", { name: "Project actions" }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["Edit project", "Archive project"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Edit project", "Close project", "Archive project"]);
   await page.keyboard.press("Escape");
   await project.getByRole("button", { name: "Archive project" }).click();
   await page.getByRole("dialog", { name: "Archive Infra?" }).getByRole("button", { name: "Cancel" }).click();
@@ -538,4 +539,45 @@ test("explorer actions follow the job and confirm a finished worktree's closure"
   await menu.getByRole("menuitem", { name: "Open terminal" }).click();
   await expect(page).toHaveURL(/\/jobs\/j_19\?tab=/);
   await expect(page.getByRole("tab", { name: /^terminal/ })).toHaveAttribute("aria-selected", "true");
+});
+
+test("closing a project shows what stops, then ends its jobs and Space; archiving takes it out of the tree and it can come back", async ({ page }, info) => {
+  await page.goto("/projects");
+  const tree = page.getByRole("navigation", { name: "Projects and worktrees" });
+  const jobsOf = () =>
+    page.evaluate(async () => {
+      const project = ((await (await fetch("/api/v1/projects/infra")).json()) as { data: { id: number } }).data;
+      const all = ((await (await fetch("/api/v1/jobs")).json()) as { data: { project_id: number | null; state: string }[] }).data;
+      return all.filter((job) => job.project_id === project.id && !["done", "failed", "cancelled"].includes(job.state)).length;
+    });
+  expect(await jobsOf()).toBeGreaterThan(0);
+
+  await tree.getByRole("button", { name: "Infra actions" }).click();
+  await page.getByRole("menuitem", { name: "Close project" }).click();
+  const closing = page.getByRole("dialog", { name: "Close Infra?" });
+  await expect(closing.getByRole("region", { name: "Stops" })).toContainText("cancelled", { timeout: 15_000 });
+  await expect(closing).toContainText("Files, worktrees, branches and commits stay where they are.");
+  if (isPhone(info)) await expectNoSidewaysScroll(page);
+  await shot(page, info, "close-project");
+  await closing.getByRole("button", { name: "Cancel" }).click();
+  expect(await jobsOf()).toBeGreaterThan(0);
+
+  await tree.getByRole("button", { name: "Infra actions" }).click();
+  await page.getByRole("menuitem", { name: "Close project" }).click();
+  await closing.getByRole("button", { name: "Close project" }).click();
+  await expect(page.getByText("Infra closed")).toBeVisible({ timeout: 30_000 });
+  await expect(tree.getByRole("link", { name: /^Infra/ })).toContainText("closed");
+  expect(await jobsOf()).toBe(0);
+
+  // Nothing left to stop, so archiving only puts it away; the page lists it with Unarchive.
+  await tree.getByRole("button", { name: "Infra actions" }).click();
+  await page.getByRole("menuitem", { name: "Archive project" }).click();
+  const archiving = page.getByRole("dialog", { name: "Archive Infra?" });
+  await expect(archiving).toContainText("Nothing of it is running and it has no Space open.");
+  await archiving.getByRole("button", { name: "Archive" }).click();
+  await expect(tree.getByRole("link", { name: /^Infra/ })).toHaveCount(0);
+  const put = page.getByRole("region", { name: "Archived projects" });
+  if (isPhone(info)) await put.getByRole("button", { name: /^Archived projects/ }).click();
+  await put.getByRole("button", { name: "Unarchive Infra" }).click();
+  await expect(tree.getByRole("link", { name: /^Infra/ })).toBeVisible();
 });

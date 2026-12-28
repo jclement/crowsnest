@@ -40,7 +40,7 @@ import type {
 import type { JournalKind, JournalPage, PokeResult } from "./journal";
 import type { ContextInfo, ScheduleInput, ScheduleView } from "./schedule";
 import type { EngineInfo } from "./engines";
-import type { LeadAction, LeadStatus, ProjectCreateInput, ProjectDeleteView, ProjectInput, ProjectList, ProjectView } from "./projects";
+import type { LeadAction, LeadStatus, ProjectCreateInput, ProjectCloseInput, ProjectClosePlan, ProjectCloseResult, ProjectDeleteView, ProjectInput, ProjectList, ProjectView } from "./projects";
 import type { AgentInstructions, InstructionsList, LayerDetail, LayerScope } from "./instructions";
 import type { AttachmentLimits } from "./attachments";
 import type { PushDevice, PushKind, PushSettings, PushSubscriptionJSON, PushTestResult } from "./push";
@@ -389,6 +389,9 @@ export const endpoints = {
   projectDeletePreview: (ref: string) => api<ProjectDeleteView>(`/projects/${encodeURIComponent(ref)}/delete`),
   deleteProject: (ref: string) =>
     api<{ jobs: number; schedules: number; pages: number }>(`/projects/${encodeURIComponent(ref)}`, { method: "DELETE", body: { confirm: true } }),
+  projectClosePlan: (ref: string) => api<ProjectClosePlan>(`/projects/${encodeURIComponent(ref)}/close`),
+  closeProject: (ref: string, input: ProjectCloseInput) =>
+    api<ProjectCloseResult>(`/projects/${encodeURIComponent(ref)}/close`, { method: "POST", body: { confirm: true, ...input } }),
   updateProject: (ref: string, input: ProjectInput) => api<ProjectView>(`/projects/${encodeURIComponent(ref)}`, { method: "PUT", body: input }),
   leads: () => api<LeadStatus[]>("/leads"),
   /** Start, stop, restart, new conversation: the lead's status. Poke: a PokeResult. */

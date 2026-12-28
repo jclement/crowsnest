@@ -134,15 +134,15 @@ function ProjectMenu({ project, items, at, onClose }: MenuProps & { project: Pro
   const actions = useProjectActions(project);
   const lead = useLeadControls(project);
   const navigate = useNavigate();
-  const entries: MenuEntry[] = [
-    ...items,
+  // An archived project takes no work: only its Space's own actions, while one is still open.
+  const work: MenuEntry[] = [
     { icon: Plus, label: "New job", onSelect: () => void navigate({ to: "/jobs", search: { project: project.slug, new: true } }) },
     { icon: FileDiff, label: "Changes", onSelect: () => void navigate({ to: "/diff", search: { project: project.slug } }) },
     leadRunning(project.lead)
       ? { icon: Square, label: "Stop lead", onSelect: () => lead.setConfirming("stop") }
       : { icon: Play, label: "Start lead", onSelect: () => { if (!lead.action.isPending) lead.run("start"); } },
-    ...actions.items,
   ];
+  const entries: MenuEntry[] = [...items, ...(project.archived ? [] : work), ...actions.items];
   return (
     <>
       {at && <ContextMenu at={at} label={project.name + " actions"} items={entries} onClose={onClose} />}

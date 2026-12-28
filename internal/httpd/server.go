@@ -180,6 +180,8 @@ type Deps struct {
 	// AdoptSpace makes a Space crowsnest did not make a new project's own (Make a project,
 	// layout.Keeper.AdoptSpace). Nil: a create's workspace_id is answered with a note.
 	AdoptSpace func(ctx context.Context, workspaceID string, projectID int64) error
+	// ProjectSpaces lists and closes a project's own Spaces (Close project, project_close.go). Nil: 503.
+	ProjectSpaces ProjectSpaces
 	// HerdrVersionNow, when set, reports herdr's version now (it may connect after start);
 	// HerdrVersion is used otherwise.
 	HerdrVersionNow func() string
@@ -239,6 +241,8 @@ type Server struct {
 	addedHosts sync.Map
 	handler    http.Handler
 	heartbeat  time.Duration
+	// closing holds the ids of the projects being closed now (project_close.go).
+	closing sync.Map
 	// sseWriteTimeout is sseWriteTimeout unless a test shortens it.
 	sseWriteTimeout time.Duration
 	// openStreams counts SSE handlers still running, so tests can see one return.
@@ -347,6 +351,7 @@ func (s *Server) routes() http.Handler {
 	s.registerScheduleRoutes(mux)
 	s.registerProjectRoutes(mux)
 	s.registerProjectDeleteRoutes(mux)
+	s.registerProjectCloseRoutes(mux)
 	s.registerEngineRoutes(mux)
 	s.registerVoiceRoutes(mux)
 	s.registerPushRoutes(mux)

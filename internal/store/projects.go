@@ -92,6 +92,19 @@ func (s *Store) UpdateProject(ctx context.Context, r ProjectRecord) error {
 	return nil
 }
 
+// UndoArchive makes a project live again if it is still archived as of archivedAt, touching nothing
+// else of it. ErrNotFound: it was changed since. ErrConflict: another live project has its folder.
+func (s *Store) UndoArchive(ctx context.Context, id int64, archivedAt time.Time) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE projects SET archived_at = 0 WHERE id = ? AND archived_at = ?`, id, unixSecondsOrZero(archivedAt))
+	if err := conflictOr(err, fmt.Sprintf("unarchiving project %d", id)); err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // GetProject returns one project by id.
 func (s *Store) GetProject(ctx context.Context, id int64) (ProjectRecord, error) {
 	r, err := scanProject(s.db.QueryRowContext(ctx, projectSelect+` WHERE id = ?`, id))
@@ -342,6 +355,22 @@ type ProjectHoldings struct {
 	Pages     int `json:"pages"`
 	Questions int `json:"questions"`
 	Approvals int `json:"approvals"`
+}
+
+// ListProjectLive returns project id's jobs that are not settled, newest first, with the reviewers
+// and fix jobs of any of its jobs: those work in the job's worktree and may be filed nowhere.
+func (s *Store) ListProjectLive(ctx context.Context, id int64) ([]JobRecord, error) {
+	return s.queryJobs(ctx, `WITH RECURSIVE ours(id) AS (
+			SELECT id FROM jobs WHERE project_id = ?
+			UNION SELECT j.id FROM jobs j JOIN ours ON j.review_of = ours.id OR j.fix_of = ours.id)
+		`+jobSelect+` WHERE id IN (SELECT id FROM ours) AND state NOT IN `+settledStates+` ORDER BY id DESC`, id)
+}
+
+// ListProjectWorktrees returns project id's jobs, of any state, that made a worktree of their own
+// which has not been torn down, newest first.
+func (s *Store) ListProjectWorktrees(ctx context.Context, id int64) ([]JobRecord, error) {
+	return s.queryJobs(ctx, jobSelect+` WHERE project_id = ? AND worktree_branch != '' AND work_dir != ''
+		AND torn_down_at = 0 AND review_of = 0 AND fix_of = 0 ORDER BY id DESC`, id)
 }
 
 // ProjectHoldingsOf counts project id's rows for Delete's preview.

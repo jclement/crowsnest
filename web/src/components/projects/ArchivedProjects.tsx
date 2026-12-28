@@ -31,8 +31,8 @@ export function UnarchiveButton({ slug, name, onDone }: { slug: string; name: st
 }
 
 /** Nothing when no project is archived. */
-export function ArchivedProjects({ onUnarchived, className }: { onUnarchived?: (slug: string) => void; className?: string }) {
-  const [open, setOpen] = useState(false);
+export function ArchivedProjects({ onUnarchived, unfolded = false, className }: { onUnarchived?: (slug: string) => void; unfolded?: boolean; className?: string }) {
+  const [open, setOpen] = useState(unfolded);
   const id = useId();
   const projects = useProjects(true);
   const home = useBrowsePlaces(open).data?.home;

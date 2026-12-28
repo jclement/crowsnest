@@ -310,9 +310,9 @@ func (s *Service) effect(ctx context.Context, cl claim, paneID string, fn func(c
 	return nil
 }
 
-// cancelEffect ends the effect running for job id, if any, and reports whether one was: that
-// effect then sends the Esc when it returns.
-func (s *Service) cancelEffect(id string) bool {
+// cancelEffect ends the effect running for job id, if any, and reports whether one was: with esc,
+// that effect then sends the Esc when it returns.
+func (s *Service) cancelEffect(id string, esc bool) bool {
 	s.effectsMu.Lock()
 	defer s.effectsMu.Unlock()
 	e := s.effects[id]
@@ -320,7 +320,7 @@ func (s *Service) cancelEffect(id string) bool {
 		return false
 	}
 	e.cancel()
-	e.escAfter = true
+	e.escAfter = e.escAfter || esc
 	return true
 }
 

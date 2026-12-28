@@ -216,16 +216,10 @@ func indent(text string) string {
 	return strings.Join(lines, "\n")
 }
 
-// afterSettled runs when a job reaches done or failed (and from Cancel): a reviewer's outcome
-// moves the job it reviews on.
+// afterSettled runs when a job reaches done or failed (and from Cancel): settled, and the clean-up
+// of its tab, Space and empty worktree a little later.
 func (s *Service) afterSettled(ctx context.Context, job Job) {
-	s.wakeWaiters(ctx, job) // jobs blocked until this one settled (waits.go)
-	if job.State == StateCancelled {
-		s.cancelQuestions(ctx, job.ID, "the job was cancelled")
-	}
-	if job.FixOf != "" {
-		s.fixSettled(ctx, job)
-	}
+	s.settled(ctx, job)
 	s.closeTabLater(ctx, job) // a finished job's agent does not stay as a tab (close_tab.go)
 	if job.State == StateCancelled || job.State == StateFailed {
 		s.closeSpaceLater(ctx, job)
@@ -233,10 +227,20 @@ func (s *Service) afterSettled(ctx context.Context, job Job) {
 	if job.State == StateDone && job.AcceptState == AcceptNoChanges {
 		s.removeEmptyLater(ctx, job) // automatic tidying (autotidy.go)
 	}
-	if job.ReviewOf == "" {
-		return
+}
+
+// settled tells the jobs that depend on this one: a reviewer's outcome moves the job it reviews on.
+func (s *Service) settled(ctx context.Context, job Job) {
+	s.wakeWaiters(ctx, job) // jobs blocked until this one settled (waits.go)
+	if job.State == StateCancelled {
+		s.cancelQuestions(ctx, job.ID, "the job was cancelled")
 	}
-	s.reviewSettled(ctx, job)
+	if job.FixOf != "" {
+		s.fixSettled(ctx, job)
+	}
+	if job.ReviewOf != "" {
+		s.reviewSettled(ctx, job)
+	}
 }
 
 // cancelQuestions cancels a cancelled job's open questions (DESIGN.md 8): nobody will act on

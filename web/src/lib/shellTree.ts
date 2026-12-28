@@ -64,11 +64,21 @@ export interface WorktreeRow {
   /** The job id and full title, for a tooltip. */
   hint: string;
   glyph: Glyph;
+  /** Its agent finished and nobody has looked since (herdr's "done"): never folded away. */
+  finished: boolean;
+  /** How many agents are in it: a builder's Space also holds its reviewers. */
+  agents: number;
   to: TabTarget;
 }
 
+/** Worktree rows: the ones to look at, and the idle ones to fold. */
+export interface Worktrees {
+  live: WorktreeRow[];
+  idle: WorktreeRow[];
+}
+
 /** One project row: its Space (when open), its worktrees, live first, the idle ones folded. */
-export interface ProjectRow {
+export interface ProjectRow extends Worktrees {
   key: string;
   slug: string;
   name: string;
@@ -77,8 +87,15 @@ export interface ProjectRow {
   fact: string;
   /** More than one lead tab: a fault crowsnest reports (one lead per project). */
   duplicateLeads: boolean;
-  live: WorktreeRow[];
-  idle: WorktreeRow[];
+}
+
+/** One Space crowsnest did not make, with the worktrees herdr groups under it. */
+export interface OtherRow extends Worktrees {
+  id: string;
+  name: string;
+  label: string;
+  tabs: number;
+  glyph: Glyph;
 }
 
 const TITLE_MAX = 34;
@@ -107,11 +124,30 @@ function worktreeRow(node: SpaceNode, needs: NeedsIndex): WorktreeRow {
     title: shortTitle(full),
     hint: jobId ? `${jobId} · ${full}` : node.workspace.label,
     glyph: spaceGlyph(node.workspace, needs),
+    finished: node.workspace.agent_status === "done",
+    agents: node.workspace.tabs.reduce((sum, tab) => sum + tab.panes.filter((pane) => pane.agent).length, 0),
     to: worktreeTarget(node),
   };
 }
 
-const busy = (glyph: Glyph) => glyph === "needs" || glyph === "working" || glyph === "blocked";
+const toLookAt = (row: WorktreeRow) => row.finished || row.glyph === "needs" || row.glyph === "working" || row.glyph === "blocked";
+
+function worktreesOf(nodes: SpaceNode[], needs: NeedsIndex): Worktrees {
+  const rows = nodes.map((node) => worktreeRow(node, needs));
+  return { live: rows.filter(toLookAt), idle: rows.filter((row) => !toLookAt(row)) };
+}
+
+/** The Spaces crowsnest did not make, in herdr's order. */
+export function otherRows(tree: SpaceTree, needs: NeedsIndex): OtherRow[] {
+  return tree.other.map((node) => ({
+    id: node.workspace.id,
+    name: spaceName(node),
+    label: node.workspace.label,
+    tabs: node.workspace.tabs.length,
+    glyph: spaceGlyph(node.workspace, needs),
+    ...worktreesOf(node.children, needs),
+  }));
+}
 
 type RowProject = { id: number; slug: string; name: string; archived?: boolean; lead?: { state: string; running: boolean } };
 
@@ -134,7 +170,7 @@ export function homeWorktrees(tree: SpaceTree, needs: NeedsIndex): WorktreeRow[]
   return rows;
 }
 
-/** The project rows, in the projects' own order (the human's), open or closed. Archived ones are left out. */
+/** The project rows, in the projects' own order (the human's), open or closed. An archived one shows only while a Space of its is still open. */
 export function projectRows(tree: SpaceTree, projects: RowProject[], needs: NeedsIndex): ProjectRow[] {
   const byId = new Map(projects.map((project) => [project.id, project]));
   const loose = looseJobs(tree);
@@ -142,8 +178,6 @@ export function projectRows(tree: SpaceTree, projects: RowProject[], needs: Need
   for (const node of tree.spaces) {
     if (node.kind !== "project" || !node.project) continue;
     const project = byId.get(node.project.id);
-    if (project?.archived) continue;
-    const worktrees = [...node.children, ...(loose.get(node.project.id) ?? [])].map((child) => worktreeRow(child, needs));
     const leads = leadTabs(node.workspace.tabs, node.project.slug);
     const glyph = needs.projects.has(node.project.id) ? "needs" : herdrWord(node.workspace.agent_status);
     const leadState = leads[0] ? herdrWord(tabAgent(leads[0])?.agent.status) : "unknown";
@@ -152,25 +186,23 @@ export function projectRows(tree: SpaceTree, projects: RowProject[], needs: Need
       slug: node.project.slug,
       name: node.project.name,
       glyph,
-      fact: leads.length > 1 ? `${leads.length} leads` : leadState === "working" || leadState === "blocked" ? `lead ${leadState}` : leads.length === 0 ? "no lead" : "",
+      fact: project?.archived ? "archived, still open" : leads.length > 1 ? `${leads.length} leads` : leadState === "working" || leadState === "blocked" ? `lead ${leadState}` : leads.length === 0 ? "no lead" : "",
       duplicateLeads: leads.length > 1,
-      live: worktrees.filter((row) => busy(row.glyph)),
-      idle: worktrees.filter((row) => !busy(row.glyph)),
+      ...worktreesOf([...node.children, ...(loose.get(node.project.id) ?? [])], needs),
     });
   }
   for (const closed of tree.closed) {
     const project = byId.get(closed.id);
-    if (!project || project.archived) continue;
-    const worktrees = (loose.get(closed.id) ?? []).map((child) => worktreeRow(child, needs));
+    const open = loose.get(closed.id) ?? [];
+    if (!project || (project.archived && open.length === 0)) continue;
     rows.push({
       key: `closed-${closed.id}`,
       slug: closed.slug,
       name: closed.name,
       glyph: needs.projects.has(closed.id) ? "needs" : "unknown",
-      fact: "closed",
+      fact: project.archived ? "archived, still open" : "closed",
       duplicateLeads: false,
-      live: worktrees.filter((row) => busy(row.glyph)),
-      idle: worktrees.filter((row) => !busy(row.glyph)),
+      ...worktreesOf(open, needs),
     });
   }
   // A Space whose project is not in the list yet goes last, in herdr's order.

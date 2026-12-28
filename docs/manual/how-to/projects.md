@@ -77,10 +77,32 @@ On **New project**, or **Edit** on the project's page:
 ## Shortcuts in Projects
 
 Right-click a row, press **Shift+F10** on its link, or tap **…**. The menu offers actions
-for that row. For a project you can start a job, see changes, manage the lead, edit or archive.
+for that row. For a project you can start a job, see changes, manage the lead, edit, close or archive.
 An open Space also offers **Open terminal** in its folder and lists the shells you can close.
 For a finished job, **Archive job** and, when available, **Close space** apply to that job.
 Press **Esc** to dismiss the menu.
+
+## Close or archive a project
+
+**Close project** and **Archive project** are in the project's menu, its header and its
+**Details**. Both show the same list before anything happens:
+
+- **Stops**: the lead, jobs that are not finished (they are cancelled), and each open Space with
+  its tabs, agents and running commands.
+- **Not saved anywhere else**: uncommitted files and commits that are not pushed, in the project's
+  folder and every worktree of its repository. They stay on disk.
+
+**Close** leaves the project in the tree as `closed`. Its schedules still run, and its lead starts
+again as **Start the lead** says. **Archive** also takes it out of the tree; it takes no work until
+you unarchive it. Neither deletes files, worktrees, branches or commits, and Spaces you opened
+yourself are left alone. To remove finished worktrees, use **Tidy**.
+
+If the project changed while you were reading, nothing is closed and you are asked to look again.
+While crowsnest is running a job's acceptance check, wait for it to finish first.
+If something will not stop, the sheet lists it and the project is not archived.
+
+Archived projects are listed on **Projects** (**N archived** under the tree) with **Unarchive**.
+To rename a project, use **Edit project**.
 
 ## The project page
 
@@ -97,8 +119,8 @@ Open a project from **Projects** or a row on **Now**. The page is the project's 
 
 **Settings** holds what the page used to list, top to bottom:
 
-- **Edit** and **Archive** (archived projects take no jobs; their lead stops; **Show archived** on
-  the list brings them back into view), the description and the defaults.
+- **Edit**, **Close** and **Archive** ([above](#close-or-archive-a-project)), the description and
+  the defaults.
 - **The lead**: its state, then **Start lead** / **Stop lead**, **Chat with lead**, **Terminal**
   (its tab on Screen), **Poke now**, **Restart** (same conversation), **New conversation**, and
   **Open in Claude** when its Remote Control link is known.

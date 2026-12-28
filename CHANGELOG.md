@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.7.0
+
+- **Close or archive a project safely.** Both are in a project's menu, header and Details. The sheet first shows what stops (lead, jobs, agents, running commands) and what is not saved anywhere else (uncommitted files, commits not pushed), in every checkout. Files, worktrees, branches and commits all stay. If something will not stop, the project is not archived and the sheet says what is left.
+- **Every row in the project tree has a menu.** Right-click, press Shift+F10 or use the **…** button on Orchestrator, a project, a worktree or another space. Before, only a project's row had one, with no button to show it was there.
+- **The terminal opens as a popup** over the view you are on, from the header icon, the palette or **g t**. **×** hides it and leaves the shell running.
+- **The tree no longer hides work.** Worktrees under a space you opened yourself are listed. A worktree whose agent has finished stays in view until you look at it. An archived project stays listed while something of it is still open. A worktree with several agents says how many.
+- A project whose folder is gone can be archived.
+
 ## v0.6.1
 
 - **Resume after sleep.** Keep the computer client running and it reconnects after wake, trying to reuse the same local ports. The host can now restore the pairing across restarts.

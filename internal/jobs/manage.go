@@ -139,6 +139,9 @@ const cancelledByPrefix = "cancelled by "
 type actor struct {
 	by     string
 	reason string
+	// closing: the project is being closed. The close ends the agent and the Space itself, so the
+	// cancel sends no Esc (the pane may be another agent's) and schedules no clean-up.
+	closing bool
 }
 
 func (a actor) human() bool { return a.by == "" || a.by == "you" }
@@ -203,6 +206,9 @@ func (s *Service) cancelAs(ctx context.Context, id string, act actor) (Job, erro
 			kind = EventManage
 		}
 		summary := "Cancelled by you (Esc sent to the agent)"
+		if act.closing {
+			summary = "Cancelled by you: its project was closed"
+		}
 		if !act.human() {
 			summary = "Cancelled by " + act.words() + " (Esc sent to the agent)"
 		}
@@ -214,10 +220,14 @@ func (s *Service) cancelAs(ctx context.Context, id string, act actor) (Job, erro
 	}
 	// A step typing into the agent right now is stopped, and sends the Esc itself once it has
 	// returned, so the interrupt comes after anything it typed (R2-C08 residual).
-	if !s.cancelEffect(job.ID) {
+	if !s.cancelEffect(job.ID, !act.closing) && !act.closing {
 		s.interrupt(ctx, job.PaneID)
 	}
-	s.afterSettled(ctx, job)
+	if act.closing {
+		s.settled(ctx, job)
+	} else {
+		s.afterSettled(ctx, job)
+	}
 	return job, nil
 }
 
@@ -412,7 +422,7 @@ func (s *Service) cancelReviewers(ctx context.Context, id string, ids []int64) {
 		if err != nil {
 			continue
 		}
-		if !s.cancelEffect(reviewer.ID) {
+		if !s.cancelEffect(reviewer.ID, true) {
 			s.interrupt(ctx, reviewer.PaneID)
 		}
 		if record.PaneID != "" {
